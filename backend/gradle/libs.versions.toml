@@ -1,5 +1,5 @@
 [versions]
-springBoot = "4.0.9"
+springBoot = "4.0.11"
 springCloud = "2025.1.4"
 springModulith = "2.0.9"
 dependencyManagement = "1.1.7"
@@ -13,6 +13,7 @@ archunit = "1.5.1"
 snappyJava = "1.1.10.12"
 lz4Java = "1.14.0"
 guava = "33.8.0-jre"
+kafkaClients = "4.2.2"
 
 [libraries]
 # Spring Boot Starters

@@ -43,6 +43,8 @@ subprojects {
             dependency "org.xerial.snappy:snappy-java:${libs.versions.snappyJava.get()}"
             dependency "at.yawk.lz4:lz4-java:${libs.versions.lz4Java.get()}"
             dependency "com.google.guava:guava:${libs.versions.guava.get()}"
+            // Spring Boot 4.0.x 的 BOM 停在 kafka-clients 4.1.2, 該版本沒有修補; BOM 升到 4.2.2 以上後即可移除。
+            dependency "org.apache.kafka:kafka-clients:${libs.versions.kafkaClients.get()}"
         }
     }
 
