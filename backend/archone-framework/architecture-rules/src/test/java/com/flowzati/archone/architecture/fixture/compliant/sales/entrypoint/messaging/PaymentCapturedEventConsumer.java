@@ -1,5 +1,7 @@
 package com.flowzati.archone.architecture.fixture.compliant.sales.entrypoint.messaging;
 
+@org.springframework.context.annotation.Configuration(proxyBeanMethods = false)
+@com.flowzati.archone.messaging.autoconfigure.ConditionalOnIntegrationEventConsumption
 public class PaymentCapturedEventConsumer {
     private final com.flowzati.archone.architecture.fixture.compliant.sales.application.usecase.PlaceSalesOrderUsecase
             usecase;

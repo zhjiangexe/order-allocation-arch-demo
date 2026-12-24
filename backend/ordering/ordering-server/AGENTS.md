@@ -31,7 +31,8 @@
 - Domain 不得依賴 Application、Entrypoint 或 Infrastructure。
 - Application 不得依賴 Entrypoint 或 Infrastructure。
 - Entrypoint 與 Infrastructure 不得互相依賴。
-- Domain 與 Application 不得依賴 versioned Integration Event contracts。
+- 只有 `entrypoint.messaging`、`infrastructure.messaging` 與 `bootstrap` 可以使用 versioned Integration Event
+  contracts 與 messaging 框架（共用規則 BC-05）。
 
 ## Application layer
 
@@ -65,7 +66,7 @@
 - Ordering Application 中所有 `*Service`／`*Coordinator` 都必須位於此 package。
 - `*Coordinator` 必須依賴同 package 中至少一個 `*Service` 或另一個 `*Coordinator`。
 - `*Service` 不得反向依賴 `*Coordinator`。
-- Service／Coordinator 不得反向依賴 `application.usecase`（共用規則 BC-42、BC-43）。
+- Service／Coordinator 不得反向依賴 `application.usecase`（共用規則 BC-44：Usecase 只能被 entrypoint、其他 Usecase／Interactor 與 infrastructure.configuration 使用）。
 - Application service 表達可重用的 application capability；跨 use case 的流程編排才使用 Coordinator。
 
 ### Ports and events
@@ -79,16 +80,15 @@
 
 ## Domain layer
 
-- Domain 不得依賴 Spring、JPA、shared messaging infrastructure 或 Integration Event contracts。
+- Domain 只能依賴 JDK、foundation、domain-contract 與 domain（共用規則 BC-01）。
 - Domain 型別只能放在 `aggregate`、`entity`、`valueobject`、`enums`、`service`、`policy` 之一（BC-16）。
 - Domain／Application 的 enum 一律是 top-level，放在同層的 `domain.enums`／`application.enums`（BC-17）。
 - `domain.valueobject` 中的 type 必須是 `record`，或 final class＋全部欄位 final＋覆寫 `equals`／`hashCode`
   （BC-18）。
 - `domain.service` 不強制 `Service` 字尾（資料夾已表達角色）；介面與實作同資料夾，實作名稱＝做法描述＋介面
   名稱，只有 `infrastructure.configuration` 可以引用實作（BC-19～BC-23）。
-- Aggregate 不得依賴 Domain Service。
-- Entity 不得依賴 Aggregate 或 Domain Service。
-- Value Object 不得依賴 Aggregate、Entity 或 Domain Service。
+- Aggregate 不得依賴 Domain Service；Entity 不得依賴 Aggregate 或 Domain Service；Value Object 只依賴 Value Object
+  與 enums（共用規則 BC-60）。
 - `domain.aggregate`、`domain.entity`、`domain.valueobject`、`domain.service` 等 Domain subpackage 不得形成循環
   依賴。
 
@@ -121,13 +121,13 @@ publication。
 - Adapter 必須轉成 Application `Command`／`Query`，再呼叫 Usecase／Interactor。
 - 不得繞過 Application boundary 依賴 Infrastructure、Application Store 或 outbound Publisher port。
 
-REST、Messaging 與 Temporal entrypoint package 不得互相依賴。
+REST、Messaging 與 Temporal entrypoint package 不得互相依賴（共用規則 BC-61）。
 
 ## Infrastructure layer
 
 ### `infrastructure.messaging`
 
-- Top-level type 只能是 `*IntegrationEventAdapter`、`*Translator` 或 `*Resolver`。
+- Top-level type 只能是 `*IntegrationEventAdapter`、`*Translator` 或 `*Resolver`（共用規則 BC-58）。
 - `*IntegrationEventAdapter` 必須實作 `application.port` 中的 `*Publisher`，並負責呼叫
   `IntegrationEventPublisher`。
 - Translator／Resolver 等 helper 不得直接呼叫 `IntegrationEventPublisher`。
@@ -144,10 +144,9 @@ REST、Messaging 與 Temporal entrypoint package 不得互相依賴。
 - Model 不得依賴 Repository、Mapper 或 Store。
 - Repository 不得依賴 Mapper 或 Store。
 - Mapper 不得依賴 Repository 或 Store。
-- Persistence infrastructure 不得依賴 messaging infrastructure、shared messaging API 或 Integration Event
-  contracts。
+- Persistence infrastructure 不得依賴 shared messaging API 或 Integration Event contracts（共用規則 BC-05）。
 
-Messaging infrastructure 與 Persistence infrastructure 不得互相依賴。
+Messaging infrastructure 與 Persistence infrastructure 不得互相依賴（共用規則 BC-61）。
 
 ## Changing architecture rules
 
@@ -159,6 +158,8 @@ Messaging infrastructure 與 Persistence infrastructure 不得互相依賴。
   `OrderingContextArchitectureTest`；共用規則的變更改在 `BoundedContextArchitectureRules`，並補上對應的違規
   fixture 測試。
 - 新增 layer role 或 package 時，應同時補上命名、package ownership 與依賴方向的 ArchUnit gate。
+
+- 被架構測試擋住時，依 `backend/archone-framework/architecture-rules/README.md` 的「被規則擋住時」判斷：先改程式；確定需要放寬規則時，停下來說明理由，交給人決定，不得排除類別、放寬條件或停用測試。
 
 ## Verification
 

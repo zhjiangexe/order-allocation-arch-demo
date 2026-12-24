@@ -1,6 +1,8 @@
 package com.flowzati.archone.architecture;
 
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAPackage;
+import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAnyPackage;
+import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideOutsideOfPackage;
 import static com.tngtech.archunit.core.domain.properties.CanBeAnnotated.Predicates.annotatedWith;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.methods;
@@ -32,6 +34,8 @@ final class BoundedContextRoleRules {
 
     static final Set<String> DOMAIN_ROLES = Set.of("aggregate", "entity", "valueobject", "enums", "service", "policy");
     static final Set<String> ENTRYPOINT_CHANNELS = Set.of("rest", "messaging", "temporal", "schedule", "event");
+    static final Set<String> INFRASTRUCTURE_ROLES =
+            Set.of("aop", "configuration", "event", "messaging", "observability", "persistence", "temporal");
 
     private static final String JPA_ENTITY = "jakarta.persistence.Entity";
     private static final String JPA_EMBEDDABLE = "jakarta.persistence.Embeddable";
@@ -41,13 +45,9 @@ final class BoundedContextRoleRules {
     private static final String SPRING_EVENT_LISTENER = "org.springframework.context.event.EventListener";
     private static final String SPRING_APPLICATION_EVENT_PUBLISHER =
             "org.springframework.context.ApplicationEventPublisher";
-    private static final Set<String> REST_RETURN_WRAPPERS = Set.of(
-            "void",
-            "java.lang.Void",
-            "org.springframework.http.ResponseEntity",
-            "java.util.List",
-            "java.util.Set",
-            "java.util.Optional");
+    /** REST operation 實際使用的包裝型別；需要新的包裝時再加入，並同步更新 README。 */
+    private static final Set<String> REST_RETURN_WRAPPERS =
+            Set.of("void", "org.springframework.http.ResponseEntity", "java.util.List");
 
     private final String basePackage;
     private final String contextName;
@@ -247,7 +247,7 @@ final class BoundedContextRoleRules {
                 .as(describe(
                         "BC-46",
                         "@RestController 的 public method 只能回傳 rest.response 的 *Response、context 對外 api 套件的型別，"
-                                + "或沒有內容（void／ResponseEntity<Void>）；可以包在 ResponseEntity、List、Set、Optional 裡"));
+                                + "或 void；可以包在 ResponseEntity、List 裡"));
     }
 
     ArchRule messagingEntrypointsAreConsumersAndOneSubscriptionsHolder() {
@@ -338,6 +338,118 @@ final class BoundedContextRoleRules {
                 .haveFullyQualifiedName(SPRING_APPLICATION_EVENT_PUBLISHER)
                 .allowEmptyShould(true)
                 .as(describe("BC-50", "只有 infrastructure.event 可以使用 Spring ApplicationEventPublisher 發布事件"));
+    }
+
+    // ------------------------------------------------------- added BC-57..61
+
+    ArchRule infrastructureClassesUseKnownRolePackages() {
+        return classes()
+                .that()
+                .resideInAPackage(basePackage + "..infrastructure..")
+                .should()
+                .resideInAnyPackage(INFRASTRUCTURE_ROLES.stream()
+                        .map(role -> layerRole("infrastructure", role))
+                        .toArray(String[]::new))
+                .allowEmptyShould(true)
+                .as(describe(
+                        "BC-57",
+                        "Infrastructure 類別只能放在 aop、configuration、event、messaging、observability、persistence、temporal 之一"
+                                + "（不得直接放在 infrastructure 根）"));
+    }
+
+    ArchRule messagingInfrastructureHoldsAdaptersTranslatorsAndResolvers() {
+        return classes()
+                .that()
+                .resideInAPackage(layerRole("infrastructure", "messaging"))
+                .and()
+                .areTopLevelClasses()
+                .should()
+                .haveNameMatching(".*(IntegrationEventAdapter|Translator|Resolver)$")
+                .allowEmptyShould(true)
+                .as(describe("BC-58", "infrastructure.messaging 只放 *IntegrationEventAdapter、*Translator、*Resolver"));
+    }
+
+    ArchRule applicationDataAndPortRolesHaveTheirShape() {
+        ArchRule portsAreInterfaces = classes()
+                .that()
+                .resideInAPackage(layerRole("application", "port"))
+                .and()
+                .areTopLevelClasses()
+                .should()
+                .beInterfaces()
+                .allowEmptyShould(true);
+        ArchRule eventsAndResultsAreRecords = classes()
+                .that()
+                .resideInAnyPackage(layerRole("application", "event"), layerRole("application", "result"))
+                .and()
+                .areTopLevelClasses()
+                .should(beRecordsOrInterfacesImplementedOnlyByRecords())
+                .allowEmptyShould(true);
+        return CompositeArchRule.of(portsAreInterfaces)
+                .and(eventsAndResultsAreRecords)
+                .as(
+                        describe(
+                                "BC-59",
+                                "application.port 只放 interface；application.event 與 application.result 只放 record（或只由 record 實作的 interface）"));
+    }
+
+    ArchRule domainBuildingBlocksDependInOneDirection() {
+        return CompositeArchRule.of(domainRoleDependsOnlyOn("valueobject", "valueobject", "enums"))
+                .and(domainRoleDependsOnlyOn("entity", "entity", "valueobject", "enums"))
+                .and(domainRoleDependsOnlyOn("aggregate", "aggregate", "entity", "valueobject", "enums"))
+                .as(describe(
+                        "BC-60",
+                        "Domain 內的依賴方向：valueobject 只依賴 valueobject、enums；entity 只依賴 entity、valueobject、enums；"
+                                + "aggregate 只依賴 aggregate、entity、valueobject、enums（不依賴 domain service）"));
+    }
+
+    private ArchRule domainRoleDependsOnlyOn(String role, String... allowedRoles) {
+        String[] allowed = java.util.Arrays.stream(allowedRoles)
+                .map(r -> layerRole("domain", r))
+                .toArray(String[]::new);
+        return classes()
+                .that()
+                .resideInAPackage(layerRole("domain", role))
+                .should()
+                .onlyDependOnClassesThat(resideOutsideOfPackage(domain).or(resideInAnyPackage(allowed)))
+                .allowEmptyShould(true);
+    }
+
+    ArchRule portsAndStoresAreImplementedByInfrastructure() {
+        ArchRule storesByPersistence = classes()
+                .that()
+                .resideInAPackage(context)
+                .and()
+                .implement(resideInAPackage(layerRole("application", "store")))
+                .should()
+                .resideInAPackage(layerRole("infrastructure", "persistence"))
+                .allowEmptyShould(true);
+        ArchRule portsByAdapters = classes()
+                .that()
+                .resideInAPackage(context)
+                .and()
+                .implement(resideInAPackage(layerRole("application", "port")))
+                .should()
+                .resideInAnyPackage(
+                        layerRole("infrastructure", "messaging"),
+                        layerRole("infrastructure", "event"),
+                        layerRole("infrastructure", "temporal"))
+                .allowEmptyShould(true);
+        return CompositeArchRule.of(storesByPersistence)
+                .and(portsByAdapters)
+                .as(describe(
+                        "BC-64",
+                        "application.store 只由 infrastructure.persistence 實作；application.port 只由 infrastructure 的 "
+                                + "messaging、event、temporal 實作"));
+    }
+
+    ArchRule channelsAndInfrastructurePartsAreIndependent() {
+        return classes()
+                .that()
+                .resideInAnyPackage(entrypoint, basePackage + "..infrastructure..")
+                .should(dependWithinTheirLayerOnlyOnTheirOwnPart())
+                .allowEmptyShould(true)
+                .as(describe("BC-61", "entrypoint 的各通道互不依賴；infrastructure 的各子套件互不依賴，只有 configuration 可以依賴其他子套件來組裝"));
     }
 
     // -------------------------------------------------------- infrastructure
@@ -666,6 +778,67 @@ final class BoundedContextRoleRules {
                 }
             }
         };
+    }
+
+    /** record，或所有實作都是 record 的 interface（例如 sealed 的「二選一」結果）。 */
+    private static ArchCondition<JavaClass> beRecordsOrInterfacesImplementedOnlyByRecords() {
+        return new ArchCondition<>("be records, or interfaces implemented only by records") {
+            @Override
+            public void check(JavaClass javaClass, ConditionEvents events) {
+                if (javaClass.isRecord()) {
+                    return;
+                }
+                boolean recordAlternatives = javaClass.isInterface()
+                        && !javaClass.getSubclasses().isEmpty()
+                        && javaClass.getSubclasses().stream().allMatch(JavaClass::isRecord);
+                if (!recordAlternatives) {
+                    events.add(SimpleConditionEvent.violated(
+                            javaClass,
+                            javaClass.getName() + " is neither a record nor an interface implemented only by records"));
+                }
+            }
+        };
+    }
+
+    private ArchCondition<JavaClass> dependWithinTheirLayerOnlyOnTheirOwnPart() {
+        return new ArchCondition<>("depend within their layer only on their own channel or subpackage") {
+            @Override
+            public void check(JavaClass javaClass, ConditionEvents events) {
+                Optional<String[]> origin = layerPartOf(javaClass);
+                if (origin.isEmpty()) {
+                    return;
+                }
+                String layer = origin.get()[0];
+                String part = origin.get()[1];
+                if (layer.equals("infrastructure") && part.equals("configuration")) {
+                    return;
+                }
+                javaClass.getDirectDependenciesFromSelf().stream()
+                        .map(dependency -> dependency.getTargetClass().getBaseComponentType())
+                        .distinct()
+                        .forEach(target -> layerPartOf(target)
+                                .filter(t -> t[0].equals(layer) && !t[1].equals(part))
+                                .ifPresent(t -> events.add(SimpleConditionEvent.violated(
+                                        javaClass,
+                                        javaClass.getName() + " (" + layer + "." + part + ") depends on "
+                                                + target.getName() + " (" + layer + "." + t[1] + ")"))));
+            }
+        };
+    }
+
+    /** {layer, part} for classes under this context's entrypoint or infrastructure, e.g. {"entrypoint", "rest"}. */
+    private Optional<String[]> layerPartOf(JavaClass javaClass) {
+        String packageName = javaClass.getPackageName();
+        if (!packageName.startsWith(basePackage + ".")) {
+            return Optional.empty();
+        }
+        String[] segments = packageName.substring(basePackage.length() + 1).split("\\.");
+        for (int i = 0; i + 1 < segments.length; i++) {
+            if (segments[i].equals("entrypoint") || segments[i].equals("infrastructure")) {
+                return Optional.of(new String[] {segments[i], segments[i + 1]});
+            }
+        }
+        return Optional.empty();
     }
 
     private String moduleOf(JavaClass javaClass) {

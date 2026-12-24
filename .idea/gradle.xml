@@ -9,6 +9,7 @@
           <set>
             <option value="$PROJECT_DIR$/backend" />
             <option value="$PROJECT_DIR$/backend/archone-framework" />
+            <option value="$PROJECT_DIR$/backend/archone-framework/architecture-rules" />
             <option value="$PROJECT_DIR$/backend/archone-framework/domain-contract" />
             <option value="$PROJECT_DIR$/backend/archone-framework/foundation" />
             <option value="$PROJECT_DIR$/backend/archone-framework/messaging" />

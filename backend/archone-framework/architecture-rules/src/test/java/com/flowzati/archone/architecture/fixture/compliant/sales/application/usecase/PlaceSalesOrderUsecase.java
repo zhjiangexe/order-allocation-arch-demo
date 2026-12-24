@@ -14,6 +14,7 @@ public class PlaceSalesOrderUsecase {
         this.publisher = publisher;
     }
 
+    @org.springframework.transaction.annotation.Transactional
     public void place(
             com.flowzati.archone.architecture.fixture.compliant.sales.application.invocation.PlaceSalesOrderCommand
                     command) {

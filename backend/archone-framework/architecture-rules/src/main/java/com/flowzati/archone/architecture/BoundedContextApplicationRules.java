@@ -1,14 +1,16 @@
 package com.flowzati.archone.architecture;
 
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAPackage;
+import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAnyPackage;
+import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideOutsideOfPackage;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.simpleNameEndingWith;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 
 import com.tngtech.archunit.base.DescribedPredicate;
 import com.tngtech.archunit.core.domain.JavaClass;
+import com.tngtech.archunit.core.domain.JavaCodeUnitAccess;
 import com.tngtech.archunit.core.domain.JavaMethod;
-import com.tngtech.archunit.core.domain.JavaMethodCall;
 import com.tngtech.archunit.core.domain.JavaModifier;
 import com.tngtech.archunit.lang.ArchCondition;
 import com.tngtech.archunit.lang.ArchRule;
@@ -30,11 +32,15 @@ final class BoundedContextApplicationRules {
     static final Set<String> APPLICATION_ROLES =
             Set.of("enums", "event", "invocation", "policy", "port", "result", "service", "state", "store", "usecase");
 
+    /** Entrypoint 進入 application 時可以使用的角色：Usecase 本身與它的輸入、輸出型別。 */
+    static final Set<String> ENTRYPOINT_APPLICATION_ROLES =
+            Set.of("usecase", "invocation", "result", "enums", "state", "event");
+
     /** 查詢型 Usecase 的名稱開頭；它們可以直接接收識別碼，但不得寫入或發布。 */
     static final List<String> QUERY_PREFIXES = List.of("Get", "List");
 
-    /** 查詢型 Usecase 只能呼叫以這些動詞開頭的 store method。 */
-    static final List<String> READ_VERBS = List.of("find", "get", "list", "count", "exists", "load", "search");
+    /** 查詢型 Usecase 與 Interactor 只能呼叫以這些動詞開頭的 store method（只列 store 實際使用的讀取動詞）。 */
+    static final List<String> READ_VERBS = List.of("find");
 
     private final String basePackage;
     private final String contextName;
@@ -196,20 +202,9 @@ final class BoundedContextApplicationRules {
                 .should()
                 .dependOnClassesThat(resideInAPackage(service).and(simpleNameEndingWith("Coordinator")))
                 .allowEmptyShould(true);
-        ArchRule servicesDoNotUseUsecases = noClasses()
-                .that()
-                .resideInAPackage(service)
-                .should()
-                .dependOnClassesThat()
-                .resideInAPackage(usecase)
-                .allowEmptyShould(true);
         return CompositeArchRule.of(coordinatorsUseServices)
                 .and(servicesDoNotUseCoordinators)
-                .and(servicesDoNotUseUsecases)
-                .as(describe(
-                        "BC-43",
-                        "*Coordinator 必須組合至少一個 Service 或 Coordinator；*Service 不得依賴 Coordinator；"
-                                + "application.service 不得依賴 usecase"));
+                .as(describe("BC-43", "*Coordinator 必須組合至少一個 Service 或 Coordinator；*Service 不得依賴 Coordinator"));
     }
 
     ArchRule interactorsOnlyRead() {
@@ -226,17 +221,31 @@ final class BoundedContextApplicationRules {
     }
 
     ArchRule entrypointsEnterThroughUsecases() {
-        return noClasses()
+        String entrypoint = basePackage + "..entrypoint..";
+        ArchRule entrypointsUseUsecaseBoundary = classes()
                 .that()
-                .resideInAPackage(basePackage + "..entrypoint..")
+                .resideInAPackage(entrypoint)
                 .should()
-                .dependOnClassesThat()
-                .resideInAnyPackage(service, store)
-                .allowEmptyShould(true)
-                .as(
-                        describe(
-                                "BC-44",
-                                "Entrypoint 只能透過 Usecase／Interactor 進入 application；不得直接使用 application.service 或 application.store"));
+                .onlyDependOnClassesThat(resideOutsideOfPackage(application)
+                        .or(resideInAnyPackage(ENTRYPOINT_APPLICATION_ROLES.stream()
+                                .map(role -> layerRole("application", role))
+                                .toArray(String[]::new))))
+                .allowEmptyShould(true);
+        ArchRule usecasesAreEnteredFromEntrypoints = classes()
+                .that()
+                .resideInAPackage(usecase)
+                .should()
+                .onlyHaveDependentClassesThat(resideOutsideOfPackage(basePackage + "..")
+                        .or(resideInAnyPackage(entrypoint, usecase, layerRole("infrastructure", "configuration"))))
+                .allowEmptyShould(true);
+        return CompositeArchRule.of(entrypointsUseUsecaseBoundary)
+                .and(usecasesAreEnteredFromEntrypoints)
+                .as(describe(
+                        "BC-44",
+                        "Entrypoint 只能透過 Usecase 進入 application（只能用 "
+                                + String.join("、", sorted(ENTRYPOINT_APPLICATION_ROLES))
+                                + "）；Usecase／Interactor 只能被 entrypoint、其他 Usecase／Interactor 與 "
+                                + "infrastructure.configuration 使用"));
     }
 
     // -------------------------------------------------------------- helpers
@@ -245,8 +254,7 @@ final class BoundedContextApplicationRules {
         return DescribedPredicate.describe(
                 "are top-level *Usecase or *Interactor classes in application.usecase",
                 javaClass -> javaClass.isTopLevelClass()
-                        && javaClass.getPackageName().startsWith(basePackage + ".")
-                        && javaClass.getPackageName().endsWith(".application.usecase")
+                        && isInRole(javaClass, "usecase")
                         && (javaClass.getSimpleName().endsWith("Usecase")
                                 || javaClass.getSimpleName().endsWith("Interactor")));
     }
@@ -311,9 +319,7 @@ final class BoundedContextApplicationRules {
     }
 
     private boolean isCommand(JavaClass type) {
-        return type.getPackageName().startsWith(basePackage + ".")
-                && type.getPackageName().endsWith(".application.invocation")
-                && type.getSimpleName().endsWith("Command");
+        return isInRole(type, "invocation") && type.getSimpleName().endsWith("Command");
     }
 
     private ArchCondition<JavaClass> onlyReadState() {
@@ -330,12 +336,13 @@ final class BoundedContextApplicationRules {
                         .forEach(target -> events.add(SimpleConditionEvent.violated(
                                 javaClass,
                                 javaClass.getName() + " depends on " + target + "; only a Usecase may publish")));
-                for (JavaMethodCall call : javaClass.getMethodCallsFromSelf()) {
-                    JavaClass owner = call.getTargetOwner();
-                    String name = call.getName();
+                // 呼叫與 method reference（store::save）都算：只看 getMethodCallsFromSelf 會漏掉後者。
+                for (JavaCodeUnitAccess<?> access : javaClass.getCodeUnitAccessesFromSelf()) {
+                    JavaClass owner = access.getTargetOwner();
+                    String name = access.getName();
                     if (isInRole(owner, "store") && READ_VERBS.stream().noneMatch(name::startsWith)) {
                         events.add(SimpleConditionEvent.violated(
-                                call,
+                                access,
                                 javaClass.getName() + " calls " + owner.getSimpleName() + "." + name
                                         + "; only a Usecase may write, others may only call store methods starting with "
                                         + READ_VERBS));
@@ -345,9 +352,20 @@ final class BoundedContextApplicationRules {
         };
     }
 
+    /** 與 {@code layerRole} 的 {@code ..} 一致：角色套件本身與它的子套件都算。 */
     private boolean isInRole(JavaClass type, String role) {
-        return type.getPackageName().startsWith(basePackage + ".")
-                && type.getPackageName().endsWith(".application." + role);
+        return isInLayerRole(type, "application", role);
+    }
+
+    private boolean isInLayerRole(JavaClass type, String layer, String role) {
+        String packageName = type.getPackageName();
+        String marker = "." + layer + "." + role;
+        return packageName.startsWith(basePackage + ".")
+                && (packageName.endsWith(marker) || packageName.contains(marker + "."));
+    }
+
+    private static List<String> sorted(Set<String> values) {
+        return values.stream().sorted().toList();
     }
 
     private ArchCondition<JavaClass> beCalledOnlyFromScheduleWhenParameterless() {
@@ -359,7 +377,8 @@ final class BoundedContextApplicationRules {
                 if (operation.isEmpty()) {
                     return;
                 }
-                operation.get().getCallsOfSelf().stream()
+                // 呼叫與 method reference（usecase::execute）都算。
+                operation.get().getAccessesToSelf().stream()
                         .filter(call -> !isInSchedule(call.getOriginOwner()))
                         .forEach(call -> events.add(SimpleConditionEvent.violated(
                                 call,
@@ -371,8 +390,6 @@ final class BoundedContextApplicationRules {
     }
 
     private boolean isInSchedule(JavaClass origin) {
-        return origin.getPackageName().startsWith(basePackage + ".")
-                && (origin.getPackageName().endsWith(".entrypoint.schedule")
-                        || origin.getPackageName().contains(".entrypoint.schedule."));
+        return isInLayerRole(origin, "entrypoint", "schedule");
     }
 }

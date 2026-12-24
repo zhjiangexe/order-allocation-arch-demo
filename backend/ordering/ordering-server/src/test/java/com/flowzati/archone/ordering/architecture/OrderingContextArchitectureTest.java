@@ -114,63 +114,6 @@ class OrderingContextArchitectureTest {
     }
 
     @Nested
-    @DisplayName("Domain layer")
-    class DomainLayer {
-
-        @Test
-        @DisplayName("Domain 不得依賴 Spring、JPA、messaging 或 integration contracts")
-        void domainDoesNotDependOnFrameworksOrIntegrationBoundaries() {
-            noClasses()
-                    .that()
-                    .resideInAPackage(DOMAIN_PACKAGE)
-                    .should()
-                    .dependOnClassesThat()
-                    .resideInAnyPackage(
-                            "org.springframework..",
-                            "jakarta.persistence..",
-                            PROJECT_PACKAGE + ".messaging..",
-                            INTEGRATION_CONTRACT_PACKAGE)
-                    .check(ORDERING_CLASSES);
-        }
-
-        @Test
-        @DisplayName("Aggregate 不得依賴 domain service")
-        void aggregatesDoNotDependOnDomainServices() {
-            noClasses()
-                    .that()
-                    .resideInAPackage(AGGREGATE_PACKAGE)
-                    .should()
-                    .dependOnClassesThat()
-                    .resideInAPackage(DOMAIN_SERVICE_PACKAGE)
-                    .check(ORDERING_CLASSES);
-        }
-
-        @Test
-        @DisplayName("Entity 不得依賴 aggregate 或 domain service")
-        void entitiesDoNotDependOnAggregatesOrDomainServices() {
-            noClasses()
-                    .that()
-                    .resideInAPackage(ENTITY_PACKAGE)
-                    .should()
-                    .dependOnClassesThat()
-                    .resideInAnyPackage(AGGREGATE_PACKAGE, DOMAIN_SERVICE_PACKAGE)
-                    .check(ORDERING_CLASSES);
-        }
-
-        @Test
-        @DisplayName("Value object 不得依賴 aggregate、entity 或 domain service")
-        void valueObjectsDoNotDependOnOtherDomainObjectsOrServices() {
-            noClasses()
-                    .that()
-                    .resideInAPackage(VALUE_OBJECT_PACKAGE)
-                    .should()
-                    .dependOnClassesThat()
-                    .resideInAnyPackage(AGGREGATE_PACKAGE, ENTITY_PACKAGE, DOMAIN_SERVICE_PACKAGE)
-                    .check(ORDERING_CLASSES);
-        }
-    }
-
-    @Nested
     @DisplayName("Entrypoint layer")
     class EntrypointLayer {
 
@@ -309,52 +252,11 @@ class OrderingContextArchitectureTest {
                     .resideInAnyPackage(INFRASTRUCTURE_PACKAGE, APPLICATION_PORT_PACKAGE, APPLICATION_STORE_PACKAGE)
                     .check(ORDERING_CLASSES);
         }
-
-        @Test
-        @DisplayName("不同 entrypoint technology package 不得互相依賴")
-        void entrypointTechnologyPackagesDoNotDependOnEachOther() {
-            noClasses()
-                    .that()
-                    .resideInAPackage(REST_ENTRYPOINT_PACKAGE)
-                    .should()
-                    .dependOnClassesThat()
-                    .resideInAnyPackage(MESSAGING_ENTRYPOINT_PACKAGE, TEMPORAL_ENTRYPOINT_PACKAGE)
-                    .check(ORDERING_CLASSES);
-
-            noClasses()
-                    .that()
-                    .resideInAPackage(MESSAGING_ENTRYPOINT_PACKAGE)
-                    .should()
-                    .dependOnClassesThat()
-                    .resideInAnyPackage(REST_ENTRYPOINT_PACKAGE, TEMPORAL_ENTRYPOINT_PACKAGE)
-                    .check(ORDERING_CLASSES);
-
-            noClasses()
-                    .that()
-                    .resideInAPackage(TEMPORAL_ENTRYPOINT_PACKAGE)
-                    .should()
-                    .dependOnClassesThat()
-                    .resideInAnyPackage(REST_ENTRYPOINT_PACKAGE, MESSAGING_ENTRYPOINT_PACKAGE)
-                    .check(ORDERING_CLASSES);
-        }
     }
 
     @Nested
     @DisplayName("Infrastructure layer")
     class InfrastructureLayer {
-
-        @Test
-        @DisplayName("Messaging infrastructure 只能包含 IntegrationEventAdapter、Translator 或 Resolver")
-        void messagingInfrastructureContainsOnlyBoundaryRoles() {
-            classes()
-                    .that()
-                    .resideInAPackage(MESSAGING_INFRASTRUCTURE_PACKAGE)
-                    .and()
-                    .areTopLevelClasses()
-                    .should()
-                    .haveNameMatching(".*(IntegrationEventAdapter|Translator|Resolver)$")
-                    .check(ORDERING_CLASSES);
-        }
 
         @Test
         @DisplayName("Ordering outbound integration contracts 只能由 messaging infrastructure 使用")
@@ -365,18 +267,6 @@ class OrderingContextArchitectureTest {
                     .should()
                     .dependOnClassesThat()
                     .resideInAPackage(ORDERING_INTEGRATION_CONTRACT_PACKAGE)
-                    .check(ORDERING_CLASSES);
-        }
-
-        @Test
-        @DisplayName("Persistence infrastructure 不得依賴 messaging 或 integration contracts")
-        void persistenceInfrastructureDoesNotDependOnMessagingBoundaries() {
-            noClasses()
-                    .that()
-                    .resideInAPackage(PERSISTENCE_INFRASTRUCTURE_PACKAGE)
-                    .should()
-                    .dependOnClassesThat()
-                    .resideInAnyPackage(PROJECT_PACKAGE + ".messaging..", INTEGRATION_CONTRACT_PACKAGE)
                     .check(ORDERING_CLASSES);
         }
 
@@ -444,26 +334,6 @@ class OrderingContextArchitectureTest {
                     .should()
                     .dependOnClassesThat()
                     .resideInAnyPackage(JPA_REPOSITORY_PACKAGE, JPA_STORE_PACKAGE)
-                    .check(ORDERING_CLASSES);
-        }
-
-        @Test
-        @DisplayName("Persistence adapter 與 messaging adapter 不得互相依賴")
-        void persistenceAndMessagingAdaptersDoNotDependOnEachOther() {
-            noClasses()
-                    .that()
-                    .resideInAPackage(PERSISTENCE_INFRASTRUCTURE_PACKAGE)
-                    .should()
-                    .dependOnClassesThat()
-                    .resideInAPackage(MESSAGING_INFRASTRUCTURE_PACKAGE)
-                    .check(ORDERING_CLASSES);
-
-            noClasses()
-                    .that()
-                    .resideInAPackage(MESSAGING_INFRASTRUCTURE_PACKAGE)
-                    .should()
-                    .dependOnClassesThat()
-                    .resideInAPackage(PERSISTENCE_INFRASTRUCTURE_PACKAGE)
                     .check(ORDERING_CLASSES);
         }
     }

@@ -1,12 +1,15 @@
 package com.flowzati.archone.architecture;
 
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAPackage;
+import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAnyPackage;
+import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideOutsideOfPackage;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.simpleNameEndingWith;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.methods;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.slices;
 
+import com.tngtech.archunit.base.DescribedPredicate;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaMethod;
 import com.tngtech.archunit.core.domain.JavaModifier;
@@ -44,6 +47,10 @@ public final class BoundedContextArchitectureRules {
     public static final String INTEGRATION_EVENT_PUBLICATION =
             "com.flowzati.archone.messaging.events.IntegrationEventPublication";
     public static final String MESSAGE_PRODUCER = "com.flowzati.archone.messaging.api.MessageProducer";
+    public static final String MESSAGING_FRAMEWORK_PACKAGE = "com.flowzati.archone.messaging..";
+    public static final String FOUNDATION_PACKAGE = "com.flowzati.archone.foundation..";
+    /** archone-framework:domain-contract：domain 的前置條件與不變式檢查。 */
+    public static final String DOMAIN_CONTRACT_PACKAGE = "com.flowzati.archone.contract..";
 
     private static final Set<String> LAYERS =
             Set.of("domain", "application", "entrypoint", "infrastructure", "bootstrap");
@@ -93,18 +100,19 @@ public final class BoundedContextArchitectureRules {
         BoundedContextArchitectureRules rules = new BoundedContextArchitectureRules(basePackage);
         BoundedContextRoleRules roles = new BoundedContextRoleRules(basePackage);
         BoundedContextApplicationRules app = new BoundedContextApplicationRules(basePackage);
+        BoundedContextTechnologyRules tech = new BoundedContextTechnologyRules(basePackage);
         return List.of(
                 new SharedRule("BC-01", rules.domainDoesNotDependOnOuterLayers()),
                 new SharedRule("BC-02", rules.applicationDoesNotDependOnEntrypointsOrInfrastructure()),
                 new SharedRule("BC-03", rules.entrypointsDoNotDependOnInfrastructure()),
                 new SharedRule("BC-04", rules.infrastructureDoesNotDependOnEntrypoints()),
-                new SharedRule("BC-05", rules.businessCodeDoesNotDependOnIntegrationEventBoundary()),
+                new SharedRule("BC-05", rules.onlyMessagingBoundaryUsesIntegrationContracts()),
                 new SharedRule("BC-06", rules.onlyIntegrationEventAdaptersUseIntegrationEventPublisher()),
                 new SharedRule("BC-07", rules.noClassUsesMessageProducerDirectly()),
                 new SharedRule("BC-08", rules.integrationEventAdaptersImplementPublisherPortsAndPublish()),
                 new SharedRule("BC-09", rules.integrationEventAdaptersAreNotNamedAfterTransport()),
                 new SharedRule("BC-10", rules.translatorsArePureTransformations()),
-                new SharedRule("BC-11", rules.entrypointsDoNotPublishOutboundEvents()),
+                new SharedRule("BC-11", rules.onlyMessagingInfrastructureCreatesPublications()),
                 new SharedRule("BC-12", rules.publisherPortsReceiveOneCompleteEvent()),
                 new SharedRule("BC-13", rules.domainSubpackagesOfEachModuleAreFreeOfCycles()),
                 new SharedRule("BC-14", rules.modulesAreFreeOfCycles()),
@@ -143,7 +151,22 @@ public final class BoundedContextArchitectureRules {
                 new SharedRule("BC-47", roles.eventEntrypointsAreListeners()),
                 new SharedRule("BC-48", roles.applicationEventAdaptersImplementPublisherPorts()),
                 new SharedRule("BC-49", roles.applicationEventsAreHandledOnlyInEventEntrypoints()),
-                new SharedRule("BC-50", roles.applicationEventsArePublishedOnlyByEventAdapters()));
+                new SharedRule("BC-50", roles.applicationEventsArePublishedOnlyByEventAdapters()),
+                new SharedRule("BC-51", tech.persistenceFrameworksStayInPersistence()),
+                new SharedRule("BC-52", tech.webFrameworkStaysInRestAndApi()),
+                new SharedRule("BC-53", tech.schedulingStaysInScheduleEntrypoints()),
+                new SharedRule("BC-54", tech.temporalStaysInTemporalPackagesAndConfiguration()),
+                new SharedRule("BC-55", tech.transactionsAreDeclaredByUsecasesServicesAndPersistence()),
+                new SharedRule("BC-56", tech.eventConsumersAreConditionalConfigurations()),
+                new SharedRule("BC-57", roles.infrastructureClassesUseKnownRolePackages()),
+                new SharedRule("BC-58", roles.messagingInfrastructureHoldsAdaptersTranslatorsAndResolvers()),
+                new SharedRule("BC-59", roles.applicationDataAndPortRolesHaveTheirShape()),
+                new SharedRule("BC-60", roles.domainBuildingBlocksDependInOneDirection()),
+                new SharedRule("BC-61", roles.channelsAndInfrastructurePartsAreIndependent()),
+                new SharedRule("BC-62", tech.businessTimeComesFromBusinessClockOrEvents()),
+                new SharedRule("BC-63", tech.identifiersComeFromIdGenerator()),
+                new SharedRule("BC-64", roles.portsAndStoresAreImplementedByInfrastructure()),
+                new SharedRule("BC-65", tech.beansAreAssembledInConfiguration()));
     }
 
     /**
@@ -171,65 +194,62 @@ public final class BoundedContextArchitectureRules {
     }
 
     ArchRule domainDoesNotDependOnOuterLayers() {
-        return noClasses()
+        return classes()
                 .that()
                 .resideInAPackage(domain)
                 .should()
-                .dependOnClassesThat()
-                .resideInAnyPackage(application, entrypoint, infrastructure)
+                .onlyDependOnClassesThat(
+                        resideInAnyPackage("java..", FOUNDATION_PACKAGE, DOMAIN_CONTRACT_PACKAGE, domain))
                 .allowEmptyShould(true)
-                .as(describe("BC-01", "Domain 不得依賴 application、entrypoint 或 infrastructure"));
+                .as(describe("BC-01", "Domain 只能依賴 JDK（java.*）、foundation、domain-contract 與 domain"));
     }
 
     ArchRule applicationDoesNotDependOnEntrypointsOrInfrastructure() {
-        return noClasses()
+        return classes()
                 .that()
                 .resideInAPackage(application)
                 .should()
-                .dependOnClassesThat()
-                .resideInAnyPackage(entrypoint, infrastructure)
-                .as(describe("BC-02", "Application 不得依賴 entrypoint 或 infrastructure"));
+                .onlyDependOnClassesThat(outsideContextOr(application, domain))
+                .as(describe("BC-02", "Application 在 context 內只能依賴 application 與 domain"));
     }
 
     ArchRule entrypointsDoNotDependOnInfrastructure() {
-        return noClasses()
+        return classes()
                 .that()
                 .resideInAPackage(entrypoint)
                 .should()
-                .dependOnClassesThat()
-                .resideInAPackage(infrastructure)
+                .onlyDependOnClassesThat(outsideContextOr(entrypoint, application, domain, basePackage + ".api.."))
                 .allowEmptyShould(true)
-                .as(describe("BC-03", "Entrypoint 不得依賴 infrastructure"));
+                .as(describe("BC-03", "Entrypoint 在 context 內只能依賴 entrypoint、application、domain 與對外的 api"));
     }
 
     ArchRule infrastructureDoesNotDependOnEntrypoints() {
-        return noClasses()
+        return classes()
                 .that()
                 .resideInAPackage(infrastructure)
                 .should()
-                .dependOnClassesThat()
-                .resideInAPackage(entrypoint)
+                .onlyDependOnClassesThat(outsideContextOr(infrastructure, application, domain))
                 .allowEmptyShould(true)
-                .as(describe("BC-04", "Infrastructure 不得依賴 entrypoint"));
+                .as(describe("BC-04", "Infrastructure 在 context 內只能依賴 infrastructure、application 與 domain"));
     }
 
-    ArchRule businessCodeDoesNotDependOnIntegrationEventBoundary() {
+    ArchRule onlyMessagingBoundaryUsesIntegrationContracts() {
         return noClasses()
                 .that()
-                .resideInAnyPackage(domain, application)
+                .resideInAPackage(context)
+                .and()
+                .resideOutsideOfPackages(
+                        basePackage + "..entrypoint.messaging..",
+                        messagingInfrastructure,
+                        basePackage + "..bootstrap..")
                 .should()
                 .dependOnClassesThat()
-                .resideInAPackage(INTEGRATION_CONTRACT_PACKAGE)
-                .orShould()
-                .dependOnClassesThat()
-                .haveFullyQualifiedName(INTEGRATION_EVENT_PUBLISHER)
-                .orShould()
-                .dependOnClassesThat()
-                .haveFullyQualifiedName(INTEGRATION_EVENT_PUBLICATION)
+                .resideInAnyPackage(INTEGRATION_CONTRACT_PACKAGE, MESSAGING_FRAMEWORK_PACKAGE)
+                .allowEmptyShould(true)
                 .as(describe(
                         "BC-05",
-                        "Domain 與 application 不得依賴 versioned integration contract、"
-                                + "IntegrationEventPublication 或 IntegrationEventPublisher"));
+                        "只有 entrypoint.messaging、infrastructure.messaging 與 bootstrap 可以使用 versioned integration "
+                                + "contract 與 messaging 框架"));
     }
 
     ArchRule onlyIntegrationEventAdaptersUseIntegrationEventPublisher() {
@@ -289,43 +309,32 @@ public final class BoundedContextArchitectureRules {
     }
 
     ArchRule translatorsArePureTransformations() {
-        return noClasses()
+        return classes()
                 .that()
                 .resideInAPackage(messagingInfrastructure)
                 .and()
                 .haveSimpleNameEndingWith("Translator")
                 .should()
-                .dependOnClassesThat()
-                .haveFullyQualifiedName(INTEGRATION_EVENT_PUBLISHER)
-                .orShould()
-                .dependOnClassesThat()
-                .haveFullyQualifiedName(MESSAGE_PRODUCER)
-                .orShould()
-                .dependOnClassesThat()
-                .resideInAnyPackage(
-                        applicationStore,
-                        persistenceInfrastructure,
-                        "org.springframework.jdbc..",
-                        "org.springframework.data..",
-                        "jakarta.persistence..")
+                .onlyDependOnClassesThat(outsideContextOr(
+                        basePackage + "..application.event..", basePackage + "..application.enums..", domain))
                 .allowEmptyShould(true)
-                .as(describe("BC-10", "*Translator 必須是純轉換：不得發布、不得查詢或寫入資料庫"));
+                .as(describe(
+                        "BC-10", "*Translator 必須是純轉換：在 context 內只能依賴 application.event、application.enums 與 domain"));
     }
 
-    ArchRule entrypointsDoNotPublishOutboundEvents() {
+    ArchRule onlyMessagingInfrastructureCreatesPublications() {
         return noClasses()
                 .that()
-                .resideInAPackage(entrypoint)
+                .resideInAPackage(context)
+                .and()
+                .resideOutsideOfPackage(messagingInfrastructure)
                 .should()
                 .dependOnClassesThat()
-                .haveFullyQualifiedName(INTEGRATION_EVENT_PUBLISHER)
-                .orShould()
-                .dependOnClassesThat()
                 .haveFullyQualifiedName(INTEGRATION_EVENT_PUBLICATION)
-                .orShould()
-                .dependOnClassesThat(resideInAPackage(applicationPort).and(simpleNameEndingWith("Publisher")))
-                .allowEmptyShould(true)
-                .as(describe("BC-11", "Entrypoint（含 Consumer）不得自行發布 outbound event，必須交給 Usecase"));
+                .as(describe(
+                        "BC-11",
+                        "只有 infrastructure.messaging 可以建立 IntegrationEventPublication；對外事件一律由 Usecase 經 "
+                                + "Publisher port 交給 Integration Event Adapter"));
     }
 
     ArchRule publisherPortsReceiveOneCompleteEvent() {
@@ -339,9 +348,11 @@ public final class BoundedContextArchitectureRules {
                 .and()
                 .areDeclaredInClassesThat()
                 .areInterfaces()
-                .should(receiveExactlyOneParameter())
+                .should(receiveExactlyOneApplicationEvent())
                 .allowEmptyShould(true)
-                .as(describe("BC-12", "application.port 的 *Publisher 每個 method 只能接收一個完整 Application Event"));
+                .as(describe(
+                        "BC-12",
+                        "application.port 的 *Publisher 每個 method 只能接收一個 application.event 的完整 Application Event"));
     }
 
     ArchRule domainSubpackagesOfEachModuleAreFreeOfCycles() {
@@ -417,8 +428,12 @@ public final class BoundedContextArchitectureRules {
                                 + "或位於 context 最上層的 api（對外公開模組）"));
     }
 
-    private static ArchCondition<JavaMethod> receiveExactlyOneParameter() {
-        return new ArchCondition<>("receive exactly one parameter") {
+    private DescribedPredicate<JavaClass> outsideContextOr(String... allowedPackages) {
+        return resideOutsideOfPackage(context).or(resideInAnyPackage(allowedPackages));
+    }
+
+    private ArchCondition<JavaMethod> receiveExactlyOneApplicationEvent() {
+        return new ArchCondition<>("receive exactly one application.event parameter") {
             @Override
             public void check(JavaMethod method, ConditionEvents events) {
                 if (method.getModifiers().contains(JavaModifier.SYNTHETIC)
@@ -431,6 +446,17 @@ public final class BoundedContextArchitectureRules {
                             method,
                             method.getFullName() + " receives " + parameters.size()
                                     + " parameters; exactly one complete Application Event is required"));
+                    return;
+                }
+                String parameterPackage = parameters.getFirst().getPackageName();
+                if (!parameterPackage.startsWith(basePackage + ".")
+                        || !(parameterPackage.endsWith(".application.event")
+                                || parameterPackage.contains(".application.event."))) {
+                    events.add(SimpleConditionEvent.violated(
+                            method,
+                            method.getFullName() + " receives "
+                                    + parameters.getFirst().getName()
+                                    + "; publish an application.event Application Event, not a Result or payload"));
                 }
             }
         };
