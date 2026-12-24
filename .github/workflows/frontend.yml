@@ -1,0 +1,35 @@
+# 前端檢查：型別、測試與正式打包。
+# 與後端流程分開，前端改壞時有獨立且快速的失敗訊號。
+name: Frontend
+
+# main 的 push 與所有 pull request 都會觸發。
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# 只需要讀取原始碼。
+permissions:
+  contents: read
+
+jobs:
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+      # Node 版本與 docker/compose.demo.yml 的前端容器相同。
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install dependencies
+        run: npm ci
+      - name: Tests
+        run: npm test
+      # build 會先執行 tsc --noEmit，不必另外跑型別檢查。
+      - name: Type check and production build
+        run: npm run build

@@ -7,6 +7,7 @@ name: Security
 
 on:
   push:
+    branches: [main]
   pull_request:
   # 每週一 02:00 UTC：程式碼沒變時，新公布的漏洞也要能被發現。
   schedule:
