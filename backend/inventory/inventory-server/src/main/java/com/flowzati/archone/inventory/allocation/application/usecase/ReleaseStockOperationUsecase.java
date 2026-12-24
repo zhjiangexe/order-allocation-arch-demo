@@ -5,9 +5,9 @@ import com.flowzati.archone.inventory.allocation.application.service.StockOperat
 import com.flowzati.archone.inventory.movement.application.event.StockOperationLifecycleChanged;
 import com.flowzati.archone.inventory.movement.application.event.StockOperationLifecycleSnapshot;
 import com.flowzati.archone.inventory.movement.application.port.StockOperationLifecycleChangedPublisher;
-import jakarta.transaction.Transactional;
 import java.util.Optional;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 /** 釋放一張作業目前的預留（保留作業與 move 的身分），並發布「已釋放」。 */
 @Service

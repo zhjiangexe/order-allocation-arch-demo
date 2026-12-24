@@ -16,12 +16,12 @@ import com.flowzati.archone.inventory.movement.domain.aggregate.StockOperation;
 import com.flowzati.archone.inventory.movement.domain.enums.MoveState;
 import com.flowzati.archone.inventory.movement.domain.enums.StockOperationState;
 import com.flowzati.archone.inventory.movement.domain.valueobject.StockOperationSource;
-import jakarta.transaction.Transactional;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 /** Completes one canonical outbound operation and publishes its single completion fact atomically. */
 @Service

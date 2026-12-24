@@ -6,8 +6,8 @@ import com.flowzati.archone.ordering.application.port.OrderCancelledPublisher;
 import com.flowzati.archone.ordering.application.store.OrderStore;
 import com.flowzati.archone.ordering.domain.aggregate.Order;
 import com.flowzati.archone.ordering.domain.enums.OrderCancellationOutcome;
-import jakarta.transaction.Transactional;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * 取消一張訂單。

@@ -18,11 +18,12 @@ import com.flowzati.archone.inventory.movement.domain.aggregate.StockOperationCa
 import com.flowzati.archone.inventory.movement.domain.enums.MoveState;
 import com.flowzati.archone.inventory.movement.domain.enums.StockOperationCancellationState;
 import com.flowzati.archone.inventory.movement.domain.enums.StockOperationState;
-import jakarta.transaction.Transactional;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 /** Durable local transactions for an externally confirmed stock-operation cancellation. */
 @Component
@@ -50,7 +51,7 @@ public class StockOperationCancellationService {
         this.lifecyclePublisher = lifecyclePublisher;
     }
 
-    @Transactional(Transactional.TxType.REQUIRES_NEW)
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public StockOperationCancellationPreparation prepare(
             UUID stockOperationId, UUID cancellationOperationId, Instant now) {
         StockOperationComposite operationComposite = loadOperationCompositeForUpdate(stockOperationId);
@@ -99,7 +100,7 @@ public class StockOperationCancellationService {
                 new StockOperationCancellationCheckpoint(cancellation.state()));
     }
 
-    @Transactional(Transactional.TxType.REQUIRES_NEW)
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public StockOperationCancellationCheckpoint confirmWarehouseCancellation(
             UUID stockOperationId, UUID cancellationOperationId, Instant now) {
         StockOperationCancellation cancellation = stockOperationCancellationStore
@@ -112,7 +113,7 @@ public class StockOperationCancellationService {
         return new StockOperationCancellationCheckpoint(cancellation.state());
     }
 
-    @Transactional(Transactional.TxType.REQUIRES_NEW)
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public StockOperationCancellationStatus complete(UUID stockOperationId, UUID cancellationOperationId, Instant now) {
         StockOperationCancellation cancellation = stockOperationCancellationStore
                 .find(stockOperationId, cancellationOperationId)

@@ -6,9 +6,9 @@ import com.flowzati.archone.inventory.allocation.application.store.OrderStockMov
 import com.flowzati.archone.inventory.movement.application.invocation.RegisterStockOperationCommand;
 import com.flowzati.archone.inventory.movement.application.result.StockOperationRegistrationResult;
 import com.flowzati.archone.inventory.movement.application.service.StockOperationRegistrationService;
-import jakarta.transaction.Transactional;
 import java.util.Optional;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * 訂單首次配貨的 application 入口。

@@ -3,9 +3,9 @@ package com.flowzati.archone.inventory.allocation.application.usecase;
 import com.flowzati.archone.inventory.allocation.application.invocation.AssignNextPendingStockOperationCommand;
 import com.flowzati.archone.inventory.allocation.application.result.StockOperationAssignmentResult;
 import com.flowzati.archone.inventory.allocation.application.service.StockOperationAssignmentCoordinator;
-import jakarta.transaction.Transactional;
 import java.util.Optional;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 /** 單次補配的交易入口，供庫存增加事件與定時掃描共用。 */
 @Service

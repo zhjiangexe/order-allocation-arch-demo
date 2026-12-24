@@ -9,10 +9,10 @@ import com.flowzati.archone.inventory.balance.application.store.StockReceiptRequ
 import com.flowzati.archone.inventory.balance.domain.valueobject.ReceivingBatchIdentity;
 import com.flowzati.archone.inventory.movement.application.service.InboundReceiptRegistrationService;
 import com.flowzati.archone.inventory.movement.domain.aggregate.StockMove;
-import jakarta.transaction.Transactional;
 import java.time.Instant;
 import java.util.List;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * 同步確認一段式收貨。
