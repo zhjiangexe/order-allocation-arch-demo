@@ -1,5 +1,6 @@
 package com.flowzati.archone.wms.receiving.infrastructure.persistence.jpa.model;
 
+import com.flowzati.archone.foundation.identity.IdGenerator;
 import com.flowzati.archone.wms.receiving.domain.valueobject.InboundLine;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -23,7 +24,7 @@ public class InboundLineEntity {
     protected InboundLineEntity() {}
 
     InboundLineEntity(InboundLine line) {
-        this.id = UUID.randomUUID();
+        this.id = IdGenerator.nextId();
         this.skuCode = line.skuCode();
         this.expectedQuantity = line.expectedQuantity();
     }
