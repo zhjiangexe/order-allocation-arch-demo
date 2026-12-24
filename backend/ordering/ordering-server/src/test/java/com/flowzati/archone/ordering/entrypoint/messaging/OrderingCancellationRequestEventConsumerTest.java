@@ -20,12 +20,14 @@ class OrderingCancellationRequestEventConsumerTest {
         OrderCancellationResolvedPublisher publisher = mock(OrderCancellationResolvedPublisher.class);
         UUID requestId = UUID.randomUUID();
         UUID orderId = UUID.randomUUID();
-        CancelOrderCommand command = new CancelOrderCommand(requestId, orderId, Instant.now(), "customer request");
+        Instant cancelledAt = Instant.parse("2026-11-26T10:00:00Z");
+        CancelOrderCommand command = new CancelOrderCommand(requestId, orderId, cancelledAt, "customer request");
         org.mockito.Mockito.when(cancel.cancel(command)).thenReturn(OrderCancellationOutcome.CANCELLED);
 
         new CompleteOrderCancellationRequestUsecase(cancel, publisher).complete(command);
 
         verify(publisher)
-                .publish(new OrderCancellationResolved(requestId, orderId, OrderCancellationOutcome.CANCELLED));
+                .publish(new OrderCancellationResolved(
+                        requestId, orderId, OrderCancellationOutcome.CANCELLED, cancelledAt));
     }
 }

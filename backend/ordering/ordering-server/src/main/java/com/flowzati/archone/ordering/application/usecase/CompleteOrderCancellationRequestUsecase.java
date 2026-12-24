@@ -26,6 +26,7 @@ public class CompleteOrderCancellationRequestUsecase {
     @Transactional
     public void complete(CancelOrderCommand command) {
         var status = cancelOrder.cancel(command);
-        publisher.publish(new OrderCancellationResolved(command.requestId(), command.orderId(), status));
+        publisher.publish(
+                new OrderCancellationResolved(command.requestId(), command.orderId(), status, command.cancelledAt()));
     }
 }

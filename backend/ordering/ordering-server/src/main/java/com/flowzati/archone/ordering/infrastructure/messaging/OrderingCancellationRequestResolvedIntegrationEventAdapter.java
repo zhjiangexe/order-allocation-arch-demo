@@ -9,7 +9,6 @@ import com.flowzati.archone.messaging.events.IntegrationEventPublisher;
 import com.flowzati.archone.messaging.events.PublicationTarget;
 import com.flowzati.archone.ordering.application.event.OrderCancellationResolved;
 import com.flowzati.archone.ordering.application.port.OrderCancellationResolvedPublisher;
-import java.time.Instant;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
@@ -40,6 +39,6 @@ public class OrderingCancellationRequestResolvedIntegrationEventAdapter implemen
                 new PublicationTarget(
                         CancellationEventDestinations.ORDERING_CANCELLATION_RESULTS,
                         event.orderId().toString()),
-                Instant.now());
+                event.resolvedAt());
     }
 }
