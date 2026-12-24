@@ -34,3 +34,6 @@
   以 ArchUnit 強制驗證。每條規則有編號（`BC-xx`），理由與正確做法見該模組的 `README.md`。每個 bounded context
   以 `*SharedBoundaryArchitectureTest` 套用；新增 bounded context 時一併加上這個測試（monolith 的
   `BoundedContextArchitectureTest` 也會自動找出新 context 並檢查）。
+- 被架構測試擋住時，依 `backend/archone-framework/architecture-rules/README.md` 的「被規則擋住時」判斷：先改程式；確定需要放寬規則時，停下來說明理由，交給人決定，不得排除類別、放寬條件或停用測試。
+- 架構規則與排版的快速檢查：`./scripts/verify-architecture.sh`（約 20 秒）；pre-push hook 與 CI 都使用它。新 clone 執行
+  `git config core.hooksPath .githooks` 啟用 hook。

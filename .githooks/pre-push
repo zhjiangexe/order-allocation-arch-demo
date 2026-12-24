@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# 推送前跑架構規則與排版檢查；沒過就不推。只在這次推送包含 backend/ 的變更時執行。
+# 啟用：git config core.hooksPath .githooks　　單次跳過：git push --no-verify
+
+set -euo pipefail
+
+REPOSITORY_ROOT="$(git rev-parse --show-toplevel)"
+ZERO_SHA="0000000000000000000000000000000000000000"
+backend_changed=false
+
+while read -r local_ref local_sha remote_ref remote_sha; do
+    if [ "$local_sha" = "$ZERO_SHA" ]; then
+        continue # 刪除遠端分支，沒有新程式碼
+    fi
+    if [ "$remote_sha" = "$ZERO_SHA" ]; then
+        base="$(git merge-base "$local_sha" origin/main 2>/dev/null || true)"
+    else
+        base="$remote_sha"
+    fi
+    if [ -z "$base" ] || ! git diff --quiet "$base" "$local_sha" -- backend/; then
+        backend_changed=true
+    fi
+done
+
+if [ "$backend_changed" = false ]; then
+    exit 0
+fi
+
+echo "pre-push: 執行架構規則與排版檢查（scripts/verify-architecture.sh）"
+"$REPOSITORY_ROOT/scripts/verify-architecture.sh"

@@ -64,4 +64,21 @@ subprojects {
     tasks.named('check') {
         dependsOn tasks.named('spotlessCheck')
     }
+
+    // 只跑架構規則：各模組的 *ArchitectureTest，以及 architecture-rules 模組本身的規則與 fixture 測試。
+    // 從 backend 根目錄執行 `./gradlew architectureTest` 會跑所有模組；pre-push hook 與 CI 都經過
+    // scripts/verify-architecture.sh 呼叫它。build 仍然會在 test 階段跑同一批測試。
+    tasks.register('architectureTest', Test) {
+        description = 'Runs the shared and context-specific ArchUnit architecture tests only.'
+        group = 'verification'
+        testClassesDirs = sourceSets.test.output.classesDirs
+        classpath = sourceSets.test.runtimeClasspath
+        filter {
+            if (project.path != ':archone-framework:architecture-rules') {
+                includeTestsMatching '*ArchitectureTest'
+            }
+            failOnNoMatchingTests = false
+        }
+        failOnNoDiscoveredTests = false
+    }
 }

@@ -24,6 +24,9 @@ jobs:
       # 驗證 database/ 下的獨立 migration 可以從空資料庫套用，且預期該失敗的檢查確實會失敗。
       - name: Verify standalone migrations and failure gates
         run: ./scripts/verify-migrations.sh
+      # 先跑架構規則與排版（與 pre-push hook 同一支腳本），違規時幾十秒內失敗，不必等完整 build。
+      - name: Architecture rules and formatting
+        run: ./scripts/verify-architecture.sh
       # build 會連帶執行 spotlessCheck、unit test 與各 deployment 的 SIT（以 Testcontainers 啟動 PostgreSQL、Kafka）。
       - name: Build, unit tests and database/service integration tests
         working-directory: backend
