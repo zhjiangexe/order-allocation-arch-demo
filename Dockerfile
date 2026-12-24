@@ -21,10 +21,12 @@ LABEL org.opencontainers.image.title="archone-monolith" \
       org.opencontainers.image.version="${APP_VERSION}"
 
 # upgrade 帶入基底映像檔發布後才修正的作業系統套件漏洞。
+# pebble 是 Ubuntu 基底映像檔附的服務管理程式, 不屬於任何 apt 套件, upgrade 修不到它的漏洞; 本映像檔不使用, 直接移除。
 RUN apt-get update \
     && apt-get upgrade --yes \
     && apt-get install --yes --no-install-recommends curl \
     && rm -rf /var/lib/apt/lists/* \
+    && rm -f /usr/bin/pebble \
     && groupadd --gid 10001 archone \
     && useradd --uid 10001 --gid archone --home-dir /app --create-home archone
 
