@@ -2,6 +2,7 @@ import { useOwnerSession } from '../owner/OwnerSession';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 
+import { usePermissions } from '../auth/AuthGate';
 import { ApiError, listRecentOrders, placeOrder } from '../api/client';
 import type { OrderView, PlaceOrderCommand } from '../api/types';
 import { ActionState } from '../components/ActionState';
@@ -25,6 +26,7 @@ const initialPlacement: Placement = { state: 'idle', command: null, message: '',
 
 export function OrdersPage() {
   const selectedOwnerId = useOwnerSession()?.owner?.ownerId;
+  const permissions = usePermissions();
   const catalog = useCatalog();
   const orderFormId = useId();
   const listOrders = useCallback((limit: number) => listRecentOrders(limit, undefined, selectedOwnerId)
@@ -78,13 +80,13 @@ export function OrdersPage() {
   return <div className={styles.page}>
     <section className={styles.section}>
       <div className={styles.toolbar}>
-      <button type="button" onClick={() => {
+      {permissions.placeOrder ? <button type="button" onClick={() => {
         if (placement.state === 'success') {
           setPlacement(initialPlacement);
           setFormKey(key => key + 1);
         }
         setFormOpen(true);
-      }}>{placement.state === 'uncertain' ? '繼續確認訂單' : '新建訂單'}</button>
+      }}>{placement.state === 'uncertain' ? '繼續確認訂單' : '新建訂單'}</button> : null}
       <button type="button" onClick={() => void loadOrders(LIST_LIMIT)}
         disabled={orders.state.status === 'pending'}>重新整理</button>
       </div>

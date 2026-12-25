@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import * as client from '../api/client';
 import { Catalog } from '../api/catalog';
 import type { StockOperationView } from '../api/types';
+import { AsWarehouseStaff } from '../test/asWarehouseStaff';
 import samples from '../test/fixtures/fulfillment.json';
 import { AllocationsPage } from './AllocationsPage';
 
@@ -23,7 +24,7 @@ const row = (): StockOperationView => {
   return data;
 };
 function Probe() { const location = useLocation(); return <output data-testid="url">{location.pathname}{location.search}</output>; }
-const mount = (url = '/allocations') => render(<MemoryRouter initialEntries={[url]}><AllocationsPage /><Probe /></MemoryRouter>);
+const mount = (url = '/allocations') => render(<MemoryRouter initialEntries={[url]}><AllocationsPage /><Probe /></MemoryRouter>, { wrapper: AsWarehouseStaff });
 beforeEach(() => {
   vi.spyOn(client, 'listConfirmedStockOperations').mockResolvedValue([row()]);
   vi.spyOn(client, 'getOrderFulfillment').mockResolvedValue(samples.events);
@@ -125,7 +126,7 @@ it('scopes the queue to the current owner before applying facility and source fi
   other.operation.ownerId = '00000000-0000-0000-0000-000000000099';
   other.source.type = 'TRANSFER';
   vi.mocked(client.listConfirmedStockOperations).mockResolvedValue([row(), other]);
-  render(<MemoryRouter><OwnerSessionContext.Provider value={{ owners: catalog.owners, owner: catalog.owners[0]!, loading: false, error: null, retry: () => {} }}><AllocationsPage /></OwnerSessionContext.Provider></MemoryRouter>);
+  render(<MemoryRouter><OwnerSessionContext.Provider value={{ owners: catalog.owners, owner: catalog.owners[0]!, loading: false, error: null, retry: () => {} }}><AllocationsPage /></OwnerSessionContext.Provider></MemoryRouter>, { wrapper: AsWarehouseStaff });
   await screen.findByText('已載入 1 筆，符合篩選 1 筆。');
   expect(client.listConfirmedStockOperations).toHaveBeenCalledWith(200, expect.any(AbortSignal), order.ownerId);
   expect(screen.queryByLabelText('貨主')).not.toBeInTheDocument();

@@ -1,6 +1,6 @@
 import { Navigate, Route, Routes, useLocation } from 'react-router';
 
-import { AuthGate } from './auth/AuthGate';
+import { AuthGate, usePermissions } from './auth/AuthGate';
 import { OwnerSessionProvider, useOwnerSession } from './owner/OwnerSession';
 import { AppHeader } from './components/AppHeader';
 import { AllocationsPage } from './pages/AllocationsPage';
@@ -19,11 +19,12 @@ export function App() {
 function Workspace() {
   const session = useOwnerSession()!;
   const location = useLocation();
+  const { viewDeadLetters } = usePermissions();
   return (
     <>
       <AppHeader />
       <main key={session.owner?.ownerId ?? 'no-owner'}>
-        {location.pathname === '/dead-letters' ? <DeadLettersPage /> : session.loading ? <p>載入貨主中…</p> : session.error ? <p role="alert">貨主載入失敗：{session.error} <button onClick={session.retry}>重試</button></p>
+        {viewDeadLetters && location.pathname === '/dead-letters' ? <DeadLettersPage /> : session.loading ? <p>載入貨主中…</p> : session.error ? <p role="alert">貨主載入失敗：{session.error} <button onClick={session.retry}>重試</button></p>
           : !session.owner ? <p>目前沒有可用的貨主。</p> : <Routes>
           <Route path="/" element={<Navigate to="/orders" replace />} />
           <Route path="/orders" element={<OrdersPage />} />

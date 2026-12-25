@@ -3,6 +3,7 @@ import { MemoryRouter, useLocation } from 'react-router';
 import { beforeEach, afterEach, expect, it, vi } from 'vitest';
 import { Catalog } from '../api/catalog';
 import * as client from '../api/client';
+import { AsWarehouseStaff } from '../test/asWarehouseStaff';
 import samples from '../test/fixtures/fulfillment.json';
 import { FulfillmentDetails, FulfillmentDrawerRoute } from './FulfillmentDrawer';
 
@@ -18,7 +19,7 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks());
 
 it.each(['events', 'temporal'] as const)('renders %s evidence without polling', mode => {
-  render(<MemoryRouter><FulfillmentDetails data={samples[mode]} catalog={catalog} list={list} /></MemoryRouter>);
+  render(<MemoryRouter><FulfillmentDetails data={samples[mode]} catalog={catalog} list={list} /></MemoryRouter>, { wrapper: AsWarehouseStaff });
   expect(screen.getByText(mode === 'events' ? '事件驅動' : 'Temporal')).toBeVisible();
   expect(screen.getByText('庫存作業與分配批次')).toBeVisible();
   expect(screen.getByText(samples[mode].stockOperation.moves[0]!.batches[0]!.stockQuantId)).toBeVisible();
@@ -32,7 +33,7 @@ it.each(['events', 'temporal'] as const)('renders %s evidence without polling', 
 });
 it('renders empty allocation and NOT_FOUND without calling it Events', () => {
   render(<MemoryRouter><FulfillmentDetails data={{ ...samples.temporal, stockOperation: null,
-    shipments: [], temporalWorkflow: null, workflowQueryStatus: 'NOT_FOUND' }} catalog={catalog} list={list} /></MemoryRouter>);
+    shipments: [], temporalWorkflow: null, workflowQueryStatus: 'NOT_FOUND' }} catalog={catalog} list={list} /></MemoryRouter>, { wrapper: AsWarehouseStaff });
   expect(screen.getByText('尚無庫存作業或分配資料。')).toBeVisible();
   expect(screen.getByText('尚未建立出貨作業。')).toBeVisible();
   fireEvent.click(screen.getByText('流程協調技術資訊'));
@@ -46,7 +47,7 @@ it.each(['/orders', '/allocations'])('deep link on %s closes with filters and re
   document.body.append(trigger); trigger.focus();
   render(<MemoryRouter initialEntries={[`${page}?sku=TEA&orderId=${samples.events.order.orderId}`]}>
     <FulfillmentDrawerRoute catalog={catalog} /><LocationProbe />
-  </MemoryRouter>);
+  </MemoryRouter>, { wrapper: AsWarehouseStaff });
   await screen.findByText('履約完成');
   expect(screen.getByRole('button', { name: '關閉詳情' })).toHaveFocus();
   fireEvent(screen.getByRole('dialog'), new Event('cancel', { bubbles: true, cancelable: true }));
@@ -58,7 +59,7 @@ it('close aborts an in-flight query; 404 is visible and retryable', async () => 
   const get = vi.spyOn(client, 'getOrderFulfillment').mockRejectedValue(new client.ApiError(404, 'Order not found'));
   render(<MemoryRouter initialEntries={[`/orders?orderId=${samples.events.order.orderId}`]}>
     <FulfillmentDrawerRoute catalog={catalog} />
-  </MemoryRouter>);
+  </MemoryRouter>, { wrapper: AsWarehouseStaff });
   expect(await screen.findByRole('alert')).toHaveTextContent('找不到此訂單');
   get.mockImplementation(() => new Promise(() => {}));
   fireEvent.click(screen.getByRole('button', { name: '重新查詢履約' }));
@@ -69,13 +70,13 @@ it('close aborts an in-flight query; 404 is visible and retryable', async () => 
 });
 it('invalid deep link does not request the backend', () => {
   const get = vi.spyOn(client, 'getOrderFulfillment');
-  render(<MemoryRouter initialEntries={['/orders?orderId=invalid']}><FulfillmentDrawerRoute catalog={catalog} /></MemoryRouter>);
+  render(<MemoryRouter initialEntries={['/orders?orderId=invalid']}><FulfillmentDrawerRoute catalog={catalog} /></MemoryRouter>, { wrapper: AsWarehouseStaff });
   expect(screen.getByRole('alert')).toHaveTextContent('訂單 ID 格式無效');
   expect(get).not.toHaveBeenCalled();
 });
 it('refresh failure retains prior detail and exposes stale error', async () => {
   const get = vi.spyOn(client, 'getOrderFulfillment').mockResolvedValue(samples.events);
-  render(<MemoryRouter initialEntries={[`/orders?orderId=${samples.events.order.orderId}`]}><FulfillmentDrawerRoute catalog={catalog} /></MemoryRouter>);
+  render(<MemoryRouter initialEntries={[`/orders?orderId=${samples.events.order.orderId}`]}><FulfillmentDrawerRoute catalog={catalog} /></MemoryRouter>, { wrapper: AsWarehouseStaff });
   await screen.findByText('履約完成');
   get.mockRejectedValue(new Error('HTTP 503'));
   await act(async () => fireEvent.click(screen.getByRole('button', { name: '重新查詢履約' })));
@@ -87,7 +88,7 @@ it('copies correlation IDs and reports clipboard failure', async () => {
   const copy = vi.fn().mockResolvedValue(undefined);
   Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: copy } });
   vi.spyOn(client, 'getOrderFulfillment').mockResolvedValue(samples.events);
-  render(<MemoryRouter initialEntries={[`/orders?orderId=${samples.events.order.orderId}`]}><FulfillmentDrawerRoute catalog={catalog} /></MemoryRouter>);
+  render(<MemoryRouter initialEntries={[`/orders?orderId=${samples.events.order.orderId}`]}><FulfillmentDrawerRoute catalog={catalog} /></MemoryRouter>, { wrapper: AsWarehouseStaff });
   await screen.findByText('履約完成');
   await act(async () => fireEvent.click(screen.getByRole('button', { name: '複製 IDs' })));
   expect(copy).toHaveBeenCalledWith(expect.stringContaining(samples.events.shipments[0]!.shipmentId));
@@ -103,7 +104,7 @@ it('each line builds a safe stock navigation context only with matching catalog 
     locations: [{ facilityId: order.facilityId, locationId: samples.events.stockOperation.operation.fromLocationId, code: 'L', name: 'Location' }],
     skus: [{ skuId: 'sku', ownerId: order.ownerId, skuCode: order.lines[0]!.skuCode, productCode: 'P', productName: 'Product', specName: 'Spec', weightGram: 1 }],
   }]);
-  const { rerender } = render(<MemoryRouter><FulfillmentDetails data={samples.events} catalog={stockCatalog} list={list} /></MemoryRouter>);
+  const { rerender } = render(<MemoryRouter><FulfillmentDetails data={samples.events} catalog={stockCatalog} list={list} /></MemoryRouter>, { wrapper: AsWarehouseStaff });
   const link = screen.getByRole('link', { name: '前往庫存補貨' });
   expect(link).toHaveAttribute('href', expect.stringContaining(`returnOrderId=${order.orderId}`));
   const wrong = structuredClone(samples.events);
@@ -117,7 +118,7 @@ it('links Temporal workflows using configured UI and namespace even when query i
   vi.stubEnv('VITE_TEMPORAL_NAMESPACE', 'allocation-dev');
   try {
     const { rerender } = render(<MemoryRouter><FulfillmentDetails data={{ ...samples.temporal,
-      temporalWorkflow: null, workflowQueryStatus: 'UNAVAILABLE' }} catalog={catalog} list={list} /></MemoryRouter>);
+      temporalWorkflow: null, workflowQueryStatus: 'UNAVAILABLE' }} catalog={catalog} list={list} /></MemoryRouter>, { wrapper: AsWarehouseStaff });
   const link = screen.getByRole('link', { name: '在 Temporal UI 查看工作流程（新分頁）' });
     expect(link).toHaveAttribute('href', `https://temporal.example.test/ui/namespaces/allocation-dev/workflows/${encodeURIComponent(`order-fulfillment/${samples.temporal.order.orderId}`)}`);
     expect(link).toHaveAttribute('target', '_blank');
@@ -133,7 +134,7 @@ it('outside click closes the drawer and aborts tracking; inside whitespace stays
   const get = vi.spyOn(client, 'getOrderFulfillment').mockImplementation(() => new Promise(() => {}));
   render(<MemoryRouter initialEntries={[`/orders?sku=TEA&orderId=${samples.events.order.orderId}`]}>
     <FulfillmentDrawerRoute catalog={catalog} /><LocationProbe />
-  </MemoryRouter>);
+  </MemoryRouter>, { wrapper: AsWarehouseStaff });
   const drawer = screen.getByRole('dialog');
   vi.spyOn(drawer, 'getBoundingClientRect').mockReturnValue({ left: 400, right: 1000, top: 0, bottom: 800 } as DOMRect);
   fireEvent.click(drawer, { clientX: 500, clientY: 200 });
@@ -151,7 +152,7 @@ it('keeps the same business status when Temporal query is unavailable, with diag
     orchestrationMode: 'temporal', workflowQueryStatus: 'UNAVAILABLE', temporalWorkflow: null });
   render(<MemoryRouter initialEntries={[`/orders?orderId=${samples.events.order.orderId}`]}>
     <FulfillmentDrawerRoute catalog={catalog} />
-  </MemoryRouter>);
+  </MemoryRouter>, { wrapper: AsWarehouseStaff });
   await screen.findByText(samples.events.order.externalOrderNo);
   expect(screen.getByLabelText(/FULFILLED，.*目前狀態/)).toHaveAttribute('aria-current', 'step');
   expect(screen.getByText('自動追蹤已停止')).toBeVisible();
@@ -167,7 +168,7 @@ it('shows the Temporal shortcut next to tracking only for a confirmed Workflow',
   const open = vi.spyOn(window, 'open').mockReturnValue(null);
   render(<MemoryRouter initialEntries={[`/orders?orderId=${samples.temporal.order.orderId}`]}>
     <FulfillmentDrawerRoute catalog={catalog} />
-  </MemoryRouter>);
+  </MemoryRouter>, { wrapper: AsWarehouseStaff });
   const button = await screen.findByRole('button', { name: 'Temporal' });
   expect(button.previousElementSibling).toHaveTextContent('自動追蹤');
   fireEvent.click(button);

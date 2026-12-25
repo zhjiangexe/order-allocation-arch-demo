@@ -2,6 +2,7 @@ import { useOwnerSession } from '../owner/OwnerSession';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useBlocker, useLocation } from 'react-router';
 
+import { usePermissions } from '../auth/AuthGate';
 import type { Catalog } from '../api/catalog';
 import { getStockInLocation, confirmStockReceipt } from '../api/client';
 import { facilityStockLines, type StockLine } from '../api/stockLines';
@@ -16,6 +17,7 @@ import styles from './OrdersPage.module.css';
 
 export function StockPage() {
   const selectedOwnerId = useOwnerSession()?.owner?.ownerId;
+  const { receiveStock } = usePermissions();
   const { search } = useLocation();
   const { catalog, loading, error } = useCatalogState();
   const context = parseReceiptContext(search);
@@ -31,7 +33,7 @@ export function StockPage() {
   });
 
   return <div className={styles.page}><section className={styles.section}>
-    <h2 className={styles.sectionHeading}>庫存與收貨確認</h2>
+    <h2 className={styles.sectionHeading}>{receiveStock ? '庫存與收貨確認' : '庫存'}</h2>
     {loading ? <p role="status">載入主檔中…</p> : error ? <p role="alert">主檔載入失敗：{error}，請重新載入頁面。</p> : <>
       {search && validation !== 'valid' ? <p role="alert">補貨定位參數無效或不屬於指定貨主／設施，請選擇目前貨主的設施與庫位。</p> : null}
       <StockSession key={search} ownerId={selectedOwnerId} catalog={catalog} context={validation === 'valid' ? context : null} />
@@ -40,6 +42,7 @@ export function StockPage() {
 }
 
 function StockSession({ catalog, context, ownerId: fixedOwnerId }: { catalog: Catalog; context: ReceiptContext | null; ownerId?: string | undefined }) {
+  const { receiveStock } = usePermissions();
   const [lines, setLines] = useState<AsyncState<StockLine[]>>({ status: 'idle' });
   const [receipt, setReceipt] = useState<AsyncState<StockReceiptConfirmed>>({ status: 'idle' });
   const command = useRef<ConfirmStockReceiptRequest | null>(null);
@@ -110,7 +113,7 @@ function StockSession({ catalog, context, ownerId: fixedOwnerId }: { catalog: Ca
 
   return <>
     {context ? <p>
-      補貨目標：{context.sku}。請確認實收數量後送出。{' '}
+      {receiveStock ? `補貨目標：${context.sku}。請確認實收數量後送出。` : null}{' '}
       <Link to={returnToFulfillment(context)}>返回履約</Link>{' · '}
       <Link to={detailUrl(context.list.page, new URLSearchParams(context.list.filters).toString(), null)}>
         {context.list.page === '/allocations' ? '返回原佇列' : '返回訂單列表'}
@@ -139,6 +142,7 @@ function StockSession({ catalog, context, ownerId: fixedOwnerId }: { catalog: Ca
     <StockPanel
       ownerId={fixedOwnerId}
       initialScope={context ?? undefined}
+      canReceive={receiveStock}
       receiptLocked={receipt.status !== 'idle'}
       lines={lines}
       receiptConfirmation={receipt}

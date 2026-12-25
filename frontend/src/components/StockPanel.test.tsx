@@ -80,8 +80,10 @@ function line(skuCode: string, overrides: Partial<StockLine> = {}): StockLine {
 function renderPanel(
   lines: AsyncState<StockLine[]>,
   receiptConfirmation: AsyncState<StockReceiptConfirmed> = { status: 'idle' },
+  canReceive = true,
 ) {
   const props = {
+    canReceive,
     lines,
     receiptConfirmation,
     owners: [OWNER],
@@ -233,6 +235,12 @@ describe('StockPanel 的貨品列表', () => {
 
     // 有庫存沒主檔的貨是真的存在（壓測用的就是）。漏掉它等於少報倉庫裡真實存在的貨。
     expect(screen.getByRole('row', { name: /HOT-SKU/ })).toBeInTheDocument();
+  });
+
+  it('不能收貨的使用者看得到庫存，但沒有收貨鍵', () => {
+    renderPanel({ status: 'success', data: [line('SKU-A')] }, { status: 'idle' }, false);
+    expect(screen.getByText('SKU-A')).toBeVisible();
+    expect(screen.queryByRole('button', { name: '收貨' })).not.toBeInTheDocument();
   });
 
   it('空倉仍列出全部規格，每一列都能收貨', () => {

@@ -6,6 +6,7 @@ import type { Catalog } from '../api/catalog';
 import { listConfirmedStockOperations } from '../api/client';
 import type { StockOperationView } from '../api/types';
 import { FulfillmentDrawerRoute } from '../components/FulfillmentDrawer';
+import { usePermissions } from '../auth/AuthGate';
 import { detailUrl, isUuid, parseDetail, receiptUrl } from '../fulfillment/navigation';
 import { useCatalog } from '../hooks/useCatalog';
 import { operationStateLabel, operationUnitLabel, sourceTypeLabel } from '../i18n/labels';
@@ -25,6 +26,7 @@ function resolveLocation(catalog: Catalog, row: StockOperationView) {
 
 export function AllocationsPage() {
   const selectedOwnerId = useOwnerSession()?.owner?.ownerId;
+  const { receiveStock } = usePermissions();
   const catalog = useCatalog();
   const location = useLocation();
   const navigate = useNavigate();
@@ -127,14 +129,14 @@ export function AllocationsPage() {
                 {row.moves.length === 0 ? <p>尚無需求明細。</p> : <ul className={styles.moves}>{row.moves.map(move => <li key={move.moveId}>
                   <div>第 {move.lineSequence ?? '—'} 行 · <strong>{move.skuCode}</strong> × {move.quantity} · {operationStateLabel(move.state)}</div>
                   <small>庫存移動識別碼：{move.moveId}</small>
-                  {orderId && resolved && operation.direction === 'OUTBOUND'
+                  {!receiveStock ? null : orderId && resolved && operation.direction === 'OUTBOUND'
                     && [operation.ownerId, resolved.facility.facilityId, resolved.location.locationId].every(isUuid)
                     && catalog.findSku(operation.ownerId, move.skuCode)
                     ? <Link to={receiptUrl({ ownerId: operation.ownerId, facilityId: resolved.facility.facilityId,
                       locationId: resolved.location.locationId, sku: move.skuCode, returnOrderId: orderId, list })}>前往庫存補貨</Link>
                     : <small>目前無法提供定位補貨入口。</small>}
                 </li>)}</ul>}
-                <p>數量為原始需求，不是精確缺口。前往庫存後請核對貨主、庫位及 SKU；收貨不保證由此訂單優先取得。</p>
+                <p>數量為原始需求，不是精確缺口。{receiveStock ? '前往庫存後請核對貨主、庫位及 SKU；收貨不保證由此訂單優先取得。' : null}</p>
               </details>
             </article>;
           })}</div>}

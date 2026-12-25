@@ -6,8 +6,18 @@ import styles from './AuthGate.module.css';
 import { LoginPage } from './LoginPage';
 import { getAccessToken, getCurrentUser, signOut, subscribe, type CurrentUser } from './session';
 
-const CurrentUserContext = createContext<CurrentUser | null>(null);
+export const CurrentUserContext = createContext<CurrentUser | null>(null);
 export const useCurrentUser = () => useContext(CurrentUserContext);
+
+/** 只決定畫面要不要顯示；真正的權限由後端檢查。 */
+export function usePermissions() {
+  const role = useCurrentUser()?.role;
+  return {
+    receiveStock: role === 'WAREHOUSE_STAFF',
+    placeOrder: role === 'WAREHOUSE_STAFF' || role === 'OWNER_STAFF',
+    viewDeadLetters: role === 'SYSTEM_SUPPORT',
+  };
+}
 
 /** 登出是一次頁面切換，才會經過收貨頁「結果未確認」的離頁確認。 */
 export const LOGOUT_PATH = '/logout';

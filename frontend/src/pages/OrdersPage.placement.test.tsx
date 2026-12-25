@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import * as client from '../api/client';
 import { Catalog } from '../api/catalog';
 import type { OrderView, PlaceOrderCommand } from '../api/types';
+import { AsWarehouseStaff } from '../test/asWarehouseStaff';
 import samples from '../test/fixtures/fulfillment.json';
 import { OrdersPage } from './OrdersPage';
 
@@ -26,7 +27,7 @@ beforeEach(() => {
 });
 afterEach(() => vi.restoreAllMocks());
 const mount = () => {
-  render(<MemoryRouter initialEntries={['/orders?sku=TEA']}><OrdersPage /><Probe /></MemoryRouter>);
+  render(<MemoryRouter initialEntries={['/orders?sku=TEA']}><OrdersPage /><Probe /></MemoryRouter>, { wrapper: AsWarehouseStaff });
   fireEvent.click(screen.getByRole('button', { name: '新建訂單' }));
 };
 it('successful creation opens the matching drawer; duplicate clicks send only once', async () => {
@@ -77,7 +78,7 @@ it('400 validation error permits correcting the original form', async () => {
 
 it('starts with a new-order button; cancel closes without placing an order', async () => {
   const place = vi.spyOn(client, 'placeOrder');
-  render(<MemoryRouter><OrdersPage /></MemoryRouter>);
+  render(<MemoryRouter><OrdersPage /></MemoryRouter>, { wrapper: AsWarehouseStaff });
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: '新建訂單' }));
   expect(screen.getByRole('dialog', { name: '新建訂單' })).toBeVisible();

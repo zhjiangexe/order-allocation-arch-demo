@@ -6,6 +6,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import * as client from '../api/client';
+import { AsWarehouseStaff } from '../test/asWarehouseStaff';
 import { StockPage } from './StockPage';
 
 // React Router 的 Node Request 必須搭配同一 realm 的 AbortSignal。
@@ -33,7 +34,7 @@ function renderPage(url = '/stock') {
     { path: '/orders', element: <p>訂單目的頁</p> },
     { path: '/allocations', element: <p>佇列目的頁</p> },
   ], { initialEntries: [url] });
-  render(<RouterProvider router={router} />);
+  render(<RouterProvider router={router} />, { wrapper: AsWarehouseStaff });
   return router;
 }
 

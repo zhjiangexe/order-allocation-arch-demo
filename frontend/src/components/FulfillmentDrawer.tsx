@@ -1,6 +1,7 @@
 import { temporalWorkflowUrl } from '../fulfillment/temporalWorkflowUrl';
 import { useEffect, useId, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
+import { usePermissions } from '../auth/AuthGate';
 import type { Catalog } from '../api/catalog';
 import type { OrderFulfillmentView } from '../api/types';
 import { detailUrl, isUuid, parseDetail, receiptUrl } from '../fulfillment/navigation';
@@ -133,6 +134,7 @@ export function FulfillmentDrawer({ orderId, list, catalog, onClose }: {
 export function FulfillmentDetails({ data, catalog, list }: {
   data: OrderFulfillmentView; catalog: Catalog; list: ListContext;
 }) {
+  const { receiveStock } = usePermissions();
   const { order, stockOperation: stock, temporalWorkflow: workflow } = data;
   const workflowUrl = data.orchestrationMode === 'temporal' ? temporalWorkflowUrl(order.orderId) : null;
   const operation = stock?.operation;
@@ -157,12 +159,12 @@ export function FulfillmentDetails({ data, catalog, list }: {
       </dl>
       <ul>{order.lines.map(line => <li key={line.orderLineId}>
         第 {line.lineNo} 行 · {line.skuCode} × {line.quantity}{' '}
-        {canLocate && catalog.findSku(order.ownerId, line.skuCode) ? <Link to={receiptUrl({
+        {receiveStock && canLocate && catalog.findSku(order.ownerId, line.skuCode) ? <Link to={receiptUrl({
           ownerId: order.ownerId, facilityId: order.facilityId, locationId: location.locationId,
           sku: line.skuCode, returnOrderId: order.orderId, list,
         })}>前往庫存補貨</Link> : null}
       </li>)}</ul>
-      {!canLocate ? <p>尚未確認來源庫位，暫不提供定位補貨。</p>
+      {!receiveStock ? null : !canLocate ? <p>尚未確認來源庫位，暫不提供定位補貨。</p>
         : <p>補貨請選擇 {location.name} 與對應 SKU；收貨不保證由本訂單優先取得。</p>}
     </section>
     <section><h3>庫存作業與分配批次</h3>

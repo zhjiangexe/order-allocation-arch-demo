@@ -8,6 +8,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { App } from '../App';
 import type { OrderView } from '../api/types';
 import * as client from '../api/client';
+import * as deadLetters from '../api/deadLetters';
 import * as authSession from '../auth/session';
 import samples from '../test/fixtures/fulfillment.json';
 import { selectOption } from '../test/selectOption';
@@ -121,4 +122,24 @@ it('a late order list from the previous owner cannot replace the current list', 
   await act(async () => resolve([order]));
   expect(screen.getByText(/B-ONLY/)).toBeVisible();
   expect(screen.queryByText(new RegExp(order.externalOrderNo))).not.toBeInTheDocument();
+});
+
+it.each([
+  { role: 'WAREHOUSE_STAFF', newOrder: true, deadLetters: false },
+  { role: 'OWNER_STAFF', newOrder: true, deadLetters: false },
+  { role: 'SYSTEM_SUPPORT', newOrder: false, deadLetters: true },
+] as const)('$role 只看得到自己能用的功能', async ({ role, newOrder, deadLetters }) => {
+  vi.mocked(authSession.getCurrentUser).mockResolvedValue({ userId: 'user', displayName: '使用者', role });
+  mount();
+  expect(await screen.findByRole('button', { name: '重新整理' })).toBeVisible();
+  expect(screen.queryAllByRole('button', { name: '新建訂單' })).toHaveLength(newOrder ? 1 : 0);
+  expect(screen.queryAllByRole('link', { name: 'DLT 訊息' })).toHaveLength(deadLetters ? 1 : 0);
+});
+
+it('沒有 DLT 權限時直接輸入網址會回到訂單頁，不呼叫 API', async () => {
+  const list = vi.spyOn(deadLetters, 'listDeadLetters');
+  const { router } = mount('/dead-letters');
+  await screen.findByRole('button', { name: '新建訂單' });
+  expect(router.state.location.pathname).toBe('/orders');
+  expect(list).not.toHaveBeenCalled();
 });

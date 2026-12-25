@@ -18,6 +18,8 @@ interface StockPanelProps {
   ownerId?: string | undefined;
   /** 已經與主檔 join 過的列表：該貨主的每一個規格各一列，這個倉沒有的四個數字都是 0。 */
   initialScope?: { ownerId: string; facilityId: string; locationId: string; sku: string } | undefined;
+  /** 目前使用者能不能收貨；不能時不顯示收貨鍵。 */
+  canReceive: boolean;
   receiptLocked?: boolean;
   lines: AsyncState<StockLine[]>;
   receiptConfirmation: AsyncState<StockReceiptConfirmed>;
@@ -52,6 +54,7 @@ interface StockPanelProps {
 export function StockPanel({
   ownerId: fixedOwnerId,
   initialScope,
+  canReceive,
   receiptLocked = false,
   lines,
   receiptConfirmation,
@@ -178,7 +181,7 @@ export function StockPanel({
 
       <ActionState state={lines} pendingLabel="查詢中…">
         {(stockLines) => (
-          <StockTable lines={stockLines} receiptLocked={receiptLocked} targetSku={selectedOwner === initialScope?.ownerId && selectedFacility === initialScope.facilityId && selectedLocation === initialScope.locationId ? initialScope.sku : undefined} onConfirmReceipt={(line) => setReceiving(line)} />
+          <StockTable lines={stockLines} canReceive={canReceive} receiptLocked={receiptLocked} targetSku={selectedOwner === initialScope?.ownerId && selectedFacility === initialScope.facilityId && selectedLocation === initialScope.locationId ? initialScope.sku : undefined} onConfirmReceipt={(line) => setReceiving(line)} />
         )}
       </ActionState>
 
@@ -219,10 +222,12 @@ function labelOf(named: { name: string; code: string } | undefined): string {
  */
 function StockTable({
   lines,
+  canReceive,
   receiptLocked,
   targetSku,
   onConfirmReceipt,
 }: {
+  canReceive: boolean;
   receiptLocked?: boolean;
   targetSku?: string | undefined;
   lines: StockLine[];
@@ -285,10 +290,10 @@ function StockTable({
                 {line.expiredQuantity}
               </td>
               <td>
-                {line.skuCode === targetSku ? <span>本次補貨品項 </span> : null}
-                <button type="button" disabled={receiptLocked} onClick={() => onConfirmReceipt(line)}>
+                {canReceive && line.skuCode === targetSku ? <span>本次補貨品項 </span> : null}
+                {canReceive ? <button type="button" disabled={receiptLocked} onClick={() => onConfirmReceipt(line)}>
                   收貨
-                </button>
+                </button> : null}
               </td>
             </tr>
             {expanded.has(line.skuCode) ? (

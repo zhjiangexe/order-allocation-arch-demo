@@ -1,6 +1,6 @@
 import { Select, SelectOption } from './Select';
 import { useOwnerSession } from '../owner/OwnerSession';
-import { LOGOUT_PATH, useCurrentUser } from '../auth/AuthGate';
+import { LOGOUT_PATH, useCurrentUser, usePermissions } from '../auth/AuthGate';
 import { NavLink, useLocation, useNavigate } from 'react-router';
 
 import styles from './AppHeader.module.css';
@@ -8,6 +8,7 @@ import styles from './AppHeader.module.css';
 export function AppHeader() {
   const session = useOwnerSession();
   const user = useCurrentUser();
+  const { viewDeadLetters } = usePermissions();
   const location = useLocation();
   const navigate = useNavigate();
   return (
@@ -26,9 +27,9 @@ export function AppHeader() {
         <NavLink to="/catalog" className={linkClass}>
           主檔瀏覽
         </NavLink>
-        <NavLink to="/dead-letters" className={linkClass}>
+        {viewDeadLetters ? <NavLink to="/dead-letters" className={linkClass}>
           DLT 訊息
-        </NavLink>
+        </NavLink> : null}
       </nav>
       <div className={styles.session}>
       {location.pathname !== '/dead-letters' ? <label className={styles.owner}>貨主
