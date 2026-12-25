@@ -175,6 +175,7 @@ flowchart LR
 | --- | --- |
 | `ordering.order-events` | `OrderPlacedIntegrationEvent`、`OrderCancelledIntegrationEvent` |
 | `inventory.stock-events` | `StockAvailabilityIncreasedIntegrationEvent` |
+| `inventory.stock-receipt-events` | `StockReceiptConfirmedIntegrationEvent` |
 | `inventory.stock-operation-events` | `StockOperationLifecycleIntegrationEvent` |
 | `promising.allocation-events` | `OrderAllocationCommittedIntegrationEvent` |
 | `promising.fulfillment-handoffs` | `ShipmentHandedOverIntegrationEvent`、`OutboundMovementsCompletedIntegrationEvent` |

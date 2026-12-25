@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.flowzati.archone.ArchoneApplication;
 import com.flowzati.archone.contracts.inventory.v1.StockAvailabilityIncreasedIntegrationEvent;
+import com.flowzati.archone.contracts.inventory.v1.StockReceiptConfirmedIntegrationEvent;
 import com.flowzati.archone.contracts.ordering.v1.OrderCancelledIntegrationEvent;
 import com.flowzati.archone.contracts.ordering.v1.OrderPlacedIntegrationEvent;
 import com.flowzati.archone.contracts.promising.v1.OrderAllocationCommittedIntegrationEvent;
@@ -201,7 +202,11 @@ class InboundEntrypointTransactionIntegrationTest {
                         "SELECT COUNT(*) FROM stock_moves WHERE source_line_id IS NULL AND state = 'DONE'",
                         Integer.class))
                 .isEqualTo(1);
-        assertThat(count("event_outbox")).isEqualTo(1);
+        assertThat(countEvents(StockAvailabilityIncreasedIntegrationEvent.EVENT_TYPE))
+                .isEqualTo(1);
+        // 重送不再增加庫存，但每次都要回報，等結果的一方才不會永遠等不到。
+        assertThat(countEvents(StockReceiptConfirmedIntegrationEvent.EVENT_TYPE))
+                .isEqualTo(2);
 
         UUID availabilityEventId = jdbcTemplate.queryForObject(
                 "SELECT id FROM event_outbox WHERE type = ?",
@@ -274,7 +279,10 @@ class InboundEntrypointTransactionIntegrationTest {
                         "SELECT COUNT(*) FROM stock_moves WHERE source_line_id IS NULL AND state = 'DONE'",
                         Integer.class))
                 .isEqualTo(1);
-        assertThat(count("event_outbox")).isEqualTo(1);
+        assertThat(countEvents(StockAvailabilityIncreasedIntegrationEvent.EVENT_TYPE))
+                .isEqualTo(1);
+        assertThat(countEvents(StockReceiptConfirmedIntegrationEvent.EVENT_TYPE))
+                .isEqualTo(1);
     }
 
     @Test
@@ -302,7 +310,10 @@ class InboundEntrypointTransactionIntegrationTest {
                         "SELECT COUNT(*) FROM stock_moves WHERE source_line_id IS NULL AND state = 'DONE'",
                         Integer.class))
                 .isEqualTo(1);
-        assertThat(count("event_outbox")).isEqualTo(1);
+        assertThat(countEvents(StockAvailabilityIncreasedIntegrationEvent.EVENT_TYPE))
+                .isEqualTo(1);
+        assertThat(countEvents(StockReceiptConfirmedIntegrationEvent.EVENT_TYPE))
+                .isEqualTo(1);
     }
 
     @Test
@@ -358,6 +369,11 @@ class InboundEntrypointTransactionIntegrationTest {
     private int countReceiptRequests(UUID receiptId) {
         return jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM stock_receipt_requests WHERE receipt_id = ?", Integer.class, receiptId);
+    }
+
+    private int countEvents(String eventType) {
+        return jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM event_outbox WHERE type = ?", Integer.class, eventType);
     }
 
     private int count(String table) {

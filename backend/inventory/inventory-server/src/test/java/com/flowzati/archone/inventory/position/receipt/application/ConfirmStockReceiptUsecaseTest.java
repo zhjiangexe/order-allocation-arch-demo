@@ -5,12 +5,15 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.flowzati.archone.inventory.balance.application.event.StockAvailabilityIncreased;
 import com.flowzati.archone.inventory.balance.application.port.StockAvailabilityIncreasedPublisher;
+import com.flowzati.archone.inventory.movement.application.event.StockReceiptConfirmed;
 import com.flowzati.archone.inventory.movement.application.invocation.ConfirmStockReceiptCommand;
+import com.flowzati.archone.inventory.movement.application.port.StockReceiptConfirmedPublisher;
 import com.flowzati.archone.inventory.movement.application.service.InboundReceiptCompletionService;
 import com.flowzati.archone.inventory.movement.application.service.InboundReceiptRegistrationService;
 import com.flowzati.archone.inventory.movement.application.store.StockReceiptRequestStore;
@@ -40,6 +43,7 @@ class ConfirmStockReceiptUsecaseTest {
     private InboundReceiptRegistrationService inboundReceiptRegistrationService;
     private InboundReceiptCompletionService inboundReceiptCompletionService;
     private StockAvailabilityIncreasedPublisher availabilityPublisher;
+    private StockReceiptConfirmedPublisher receiptConfirmedPublisher;
     private ConfirmStockReceiptUsecase usecase;
 
     @BeforeEach
@@ -49,12 +53,14 @@ class ConfirmStockReceiptUsecaseTest {
         inboundReceiptRegistrationService = mock(InboundReceiptRegistrationService.class);
         inboundReceiptCompletionService = mock(InboundReceiptCompletionService.class);
         availabilityPublisher = mock(StockAvailabilityIncreasedPublisher.class);
+        receiptConfirmedPublisher = mock(StockReceiptConfirmedPublisher.class);
         usecase = new ConfirmStockReceiptUsecase(
                 stockReceiptRequestStore,
                 InventoryFixtures.businessClock(Clock.fixed(NOW, ZoneId.of("UTC")), "Asia/Taipei"),
                 inboundReceiptRegistrationService,
                 inboundReceiptCompletionService,
-                availabilityPublisher);
+                availabilityPublisher,
+                receiptConfirmedPublisher);
     }
 
     @Test
@@ -95,6 +101,7 @@ class ConfirmStockReceiptUsecaseTest {
                         command.sku(),
                         command.quantity(),
                         NOW));
+        verify(receiptConfirmedPublisher).publish(confirmed(command));
     }
 
     @Test
@@ -115,18 +122,30 @@ class ConfirmStockReceiptUsecaseTest {
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("does not belong to facility");
 
-        verifyNoInteractions(inboundReceiptCompletionService, availabilityPublisher);
+        verifyNoInteractions(inboundReceiptCompletionService, availabilityPublisher, receiptConfirmedPublisher);
     }
 
     @Test
-    @DisplayName("相同收貨編號與內容重送時，不再入庫也不發布")
-    void exactReplayDoesNotReceiveAgain() {
+    @DisplayName("相同收貨編號與內容重送時不再入庫，但仍再回報一次")
+    void exactReplayReportsTheReceiptWithoutReceivingAgain() {
         ConfirmStockReceiptCommand command = command();
         when(stockReceiptRequestStore.claimIfNew(command)).thenReturn(false);
 
         usecase.execute(command);
 
         verifyNoInteractions(inboundReceiptRegistrationService, inboundReceiptCompletionService, availabilityPublisher);
+        verify(receiptConfirmedPublisher).publish(confirmed(command));
+    }
+
+    private StockReceiptConfirmed confirmed(ConfirmStockReceiptCommand command) {
+        return new StockReceiptConfirmed(
+                command.receiptId(),
+                command.ownerId(),
+                command.facilityId(),
+                command.locationId(),
+                command.sku(),
+                command.quantity(),
+                NOW);
     }
 
     private ConfirmStockReceiptCommand command() {

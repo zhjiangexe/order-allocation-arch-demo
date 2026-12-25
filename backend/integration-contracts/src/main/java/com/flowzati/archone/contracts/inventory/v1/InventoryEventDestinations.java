@@ -4,6 +4,7 @@ package com.flowzati.archone.contracts.inventory.v1;
 public final class InventoryEventDestinations {
 
     public static final String STOCK_EVENTS = "inventory.stock-events";
+    public static final String STOCK_RECEIPT_EVENTS = "inventory.stock-receipt-events";
     public static final String STOCK_OPERATION_EVENTS = "inventory.stock-operation-events";
 
     private InventoryEventDestinations() {}

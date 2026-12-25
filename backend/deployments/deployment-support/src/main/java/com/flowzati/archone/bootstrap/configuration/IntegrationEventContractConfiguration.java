@@ -9,6 +9,7 @@ import com.flowzati.archone.contracts.fulfillment.v1.OutboundMovementsCompletedI
 import com.flowzati.archone.contracts.fulfillment.v1.ShipmentHandedOverIntegrationEvent;
 import com.flowzati.archone.contracts.inventory.v1.StockAvailabilityIncreasedIntegrationEvent;
 import com.flowzati.archone.contracts.inventory.v1.StockOperationLifecycleIntegrationEvent;
+import com.flowzati.archone.contracts.inventory.v1.StockReceiptConfirmedIntegrationEvent;
 import com.flowzati.archone.contracts.ordering.v1.OrderCancelledIntegrationEvent;
 import com.flowzati.archone.contracts.ordering.v1.OrderPlacedIntegrationEvent;
 import com.flowzati.archone.contracts.promising.v1.OrderAllocationCommittedIntegrationEvent;
@@ -40,6 +41,10 @@ public class IntegrationEventContractConfiguration {
                         StockAvailabilityIncreasedIntegrationEvent.class,
                         StockAvailabilityIncreasedIntegrationEvent.EVENT_TYPE,
                         StockAvailabilityIncreasedIntegrationEvent.CONTRACT_VERSION)
+                .map(
+                        StockReceiptConfirmedIntegrationEvent.class,
+                        StockReceiptConfirmedIntegrationEvent.EVENT_TYPE,
+                        StockReceiptConfirmedIntegrationEvent.CONTRACT_VERSION)
                 .map(
                         StockOperationLifecycleIntegrationEvent.class,
                         StockOperationLifecycleIntegrationEvent.EVENT_TYPE,

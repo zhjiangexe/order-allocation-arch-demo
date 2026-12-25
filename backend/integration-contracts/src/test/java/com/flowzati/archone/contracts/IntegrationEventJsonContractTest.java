@@ -11,6 +11,7 @@ import com.flowzati.archone.contracts.fulfillment.v1.OutboundMovementsCompletedI
 import com.flowzati.archone.contracts.fulfillment.v1.ShipmentHandedOverIntegrationEvent;
 import com.flowzati.archone.contracts.inventory.v1.StockAvailabilityIncreasedIntegrationEvent;
 import com.flowzati.archone.contracts.inventory.v1.StockOperationLifecycleIntegrationEvent;
+import com.flowzati.archone.contracts.inventory.v1.StockReceiptConfirmedIntegrationEvent;
 import com.flowzati.archone.contracts.ordering.v1.OrderCancelledIntegrationEvent;
 import com.flowzati.archone.contracts.ordering.v1.OrderPlacedIntegrationEvent;
 import com.flowzati.archone.contracts.ordering.v1.OrderingEventDestinations;
@@ -107,6 +108,11 @@ class IntegrationEventJsonContractTest {
                         new StockAvailabilityIncreasedIntegrationEvent(
                                 EVENT_ID, OWNER_ID, FACILITY_ID, LOCATION_ID, "SKU-1", 3),
                         StockAvailabilityIncreasedIntegrationEvent.class),
+                Arguments.of(
+                        "stock-receipt-confirmed-v1.json",
+                        new StockReceiptConfirmedIntegrationEvent(
+                                EVENT_ID, new UUID(0, 16), OWNER_ID, FACILITY_ID, LOCATION_ID, "SKU-1", 3),
+                        StockReceiptConfirmedIntegrationEvent.class),
                 Arguments.of(
                         "stock-operation-lifecycle-v1.json",
                         new StockOperationLifecycleIntegrationEvent(

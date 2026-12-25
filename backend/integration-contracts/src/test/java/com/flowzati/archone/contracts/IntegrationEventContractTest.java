@@ -12,6 +12,7 @@ import com.flowzati.archone.contracts.fulfillment.v1.OutboundMovementsCompletedI
 import com.flowzati.archone.contracts.fulfillment.v1.ShipmentHandedOverIntegrationEvent;
 import com.flowzati.archone.contracts.inventory.v1.StockAvailabilityIncreasedIntegrationEvent;
 import com.flowzati.archone.contracts.inventory.v1.StockOperationLifecycleIntegrationEvent;
+import com.flowzati.archone.contracts.inventory.v1.StockReceiptConfirmedIntegrationEvent;
 import com.flowzati.archone.contracts.ordering.v1.OrderCancelledIntegrationEvent;
 import com.flowzati.archone.contracts.ordering.v1.OrderPlacedIntegrationEvent;
 import com.flowzati.archone.contracts.promising.v1.OrderAllocationCommittedIntegrationEvent;
@@ -59,6 +60,21 @@ class IntegrationEventContractTest {
         assertThat(event.getQuantity()).isEqualTo(3);
         assertThatThrownBy(() -> new StockAvailabilityIncreasedIntegrationEvent(
                         EVENT_ID, ownerId, facilityId, locationId, "SKU-1", 0))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void stockReceiptConfirmationRequiresAReceiptIdAndPositiveQuantity() {
+        UUID receiptId = new UUID(0, 16);
+        UUID ownerId = new UUID(0, 3);
+        UUID facilityId = new UUID(0, 4);
+        UUID locationId = new UUID(0, 5);
+
+        assertThatThrownBy(() -> new StockReceiptConfirmedIntegrationEvent(
+                        EVENT_ID, null, ownerId, facilityId, locationId, "SKU-1", 3))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new StockReceiptConfirmedIntegrationEvent(
+                        EVENT_ID, receiptId, ownerId, facilityId, locationId, "SKU-1", 0))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
@@ -114,6 +130,7 @@ class IntegrationEventContractTest {
                 OrderCancelledIntegrationEvent.EVENT_TYPE,
                 OrderAllocationCommittedIntegrationEvent.EVENT_TYPE,
                 StockAvailabilityIncreasedIntegrationEvent.EVENT_TYPE,
+                StockReceiptConfirmedIntegrationEvent.EVENT_TYPE,
                 StockOperationLifecycleIntegrationEvent.EVENT_TYPE,
                 ShipmentCancelledIntegrationEvent.EVENT_TYPE,
                 WmsCancellationRequestedIntegrationEvent.EVENT_TYPE,
@@ -129,6 +146,7 @@ class IntegrationEventContractTest {
                         "OrderCancelledIntegrationEvent",
                         "OrderAllocationCommittedIntegrationEvent",
                         "StockAvailabilityIncreasedIntegrationEvent",
+                        "StockReceiptConfirmedIntegrationEvent",
                         "StockOperationLifecycleIntegrationEvent",
                         "ShipmentCancelledIntegrationEvent",
                         "WmsCancellationRequestedIntegrationEvent",
@@ -143,6 +161,7 @@ class IntegrationEventContractTest {
                         OrderCancelledIntegrationEvent.CONTRACT_VERSION,
                         OrderAllocationCommittedIntegrationEvent.CONTRACT_VERSION,
                         StockAvailabilityIncreasedIntegrationEvent.CONTRACT_VERSION,
+                        StockReceiptConfirmedIntegrationEvent.CONTRACT_VERSION,
                         StockOperationLifecycleIntegrationEvent.CONTRACT_VERSION,
                         ShipmentCancelledIntegrationEvent.CONTRACT_VERSION,
                         WmsCancellationRequestedIntegrationEvent.CONTRACT_VERSION,
