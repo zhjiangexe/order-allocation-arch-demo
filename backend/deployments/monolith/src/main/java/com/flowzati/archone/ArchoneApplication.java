@@ -8,6 +8,7 @@ import org.springframework.scheduling.annotation.EnableScheduling;
         scanBasePackages = {
             "com.flowzati.archone.bootstrap",
             "com.flowzati.archone.fulfillment",
+            "com.flowzati.archone.identity",
             "com.flowzati.archone.logisticsdata",
             "com.flowzati.archone.demo",
             "com.flowzati.archone.ordering",

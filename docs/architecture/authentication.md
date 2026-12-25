@@ -2,8 +2,10 @@
 
 更新日期：2026-12-25
 
-> Target · 規格已定案，尚未實作。現況見 [QA-001 的 Trust boundary](quality-attributes.md#qa-001owner-isolation)：
-> 目前所有 HTTP endpoint 都不驗證呼叫者身分。
+> Target · 規格已定案，分三步實作。
+>
+> - 已完成：Monolith 的登入 API，以及沒有 Access Token 就拒絕。
+> - 尚未完成：角色與貨主權限、操作台登入頁、示範帳號。**目前登入後仍可存取所有 Owner。**
 
 ## 目標
 
@@ -84,7 +86,8 @@ Access Token 只放簽發者、使用者 ID、簽發時間與到期時間，有�
 
 ## 錯誤回應
 
-沿用現有的 `ProblemDetail` 格式。
+登入失敗與業務程式檢查出的錯誤沿用現有的 `ProblemDetail` 格式；在進入業務程式前就擋下的請求（沒有有效的 Access Token、
+路徑不開放）只回狀態碼，沒有內容。
 
 | 情況 | 狀態碼 | 說明 |
 | --- | --- | --- |

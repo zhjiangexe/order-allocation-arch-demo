@@ -35,7 +35,8 @@ automated test、metric、trace、reconciliation query 或 rehearsal 判斷，�
 | Measure | Cross-owner state changes = 0；拒絕可由 stable error／audit identity 追蹤 |
 | Evidence | Domain tests、schema constraints、allocation integration tests；application endpoint authentication／authorization 尚未完成 |
 
-**Trust boundary**：Archone 的 HTTP endpoint 不驗證呼叫者身分，也不檢查呼叫者是否有權操作 request 內的 `ownerId`。
+**Trust boundary**：Monolith 要求登入，但還不檢查呼叫者是否有權操作 request 內的 `ownerId`；Microservice 連呼叫者身分都不
+驗證。實作進度見[登入與貨主權限規格](authentication.md)。
 目前的設計假設服務部署在已完成 authentication 的 gateway 或反向代理之後，`ownerId` 由上游保證；直接對外開放 HTTP port
 等於讓任何呼叫者以任何 Owner 的身分操作。這是刻意排除的範圍，不是已完成的保證：本文的 `Current` 只涵蓋 domain 與
 persistence 層對 Owner 範圍的一致性檢查。

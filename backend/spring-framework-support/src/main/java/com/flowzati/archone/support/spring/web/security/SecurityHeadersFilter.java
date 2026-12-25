@@ -11,8 +11,8 @@ import org.springframework.web.filter.OncePerRequestFilter;
 /**
  * 為每個 HTTP response 加上基本的安全標頭。
  *
- * <p>本服務不驗證呼叫者身分（見 quality-attributes.md 的 QA-001），所以沒有引入 Spring Security；這裡只補上與認證無關、
- * 瀏覽器端的防護標頭。
+ * <p>Microservice 部署不驗證呼叫者身分（見 docs/architecture/authentication.md），沒有引入 Spring Security；這裡提供兩種
+ * 部署共用、與認證無關的瀏覽器端防護標頭。
  */
 @Component
 public class SecurityHeadersFilter extends OncePerRequestFilter {
