@@ -7,10 +7,10 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
 import com.flowzati.archone.foundation.error.ApplicationConflictException;
-import com.flowzati.archone.inventory.balance.application.enums.StockBalanceErrorCode;
-import com.flowzati.archone.inventory.balance.application.invocation.ConfirmStockReceiptCommand;
-import com.flowzati.archone.inventory.balance.application.usecase.ConfirmStockReceiptUsecase;
-import com.flowzati.archone.inventory.balance.entrypoint.rest.StockReceiptRest;
+import com.flowzati.archone.inventory.movement.application.enums.StockMovementErrorCode;
+import com.flowzati.archone.inventory.movement.application.invocation.ConfirmStockReceiptCommand;
+import com.flowzati.archone.inventory.movement.application.usecase.ConfirmStockReceiptUsecase;
+import com.flowzati.archone.inventory.movement.entrypoint.rest.StockReceiptRest;
 import com.flowzati.archone.support.spring.web.validation.GlobalRestExceptionHandler;
 import java.util.Locale;
 import java.util.UUID;
@@ -101,7 +101,7 @@ class StockReceiptRestTest {
     @DisplayName("同一 receiptId 改送不同內容時由 global handler 回 409 ProblemDetail")
     void shouldRejectAConflictingIdempotencyKey() {
         doThrow(new ApplicationConflictException(
-                        StockBalanceErrorCode.STOCK_RECEIPT_REQUEST_CONFLICT,
+                        StockMovementErrorCode.STOCK_RECEIPT_REQUEST_CONFLICT,
                         "Receipt ID is already bound to a different request: " + RECEIPT_ID))
                 .when(confirmStockReceiptUsecase)
                 .execute(any());

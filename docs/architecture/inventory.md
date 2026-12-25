@@ -1,6 +1,6 @@
 # Inventory current architecture
 
-更新日期：2026-09-26
+更新日期：2026-12-26
 
 本文件記錄現行 Inventory 的權威模型與不能被 package refactor 改變的業務不變條件。實際類別、SQL 與 caller
 以 `backend/inventory`、database migrations 與 automated tests 為準。
@@ -16,11 +16,20 @@ Inventory 不擁有 Order lifecycle、商品主檔、Shipment／Wave／Pick life
 
 | Module | 擁有的事實 |
 | --- | --- |
-| `movement` | `StockOperation`、`StockMove`、路線、來源身分與 lifecycle |
-| `allocation` | planning models、assignment policy、`StockMoveLine` 與 allocation transaction |
+| `allocation` | planning models、FEFO 與排序規則、allocation transaction |
+| `movement` | `StockOperation`、`StockMove`、`StockMoveLine`、路線、來源身分與 lifecycle，以及收貨、釋放與完成 |
 | `balance` | `StockQuant` 的 on-hand、reserved 與 optimistic version |
 | `location` | `StockLocation` identity、usage 與 warehouse relationship |
 | `bootstrap` | Inventory runtime wiring 與跨 module observability |
+
+模組只能單方向依賴，由架構規則 BC-14 驗證：
+
+```text
+allocation → movement → balance → location
+```
+
+- `balance` 不認識搬運。增加庫存時收 `StockIncrease`，只保留搬運明細的識別碼供追溯。
+- `movement` 不認識配貨提案。提案是否完整覆蓋需求，由 `allocation` 在提交前檢查。
 
 `Reservation` 與 `Position` 是有用的概念分類，但現行 production package 分別使用 `allocation` 與 `balance`；文件
 不宣稱尚未存在的 package migration。

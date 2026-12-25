@@ -1,9 +1,9 @@
-package com.flowzati.archone.inventory.balance.infrastructure.persistence.jdbc.store;
+package com.flowzati.archone.inventory.movement.infrastructure.persistence.jdbc.store;
 
 import com.flowzati.archone.foundation.error.ApplicationConflictException;
-import com.flowzati.archone.inventory.balance.application.enums.StockBalanceErrorCode;
-import com.flowzati.archone.inventory.balance.application.invocation.ConfirmStockReceiptCommand;
-import com.flowzati.archone.inventory.balance.application.store.StockReceiptRequestStore;
+import com.flowzati.archone.inventory.movement.application.enums.StockMovementErrorCode;
+import com.flowzati.archone.inventory.movement.application.invocation.ConfirmStockReceiptCommand;
+import com.flowzati.archone.inventory.movement.application.store.StockReceiptRequestStore;
 import java.util.Objects;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcOperations;
@@ -67,7 +67,7 @@ public class StockReceiptRequestStoreAdapter implements StockReceiptRequestStore
                 command.receiptId());
         if (!command.equals(existing)) {
             throw new ApplicationConflictException(
-                    StockBalanceErrorCode.STOCK_RECEIPT_REQUEST_CONFLICT,
+                    StockMovementErrorCode.STOCK_RECEIPT_REQUEST_CONFLICT,
                     "Receipt ID is already bound to a different request: " + command.receiptId());
         }
         return false;

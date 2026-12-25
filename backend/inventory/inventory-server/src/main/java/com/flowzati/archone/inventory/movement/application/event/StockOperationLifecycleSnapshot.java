@@ -1,8 +1,8 @@
 package com.flowzati.archone.inventory.movement.application.event;
 
-import com.flowzati.archone.inventory.allocation.domain.entity.StockMoveLine;
 import com.flowzati.archone.inventory.movement.domain.aggregate.StockMove;
 import com.flowzati.archone.inventory.movement.domain.aggregate.StockOperation;
+import com.flowzati.archone.inventory.movement.domain.entity.StockMoveLine;
 import com.flowzati.archone.inventory.movement.domain.valueobject.StockOperationSource;
 import java.time.Instant;
 import java.util.ArrayList;

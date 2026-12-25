@@ -5,13 +5,13 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.flowzati.archone.foundation.error.StaleStateException;
-import com.flowzati.archone.inventory.allocation.application.enums.StockAllocationErrorCode;
-import com.flowzati.archone.inventory.allocation.application.state.MoveQuantAllocationSet;
-import com.flowzati.archone.inventory.allocation.domain.entity.StockMoveLine;
 import com.flowzati.archone.inventory.balance.domain.aggregate.StockQuant;
+import com.flowzati.archone.inventory.movement.application.enums.StockMovementErrorCode;
+import com.flowzati.archone.inventory.movement.application.state.MoveQuantAllocationSet;
 import com.flowzati.archone.inventory.movement.application.state.StockOperationComposite;
 import com.flowzati.archone.inventory.movement.domain.aggregate.StockMove;
 import com.flowzati.archone.inventory.movement.domain.aggregate.StockOperation;
+import com.flowzati.archone.inventory.movement.domain.entity.StockMoveLine;
 import com.flowzati.archone.inventory.movement.domain.enums.MoveState;
 import com.flowzati.archone.inventory.movement.domain.enums.MovementAssignmentPolicy;
 import com.flowzati.archone.inventory.movement.domain.enums.StockOperationDirection;
@@ -105,7 +105,7 @@ class StockOperationAllocationWorkingModelsTest {
                 .isInstanceOfSatisfying(
                         StaleStateException.class,
                         exception -> assertThat(exception.errorCode())
-                                .isEqualTo(StockAllocationErrorCode.ALLOCATION_SET_STALE))
+                                .isEqualTo(StockMovementErrorCode.ALLOCATION_SET_STALE))
                 .hasMessageContaining("available-to-promise");
     }
 

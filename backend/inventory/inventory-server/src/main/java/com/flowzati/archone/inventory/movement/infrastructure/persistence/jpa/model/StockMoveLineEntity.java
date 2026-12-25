@@ -1,4 +1,4 @@
-package com.flowzati.archone.inventory.allocation.infrastructure.persistence.jpa.model;
+package com.flowzati.archone.inventory.movement.infrastructure.persistence.jpa.model;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;

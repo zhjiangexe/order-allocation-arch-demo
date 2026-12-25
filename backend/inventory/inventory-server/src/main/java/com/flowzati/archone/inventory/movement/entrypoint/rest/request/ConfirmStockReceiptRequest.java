@@ -1,4 +1,4 @@
-package com.flowzati.archone.inventory.balance.entrypoint.rest.request;
+package com.flowzati.archone.inventory.movement.entrypoint.rest.request;
 
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;

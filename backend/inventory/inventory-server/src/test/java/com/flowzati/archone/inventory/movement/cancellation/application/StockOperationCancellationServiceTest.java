@@ -7,9 +7,6 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.flowzati.archone.inventory.allocation.application.service.StockOperationReleaseService;
-import com.flowzati.archone.inventory.allocation.application.store.StockMoveLineStore;
-import com.flowzati.archone.inventory.allocation.domain.entity.StockMoveLine;
 import com.flowzati.archone.inventory.movement.application.enums.StockOperationCancellationStatus;
 import com.flowzati.archone.inventory.movement.application.enums.StockOperationLifecycleAction;
 import com.flowzati.archone.inventory.movement.application.event.StockOperationLifecycleChanged;
@@ -17,12 +14,15 @@ import com.flowzati.archone.inventory.movement.application.event.StockOperationL
 import com.flowzati.archone.inventory.movement.application.port.StockOperationLifecycleChangedPublisher;
 import com.flowzati.archone.inventory.movement.application.result.StockOperationCancellationPreparation;
 import com.flowzati.archone.inventory.movement.application.service.StockOperationCancellationService;
+import com.flowzati.archone.inventory.movement.application.service.StockOperationReleaseService;
+import com.flowzati.archone.inventory.movement.application.store.StockMoveLineStore;
 import com.flowzati.archone.inventory.movement.application.store.StockMoveStore;
 import com.flowzati.archone.inventory.movement.application.store.StockOperationCancellationStore;
 import com.flowzati.archone.inventory.movement.application.store.StockOperationStore;
 import com.flowzati.archone.inventory.movement.domain.aggregate.StockMove;
 import com.flowzati.archone.inventory.movement.domain.aggregate.StockOperation;
 import com.flowzati.archone.inventory.movement.domain.aggregate.StockOperationCancellation;
+import com.flowzati.archone.inventory.movement.domain.entity.StockMoveLine;
 import com.flowzati.archone.inventory.movement.domain.enums.MoveState;
 import com.flowzati.archone.inventory.movement.domain.enums.MovementAssignmentPolicy;
 import com.flowzati.archone.inventory.movement.domain.enums.StockOperationCancellationState;

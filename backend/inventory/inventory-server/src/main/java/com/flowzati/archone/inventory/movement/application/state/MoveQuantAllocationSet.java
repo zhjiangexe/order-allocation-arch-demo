@@ -1,13 +1,11 @@
-package com.flowzati.archone.inventory.allocation.application.state;
+package com.flowzati.archone.inventory.movement.application.state;
 
 import com.flowzati.archone.foundation.error.StaleStateException;
-import com.flowzati.archone.inventory.allocation.application.enums.StockAllocationErrorCode;
-import com.flowzati.archone.inventory.allocation.domain.entity.StockMoveLine;
-import com.flowzati.archone.inventory.allocation.domain.valueobject.StockAllocationProposal;
 import com.flowzati.archone.inventory.balance.application.policy.StockWriteOrder;
 import com.flowzati.archone.inventory.balance.domain.aggregate.StockQuant;
-import com.flowzati.archone.inventory.movement.application.state.StockOperationComposite;
+import com.flowzati.archone.inventory.movement.application.enums.StockMovementErrorCode;
 import com.flowzati.archone.inventory.movement.domain.aggregate.StockMove;
+import com.flowzati.archone.inventory.movement.domain.entity.StockMoveLine;
 import java.time.LocalDate;
 import java.util.Collection;
 import java.util.Comparator;
@@ -49,10 +47,8 @@ public final class MoveQuantAllocationSet {
         this.stockQuantIds = Set.copyOf(new LinkedHashSet<>(quantities.keySet()));
     }
 
-    public static MoveQuantAllocationSet fromProposal(StockAllocationProposal proposal) {
-        return new MoveQuantAllocationSet(proposal.proposedMoveLines().stream()
-                .map(line -> new MoveQuantAllocation(line.moveId(), line.stockQuantId(), line.quantity()))
-                .toList());
+    public static MoveQuantAllocationSet of(List<MoveQuantAllocation> allocations) {
+        return new MoveQuantAllocationSet(allocations);
     }
 
     public static MoveQuantAllocationSet fromMoveLines(Collection<StockMoveLine> moveLines) {
@@ -83,8 +79,7 @@ public final class MoveQuantAllocationSet {
                 loadedStockQuants.stream().collect(Collectors.toMap(StockQuant::getId, Function.identity()));
         if (!stockQuantsById.keySet().equals(stockQuantIds)) {
             throw new StaleStateException(
-                    StockAllocationErrorCode.ALLOCATION_SET_STALE,
-                    "One or more allocated stock quants no longer exist");
+                    StockMovementErrorCode.ALLOCATION_SET_STALE, "One or more allocated stock quants no longer exist");
         }
 
         for (MoveQuantAllocation allocation : allocations) {
@@ -98,14 +93,14 @@ public final class MoveQuantAllocationSet {
         }
         if (today != null && loadedStockQuants.stream().anyMatch(stockQuant -> stockQuant.isExpired(today))) {
             throw new StaleStateException(
-                    StockAllocationErrorCode.ALLOCATION_SET_STALE,
+                    StockMovementErrorCode.ALLOCATION_SET_STALE,
                     "Move-to-quant allocation contains an expired stock quant");
         }
         if (requireAvailableToPromise
                 && quantitiesByStockQuant.entrySet().stream()
                         .anyMatch(entry -> !stockQuantsById.get(entry.getKey()).canReserve(entry.getValue()))) {
             throw new StaleStateException(
-                    StockAllocationErrorCode.ALLOCATION_SET_STALE,
+                    StockMovementErrorCode.ALLOCATION_SET_STALE,
                     "Move-to-quant allocation exceeds current available-to-promise quantity");
         }
         return loadedStockQuants.stream()

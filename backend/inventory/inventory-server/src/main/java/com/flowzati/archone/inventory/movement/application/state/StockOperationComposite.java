@@ -1,14 +1,12 @@
 package com.flowzati.archone.inventory.movement.application.state;
 
-import com.flowzati.archone.inventory.allocation.domain.entity.StockMoveLine;
-import com.flowzati.archone.inventory.allocation.domain.valueobject.ProposedMoveLine;
 import com.flowzati.archone.inventory.movement.application.event.StockOperationLifecycleSnapshot;
 import com.flowzati.archone.inventory.movement.domain.aggregate.StockMove;
 import com.flowzati.archone.inventory.movement.domain.aggregate.StockOperation;
+import com.flowzati.archone.inventory.movement.domain.entity.StockMoveLine;
 import com.flowzati.archone.inventory.movement.domain.enums.MoveState;
 import com.flowzati.archone.inventory.movement.domain.enums.StockOperationState;
 import java.time.Instant;
-import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -115,24 +113,6 @@ public final class StockOperationComposite {
                 throw new IllegalStateException(message);
             }
             covered.merge(line.moveId(), line.quantity(), Math::addExact);
-        }
-        if (!required.equals(covered)) {
-            throw new IllegalStateException(message);
-        }
-    }
-
-    public void requireExactProposalCoverage(Collection<ProposedMoveLine> proposedMoveLines, String message) {
-        Map<UUID, Integer> required = new LinkedHashMap<>();
-        moves.forEach(move -> required.put(move.getId(), move.getDemandQuantity()));
-        Map<UUID, Integer> covered = new LinkedHashMap<>();
-        Set<MoveQuantKey> uniqueDetails = new HashSet<>();
-        for (ProposedMoveLine proposedMoveLine : proposedMoveLines) {
-            if (!required.containsKey(proposedMoveLine.moveId())
-                    || !uniqueDetails.add(
-                            new MoveQuantKey(proposedMoveLine.moveId(), proposedMoveLine.stockQuantId()))) {
-                throw new IllegalStateException(message);
-            }
-            covered.merge(proposedMoveLine.moveId(), proposedMoveLine.quantity(), Math::addExact);
         }
         if (!required.equals(covered)) {
             throw new IllegalStateException(message);

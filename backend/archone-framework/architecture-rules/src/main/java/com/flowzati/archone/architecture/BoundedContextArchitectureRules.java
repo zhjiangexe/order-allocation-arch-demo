@@ -88,9 +88,7 @@ public final class BoundedContextArchitectureRules {
      * recorded in that module's {@code src/test/resources/archunit-frozen-violations} pass, any new violation fails,
      * and fixed violations disappear from the store. Every entry must have a row in the README's deferred-work table.
      */
-    public static final Map<String, Set<String>> DEFERRED_RULES = Map.of(
-            // inventory 模組間既有循環：重整方案已定案，2026-11-25 決定延後執行。
-            "inventory", Set.of("BC-14"));
+    public static final Map<String, Set<String>> DEFERRED_RULES = Map.of();
 
     /** A shared rule and its stable identifier from the rule table in {@code README.md}. */
     public record SharedRule(String id, ArchRule rule) {}

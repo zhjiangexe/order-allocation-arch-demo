@@ -4,12 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.flowzati.archone.inventory.allocation.application.store.StockAllocationSupplyStore;
-import com.flowzati.archone.inventory.allocation.domain.entity.StockMoveLine;
 import com.flowzati.archone.inventory.allocation.domain.valueobject.StockQuantSupply;
 import com.flowzati.archone.inventory.allocation.infrastructure.persistence.jdbc.store.StockAllocationSupplyStoreAdapter;
 import com.flowzati.archone.inventory.balance.application.result.StockQuantView;
 import com.flowzati.archone.inventory.balance.application.store.StockQuantViewStore;
 import com.flowzati.archone.inventory.balance.domain.aggregate.StockQuant;
+import com.flowzati.archone.inventory.balance.domain.valueobject.StockIncrease;
 import com.flowzati.archone.inventory.balance.infrastructure.persistence.jdbc.store.StockQuantViewStoreAdapter;
 import com.flowzati.archone.inventory.balance.infrastructure.persistence.jpa.model.StockQuantEntity;
 import com.flowzati.archone.inventory.balance.infrastructure.persistence.jpa.repository.JpaStockQuantRepository;
@@ -514,7 +514,7 @@ class StockQuantPersistenceIntegrationTest {
         RECEIVE(11, 2) {
             @Override
             void apply(StockQuant stockQuant) {
-                stockQuant.receive(new StockMoveLine(UUID.randomUUID(), UUID.randomUUID(), stockQuant.getId(), 1));
+                stockQuant.receive(new StockIncrease(UUID.randomUUID(), stockQuant.getId(), 1));
             }
         },
         CONSUME(9, 1) {

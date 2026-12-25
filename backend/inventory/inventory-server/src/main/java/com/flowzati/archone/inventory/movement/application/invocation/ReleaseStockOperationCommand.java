@@ -1,4 +1,4 @@
-package com.flowzati.archone.inventory.allocation.application.invocation;
+package com.flowzati.archone.inventory.movement.application.invocation;
 
 import java.time.Instant;
 import java.util.UUID;

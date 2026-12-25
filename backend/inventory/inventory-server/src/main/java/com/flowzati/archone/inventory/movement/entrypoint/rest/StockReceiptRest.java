@@ -1,9 +1,9 @@
-package com.flowzati.archone.inventory.balance.entrypoint.rest;
+package com.flowzati.archone.inventory.movement.entrypoint.rest;
 
-import com.flowzati.archone.inventory.balance.application.invocation.ConfirmStockReceiptCommand;
-import com.flowzati.archone.inventory.balance.application.usecase.ConfirmStockReceiptUsecase;
-import com.flowzati.archone.inventory.balance.entrypoint.rest.request.ConfirmStockReceiptRequest;
-import com.flowzati.archone.inventory.balance.entrypoint.rest.response.StockReceiptConfirmedResponse;
+import com.flowzati.archone.inventory.movement.application.invocation.ConfirmStockReceiptCommand;
+import com.flowzati.archone.inventory.movement.application.usecase.ConfirmStockReceiptUsecase;
+import com.flowzati.archone.inventory.movement.entrypoint.rest.request.ConfirmStockReceiptRequest;
+import com.flowzati.archone.inventory.movement.entrypoint.rest.response.StockReceiptConfirmedResponse;
 import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;

@@ -4,8 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.flowzati.archone.foundation.identity.IdGenerator;
-import com.flowzati.archone.inventory.allocation.domain.entity.StockMoveLine;
 import com.flowzati.archone.inventory.balance.domain.aggregate.StockQuant;
+import com.flowzati.archone.inventory.balance.domain.valueobject.StockIncrease;
 import com.flowzati.archone.inventory.position.onhand.testsupport.StockFixtures;
 import java.time.LocalDate;
 import java.util.stream.Stream;
@@ -85,11 +85,11 @@ class StockQuantTest {
     }
 
     @Test
-    @DisplayName("完成的搬運明細增加實際在庫量，不改變已預留量")
-    void receivesMoveLineWithoutChangingReservedQuantity() {
+    @DisplayName("依搬運完成的憑證增加實際在庫量，不改變已預留量")
+    void receivesStockWithoutChangingReservedQuantity() {
         StockQuant stockQuant = StockFixtures.unexpiredBatch("SKU-1", 10, 7);
 
-        stockQuant.receive(new StockMoveLine(IdGenerator.nextId(), IdGenerator.nextId(), stockQuant.getId(), 5));
+        stockQuant.receive(new StockIncrease(IdGenerator.nextId(), stockQuant.getId(), 5));
 
         assertThat(stockQuant.getOnHandQuantity()).isEqualTo(15);
         assertThat(stockQuant.getReservedQuantity()).isEqualTo(7);
@@ -97,14 +97,13 @@ class StockQuantTest {
     }
 
     @Test
-    @DisplayName("收貨明細不可屬於另一列 StockQuant")
-    void rejectsMoveLineForAnotherStockQuant() {
+    @DisplayName("增加庫存的憑證不可屬於另一列 StockQuant")
+    void rejectsAnIncreaseForAnotherStockQuant() {
         StockQuant stockQuant = StockFixtures.unexpiredBatch("SKU-1", 10, 0);
 
-        assertThatThrownBy(() -> stockQuant.receive(
-                        new StockMoveLine(IdGenerator.nextId(), IdGenerator.nextId(), IdGenerator.nextId(), 1)))
+        assertThatThrownBy(() -> stockQuant.receive(new StockIncrease(IdGenerator.nextId(), IdGenerator.nextId(), 1)))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("Move line belongs to another stock quant");
+                .hasMessage("Stock increase belongs to another stock quant");
 
         assertThat(stockQuant.getOnHandQuantity()).isEqualTo(10);
     }

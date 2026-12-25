@@ -1,6 +1,6 @@
 # Ubiquitous Language
 
-更新日期：2026-12-25
+更新日期：2026-12-26
 
 同一個字在不同 context 可以有不同意思；跨 boundary 時必須使用 published contract 的語言，不直接傳遞內部
 aggregate 或 persistence model。
@@ -18,7 +18,7 @@ aggregate 或 persistence model。
 | Proposal | Inventory Allocation | 可丟棄、尚未提交的規劃結果 | committed reservation |
 | Stock Operation | Inventory Movement | 同一 source unit、路線與 assignment policy 下的一組 moves | WMS warehouse task |
 | Stock Move | Inventory Movement | 某 SKU 從 source location 到 destination location 的搬運意圖 | 實際批次明細 |
-| Stock Move Line | Inventory Allocation | Move 對特定 Quant／批次的承諾與執行明細 | Order Line |
+| Stock Move Line | Inventory Movement | Move 對特定 Quant／批次的承諾與執行明細 | Order Line |
 | Stock Quant | Inventory Balance | owner、location、SKU、入庫日與效期下的物化庫存餘額 | movement history、SKU 總池 |
 | On hand | Inventory | Quant 目前實際在庫數量 | ATP |
 | Reserved | Inventory | 已被 Move Line 承諾、不可再次配置的數量 | 已揀貨 |

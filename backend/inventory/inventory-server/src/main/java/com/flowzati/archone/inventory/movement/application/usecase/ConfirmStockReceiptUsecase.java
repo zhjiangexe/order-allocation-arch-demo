@@ -1,14 +1,14 @@
-package com.flowzati.archone.inventory.balance.application.usecase;
+package com.flowzati.archone.inventory.movement.application.usecase;
 
 import com.flowzati.archone.foundation.time.BusinessClock;
 import com.flowzati.archone.inventory.balance.application.event.StockAvailabilityIncreased;
-import com.flowzati.archone.inventory.balance.application.invocation.ConfirmStockReceiptCommand;
 import com.flowzati.archone.inventory.balance.application.port.StockAvailabilityIncreasedPublisher;
-import com.flowzati.archone.inventory.balance.application.service.InboundReceiptCompletionService;
-import com.flowzati.archone.inventory.balance.application.store.StockReceiptRequestStore;
-import com.flowzati.archone.inventory.balance.domain.valueobject.ReceivingBatchIdentity;
+import com.flowzati.archone.inventory.movement.application.invocation.ConfirmStockReceiptCommand;
+import com.flowzati.archone.inventory.movement.application.service.InboundReceiptCompletionService;
 import com.flowzati.archone.inventory.movement.application.service.InboundReceiptRegistrationService;
+import com.flowzati.archone.inventory.movement.application.store.StockReceiptRequestStore;
 import com.flowzati.archone.inventory.movement.domain.aggregate.StockMove;
+import com.flowzati.archone.inventory.movement.domain.valueobject.ReceivingBatchIdentity;
 import java.time.Instant;
 import java.util.List;
 import org.springframework.stereotype.Service;

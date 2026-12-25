@@ -1,7 +1,7 @@
-package com.flowzati.archone.inventory.allocation.infrastructure.persistence.jpa.mapper;
+package com.flowzati.archone.inventory.movement.infrastructure.persistence.jpa.mapper;
 
-import com.flowzati.archone.inventory.allocation.domain.entity.StockMoveLine;
-import com.flowzati.archone.inventory.allocation.infrastructure.persistence.jpa.model.StockMoveLineEntity;
+import com.flowzati.archone.inventory.movement.domain.entity.StockMoveLine;
+import com.flowzati.archone.inventory.movement.infrastructure.persistence.jpa.model.StockMoveLineEntity;
 
 public final class StockMoveLineMapper {
 

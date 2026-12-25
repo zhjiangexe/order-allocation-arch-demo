@@ -1,4 +1,4 @@
-package com.flowzati.archone.inventory.balance.domain.valueobject;
+package com.flowzati.archone.inventory.movement.domain.valueobject;
 
 import java.time.LocalDate;
 

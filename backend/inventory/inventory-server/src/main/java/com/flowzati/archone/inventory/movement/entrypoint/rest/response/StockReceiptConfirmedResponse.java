@@ -1,4 +1,4 @@
-package com.flowzati.archone.inventory.balance.entrypoint.rest.response;
+package com.flowzati.archone.inventory.movement.entrypoint.rest.response;
 
 import java.util.UUID;
 

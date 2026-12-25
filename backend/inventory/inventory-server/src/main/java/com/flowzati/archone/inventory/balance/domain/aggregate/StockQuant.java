@@ -3,7 +3,7 @@ package com.flowzati.archone.inventory.balance.domain.aggregate;
 import static com.flowzati.archone.contract.Contract.ensure;
 import static com.flowzati.archone.contract.Contract.invariant;
 
-import com.flowzati.archone.inventory.allocation.domain.entity.StockMoveLine;
+import com.flowzati.archone.inventory.balance.domain.valueobject.StockIncrease;
 import java.time.LocalDate;
 import java.util.UUID;
 
@@ -146,20 +146,20 @@ public class StockQuant {
     }
 
     /**
-     * 由已完成 inbound movement 的明細增加實體在手量。
+     * 依已完成 inbound movement 的憑證增加實體在手量。
      *
-     * <p>不接受裸數字，讓每次實體增加都能回溯到 move line、move 與 operation。明細是否真的屬於
+     * <p>不接受裸數字，讓每次實體增加都能回溯到 move line、move 與 operation。憑證是否真的屬於
      * incoming move 由完成搬運的 application component 驗證；aggregate 負責數量安全。
      */
-    public void receive(StockMoveLine line) {
-        if (line == null) {
-            throw new IllegalArgumentException("Stock move line is required");
+    public void receive(StockIncrease increase) {
+        if (increase == null) {
+            throw new IllegalArgumentException("Stock increase is required");
         }
-        if (!id.equals(line.stockQuantId())) {
-            throw new IllegalArgumentException("Move line belongs to another stock quant");
+        if (!id.equals(increase.stockQuantId())) {
+            throw new IllegalArgumentException("Stock increase belongs to another stock quant");
         }
         try {
-            onHandQuantity = Math.addExact(onHandQuantity, line.quantity());
+            onHandQuantity = Math.addExact(onHandQuantity, increase.quantity());
         } catch (ArithmeticException exception) {
             throw new IllegalArgumentException("On-hand quantity exceeds supported range", exception);
         }

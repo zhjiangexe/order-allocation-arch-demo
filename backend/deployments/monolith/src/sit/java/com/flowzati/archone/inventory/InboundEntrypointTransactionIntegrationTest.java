@@ -11,10 +11,10 @@ import com.flowzati.archone.contracts.promising.v1.OrderAllocationCommittedInteg
 import com.flowzati.archone.foundation.error.ApplicationConflictException;
 import com.flowzati.archone.foundation.identity.IdGenerator;
 import com.flowzati.archone.inventory.allocation.entrypoint.messaging.AllocationEventSubscriptions;
-import com.flowzati.archone.inventory.balance.application.enums.StockBalanceErrorCode;
-import com.flowzati.archone.inventory.balance.application.invocation.ConfirmStockReceiptCommand;
 import com.flowzati.archone.inventory.balance.application.store.StockQuantStore;
-import com.flowzati.archone.inventory.balance.application.usecase.ConfirmStockReceiptUsecase;
+import com.flowzati.archone.inventory.movement.application.enums.StockMovementErrorCode;
+import com.flowzati.archone.inventory.movement.application.invocation.ConfirmStockReceiptCommand;
+import com.flowzati.archone.inventory.movement.application.usecase.ConfirmStockReceiptUsecase;
 import com.flowzati.archone.inventory.position.onhand.testsupport.StockFixtures;
 import com.flowzati.archone.ordering.application.store.OrderStore;
 import com.flowzati.archone.ordering.domain.aggregate.Order;
@@ -290,7 +290,7 @@ class InboundEntrypointTransactionIntegrationTest {
                 .isInstanceOfSatisfying(
                         ApplicationConflictException.class,
                         exception -> assertThat(exception.errorCode())
-                                .isEqualTo(StockBalanceErrorCode.STOCK_RECEIPT_REQUEST_CONFLICT))
+                                .isEqualTo(StockMovementErrorCode.STOCK_RECEIPT_REQUEST_CONFLICT))
                 .hasMessageContaining(receiptId.toString());
 
         assertThat(countReceiptRequests(receiptId)).isEqualTo(1);

@@ -8,18 +8,19 @@ import com.flowzati.archone.inventory.allocation.application.port.StockOperation
 import com.flowzati.archone.inventory.allocation.application.result.AssignedMove;
 import com.flowzati.archone.inventory.allocation.application.result.AssignedMoveLine;
 import com.flowzati.archone.inventory.allocation.application.result.StockOperationAssignmentResult;
-import com.flowzati.archone.inventory.allocation.application.state.MoveQuantAllocationSet;
-import com.flowzati.archone.inventory.allocation.application.store.StockMoveLineStore;
-import com.flowzati.archone.inventory.allocation.domain.entity.StockMoveLine;
+import com.flowzati.archone.inventory.allocation.domain.valueobject.ProposedMoveLine;
 import com.flowzati.archone.inventory.allocation.domain.valueobject.StockAllocationProposal;
 import com.flowzati.archone.inventory.balance.application.store.StockQuantStore;
 import com.flowzati.archone.inventory.balance.domain.aggregate.StockQuant;
+import com.flowzati.archone.inventory.movement.application.state.MoveQuantAllocationSet;
 import com.flowzati.archone.inventory.movement.application.state.StockOperationComposite;
+import com.flowzati.archone.inventory.movement.application.store.StockMoveLineStore;
 import com.flowzati.archone.inventory.movement.application.store.StockMoveStore;
 import com.flowzati.archone.inventory.movement.application.store.StockOperationStore;
 import com.flowzati.archone.inventory.movement.application.store.StockOperationTypeStore;
 import com.flowzati.archone.inventory.movement.domain.aggregate.StockMove;
 import com.flowzati.archone.inventory.movement.domain.aggregate.StockOperation;
+import com.flowzati.archone.inventory.movement.domain.entity.StockMoveLine;
 import com.flowzati.archone.inventory.movement.domain.entity.StockOperationType;
 import com.flowzati.archone.inventory.movement.domain.enums.MoveState;
 import com.flowzati.archone.inventory.movement.domain.enums.StockOperationState;
@@ -102,7 +103,7 @@ public class StockAllocationCommitService {
         validateProposalAgainstComposite(operationComposite, proposal);
 
         // 5. 依固定順序鎖定 Proposal 選中的 Quants，並以目前 ATP、scope 與效期再次驗證。
-        MoveQuantAllocationSet allocationSet = MoveQuantAllocationSet.fromProposal(proposal);
+        MoveQuantAllocationSet allocationSet = allocationSetOf(proposal);
         List<StockQuant> lockedStockQuants = lockAndValidateStockQuants(allocationSet, operationComposite, today);
 
         // 6. 所有驗證通過後才開始不可分割地預留 Quants、建立 MoveLines 並切換狀態。
@@ -157,8 +158,29 @@ public class StockAllocationCommitService {
         if (!currentMoveVersions.equals(proposal.expectedMoveVersions())) {
             throw staleProposal("Stock moves changed after the allocation was planned");
         }
-        operationComposite.requireExactProposalCoverage(
-                proposal.proposedMoveLines(), "Stock allocation proposal no longer exactly covers every stock move");
+        requireExactCoverage(operationComposite, proposal.proposedMoveLines());
+    }
+
+    private static void requireExactCoverage(
+            StockOperationComposite operationComposite, List<ProposedMoveLine> proposedMoveLines) {
+        Map<UUID, Integer> required = operationComposite.moves().stream()
+                .collect(Collectors.toMap(StockMove::getId, StockMove::getDemandQuantity));
+        Map<UUID, Integer> covered = proposedMoveLines.stream()
+                .collect(Collectors.toMap(ProposedMoveLine::moveId, ProposedMoveLine::quantity, Math::addExact));
+        long distinctDetails = proposedMoveLines.stream()
+                .map(line -> List.of(line.moveId(), line.stockQuantId()))
+                .distinct()
+                .count();
+        if (distinctDetails != proposedMoveLines.size() || !required.equals(covered)) {
+            throw new IllegalStateException("Stock allocation proposal no longer exactly covers every stock move");
+        }
+    }
+
+    private static MoveQuantAllocationSet allocationSetOf(StockAllocationProposal proposal) {
+        return MoveQuantAllocationSet.of(proposal.proposedMoveLines().stream()
+                .map(line -> new MoveQuantAllocationSet.MoveQuantAllocation(
+                        line.moveId(), line.stockQuantId(), line.quantity()))
+                .toList());
     }
 
     private List<StockQuant> lockAndValidateStockQuants(

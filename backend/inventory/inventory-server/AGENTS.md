@@ -148,8 +148,7 @@ Reservation、Position、Location 的唯一 owner。
   `BoundedContextArchitectureRules`，驗證 layer 依賴方向、Integration Event 邊界、模組無循環，以及上述各
   package 的角色與命名（本檔標註的 `BC-xx`）。規則編號、理由與正確做法見
   `backend/archone-framework/architecture-rules/README.md`。
-- 模組間循環（BC-14）目前以 freeze 延後處理：既有循環記在 `src/test/resources/archunit-frozen-violations`，
-  **新增任何跨模組雙向依賴都會失敗**。不得編輯凍結檔或開啟 refreeze。
+- 模組只能單方向依賴：`allocation → movement → balance → location`；反向依賴會被 BC-14 擋下。
 - 不得以排除類別或放寬 package predicate 讓新程式碼通過；架構決策改變時先更新本檔與共用規則。
 - 被架構測試擋住時，依 `backend/archone-framework/architecture-rules/README.md` 的「被規則擋住時」判斷：先改程式；確定需要放寬規則時，停下來說明理由，交給人決定，不得排除類別、放寬條件或停用測試。
 

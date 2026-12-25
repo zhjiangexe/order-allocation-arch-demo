@@ -1,4 +1,4 @@
-package com.flowzati.archone.inventory.allocation.domain.entity;
+package com.flowzati.archone.inventory.movement.domain.entity;
 
 import java.util.UUID;
 

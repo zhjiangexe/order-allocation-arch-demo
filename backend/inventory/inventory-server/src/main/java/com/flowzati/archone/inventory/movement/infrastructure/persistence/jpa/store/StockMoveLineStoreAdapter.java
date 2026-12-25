@@ -1,9 +1,9 @@
-package com.flowzati.archone.inventory.allocation.infrastructure.persistence.jpa.store;
+package com.flowzati.archone.inventory.movement.infrastructure.persistence.jpa.store;
 
-import com.flowzati.archone.inventory.allocation.application.store.StockMoveLineStore;
-import com.flowzati.archone.inventory.allocation.domain.entity.StockMoveLine;
-import com.flowzati.archone.inventory.allocation.infrastructure.persistence.jpa.mapper.StockMoveLineMapper;
-import com.flowzati.archone.inventory.allocation.infrastructure.persistence.jpa.repository.JpaStockMoveLineRepository;
+import com.flowzati.archone.inventory.movement.application.store.StockMoveLineStore;
+import com.flowzati.archone.inventory.movement.domain.entity.StockMoveLine;
+import com.flowzati.archone.inventory.movement.infrastructure.persistence.jpa.mapper.StockMoveLineMapper;
+import com.flowzati.archone.inventory.movement.infrastructure.persistence.jpa.repository.JpaStockMoveLineRepository;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;

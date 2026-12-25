@@ -1,4 +1,4 @@
-package com.flowzati.archone.inventory.balance.application.invocation;
+package com.flowzati.archone.inventory.movement.application.invocation;
 
 import java.time.LocalDate;
 import java.util.UUID;

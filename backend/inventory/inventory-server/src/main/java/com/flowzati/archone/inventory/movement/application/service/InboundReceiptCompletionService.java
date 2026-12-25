@@ -1,19 +1,20 @@
-package com.flowzati.archone.inventory.balance.application.service;
+package com.flowzati.archone.inventory.movement.application.service;
 
 import com.flowzati.archone.foundation.identity.IdGenerator;
-import com.flowzati.archone.inventory.allocation.application.store.StockMoveLineStore;
-import com.flowzati.archone.inventory.allocation.domain.entity.StockMoveLine;
 import com.flowzati.archone.inventory.balance.application.policy.StockWriteOrder;
 import com.flowzati.archone.inventory.balance.application.store.StockQuantStore;
 import com.flowzati.archone.inventory.balance.domain.aggregate.StockQuant;
-import com.flowzati.archone.inventory.balance.domain.valueobject.ReceivingBatchIdentity;
+import com.flowzati.archone.inventory.balance.domain.valueobject.StockIncrease;
 import com.flowzati.archone.inventory.location.application.store.StockLocationStore;
 import com.flowzati.archone.inventory.location.domain.entity.StockLocation;
 import com.flowzati.archone.inventory.location.domain.enums.LocationUsageType;
+import com.flowzati.archone.inventory.movement.application.store.StockMoveLineStore;
 import com.flowzati.archone.inventory.movement.application.store.StockMoveStore;
 import com.flowzati.archone.inventory.movement.application.store.StockOperationStore;
 import com.flowzati.archone.inventory.movement.domain.aggregate.StockMove;
 import com.flowzati.archone.inventory.movement.domain.aggregate.StockOperation;
+import com.flowzati.archone.inventory.movement.domain.entity.StockMoveLine;
+import com.flowzati.archone.inventory.movement.domain.valueobject.ReceivingBatchIdentity;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -151,7 +152,7 @@ public class InboundReceiptCompletionService {
 
             move.assign(now);
             move.complete(now);
-            quant.receive(line);
+            quant.receive(new StockIncrease(line.id(), line.stockQuantId(), line.quantity()));
         }
         return List.copyOf(lines);
     }

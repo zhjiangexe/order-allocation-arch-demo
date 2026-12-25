@@ -1,6 +1,6 @@
-package com.flowzati.archone.inventory.allocation.application.store;
+package com.flowzati.archone.inventory.movement.application.store;
 
-import com.flowzati.archone.inventory.allocation.domain.entity.StockMoveLine;
+import com.flowzati.archone.inventory.movement.domain.entity.StockMoveLine;
 import java.util.Collection;
 import java.util.List;
 import java.util.UUID;

@@ -1,10 +1,10 @@
-package com.flowzati.archone.inventory.allocation.application.usecase;
+package com.flowzati.archone.inventory.movement.application.usecase;
 
-import com.flowzati.archone.inventory.allocation.application.invocation.ReleaseStockOperationCommand;
-import com.flowzati.archone.inventory.allocation.application.service.StockOperationReleaseService;
 import com.flowzati.archone.inventory.movement.application.event.StockOperationLifecycleChanged;
 import com.flowzati.archone.inventory.movement.application.event.StockOperationLifecycleSnapshot;
+import com.flowzati.archone.inventory.movement.application.invocation.ReleaseStockOperationCommand;
 import com.flowzati.archone.inventory.movement.application.port.StockOperationLifecycleChangedPublisher;
+import com.flowzati.archone.inventory.movement.application.service.StockOperationReleaseService;
 import java.util.Optional;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;

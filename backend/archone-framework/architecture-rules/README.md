@@ -133,11 +133,10 @@ enum → `enums`；有身分且為主體 → `aggregate`；隸屬主體的身分
 `src/test/resources/archunit-frozen-violations`，**新增違規一律失敗**，修掉的違規會自動從凍結檔移除。
 monolith 的總測試對這些項目標示為 skipped，凍結檔只存一份。
 
-| Context | 規則 | 原因 | 何時移除 |
-| --- | --- | --- | --- |
-| inventory | BC-14 | allocation、balance、movement 之間既有三組雙向依賴；重整方案已定案，2026-11-25 決定延後執行 | 執行 inventory 模組重整後 |
+目前沒有延後項目。新增時在這裡以表格登記 Context、規則、原因與何時移除，並在該模組的 test resources 建立
+`archunit.properties`，把 `freeze.store.default.path` 指向上述凍結檔資料夾。
 
-新增延後項目前必須先在上表登記原因與移除時機；凍結檔不得手動編輯，`archunit.properties` 也不得開啟
+必須先登記原因與移除時機才能新增；凍結檔不得手動編輯，`archunit.properties` 也不得開啟
 `freeze.refreeze`。
 
 凍結檔以違規的文字（含類別名稱）比對。搬移或改名凍結範圍內的類別時，既有違規會被當成新違規而失敗。這時：

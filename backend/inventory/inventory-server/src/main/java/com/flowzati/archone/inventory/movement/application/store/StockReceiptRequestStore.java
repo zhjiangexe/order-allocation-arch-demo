@@ -1,7 +1,7 @@
-package com.flowzati.archone.inventory.balance.application.store;
+package com.flowzati.archone.inventory.movement.application.store;
 
 import com.flowzati.archone.foundation.error.ApplicationConflictException;
-import com.flowzati.archone.inventory.balance.application.invocation.ConfirmStockReceiptCommand;
+import com.flowzati.archone.inventory.movement.application.invocation.ConfirmStockReceiptCommand;
 
 /** Application port for atomically claiming a synchronous stock receipt request. */
 @FunctionalInterface

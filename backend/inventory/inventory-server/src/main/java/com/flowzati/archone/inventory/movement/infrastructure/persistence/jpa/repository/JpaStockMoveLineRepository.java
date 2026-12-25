@@ -1,6 +1,6 @@
-package com.flowzati.archone.inventory.allocation.infrastructure.persistence.jpa.repository;
+package com.flowzati.archone.inventory.movement.infrastructure.persistence.jpa.repository;
 
-import com.flowzati.archone.inventory.allocation.infrastructure.persistence.jpa.model.StockMoveLineEntity;
+import com.flowzati.archone.inventory.movement.infrastructure.persistence.jpa.model.StockMoveLineEntity;
 import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
