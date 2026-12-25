@@ -1,0 +1,67 @@
+import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import type { ReactNode } from 'react';
+import { useLocation, useNavigate } from 'react-router';
+
+import styles from './AuthGate.module.css';
+import { LoginPage } from './LoginPage';
+import { getAccessToken, getCurrentUser, signOut, subscribe, type CurrentUser } from './session';
+
+const CurrentUserContext = createContext<CurrentUser | null>(null);
+export const useCurrentUser = () => useContext(CurrentUserContext);
+
+/** 登出是一次頁面切換，才會經過收貨頁「結果未確認」的離頁確認。 */
+export const LOGOUT_PATH = '/logout';
+
+/**
+ * 登入後才顯示 children。
+ *
+ * 通行證過期時只蓋上登入頁、保留 children 的狀態：收貨頁的重試識別碼只存在畫面上，清掉後重做可能重複入庫。
+ * 換成另一位使用者登入時則重新建立，不會看到前一位的資料。
+ */
+export function AuthGate({ children }: { children: ReactNode }) {
+  const accessToken = useSyncExternalStore(subscribe, getAccessToken);
+  const [session, setSession] = useState<{ accessToken: string; user: CurrentUser } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const loggingOut = useLocation().pathname === LOGOUT_PATH;
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    if (!loggingOut) return;
+    signOut();
+    setSession(null);
+    void navigate('/orders', { replace: true });
+  }, [loggingOut, navigate]);
+
+  useEffect(() => {
+    if (accessToken === null) return;
+    let cancelled = false;
+    setError(null);
+    getCurrentUser()
+      .then(user => { if (!cancelled) setSession({ accessToken, user }); })
+      .catch((cause: unknown) => { if (!cancelled) setError(cause instanceof Error ? cause.message : String(cause)); });
+    return () => { cancelled = true; };
+  }, [accessToken, attempt]);
+
+  const ready = accessToken !== null && session?.accessToken === accessToken;
+  return <>
+    {ready ? null : <Cover>
+      {accessToken === null ? <LoginPage expired={session !== null} />
+        : error ? <p role="alert">無法確認登入狀態：{error} <button type="button" onClick={() => setAttempt(value => value + 1)}>重試</button></p>
+          : <p role="status">確認登入狀態中…</p>}
+    </Cover>}
+    {session && !loggingOut ? <div key={session.user.userId} hidden={!ready}>
+      <CurrentUserContext.Provider value={session.user}>{children}</CurrentUserContext.Provider>
+    </div> : null}
+  </>;
+}
+
+/**
+ * 蓋住整個畫面的 modal。children 可能停在另一個 modal（例如履約側欄），它會鎖住頁面其餘部分；
+ * 只有更晚開啟的 modal 才能操作，所以這裡不能用一般元素。
+ */
+function Cover({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => { ref.current?.showModal(); }, []);
+  return <dialog ref={ref} className={styles.cover} aria-label="登入" onClose={() => ref.current?.showModal()}>{children}</dialog>;
+}

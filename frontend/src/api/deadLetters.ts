@@ -1,3 +1,5 @@
+import { authorizedFetch } from '../auth/session';
+
 export interface DeadLetterSummary {
   topic: string;
   partition: number;
@@ -28,7 +30,7 @@ export interface DeadLetterDetail {
 }
 
 async function read<T>(path: string, signal?: AbortSignal): Promise<T> {
-  const response = await fetch(`/api/demo/dead-letters${path}`, signal ? { signal } : {});
+  const response = await authorizedFetch(`/api/demo/dead-letters${path}`, signal ? { signal } : {});
   if (!response.ok) {
     const body = (await response.text()).trim();
     throw new Error(body || `HTTP ${response.status}`);

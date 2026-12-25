@@ -8,6 +8,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { App } from '../App';
 import type { OrderView } from '../api/types';
 import * as client from '../api/client';
+import * as authSession from '../auth/session';
 import samples from '../test/fixtures/fulfillment.json';
 import { selectOption } from '../test/selectOption';
 
@@ -21,6 +22,8 @@ function mount(path = '/orders') {
 beforeEach(() => {
   vi.stubGlobal('AbortController', class { constructor() { return transferableAbortController(); } });
   sessionStorage.clear();
+  vi.spyOn(authSession, 'getAccessToken').mockReturnValue('access-token');
+  vi.spyOn(authSession, 'getCurrentUser').mockResolvedValue({ userId: 'user', displayName: '倉庫人員', role: 'WAREHOUSE_STAFF' });
   vi.spyOn(client, 'listOwners').mockResolvedValue([ownerA, ownerB]);
   vi.spyOn(client, 'listFacilities').mockResolvedValue([{ facilityId: order.facilityId, name: '北倉', code: 'N' }]);
   vi.spyOn(client, 'listStockLocations').mockResolvedValue([{ facilityId: order.facilityId, locationId: samples.events.stockOperation.operation.fromLocationId, name: '庫位', code: 'L' }]);

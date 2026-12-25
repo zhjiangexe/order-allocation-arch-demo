@@ -10,6 +10,11 @@ function fn() {
 
   karate.configure('connectTimeout', 5000);
   karate.configure('readTimeout', 10000);
+  // 只有 monolith 需要登入；run.sh 登入後傳入通行證。
+  var accessToken = System.getenv('E2E_ACCESS_TOKEN');
+  if (accessToken) {
+    karate.configure('headers', { Authorization: 'Bearer ' + accessToken });
+  }
 
   return {
     baseUrl: baseUrl,

@@ -64,7 +64,15 @@ const decisionTimeoutTotal = new Counter('order_decision_timeout_total');
 // 訂單有 UNIQUE (owner_id, external_order_no)，而 __VU 每次執行都從 1 開始——單號若只用
 // VU 編號，第二次跑就會整批撞唯一鍵，看起來像下單失敗，其實是資料殘留。
 export function setup() {
-  const res = http.get(`${BASE_URL}/owners`);
+  // dev profile 的示範帳號。
+  const loginRes = http.post(`${BASE_URL}/auth/login`,
+    JSON.stringify({ username: 'warehouse', password: 'archone-demo' }),
+    { headers: { 'Content-Type': 'application/json' } });
+  if (loginRes.status !== 200) {
+    throw new Error(`登入失敗（HTTP ${loginRes.status}）——app 是用 dev profile 啟動的嗎？`);
+  }
+  const authorization = `Bearer ${JSON.parse(loginRes.body).accessToken}`;
+  const res = http.get(`${BASE_URL}/owners`, { headers: { Authorization: authorization } });
   if (res.status !== 200) {
     throw new Error(`查不到貨主清單（HTTP ${res.status}）——app 起來了嗎？`);
   }
@@ -75,7 +83,8 @@ export function setup() {
 
   // 倉庫同樣以代碼反查，而且要走「該貨主已指派的倉」這支端點——訂單有複合外鍵
   // (owner_id, facility_id)，指定一個該貨主沒掛的倉會被資料庫擋下。
-  const facilitiesRes = http.get(`${BASE_URL}/owners/${owner.ownerId}/facilities`);
+  const facilitiesRes = http.get(`${BASE_URL}/owners/${owner.ownerId}/facilities`,
+    { headers: { Authorization: authorization } });
   if (facilitiesRes.status !== 200) {
     throw new Error(`查不到設施清單（HTTP ${facilitiesRes.status}）`);
   }
@@ -85,7 +94,7 @@ export function setup() {
     throw new Error(`貨主 ${OWNER_CODE} 沒有掛倉庫 ${FACILITY_CODE}——先跑 run.sh seed`);
   }
 
-  return { ownerId: owner.ownerId, facilityId: facility.facilityId, runId: Date.now().toString(36) };
+  return { authorization, ownerId: owner.ownerId, facilityId: facility.facilityId, runId: Date.now().toString(36) };
 }
 
 export default function (data) {
@@ -100,7 +109,7 @@ export default function (data) {
       promisedDeliveryDate: PROMISED_DELIVERY_DATE,
       lines: [{ skuCode: HOT_SKU, quantity: 1 }],
     }),
-    { headers: { 'Content-Type': 'application/json' } },
+    { headers: { 'Content-Type': 'application/json', Authorization: data.authorization } },
   );
   const placed = check(placeRes, { 'order placed (200)': (r) => r.status === 200 });
   if (!placed) {
@@ -109,7 +118,7 @@ export default function (data) {
   // 回傳的是完整訂單表示（跟 GET /orders/{id} 同型別），不是裸的 UUID 字串
   const orderId = JSON.parse(placeRes.body).orderId;
 
-  const finalOrder = pollUntilDecided(orderId);
+  const finalOrder = pollUntilDecided(orderId, data.authorization);
   if (finalOrder === null) {
     // 逾時：可能單純還沒決策完，也可能是 DLT 壓測情境下故意留在 PENDING 的訂單，
     // 這裡無法分辨，要另外查 DB／DLT topic。
@@ -137,10 +146,10 @@ export default function (data) {
 }
 
 // 輪詢到 ALLOCATED/BACKORDERED 其中之一才算決策完成；PENDING 代表還在處理中，繼續等
-function pollUntilDecided(orderId) {
+function pollUntilDecided(orderId, authorization) {
   const deadline = Date.now() + POLL_TIMEOUT_MS;
   while (Date.now() < deadline) {
-    const statusRes = http.get(`${BASE_URL}/orders/${orderId}`);
+    const statusRes = http.get(`${BASE_URL}/orders/${orderId}`, { headers: { Authorization: authorization } });
     if (statusRes.status === 200) {
       const order = JSON.parse(statusRes.body);
       if (order.status === 'ALLOCATED' || order.status === 'BACKORDERED') {

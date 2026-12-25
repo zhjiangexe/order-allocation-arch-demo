@@ -1,5 +1,6 @@
 import { Navigate, Route, Routes, useLocation } from 'react-router';
 
+import { AuthGate } from './auth/AuthGate';
 import { OwnerSessionProvider, useOwnerSession } from './owner/OwnerSession';
 import { AppHeader } from './components/AppHeader';
 import { AllocationsPage } from './pages/AllocationsPage';
@@ -12,7 +13,7 @@ import { DeadLettersPage } from './pages/DeadLettersPage';
  * 訂單、配貨佇列、庫存與主檔瀏覽；詳情僅追蹤目前選取的一筆訂單。
  */
 export function App() {
-  return <OwnerSessionProvider><Workspace /></OwnerSessionProvider>;
+  return <AuthGate><OwnerSessionProvider><Workspace /></OwnerSessionProvider></AuthGate>;
 }
 
 function Workspace() {

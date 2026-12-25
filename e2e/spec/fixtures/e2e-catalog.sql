@@ -4,6 +4,12 @@
 
 BEGIN;
 
+-- {noop} 表示未雜湊，只用於拋棄式測試資料庫。
+INSERT INTO users (id, username, display_name, password_hash, role, enabled)
+VALUES ('00000000-0000-0000-0000-000000000901', 'e2e-warehouse', '測試倉庫人員', '{noop}e2e-password',
+        'WAREHOUSE_STAFF', TRUE)
+ON CONFLICT DO NOTHING;
+
 INSERT INTO owners (id, code, name)
 VALUES ('00000000-0000-0000-0000-000000000001', 'OWNER-A', '甲貨主')
 ON CONFLICT DO NOTHING;

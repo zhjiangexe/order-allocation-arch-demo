@@ -1,6 +1,9 @@
 package com.flowzati.archone.bootstrap.dev;
 
 import com.flowzati.archone.foundation.time.BusinessClock;
+import com.flowzati.archone.identity.application.store.UserStore;
+import com.flowzati.archone.identity.domain.aggregate.User;
+import com.flowzati.archone.identity.domain.enums.Role;
 import com.flowzati.archone.inventory.allocation.application.store.StockMoveLineStore;
 import com.flowzati.archone.inventory.allocation.domain.entity.StockMoveLine;
 import com.flowzati.archone.inventory.balance.application.store.StockQuantStore;
@@ -40,6 +43,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.context.annotation.Profile;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 
 /**
@@ -64,6 +68,8 @@ import org.springframework.stereotype.Component;
 @Component
 @Profile("dev")
 public class DevSeedDataInitializer implements ApplicationRunner {
+
+    public static final String DEMO_PASSWORD = "archone-demo";
 
     public static final String AVAILABLE_SKU = "SKU-AVAILABLE";
     public static final String EMPTY_SKU = "SKU-EMPTY";
@@ -180,6 +186,8 @@ public class DevSeedDataInitializer implements ApplicationRunner {
     private final StockMoveStore stockMoveStore;
     private final StockMoveLineStore stockMoveLineStore;
     private final StockOperationTypeStore stockOperationTypeStore;
+    private final UserStore userStore;
+    private final PasswordEncoder passwordEncoder;
     private final BusinessClock appClock;
 
     public DevSeedDataInitializer(
@@ -194,6 +202,8 @@ public class DevSeedDataInitializer implements ApplicationRunner {
             StockMoveStore stockMoveStore,
             StockMoveLineStore stockMoveLineStore,
             StockOperationTypeStore stockOperationTypeStore,
+            UserStore userStore,
+            PasswordEncoder passwordEncoder,
             BusinessClock appClock) {
         this.ownerStore = ownerStore;
         this.productStore = productStore;
@@ -206,6 +216,8 @@ public class DevSeedDataInitializer implements ApplicationRunner {
         this.stockMoveStore = stockMoveStore;
         this.stockMoveLineStore = stockMoveLineStore;
         this.stockOperationTypeStore = stockOperationTypeStore;
+        this.userStore = userStore;
+        this.passwordEncoder = passwordEncoder;
         this.appClock = appClock;
     }
 
@@ -216,6 +228,23 @@ public class DevSeedDataInitializer implements ApplicationRunner {
         seedFacilities();
         seedStockQuants();
         seedOrders();
+        seedUsers();
+    }
+
+    /** 每種角色一個帳號，貨主人員各屬一個貨主。密碼公開在 repo 裡，只能用於 dev profile。 */
+    private void seedUsers() {
+        user(901, "warehouse", "倉庫人員", Role.WAREHOUSE_STAFF);
+        user(902, "owner-a", "甲貨主人員", Role.OWNER_STAFF);
+        user(903, "owner-b", "乙貨主人員", Role.OWNER_STAFF);
+        user(904, "support", "系統維運人員", Role.SYSTEM_SUPPORT);
+    }
+
+    private void user(int idSuffix, String username, String displayName, Role role) {
+        if (userStore.findByUsername(username).isPresent()) {
+            return;
+        }
+        userStore.save(
+                new User(uuid(idSuffix), username, displayName, passwordEncoder.encode(DEMO_PASSWORD), role, true));
     }
 
     /**

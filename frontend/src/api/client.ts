@@ -1,3 +1,4 @@
+import { authorizedFetch } from '../auth/session';
 import type {
   FacilityView,
   OrderFulfillmentView,
@@ -31,7 +32,7 @@ export class ApiError extends Error {
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(`${BASE_PATH}${path}`, {
+  const response = await authorizedFetch(`${BASE_PATH}${path}`, {
     ...init,
     headers: { 'Content-Type': 'application/json', ...init?.headers },
   });

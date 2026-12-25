@@ -1,11 +1,13 @@
 import { Select, SelectOption } from './Select';
 import { useOwnerSession } from '../owner/OwnerSession';
+import { LOGOUT_PATH, useCurrentUser } from '../auth/AuthGate';
 import { NavLink, useLocation, useNavigate } from 'react-router';
 
 import styles from './AppHeader.module.css';
 
 export function AppHeader() {
   const session = useOwnerSession();
+  const user = useCurrentUser();
   const location = useLocation();
   const navigate = useNavigate();
   return (
@@ -28,6 +30,7 @@ export function AppHeader() {
           DLT 訊息
         </NavLink>
       </nav>
+      <div className={styles.session}>
       {location.pathname !== '/dead-letters' ? <label className={styles.owner}>貨主
         <Select aria-label="目前貨主" value={session?.owner?.ownerId ?? ''}
           disabled={!session?.owners.length || session.loading}
@@ -39,6 +42,11 @@ export function AppHeader() {
           {session?.owners.map(owner => <SelectOption key={owner.ownerId} value={owner.ownerId}>{owner.name}（{owner.code}）</SelectOption>)}
         </Select>
       </label> : null}
+      {user ? <>
+        <span>{user.displayName}</span>
+        <button type="button" onClick={() => void navigate(LOGOUT_PATH)}>登出</button>
+      </> : null}
+      </div>
     </header>
   );
 }

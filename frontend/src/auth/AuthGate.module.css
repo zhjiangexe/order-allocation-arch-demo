@@ -1,0 +1,12 @@
+.cover {
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  border: 0;
+  padding: 1rem;
+  background: var(--background);
+  color: var(--text);
+}
+
+.cover[open] { display: grid; place-items: center; }

@@ -35,5 +35,6 @@
   text-underline-offset: 4px;
 }
 
-.owner { margin-left: auto; display: flex; align-items: center; gap: 0.75rem; min-width: 0; }
-@media (max-width: 600px) { .owner { margin-left: 0; flex-wrap: wrap; } }
+.session { margin-left: auto; display: flex; align-items: center; gap: 0.75rem 1.25rem; min-width: 0; }
+.owner { display: flex; align-items: center; gap: 0.75rem; min-width: 0; }
+@media (max-width: 600px) { .session { margin-left: 0; } .session, .owner { flex-wrap: wrap; } }

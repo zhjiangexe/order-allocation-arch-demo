@@ -28,6 +28,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.test.context.ActiveProfiles;
 
 @SpringBootTest(
@@ -62,6 +64,9 @@ class DevSeedDataIntegrationTest {
 
     @Autowired
     private FacilityStore facilityStore;
+
+    @Autowired
+    private AuthenticationManager authenticationManager;
 
     /**
      * 每支測試前重新 seed。
@@ -342,6 +347,19 @@ class DevSeedDataIntegrationTest {
                         DevSeedDataInitializer.FIRST_OWNER_ID,
                         DevSeedDataInitializer.AMBIENT_PRODUCT_CODE))
                 .containsExactly(520, 1000);
+    }
+
+    @Test
+    @DisplayName("每種角色都有示範帳號，且能用示範密碼登入")
+    void seedsOneAccountForEveryRole() {
+        assertThat(jdbcTemplate.queryForList("SELECT DISTINCT role FROM users", String.class))
+                .containsExactlyInAnyOrder("WAREHOUSE_STAFF", "OWNER_STAFF", "SYSTEM_SUPPORT");
+        assertThat(List.of("warehouse", "owner-a", "owner-b", "support"))
+                .allSatisfy(username -> assertThat(authenticationManager
+                                .authenticate(UsernamePasswordAuthenticationToken.unauthenticated(
+                                        username, DevSeedDataInitializer.DEMO_PASSWORD))
+                                .isAuthenticated())
+                        .isTrue());
     }
 
     /**

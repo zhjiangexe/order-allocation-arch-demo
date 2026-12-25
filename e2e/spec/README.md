@@ -35,7 +35,7 @@ E2E_DEPLOYMENT=microservice make e2e
 1. 下載官方 Karate `2.1.1` standalone JAR，並核對固定的 SHA-256。
 2. 依 `E2E_DEPLOYMENT` 建立 monolith jar 或五個版本為 `e2e` 的 service jars。
 3. 以獨立 Compose project 啟動 PostgreSQL、Kafka、Debezium Connect；需要時才啟動 Temporal。
-4. 執行 migration／check，載入共用主檔／SKU／庫存 fixture，建立 topics／DLT 與 Outbox connector，再啟動所有 JVM 並等待 health。測試使用 `e2e` profile 與明確的連線參數，不依賴 monolith 的 dev seed。
+4. 執行 migration／check，載入共用主檔／SKU／庫存 fixture，建立 topics／DLT 與 Outbox connector，再啟動所有 JVM 並等待 health。測試使用 `e2e` profile 與明確的連線參數，不依賴 monolith 的 dev seed。Monolith 需要登入，執行器用 fixture 內的測試帳號取得通行證。
 5. 先以 Events mode 驗證配貨、補貨、FIFO、取消、完整履約及 Debezium pause/resume 追趕。
 6. 以 30 秒 WMS simulation delay 重啟 Events mode，穩定驗證 Shipment 建立後、作業前的取消窗口。
 7. Monolith 的 all／temporal mode 另驗證成功、等待補貨與取消 workflow；取消 Shipment 的案例同樣使用 30 秒窗口。

@@ -28,8 +28,9 @@ services:
     depends_on:
       monolith:
         condition: service_healthy
+    # 未登入時後端回 401，代表代理與後端都已就緒。
     healthcheck:
-      test: ["CMD", "node", "-e", "Promise.all(['/', '/api/owners'].map(p => fetch('http://127.0.0.1:5173'+p).then(r => { if (!r.ok) throw Error(r.status); }))).catch(() => process.exit(1))"]
+      test: ["CMD", "node", "-e", "Promise.all([['/', 200], ['/api/auth/me', 401]].map(([p, expected]) => fetch('http://127.0.0.1:5173'+p).then(r => { if (r.status !== expected) throw Error(r.status); }))).catch(() => process.exit(1))"]
       interval: 5s
       timeout: 5s
       start_period: 120s

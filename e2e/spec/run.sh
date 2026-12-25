@@ -190,6 +190,7 @@ start_app() {
       --spring.datasource.username=order_promising --spring.datasource.password=order_promising \
       --spring.kafka.bootstrap-servers="localhost:${ARCHONE_KAFKA_PORT}" \
       --spring.flyway.enabled=false \
+      --archone.security.access-token.signing-key=archone-karate-e2e-only-signing-key \
       --archone.fulfillment.orchestration-mode="${mode}" \
       --archone.temporal.target="localhost:${ARCHONE_TEMPORAL_PORT}" \
       --archone.wms.simulation.enabled=true \
@@ -233,12 +234,22 @@ seed_e2e_fixtures() {
     <"${SPEC_DIR}/fixtures/e2e-catalog.sql"
 }
 
+# 只有 monolith 需要登入。簽章金鑰固定，因此切換階段重啟應用程式後通行證仍有效。
+ACCESS_TOKEN=""
+log_in() {
+  if [ "${E2E_DEPLOYMENT}" = microservice ]; then return 0; fi
+  ACCESS_TOKEN="$(curl --noproxy '*' -fsS -H 'Content-Type: application/json' \
+    -d '{"username":"e2e-warehouse","password":"e2e-password"}' \
+    "http://localhost:${E2E_APP_PORT}/auth/login" | jq -er .accessToken)"
+}
+
 run_feature() {
   # 每份 feature 有獨立報告目錄；Java 非零結束碼會中止後續案例並觸發清理。
   local feature="$1"
   local report_name="$2"
 
   E2E_BASE_URL="http://localhost:${E2E_APP_PORT}" \
+  E2E_ACCESS_TOKEN="${ACCESS_TOKEN}" \
   E2E_CONNECT_URL="http://localhost:${ARCHONE_CONNECT_PORT}" \
   E2E_CONNECTOR_NAME="archone-karate-e2e-outbox" \
   "${JAVA_BIN}" -jar "${KARATE_JAR}" run \
@@ -296,6 +307,7 @@ SLOT_NAME="archone_karate_e2e_outbox_slot" \
 initial_mode=events
 if [ "${E2E_MODE}" = "temporal" ]; then initial_mode=temporal; fi
 start_app "${initial_mode}" 0s "${initial_mode}"
+log_in
 run_feature "catalog-and-idempotency.feature" "catalog-and-idempotency"
 
 if [ "${E2E_MODE}" != "temporal" ]; then

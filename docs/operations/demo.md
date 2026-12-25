@@ -27,7 +27,15 @@ make demo-up MODE=temporal
 3. 建置並啟動後端、前端，等待健康檢查通過。
 4. 初始化 Debezium Outbox connector 與示範 event schema，確認 connector 為 `RUNNING`。
 
-看到「簡報環境已就緒」後，開啟下表的操作台。
+看到「簡報環境已就緒」後，開啟下表的操作台並登入。
+
+| 帳號 | 角色 |
+| --- | --- |
+| `warehouse` | 倉庫人員 |
+| `owner-a`、`owner-b` | 甲、乙貨主的人員 |
+| `support` | 系統維運人員 |
+
+密碼都是 `archone-demo`。這些帳號只在 dev profile 建立。
 
 ## 服務位址
 
@@ -58,7 +66,7 @@ make demo-up MODE=temporal
 | DLT 訊息 | 依 topic／consumer group 查詢失敗訊息與 payload |
 
 可先查看庫存，再建立訂單，從「查看履約」追蹤配貨、交運與完成出庫。
-右上角貨主選單是操作範圍選擇，目前尚未實作登入授權隔離；DLT 頁面是跨貨主的技術查詢。
+右上角貨主選單是操作範圍選擇。目前登入後不分角色，都能操作所有貨主；角色與貨主權限見[規格](../architecture/authentication.md)。DLT 頁面是跨貨主的技術查詢。
 前端尚未提供取消訂單或手動 WMS 操作。欄位、重試與自動追蹤行為見[前端操作說明](../../frontend/README.md)。
 
 ## 停止、重建與資料保存

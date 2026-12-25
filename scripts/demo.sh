@@ -42,6 +42,7 @@ if [ "${mode}" = temporal ]; then compose+=(--profile temporal); fi
 show_urls() {
   echo "${mode} 簡報環境已就緒"
   echo "操作台：http://localhost:${ARCHONE_FRONTEND_PORT}"
+  echo "示範帳號：warehouse、owner-a、owner-b、support；密碼都是 archone-demo"
   echo "後端 API：http://localhost:${ARCHONE_HTTP_PORT}"
   echo "Kafka UI：http://localhost:${ARCHONE_KAFKA_UI_PORT}"
   echo "Schema Registry API：http://localhost:${ARCHONE_REGISTRY_PORT}/apis/ccompat/v7"
