@@ -1,6 +1,6 @@
 # 3PL 產品與領域策略
 
-更新日期：2026-09-26
+更新日期：2026-12-25
 
 ## 定位
 
@@ -22,7 +22,21 @@ Archone 現階段不是 OMS／DOM（B）。它不主動選倉、跨倉拆單、�
 - Fulfillment coordination：Events／Temporal 兩種互斥 driver，共用相同 bounded-context use case。
 - Transactional Outbox／Inbox、Debezium、Kafka 與 versioned Integration Event contracts。
 
+## 實作順序
+
+目標是能完整走完收貨、存放、出貨與收費的 3PL 系統。
+
+| 順序 | 能力 | 狀態 |
+| --- | --- | --- |
+| 1 | 登入與貨主權限 | Monolith 已完成 |
+| 2 | 進貨：預告、到貨、驗收、上架 | 已完成[設計](../architecture/inbound.md) |
+| 3 | 出貨：合批、揀貨、包裝、交運 | 已有基礎流程，待補完整 |
+| 4 | 計費 | 尚未開始 |
+| 之後 | 盤點、移庫、退貨、時效 | 尚未開始 |
+
 ## Target：已決定、尚未全部實作
+
+- **Inbound**：進貨預告、到貨、驗收差異與分批上架，成為獨立模組。
 
 - **Outbound Fulfillment Operations**：`OrderSubmission`、不可變 revision、人工審查、`FulfillmentCase`、SLA、
   取消與提升例外。
@@ -37,12 +51,11 @@ Archone 現階段不是 OMS／DOM（B）。它不主動選倉、跨倉拆單、�
 - 需求預測、安全庫存規劃與採購決策。
 - 自動選倉、跨倉 routing 與商業拆單。
 - 承運商選擇、運輸中追蹤與送達證明。
-- 完整 RMA、退款、換貨、整新與逆物流。
+- 退款；退貨入庫排在計費之後，完整 RMA、換貨與整新尚未建立。
 - WCS／PLC 設備控制。
 
-Inbound execution 目前留在 WMS／Inventory；只有出現 appointment、ASN coordination、vendor variance、
-detention SLA 等獨立語言與規則時，才評估 `Inbound Coordination`。Returns 先作為獨立 capability，待 RMA、
-退款、換貨、整新與 disposition 足夠複雜後再升格 `Returns Management`。
+進貨程式目前仍在 `wms/receiving`，實作進貨時搬成獨立的 `inbound`。碼頭預約與供應商協調不在第一版範圍。Returns
+先作為獨立 capability，待 RMA、換貨、整新與 disposition 足夠複雜後再升格 `Returns Management`。
 
 ## 成功條件
 

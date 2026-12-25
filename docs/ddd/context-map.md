@@ -1,6 +1,6 @@
 # Context Map
 
-更新日期：2026-09-26
+更新日期：2026-12-25
 
 ## Current bounded contexts
 
@@ -90,7 +90,15 @@ Shipment 或商品主檔生命週期。詳細規則見 [Inventory 架構](../arc
 | Control Tower | `Not started` | 初期為 read-only projection／工作入口 | 需要跨 context timeline、告警與人工工作清單；若開始擁有工作狀態，重開 OPEN-003 |
 | 3PL Billing | `Not started` | 獨立 bounded context；ERP 保留開票與總帳 | 第一個 billable activity／rate card 方案進入實作 |
 | Returns | `Not started` | 先為獨立 capability，必要時升格 bounded context | RMA、退款、換貨、整新、disposition 或逆向 SLA 形成獨立語言 |
-| Inbound Coordination | `Not started` | execution 仍由 WMS／Inventory 擁有 | appointment、ASN coordination、vendor variance 或 detention SLA 超出 receiving execution |
+| Inbound | `Partial` | 獨立 bounded context，由 `wms/receiving` 搬出；擁有預告、到貨、驗收與上架批次，不擁有庫存數量 | 下一個實作項目，見[進貨設計](../architecture/inbound.md) |
+| Outbound | `Partial` | 由其餘 `wms` 改名；擁有 Shipment、Wave、Picking 與 Dispatch | 開始補完整出貨流程 |
+
+Inbound 上線後，會新增兩個關係：
+
+| Upstream → Downstream | 合作方式 | 邊界語意 |
+| --- | --- | --- |
+| Inbound → Inventory | Published Language 或 Temporal Activity | 已上架批次使 Inventory 增加庫存 |
+| Inventory → Inbound | Published Language 或 Activity 結果 | 該批次已入庫存 |
 
 目前沒有為 `Not started` capability 預留空 module。開始實作時，先在[決策與待決問題](decisions.md)確認 ownership、
 authoritative facts 與 boundary，再建立程式結構。

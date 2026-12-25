@@ -1,6 +1,6 @@
 # 架構決策與待決問題
 
-更新日期：2026-09-26
+更新日期：2026-12-25
 
 本文件只保存仍影響未來設計的取捨。已完成的 migration、方案比較過程與逐步實作紀錄由 Git history 保存。
 
@@ -33,7 +33,7 @@
   outbound、returns 的 generic Operations context。
 - Control Tower 初期是 projection、時間線、告警與工作入口，不成為來源 aggregate 的第二套真相。
 - Partner Integration／ACL 與 3PL Billing 維持獨立邊界。
-- Returns 先作為獨立 capability；Inbound execution 先留在 WMS／Inventory。
+- Returns 先作為獨立 capability；Inbound 的歸屬見 DEC-006。
 
 ### DEC-002：受理與服務政策
 
@@ -99,6 +99,21 @@
 - Temporal Activity 是 command delivery boundary；terminal fact 仍由擁有該事實的 context 發布。
 - `aggregateId` 表達 domain identity；`partitionKey` 表達 Kafka ordering／contention boundary，兩者不得混用。
 
+### DEC-006：模組依業務能力切分
+
+| Metadata | 內容 |
+| --- | --- |
+| 狀態 | `Target`：進貨程式目前仍在 `wms/receiving` |
+| 理由 | OMS、WMS、WES 是產品類別，範圍因廠商而異；依業務能力切分，才看得出每個模組負責什麼 |
+| 重新檢討條件 | 兩個模組必須經常一起修改，或同一份資料出現兩個擁有者 |
+| 主要證據 | [進貨設計](../architecture/inbound.md)、[Context map](context-map.md) |
+
+- 目標模組是 `ordering`、`inbound`、`inventory`、`outbound`、`returns` 與 `billing`。
+- 實作進貨時，將 `wms/receiving` 搬成 `inbound`；實作出貨時，其餘 `wms` 改名為 `outbound`。
+- `inbound` 與 `outbound` 不直接溝通，都只和 `inventory` 往來。
+- 改變其他模組資料時使用 Integration Event 或 Temporal Activity；`*-api` 只供查詢。
+- 新流程同時支援 Events 與 Temporal：流程走向各用原生寫法，業務規則與 Usecase 共用。
+
 ## Open：尚待決定
 
 | ID | 待決問題 | 何時必須決定 | 所需證據 |
@@ -106,7 +121,7 @@
 | OPEN-001 | Events 與 Temporal 永久雙 runtime、由 Temporal 接管，或只保留 Events | 任一 runtime 要求獨有業務能力，或雙模式維護成本超過收益 | 語意對等測試、failure recovery、營運成本與 cutover rehearsal |
 | OPEN-002 | Operational Service Policy 放在 Fulfillment／Logistics Data 或獨立 module；profile 採 snapshot、version reference 或兩者 | 開始實作 service profile 或待審受理流程 | policy 變更頻率、稽核需求、跨流程 consumer 與 effective dating |
 | OPEN-003 | Control Tower 何時升格為 `Operational Work Management` context | assignment、escalation、responsibility clock 或 resolution policy 開始擁有獨立狀態轉移 | 工作生命週期、權責矩陣與來源 context 回寫需求 |
-| OPEN-004 | Inbound／Returns 何時升格為獨立 bounded context | appointment、ASN、RMA、退款、整新或 disposition 形成獨立語言與規則 | 流程分支、SLA、外部 actor 與 WMS／Inventory 邊界 |
+| OPEN-004 | Returns 何時升格為獨立 bounded context | RMA、整新或 disposition 形成獨立語言與規則 | 流程分支、SLA、外部 actor 與 `inbound`／`inventory` 邊界 |
 | OPEN-005 | 3PL Billing 的 activity、rate card、rating、adjustment 與 statement 模型 | 第一個可計費方案進入實作 | 計價樣本、effective dating、tax、ERP 邊界與更正流程 |
 | OPEN-006 | 各 context 的 domain owner、schema owner、SLO、incident owner 與獨立部署門檻 | 進入正式 stage／prod ownership，或拆分 monolith | team ownership、failure isolation、deployment cadence 與容量資料 |
 | OPEN-007 | 履約、庫存、例外與計費 KPI，以及 Core／Supporting／Generic 投資分類 | KPI 開始影響 roadmap 或 build／buy 決策 | 可量測資料、商業目標、差異化能力與維運成本 |

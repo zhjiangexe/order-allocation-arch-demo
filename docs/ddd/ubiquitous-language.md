@@ -45,6 +45,11 @@ aggregate 或 persistence model。
 | System Support／系統維運人員 | Platform／Identity | 查找系統問題的人員，可查看所有 Owner 與失敗訊息，但不能執行業務操作；不稱 Developer，因為那是職稱 |
 | Owner Access／貨主權限 | Platform／Identity | Owner Staff 可存取哪些 Owner 的對應關係；可以不只一個 |
 | Access Token／通行證 | Platform／Identity | 登入後取得、有期限的身分憑證；不包含 Role 與 Owner Access |
+| Advance Shipping Notice／進貨預告 | Inbound | 貨主預先告知會送什麼、多少與何時送到；不代表貨已收到 |
+| Inbound Operation／進貨作業 | Inbound | 倉庫實際執行的一次進貨，記錄到貨、驗收與上架；不等於進貨預告 |
+| Receiving Discrepancy／進貨差異 | Inbound | 預告數量與實收數量不同 |
+| Putaway Batch／上架批次 | Inbound | 同一 SKU、儲位、入庫日與效期的一次上架；每批各自增加庫存，編號用來避免重複增加 |
+| Early Close／提前結束 | Inbound | 剩餘良品無法上架時，填寫原因後不再等待；不等於取消進貨 |
 | Operational Product Profile | Logistics Data | SKU 的版本化倉儲作業屬性與硬限制，不取代 Owner ERP 的商業主檔 |
 | Operational Service Profile | Service Policy | Owner 的服務等級、SLA、核准、分批與混放等版本化作業設定 |
 | Order Submission | Outbound Fulfillment Operations | 尚待驗證／核准的履約申請；不形成正式 Order 或庫存承諾 |
