@@ -16,6 +16,7 @@ contexts、共用 contracts、messaging infrastructure，以及 monolith 與 mic
 | `inventory/inventory-api`、`inventory/inventory-server` | Inventory API 模組與 allocation、movement、warehouse 實作 |
 | `logistics-data-context` | Owner、product、SKU 與 facility reference data |
 | `identity` | 使用者帳號與角色 |
+| `inbound` | 進貨作業：到貨、驗收與上架；不擁有庫存數量 |
 | `wms/wms-api`、`wms/wms-server` | WMS shipment query RPC 契約與 bounded context 實作；取消命令由事件或 Activity 接收 |
 | `fulfillment` | Ordering、Inventory、WMS 之間的共用 event-driven 與 Temporal 跨 context 流程 |
 | `orchestration-temporal-contract` | Temporal Workflow／Activity interfaces 與 transport DTOs |

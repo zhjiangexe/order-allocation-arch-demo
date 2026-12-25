@@ -17,7 +17,8 @@ Archone 現階段不是 OMS／DOM（B）。它不主動選倉、跨倉拆單、�
 
 - Ordering：訂單建立、配貨結果、履約完成與取消生命週期。
 - Inventory：owner 隔離的 stock position、movement、allocation、reservation 與 location。
-- WMS：Shipment、Wave、Picking、Dispatch 與 Inbound Receiving 的基礎流程。
+- Inbound：到貨、驗收與上架的基礎流程，尚未提供 API 與畫面。
+- WMS：Shipment、Wave、Picking 與 Dispatch 的基礎流程。
 - Logistics Data：Owner、Product、SKU 與 Facility 等物流參考資料。
 - Fulfillment coordination：Events／Temporal 兩種互斥 driver，共用相同 bounded-context use case。
 - Transactional Outbox／Inbox、Debezium、Kafka 與 versioned Integration Event contracts。
@@ -57,7 +58,7 @@ Archone 現階段不是 OMS／DOM（B）。它不主動選倉、跨倉拆單、�
 - 退款；退貨入庫排在計費之後，完整 RMA、換貨與整新尚未建立。
 - WCS／PLC 設備控制。
 
-進貨程式目前仍在 `wms/receiving`，實作進貨時搬成獨立的 `inbound`。碼頭預約與供應商協調不在第一版範圍。Returns
+進貨程式已搬成獨立的 `inbound`。碼頭預約與供應商協調不在第一版範圍。Returns
 先作為獨立 capability，待 RMA、換貨、整新與 disposition 足夠複雜後再升格 `Returns Management`。
 
 ## 成功條件

@@ -31,6 +31,6 @@ class FulfillmentContextBoundaryTest {
                     "com.flowzati.archone.wms.shipment..",
                     "com.flowzati.archone.wms.process..",
                     "com.flowzati.archone.wms.infrastructure..",
-                    "com.flowzati.archone.wms.receiving..",
-                    "com.flowzati.archone.wms.wave..");
+                    "com.flowzati.archone.wms.wave..",
+                    "com.flowzati.archone.inbound..");
 }

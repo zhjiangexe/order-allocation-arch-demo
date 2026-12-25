@@ -35,6 +35,7 @@ dependencies {
     implementation project(':inventory:inventory-server')
     implementation project(':logistics-data-context')
     implementation project(':identity')
+    implementation project(':inbound')
     implementation project(':fulfillment')
     implementation project(':wms:wms-api')
     implementation project(':wms:wms-server')

@@ -25,7 +25,7 @@
 | --- | --- | --- |
 | `ordering-service` | `ordering:ordering-server` | `archone-ordering-0.0.1-SNAPSHOT.jar` |
 | `inventory-service` | `inventory:inventory-server` | `archone-inventory-0.0.1-SNAPSHOT.jar` |
-| `wms-service` | `wms:wms-server` | `archone-wms-0.0.1-SNAPSHOT.jar` |
+| `wms-service` | `wms:wms-server`、`inbound` | `archone-wms-0.0.1-SNAPSHOT.jar` |
 | `fulfillment-service` | `fulfillment` 與三個 query API contracts | `archone-fulfillment-0.0.1-SNAPSHOT.jar` |
 | `logistics-data-service` | `logistics-data-context` | `archone-logistics-data-0.0.1-SNAPSHOT.jar` |
 

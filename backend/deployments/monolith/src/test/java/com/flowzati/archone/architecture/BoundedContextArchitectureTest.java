@@ -37,7 +37,7 @@ class BoundedContextArchitectureTest {
 
     /** Minimum set that discovery must find; guards against discovery silently matching nothing. */
     private static final Set<String> KNOWN_CONTEXTS =
-            Set.of("fulfillment", "identity", "inventory", "logisticsdata", "ordering", "wms");
+            Set.of("fulfillment", "identity", "inbound", "inventory", "logisticsdata", "ordering", "wms");
 
     private static final JavaClasses PRODUCTION_CLASSES = new ClassFileImporter()
             .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)

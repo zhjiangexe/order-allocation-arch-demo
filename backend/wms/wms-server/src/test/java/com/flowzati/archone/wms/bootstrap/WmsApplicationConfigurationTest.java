@@ -16,11 +16,6 @@ import com.flowzati.archone.wms.picking.infrastructure.persistence.jpa.repositor
 import com.flowzati.archone.wms.process.application.usecase.ProcessCancellingShipmentsInteractor;
 import com.flowzati.archone.wms.process.application.usecase.ProcessDueShipmentsInteractor;
 import com.flowzati.archone.wms.process.application.usecase.SimulateWarehouseOperationsUsecase;
-import com.flowzati.archone.wms.receiving.application.usecase.ConfirmArrivalUsecase;
-import com.flowzati.archone.wms.receiving.application.usecase.ConfirmPutawayUsecase;
-import com.flowzati.archone.wms.receiving.application.usecase.RecordInspectionUsecase;
-import com.flowzati.archone.wms.receiving.application.usecase.RegisterInboundOperationUsecase;
-import com.flowzati.archone.wms.receiving.infrastructure.persistence.jpa.repository.JpaInboundOperationRepository;
 import com.flowzati.archone.wms.shipment.application.usecase.CancelShipmentUsecase;
 import com.flowzati.archone.wms.shipment.application.usecase.CompleteShipmentCancellationUsecase;
 import com.flowzati.archone.wms.shipment.application.usecase.CreateShipmentUsecase;
@@ -40,7 +35,6 @@ class WmsApplicationConfigurationTest {
             .withInitializer(context ->
                     context.getBeanFactory().setConversionService(ApplicationConversionService.getSharedInstance()))
             .withUserConfiguration(WmsApplicationConfiguration.class)
-            .withBean(JpaInboundOperationRepository.class, () -> mock(JpaInboundOperationRepository.class))
             .withBean(JpaShipmentRepository.class, () -> mock(JpaShipmentRepository.class))
             .withBean(JpaWaveRepository.class, () -> mock(JpaWaveRepository.class))
             .withBean(JpaPickingWorkRepository.class, () -> mock(JpaPickingWorkRepository.class))
@@ -52,10 +46,6 @@ class WmsApplicationConfigurationTest {
     @Test
     void exposesEveryWmsUsecaseAsASpringBean() {
         contextRunner.run(context -> {
-            assertThat(context).hasSingleBean(RegisterInboundOperationUsecase.class);
-            assertThat(context).hasSingleBean(ConfirmArrivalUsecase.class);
-            assertThat(context).hasSingleBean(RecordInspectionUsecase.class);
-            assertThat(context).hasSingleBean(ConfirmPutawayUsecase.class);
             assertThat(context).hasSingleBean(CreateShipmentUsecase.class);
             assertThat(context).hasSingleBean(CancelShipmentUsecase.class);
             assertThat(context).hasSingleBean(CompleteShipmentCancellationUsecase.class);

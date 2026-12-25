@@ -9,6 +9,7 @@ import org.springframework.scheduling.annotation.EnableScheduling;
             "com.flowzati.archone.bootstrap",
             "com.flowzati.archone.fulfillment",
             "com.flowzati.archone.identity",
+            "com.flowzati.archone.inbound",
             "com.flowzati.archone.logisticsdata",
             "com.flowzati.archone.demo",
             "com.flowzati.archone.ordering",

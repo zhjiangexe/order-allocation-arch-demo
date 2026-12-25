@@ -115,7 +115,7 @@ erDiagram
 | --- | --- |
 | 實體外鍵 | assignments、works、tasks、dispatches 有 WMS 內部 FK；`wms_shipments.wave_id` 本身未定義 FK |
 | WMS 與 Inventory | Shipment 保存 move／order line correlation，實際庫存餘額由 Inventory 管理 |
-| Inbound 模型 | 有 WMS inbound 與 expected lines 資料模型；`POST /stock-receipts` 的同步 Inventory 收貨流程不等同完整 WMS inbound 作業介面 |
+| Inbound 模型 | `wms_inbound_*` 由 `inbound` 模組負責，資料表沿用原名；`POST /stock-receipts` 的同步 Inventory 收貨流程不等同完整進貨作業介面 |
 
 ## 2 資料責任與命名對照
 
@@ -127,7 +127,7 @@ erDiagram
 | stock_pools、stock_operations、stock_moves、stock_move_lines | Inventory | 訂單需求由 `stock_order_movement_sources` view 讀取；收貨由 receipt command 提供 |
 | owner_allocation_policies | Inventory 配貨設定 | 缺省使用 `DISPATCH_DATE_FIRST` |
 | stock_receipt_requests、stock_operation_cancellations | Inventory 冪等與取消協調紀錄 | receiptId／取消 correlation 由呼叫端或流程傳入 |
-| wms_* | WMS 倉內執行 | 已配貨事實建立 Shipment；simulation driver 現行自動推進 |
+| wms_*（`wms_inbound_*` 除外） | WMS 倉內執行 | 已配貨事實建立 Shipment；simulation driver 現行自動推進 |
 | cancellation_processes | Fulfillment（Events 模式） | 外部不可變 request、WMS 與 Ordering outcome |
 | event_outbox、event_inbox | 共用 messaging infrastructure | publication／subscriber 消費事實；不是另一份可人工編輯的業務狀態 |
 

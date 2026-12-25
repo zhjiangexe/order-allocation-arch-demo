@@ -5,15 +5,13 @@
 
 | Capability | 責任與 aggregate |
 | --- | --- |
-| `receiving` | 到貨、驗收、上架；`InboundOperation` |
 | `shipment` | 履約需求與整體進度 checkpoint；`Shipment` |
 | `wave` | 出庫批次規劃與釋放；`Wave`、`WavePlanner` |
 | `picking` | 現場揀貨與短揀；`PickingWork`、`PickTask` |
 | `dispatch` | 包裝、集貨、承運商交接；`ShipmentDispatch` |
 | `process` | 跨 aggregate 的 application orchestration、排程與 Temporal adapter；不是 domain |
 
-`inbound` / `outbound` 仍可作為業務方向用語，例如 `InboundOperation`，但不再主導 package
-與 aggregate ownership。
+到貨、驗收與上架由獨立的 `inbound` 模組負責，本模組只處理出貨方向的倉內作業。
 
 ## Shipment 前後流程
 

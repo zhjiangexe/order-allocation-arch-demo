@@ -19,6 +19,11 @@ public abstract class IsolatedServiceStartup {
 
     protected abstract String businessPackage();
 
+    /** 這個服務啟動的所有 bounded context；預設只有自己的，其餘 context 出現就失敗。 */
+    protected List<String> hostedPackages() {
+        return List.of(businessPackage());
+    }
+
     @Test
     void startsWithOnlyItsOwnBusinessComponentsAndEntities() {
         try (var postgres = new PostgreSQLContainer("postgres:16-alpine")) {
@@ -57,11 +62,13 @@ public abstract class IsolatedServiceStartup {
                 for (var entity : context.getBean(EntityManagerFactory.class)
                         .getMetamodel()
                         .getEntities()) {
-                    assertThat(entity.getJavaType().getPackageName()).startsWith(businessPackage());
+                    String entityPackage = entity.getJavaType().getPackageName();
+                    assertThat(hostedPackages()).anyMatch(hosted -> entityPackage.startsWith(hosted + "."));
                 }
-                for (String other : List.of("ordering", "inventory", "wms", "fulfillment", "logisticsdata")) {
+                for (String other :
+                        List.of("ordering", "inventory", "inbound", "wms", "fulfillment", "logisticsdata")) {
                     String prefix = "com.flowzati.archone." + other;
-                    if (!prefix.equals(businessPackage())) {
+                    if (!hostedPackages().contains(prefix)) {
                         assertThat(context.getBeanDefinitionNames()).noneMatch(name -> {
                             Class<?> type = context.getType(name);
                             return type != null

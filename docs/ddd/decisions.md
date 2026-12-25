@@ -103,13 +103,13 @@
 
 | Metadata | 內容 |
 | --- | --- |
-| 狀態 | `Target`：進貨程式目前仍在 `wms/receiving` |
+| 狀態 | `Target`：`inbound` 已獨立，`outbound` 尚未從 `wms` 改名 |
 | 理由 | OMS、WMS、WES 是產品類別，範圍因廠商而異；依業務能力切分，才看得出每個模組負責什麼 |
 | 重新檢討條件 | 兩個模組必須經常一起修改，或同一份資料出現兩個擁有者 |
 | 主要證據 | [進貨設計](../architecture/inbound.md)、[Context map](context-map.md) |
 
 - 目標模組是 `ordering`、`inbound`、`inventory`、`outbound`、`returns` 與 `billing`。
-- 實作進貨時，將 `wms/receiving` 搬成 `inbound`；實作出貨時，其餘 `wms` 改名為 `outbound`。
+- `inbound` 已由 `wms/receiving` 搬出；實作出貨時，`wms` 改名為 `outbound`。
 - `inbound` 與 `outbound` 不直接溝通，都只和 `inventory` 往來。
 - 改變其他模組資料時使用 Integration Event 或 Temporal Activity；`*-api` 只供查詢。
 - 新流程同時支援 Events 與 Temporal：流程走向各用原生寫法，業務規則與 Usecase 共用。

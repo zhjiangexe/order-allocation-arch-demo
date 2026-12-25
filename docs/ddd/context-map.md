@@ -1,6 +1,6 @@
 # Context Map
 
-更新日期：2026-12-25
+更新日期：2026-12-26
 
 ## Current bounded contexts
 
@@ -8,7 +8,8 @@
 | --- | --- | --- |
 | Ordering | `Order`、`OrderLine` 與 order lifecycle | `backend/ordering` |
 | Inventory | stock operation／move、allocation、reservation、quant 與 location | `backend/inventory` |
-| WMS | Shipment、Wave、Picking、Dispatch 與 Receiving execution | `backend/wms` |
+| Inbound | 進貨作業的到貨、驗收與上架進度 | `backend/inbound` |
+| WMS | Shipment、Wave、Picking 與 Dispatch | `backend/wms` |
 | Logistics Data | Owner、Product、SKU 與 Facility reference data | `backend/logistics-data-context` |
 | Fulfillment Coordination | 跨 context 履約查詢、Events cancellation process 與 Temporal workflow coordination | `backend/fulfillment`、`backend/orchestration-temporal-*` |
 
@@ -66,9 +67,14 @@ flowchart LR
 把來源需求轉成 movement intent，規劃並原子提交庫存承諾，維持位置數量與 movement lifecycle。它不擁有 Order、
 Shipment 或商品主檔生命週期。詳細規則見 [Inventory 架構](../architecture/inventory.md)。
 
+### Inbound
+
+記錄進貨作業的到貨、驗收與上架進度，不擁有庫存數量。目前尚未對外提供 API，也還沒有通知 Inventory；
+後續見[進貨設計](../architecture/inbound.md)。
+
 ### WMS
 
-把已承諾需求轉成可執行的倉內工作，直到 handover；也管理 receiving execution。它不決定 Order 是否 fulfilled，
+把已承諾需求轉成可執行的倉內工作，直到 handover。它不決定 Order 是否 fulfilled，
 也不擁有 `StockQuant`。
 
 ### Fulfillment Coordination
@@ -90,10 +96,10 @@ Shipment 或商品主檔生命週期。詳細規則見 [Inventory 架構](../arc
 | Control Tower | `Not started` | 初期為 read-only projection／工作入口 | 需要跨 context timeline、告警與人工工作清單；若開始擁有工作狀態，重開 OPEN-003 |
 | 3PL Billing | `Not started` | 獨立 bounded context；ERP 保留開票與總帳 | 第一個 billable activity／rate card 方案進入實作 |
 | Returns | `Not started` | 先為獨立 capability，必要時升格 bounded context | RMA、退款、換貨、整新、disposition 或逆向 SLA 形成獨立語言 |
-| Inbound | `Partial` | 獨立 bounded context，由 `wms/receiving` 搬出；擁有預告、到貨、驗收與上架批次，不擁有庫存數量 | 下一個實作項目，見[進貨設計](../architecture/inbound.md) |
+| Inbound | `Partial` | 已是獨立模組；待補預告、數量差異與上架批次，不擁有庫存數量 | 進行中，見[進貨設計](../architecture/inbound.md) |
 | Outbound | `Partial` | 由其餘 `wms` 改名；擁有 Shipment、Wave、Picking 與 Dispatch | 開始補完整出貨流程 |
 
-Inbound 上線後，會新增兩個關係：
+Inbound 完成分批上架後，會新增兩個關係：
 
 | Upstream → Downstream | 合作方式 | 邊界語意 |
 | --- | --- | --- |

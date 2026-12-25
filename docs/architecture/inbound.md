@@ -2,7 +2,7 @@
 
 更新日期：2026-12-26
 
-> Target · 方向已定案，尚未實作。兩種模式的現況見 [Fulfillment orchestration](fulfillment-orchestration.md)。
+> Target · 方向已定案，實作中：順序 1、2 已完成。兩種模式的現況見 [Fulfillment orchestration](fulfillment-orchestration.md)。
 
 ## 目標
 
@@ -21,7 +21,7 @@ Events 與 Temporal 兩種模式都支援，各用原生寫法，業務規則共
 
 | 模組 | 負責 | 不負責 |
 | --- | --- | --- |
-| `inbound`（新增，由 `wms/receiving` 搬出） | 預告、到貨、驗收、差異、上架批次 | 庫存數量 |
+| `inbound` | 預告、到貨、驗收、差異、上架批次 | 庫存數量 |
 | `inventory` | 增加庫存、擋下重複的批次 | 進貨走到哪一步 |
 
 `inbound` 與 `outbound` 不直接溝通，都只和 `inventory` 往來。Microservice 先由 `wms-service` 一起啟動 `inbound`。
