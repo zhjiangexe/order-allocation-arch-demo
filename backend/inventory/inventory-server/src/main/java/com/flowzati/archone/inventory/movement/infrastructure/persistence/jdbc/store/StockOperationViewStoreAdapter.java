@@ -3,9 +3,13 @@ package com.flowzati.archone.inventory.movement.infrastructure.persistence.jdbc.
 import com.flowzati.archone.inventory.movement.application.result.StockOperationView;
 import com.flowzati.archone.inventory.movement.application.store.StockOperationViewStore;
 import com.flowzati.archone.inventory.movement.domain.valueobject.StockOperationSource;
+import java.util.Collection;
+import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
@@ -58,11 +62,20 @@ public class StockOperationViewStoreAdapter implements StockOperationViewStore {
 
     @Override
     public List<StockOperationView> findConfirmedOutbound(int limit) {
-        return findConfirmedOutbound(null, limit);
+        return findConfirmedOutbound("", List.of(), limit);
     }
 
     @Override
-    public List<StockOperationView> findConfirmedOutbound(UUID ownerId, int limit) {
+    public List<StockOperationView> findConfirmedOutbound(Set<UUID> ownerIds, int limit) {
+        if (ownerIds.isEmpty()) {
+            return List.of();
+        }
+        String placeholders = String.join(", ", Collections.nCopies(ownerIds.size(), "?"));
+        return findConfirmedOutbound("AND owner_id IN (" + placeholders + ")", ownerIds, limit);
+    }
+
+    private List<StockOperationView> findConfirmedOutbound(
+            String ownerPredicate, Collection<UUID> ownerIds, int limit) {
         if (limit <= 0) {
             throw new IllegalArgumentException("Confirmed operation query limit must be positive");
         }
@@ -76,8 +89,8 @@ public class StockOperationViewStoreAdapter implements StockOperationViewStore {
              ORDER BY enqueued_at, id
              LIMIT ?
           )
-          """.formatted(ownerId == null ? "" : "AND owner_id = ?") + PROJECTION;
-        return ownerId == null ? query(sql, limit) : query(sql, ownerId, limit);
+          """.formatted(ownerPredicate) + PROJECTION;
+        return query(sql, Stream.concat(ownerIds.stream(), Stream.of(limit)).toArray());
     }
 
     @Override

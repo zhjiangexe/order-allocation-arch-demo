@@ -1,5 +1,6 @@
 package com.flowzati.archone.inventory.location.entrypoint.rest;
 
+import com.flowzati.archone.foundation.access.CurrentUserAccess;
 import com.flowzati.archone.inventory.location.application.usecase.ListStockLocationsUsecase;
 import com.flowzati.archone.inventory.location.entrypoint.rest.response.StockLocationResponse;
 import java.util.List;
@@ -15,13 +16,20 @@ import org.springframework.web.bind.annotation.RestController;
 public class FacilityLocationRest {
 
     private final ListStockLocationsUsecase listStockLocationsUsecase;
+    private final CurrentUserAccess currentUserAccess;
 
-    public FacilityLocationRest(ListStockLocationsUsecase listStockLocationsUsecase) {
+    public FacilityLocationRest(
+            ListStockLocationsUsecase listStockLocationsUsecase, CurrentUserAccess currentUserAccess) {
         this.listStockLocationsUsecase = listStockLocationsUsecase;
+        this.currentUserAccess = currentUserAccess;
     }
 
+    /** 沒有權限的設施與不存在的設施一樣回傳空清單，不透露它是否存在。 */
     @GetMapping("/{facilityId}/locations")
     public List<StockLocationResponse> listInternalLocations(@PathVariable(name = "facilityId") UUID facilityId) {
+        if (!currentUserAccess.canAccessFacility(facilityId)) {
+            return List.of();
+        }
         return listStockLocationsUsecase.listInternalByFacility(facilityId).stream()
                 .map(StockLocationResponse::from)
                 .toList();

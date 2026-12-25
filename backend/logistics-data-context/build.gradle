@@ -5,6 +5,7 @@ plugins {
 description = 'logistics data bounded context'
 
 dependencies {
+    api project(':archone-framework:foundation')
     api libs.spring.boot.starter.data.jpa
     api libs.spring.boot.starter.webmvc
 

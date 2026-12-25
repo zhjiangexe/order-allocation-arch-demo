@@ -1,6 +1,9 @@
 package com.flowzati.archone.fulfillment.entrypoint.rest;
 
+import com.flowzati.archone.foundation.access.CurrentUserAccess;
+import com.flowzati.archone.fulfillment.application.invocation.VerifyOrderAccessCommand;
 import com.flowzati.archone.fulfillment.application.usecase.GetOrderFulfillmentUsecase;
+import com.flowzati.archone.fulfillment.application.usecase.VerifyOrderAccessUsecase;
 import com.flowzati.archone.fulfillment.entrypoint.rest.response.OrderFulfillmentResponse;
 import java.util.UUID;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -14,13 +17,21 @@ import org.springframework.web.bind.annotation.RestController;
 public class OrderFulfillmentDemoRest {
 
     private final GetOrderFulfillmentUsecase queryService;
+    private final VerifyOrderAccessUsecase verifyOrderAccessUsecase;
+    private final CurrentUserAccess currentUserAccess;
 
-    public OrderFulfillmentDemoRest(GetOrderFulfillmentUsecase queryService) {
+    public OrderFulfillmentDemoRest(
+            GetOrderFulfillmentUsecase queryService,
+            VerifyOrderAccessUsecase verifyOrderAccessUsecase,
+            CurrentUserAccess currentUserAccess) {
         this.queryService = queryService;
+        this.verifyOrderAccessUsecase = verifyOrderAccessUsecase;
+        this.currentUserAccess = currentUserAccess;
     }
 
     @GetMapping("/{orderId}/fulfillment")
     public OrderFulfillmentResponse getFulfillment(@PathVariable(name = "orderId") UUID orderId) {
+        verifyOrderAccessUsecase.verify(new VerifyOrderAccessCommand(orderId, currentUserAccess.accessibleOwners()));
         var result = queryService.query(orderId);
         return new OrderFulfillmentResponse(
                 result.order(),

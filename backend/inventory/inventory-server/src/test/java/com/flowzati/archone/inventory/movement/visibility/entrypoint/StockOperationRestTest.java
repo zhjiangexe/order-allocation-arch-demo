@@ -5,6 +5,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.flowzati.archone.foundation.access.AccessibleOwners;
+import com.flowzati.archone.foundation.access.CurrentUserAccess;
 import com.flowzati.archone.inventory.movement.application.result.StockMoveLineView;
 import com.flowzati.archone.inventory.movement.application.result.StockMoveView;
 import com.flowzati.archone.inventory.movement.application.result.StockOperationHeaderView;
@@ -20,7 +22,9 @@ import com.flowzati.archone.inventory.movement.entrypoint.rest.StockOperationRes
 import com.flowzati.archone.support.spring.web.validation.GlobalRestExceptionHandler;
 import java.time.Instant;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -38,13 +42,31 @@ class StockOperationRestTest {
     @MockitoBean
     private ListConfirmedStockOperationsUsecase listConfirmedStockOperationsUsecase;
 
+    @MockitoBean
+    private CurrentUserAccess currentUserAccess;
+
+    @BeforeEach
+    void allowEveryOwner() {
+        when(currentUserAccess.accessibleOwners()).thenReturn(AccessibleOwners.all());
+    }
+
     @Test
     void filtersQueueByOwner() {
         UUID ownerId = UUID.randomUUID();
-        when(listConfirmedStockOperationsUsecase.list(ownerId, 20)).thenReturn(List.of());
+        when(listConfirmedStockOperationsUsecase.list(AccessibleOwners.only(Set.of(ownerId)), 20))
+                .thenReturn(List.of());
         assertThat(mvc.get().uri("/stock-operations?ownerId=" + ownerId + "&limit=20"))
                 .hasStatus(200);
-        verify(listConfirmedStockOperationsUsecase).list(ownerId, 20);
+        verify(listConfirmedStockOperationsUsecase).list(AccessibleOwners.only(Set.of(ownerId)), 20);
+    }
+
+    @Test
+    void rejectsOwnerWithoutAccess() {
+        when(currentUserAccess.accessibleOwners()).thenReturn(AccessibleOwners.only(Set.of(UUID.randomUUID())));
+
+        assertThat(mvc.get().uri("/stock-operations?ownerId=" + UUID.randomUUID()))
+                .hasStatus(403);
+        verifyNoInteractions(listConfirmedStockOperationsUsecase);
     }
 
     @Test
@@ -56,7 +78,8 @@ class StockOperationRestTest {
     @Test
     void returnsCanonicalPickingQueue() {
         UUID stockOperationId = UUID.randomUUID();
-        when(listConfirmedStockOperationsUsecase.list(null, 20)).thenReturn(List.of(operation(stockOperationId)));
+        when(listConfirmedStockOperationsUsecase.list(AccessibleOwners.all(), 20))
+                .thenReturn(List.of(operation(stockOperationId)));
 
         var response = assertThat(mvc.get().uri("/stock-operations?state=CONFIRMED&limit=20"));
 
@@ -66,7 +89,7 @@ class StockOperationRestTest {
         response.bodyJson().extractingPath("$[0].moves[0].sourceLineId").isEqualTo("line-1");
         response.bodyJson().extractingPath("$[0].moves[0].batches[0].quantity").isEqualTo(5);
         response.bodyJson().doesNotHavePath("$[0].moves[0].moveLines");
-        verify(listConfirmedStockOperationsUsecase).list(null, 20);
+        verify(listConfirmedStockOperationsUsecase).list(AccessibleOwners.all(), 20);
     }
 
     @Test

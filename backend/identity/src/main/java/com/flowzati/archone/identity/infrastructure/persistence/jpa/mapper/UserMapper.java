@@ -14,7 +14,8 @@ public final class UserMapper {
                 user.getDisplayName(),
                 user.getPasswordHash(),
                 user.getRole(),
-                user.isEnabled());
+                user.isEnabled(),
+                user.getOwnerIds());
     }
 
     public static User toDomain(UserEntity entity) {
@@ -24,6 +25,7 @@ public final class UserMapper {
                 entity.getDisplayName(),
                 entity.getPasswordHash(),
                 entity.getRole(),
-                entity.isEnabled());
+                entity.isEnabled(),
+                entity.getOwnerIds());
     }
 }

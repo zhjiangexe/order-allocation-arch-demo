@@ -1,9 +1,12 @@
 package com.flowzati.archone.fulfillment.entrypoint.rest;
 
+import com.flowzati.archone.foundation.access.CurrentUserAccess;
 import com.flowzati.archone.foundation.configuration.FulfillmentOrchestrationMode;
 import com.flowzati.archone.fulfillment.application.invocation.FulfillmentCancellationCommand;
+import com.flowzati.archone.fulfillment.application.invocation.VerifyOrderAccessCommand;
 import com.flowzati.archone.fulfillment.application.result.FulfillmentCancellationResult;
 import com.flowzati.archone.fulfillment.application.usecase.AcceptCancellationRequestUsecase;
+import com.flowzati.archone.fulfillment.application.usecase.VerifyOrderAccessUsecase;
 import com.flowzati.archone.fulfillment.entrypoint.rest.request.OrderCancellationRequest;
 import com.flowzati.archone.fulfillment.entrypoint.rest.response.OrderCancellationResponse;
 import jakarta.validation.Valid;
@@ -26,14 +29,22 @@ import org.springframework.web.bind.annotation.RestController;
 public class EventDrivenOrderCancellationRest {
 
     private final AcceptCancellationRequestUsecase acceptCancellationRequestUsecase;
+    private final VerifyOrderAccessUsecase verifyOrderAccessUsecase;
+    private final CurrentUserAccess currentUserAccess;
 
-    public EventDrivenOrderCancellationRest(AcceptCancellationRequestUsecase acceptCancellationRequestUsecase) {
+    public EventDrivenOrderCancellationRest(
+            AcceptCancellationRequestUsecase acceptCancellationRequestUsecase,
+            VerifyOrderAccessUsecase verifyOrderAccessUsecase,
+            CurrentUserAccess currentUserAccess) {
         this.acceptCancellationRequestUsecase = acceptCancellationRequestUsecase;
+        this.verifyOrderAccessUsecase = verifyOrderAccessUsecase;
+        this.currentUserAccess = currentUserAccess;
     }
 
     @PostMapping("/{orderId}/cancellation-requests")
     public ResponseEntity<OrderCancellationResponse> requestCancellation(
             @PathVariable(name = "orderId") UUID orderId, @Valid @RequestBody OrderCancellationRequest body) {
+        verifyOrderAccessUsecase.verify(new VerifyOrderAccessCommand(orderId, currentUserAccess.accessibleOwners()));
         FulfillmentCancellationCommand command =
                 new FulfillmentCancellationCommand(body.requestId(), orderId, body.requestedAt(), body.reason());
         FulfillmentCancellationResult result = acceptCancellationRequestUsecase.accept(command);

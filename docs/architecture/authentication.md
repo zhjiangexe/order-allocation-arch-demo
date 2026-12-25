@@ -2,10 +2,7 @@
 
 更新日期：2026-12-25
 
-> Target · 規格已定案，分三步實作。
->
-> - 已完成：Monolith 的登入 API、沒有 Access Token 就拒絕、操作台登入頁、示範帳號。
-> - 尚未完成：角色與貨主權限，以及依角色顯示的選單。**目前登入後仍可存取所有 Owner。**
+> Implemented · Monolith 的登入、角色與貨主權限，以及操作台登入頁和依角色顯示的功能都已完成。
 
 ## 目標
 
@@ -60,11 +57,12 @@ Access Token 只放簽發者、使用者 ID、簽發時間與到期時間，有�
 | API | 需要登入 | 輸入 | 成功時回傳 |
 | --- | --- | --- | --- |
 | `POST /auth/login` | 否 | `username`、`password` | `accessToken`、`expiresAt` |
-| `GET /auth/me` | 是 | 無 | 使用者 ID、顯示名稱、角色、可存取的 Owner |
+| `GET /auth/me` | 是 | 無 | 使用者 ID、顯示名稱、角色 |
 
 ## 現有 API 的權限
 
-沒有列在表內的 endpoint 一律要登入；新增 endpoint 時預設拒絕，而不是預設開放。
+沒有列在表內的 endpoint 一律拒絕。新增 endpoint 時，要在 `ApiSecurityConfiguration` 加上允許的角色；會讀寫貨主資料的，
+另外在 REST 入口以 `CurrentUserAccess` 檢查貨主。
 
 | API | Warehouse Staff | Owner Staff | System Support |
 | --- | --- | --- | --- |
@@ -94,13 +92,15 @@ Access Token 只放簽發者、使用者 ID、簽發時間與到期時間，有�
 | 沒有 Access Token、已過期、簽章不符或使用者已停用 | 401 | 前端清除登入狀態並回到登入頁 |
 | 帳號不存在、密碼錯誤或使用者已停用 | 401 | 三種情況的訊息相同，不透露帳號是否存在 |
 | 指定沒有權限的 `ownerId`，或角色不能使用該功能 | 403 | |
-| 以編號查詢或操作沒有權限的訂單、Facility | 404 | 與編號不存在的回應相同 |
+| 以編號查詢或操作沒有權限的訂單 | 404 | 與編號不存在的回應相同 |
+| 查詢沒有權限的 Facility 有哪些庫位 | 200 | 空清單，與 Facility 不存在的回應相同 |
 
 ## 程式邊界
 
 - Domain 與 Application 不得依賴 Spring Security 或 JWT；只接收「目前使用者是誰、可存取哪些 Owner」。
 - Kafka consumer、排程與 Temporal activity 不是由使用者發起，不套用使用者權限。
-- 實作時把第一條加入 `architecture-rules`，由架構測試檢查。
+- 第一條由架構規則 `BC-66` 檢查：只有部署的 `bootstrap` 可以使用 Spring Security。
+- Microservice 部署沒有登入的使用者，明確設定為不限貨主。
 
 ## 驗收情境
 

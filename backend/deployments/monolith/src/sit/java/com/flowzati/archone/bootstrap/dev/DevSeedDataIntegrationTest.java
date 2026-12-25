@@ -354,6 +354,11 @@ class DevSeedDataIntegrationTest {
     void seedsOneAccountForEveryRole() {
         assertThat(jdbcTemplate.queryForList("SELECT DISTINCT role FROM users", String.class))
                 .containsExactlyInAnyOrder("WAREHOUSE_STAFF", "OWNER_STAFF", "SYSTEM_SUPPORT");
+        assertThat(jdbcTemplate.queryForList("""
+                        SELECT u.username || ' ' || o.code
+                          FROM owner_access a JOIN users u ON u.id = a.user_id JOIN owners o ON o.id = a.owner_id
+                        """, String.class))
+                .containsExactlyInAnyOrder("owner-a OWNER-A", "owner-b OWNER-B");
         assertThat(List.of("warehouse", "owner-a", "owner-b", "support"))
                 .allSatisfy(username -> assertThat(authenticationManager
                                 .authenticate(UsernamePasswordAuthenticationToken.unauthenticated(

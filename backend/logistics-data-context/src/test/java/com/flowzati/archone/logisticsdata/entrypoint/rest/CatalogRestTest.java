@@ -1,8 +1,12 @@
 package com.flowzati.archone.logisticsdata.entrypoint.rest;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.flowzati.archone.foundation.access.AccessibleOwners;
+import com.flowzati.archone.foundation.access.CurrentUserAccess;
+import com.flowzati.archone.foundation.error.BusinessAccessDeniedException;
 import com.flowzati.archone.logisticsdata.application.usecase.ListFacilitiesForOwnerUsecase;
 import com.flowzati.archone.logisticsdata.application.usecase.ListOwnersUsecase;
 import com.flowzati.archone.logisticsdata.application.usecase.ListProductsUsecase;
@@ -13,7 +17,9 @@ import com.flowzati.archone.logisticsdata.domain.aggregate.Product;
 import com.flowzati.archone.logisticsdata.domain.aggregate.Sku;
 import com.flowzati.archone.logisticsdata.domain.enums.TemperatureZoneType;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -45,6 +51,14 @@ class CatalogRestTest {
 
     @MockitoBean
     private ListFacilitiesForOwnerUsecase listFacilitiesForOwnerUsecase;
+
+    @MockitoBean
+    private CurrentUserAccess currentUserAccess;
+
+    @BeforeEach
+    void allowEveryOwner() {
+        when(currentUserAccess.accessibleOwners()).thenReturn(AccessibleOwners.all());
+    }
 
     @Test
     @DisplayName("應只列出該貨主已指派的倉庫")
@@ -79,7 +93,7 @@ class CatalogRestTest {
     @Test
     @DisplayName("應列出所有貨主，含名稱與狀態")
     void listsOwners() {
-        when(listOwnersUsecase.listAll())
+        when(listOwnersUsecase.list(AccessibleOwners.all()))
                 .thenReturn(List.of(new Owner(OWNER_A, "OWNER-A", "甲貨主"), new Owner(OWNER_B, "OWNER-B", "乙貨主")));
 
         MvcTestResultAssert response = assertThat(mvc.get().uri("/owners"));
@@ -161,5 +175,19 @@ class CatalogRestTest {
         assertThat(mvc.put().uri("/owners/{ownerId}/products", OWNER_A)).hasStatus(405);
         assertThat(mvc.delete().uri("/owners/{ownerId}/products/{productCode}/skus", OWNER_A, "P-1"))
                 .hasStatus(405);
+    }
+
+    @Test
+    @DisplayName("沒有該貨主的權限時，款、規格與倉庫都不應查詢")
+    void rejectsOwnerWithoutAccess() {
+        when(currentUserAccess.accessibleOwners()).thenReturn(AccessibleOwners.only(Set.of(OWNER_A)));
+
+        for (String path : List.of("products", "facilities", "products/P-1/skus")) {
+            assertThat(mvc.get().uri("/owners/" + OWNER_B + "/" + path))
+                    .hasFailed()
+                    .failure()
+                    .hasRootCauseInstanceOf(BusinessAccessDeniedException.class);
+        }
+        verifyNoInteractions(listProductsUsecase, listFacilitiesForOwnerUsecase, listSkusUsecase);
     }
 }

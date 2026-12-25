@@ -188,7 +188,8 @@ class BoundedContextArchitectureRulesTest {
             new Violation("BC-59", "eventclass"),
             new Violation("BC-60", "valueobjectaggregate"),
             new Violation("BC-61", "crosschannel"),
-            new Violation("BC-61", "crossinfrastructure"));
+            new Violation("BC-61", "crossinfrastructure"),
+            new Violation("BC-66", "usecasesecurity"));
 
     @TestFactory
     @DisplayName("每條規則都會擋下對應的違規")

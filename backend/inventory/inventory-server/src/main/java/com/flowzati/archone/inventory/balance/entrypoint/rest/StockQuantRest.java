@@ -1,5 +1,6 @@
 package com.flowzati.archone.inventory.balance.entrypoint.rest;
 
+import com.flowzati.archone.foundation.access.CurrentUserAccess;
 import com.flowzati.archone.foundation.time.BusinessClock;
 import com.flowzati.archone.inventory.balance.application.usecase.GetStockQuantUsecase;
 import com.flowzati.archone.inventory.balance.entrypoint.rest.response.StockQuantResponse;
@@ -20,10 +21,13 @@ public class StockQuantRest {
 
     private final GetStockQuantUsecase getStockQuantUsecase;
     private final BusinessClock appClock;
+    private final CurrentUserAccess currentUserAccess;
 
-    public StockQuantRest(GetStockQuantUsecase getStockQuantUsecase, BusinessClock appClock) {
+    public StockQuantRest(
+            GetStockQuantUsecase getStockQuantUsecase, BusinessClock appClock, CurrentUserAccess currentUserAccess) {
         this.getStockQuantUsecase = getStockQuantUsecase;
         this.appClock = appClock;
+        this.currentUserAccess = currentUserAccess;
     }
 
     /**
@@ -39,6 +43,7 @@ public class StockQuantRest {
     @GetMapping
     public StockQuantResponse getStockInLocation(
             @RequestParam(name = "ownerId") UUID ownerId, @RequestParam(name = "locationId") UUID locationId) {
+        currentUserAccess.accessibleOwners().requireAccess(ownerId);
         return StockQuantResponse.from(
                 getStockQuantUsecase.getBatchesInLocation(ownerId, locationId), appClock.today());
     }

@@ -19,6 +19,7 @@ public class GetOrderUsecase {
     public Order getOrder(GetOrderQuery query) {
         return orderStore
                 .findById(query.orderId())
+                .filter(order -> query.owners().includes(order.getOwnerId()))
                 .orElseThrow(() -> new NotFoundException(
                         OrderApplicationErrorCode.ORDER_NOT_FOUND, "Order not found: " + query.orderId()));
     }

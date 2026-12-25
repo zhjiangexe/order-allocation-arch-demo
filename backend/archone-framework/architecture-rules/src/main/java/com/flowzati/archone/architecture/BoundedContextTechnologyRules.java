@@ -70,6 +70,17 @@ final class BoundedContextTechnologyRules {
                 .as(describe("BC-52", "只有 entrypoint.rest 與 context 對外的 api 可以使用 Spring Web／HTTP"));
     }
 
+    ArchRule loginMechanismStaysInDeployment() {
+        return noClasses()
+                .that()
+                .resideInAPackage(context)
+                .should()
+                .dependOnClassesThat()
+                .resideInAPackage("org.springframework.security..")
+                .allowEmptyShould(true)
+                .as(describe("BC-66", "只有部署的 bootstrap 可以使用 Spring Security"));
+    }
+
     ArchRule schedulingStaysInScheduleEntrypoints() {
         return methods()
                 .that()

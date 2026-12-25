@@ -69,8 +69,9 @@ public final class SitDatabase {
         "products",
         "owner_facilities",
         "owner_allocation_policies",
-        "owners",
+        "owner_access",
         "users",
+        "owners",
         // 位置在最後，倉再最後：作業類型、單據、搬運、庫存全都指向位置。
         "stock_locations",
         "facilities"

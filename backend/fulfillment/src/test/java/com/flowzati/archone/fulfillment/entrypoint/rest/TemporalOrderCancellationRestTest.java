@@ -2,15 +2,25 @@ package com.flowzati.archone.fulfillment.entrypoint.rest;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.flowzati.archone.foundation.access.AccessibleOwners;
+import com.flowzati.archone.foundation.access.CurrentUserAccess;
+import com.flowzati.archone.foundation.error.NotFoundException;
+import com.flowzati.archone.fulfillment.application.enums.FulfillmentApplicationErrorCode;
 import com.flowzati.archone.fulfillment.application.enums.FulfillmentCancellationStatus;
+import com.flowzati.archone.fulfillment.application.invocation.VerifyOrderAccessCommand;
 import com.flowzati.archone.fulfillment.application.result.FulfillmentCancellationResult;
 import com.flowzati.archone.fulfillment.application.usecase.RequestWorkflowCancellationUsecase;
+import com.flowzati.archone.fulfillment.application.usecase.VerifyOrderAccessUsecase;
 import com.flowzati.archone.support.spring.web.validation.GlobalRestExceptionHandler;
 import java.net.SocketTimeoutException;
 import java.time.Instant;
 import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -45,6 +55,17 @@ class TemporalOrderCancellationRestTest {
 
     @MockitoBean
     private RequestWorkflowCancellationUsecase usecase;
+
+    @MockitoBean
+    private VerifyOrderAccessUsecase verifyOrderAccessUsecase;
+
+    @MockitoBean
+    private CurrentUserAccess currentUserAccess;
+
+    @BeforeEach
+    void allowEveryOwner() {
+        when(currentUserAccess.accessibleOwners()).thenReturn(AccessibleOwners.all());
+    }
 
     @Test
     void acceptsAWorkflowCancellationRequest() {
@@ -90,5 +111,16 @@ class TemporalOrderCancellationRestTest {
                     "reason": "Customer changed mind"
                   }
                   """.formatted(REQUEST_ID, REQUESTED_AT)));
+    }
+
+    @Test
+    @DisplayName("沒有訂單權限時應回 404，不執行後續動作")
+    void rejectsOrderWithoutAccess() {
+        doThrow(new NotFoundException(FulfillmentApplicationErrorCode.ORDER_NOT_FOUND, "Order not found"))
+                .when(verifyOrderAccessUsecase)
+                .verify(new VerifyOrderAccessCommand(ORDER_ID, AccessibleOwners.all()));
+
+        request().hasStatus(404);
+        verifyNoInteractions(usecase);
     }
 }

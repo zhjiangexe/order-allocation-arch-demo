@@ -13,6 +13,7 @@ tasks.named('processTestFixturesResources') {
 
 dependencies {
     api project(':deployments:deployment-support')
+    implementation project(':archone-framework:foundation')
     implementation libs.spring.context
     testFixturesImplementation project(':archone-framework:messaging:messaging-spring-optimistic-locking')
     testFixturesImplementation libs.spring.boot.starter.data.jpa

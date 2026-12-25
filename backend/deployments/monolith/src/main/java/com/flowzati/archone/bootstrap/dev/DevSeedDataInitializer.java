@@ -38,6 +38,7 @@ import jakarta.transaction.Transactional;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.springframework.boot.ApplicationArguments;
@@ -233,18 +234,18 @@ public class DevSeedDataInitializer implements ApplicationRunner {
 
     /** 每種角色一個帳號，貨主人員各屬一個貨主。密碼公開在 repo 裡，只能用於 dev profile。 */
     private void seedUsers() {
-        user(901, "warehouse", "倉庫人員", Role.WAREHOUSE_STAFF);
-        user(902, "owner-a", "甲貨主人員", Role.OWNER_STAFF);
-        user(903, "owner-b", "乙貨主人員", Role.OWNER_STAFF);
-        user(904, "support", "系統維運人員", Role.SYSTEM_SUPPORT);
+        user(901, "warehouse", "倉庫人員", Role.WAREHOUSE_STAFF, Set.of());
+        user(902, "owner-a", "甲貨主人員", Role.OWNER_STAFF, Set.of(FIRST_OWNER_ID));
+        user(903, "owner-b", "乙貨主人員", Role.OWNER_STAFF, Set.of(SECOND_OWNER_ID));
+        user(904, "support", "系統維運人員", Role.SYSTEM_SUPPORT, Set.of());
     }
 
-    private void user(int idSuffix, String username, String displayName, Role role) {
+    private void user(int idSuffix, String username, String displayName, Role role, Set<UUID> ownerIds) {
         if (userStore.findByUsername(username).isPresent()) {
             return;
         }
-        userStore.save(
-                new User(uuid(idSuffix), username, displayName, passwordEncoder.encode(DEMO_PASSWORD), role, true));
+        userStore.save(new User(
+                uuid(idSuffix), username, displayName, passwordEncoder.encode(DEMO_PASSWORD), role, true, ownerIds));
     }
 
     /**

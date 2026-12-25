@@ -13,6 +13,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import javax.crypto.spec.SecretKeySpec;
 import org.junit.jupiter.api.AfterEach;
@@ -222,13 +223,14 @@ class LoginIntegrationTest {
                         "另一人",
                         "hash",
                         Role.OWNER_STAFF,
-                        true)))
+                        true,
+                        Set.of())))
                 .isInstanceOf(DataIntegrityViolationException.class);
     }
 
     private void saveUser(boolean enabled) {
-        userStore.save(
-                new User(USER_ID, USERNAME, "倉庫人員", passwordEncoder.encode(PASSWORD), Role.WAREHOUSE_STAFF, enabled));
+        userStore.save(new User(
+                USER_ID, USERNAME, "倉庫人員", passwordEncoder.encode(PASSWORD), Role.WAREHOUSE_STAFF, enabled, Set.of()));
     }
 
     private static String token(JwtEncoder encoder, String issuer, String subject, Instant expiresAt) {

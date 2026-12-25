@@ -1,8 +1,11 @@
 package com.flowzati.archone.inventory.position.visibility.entrypoint;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.flowzati.archone.foundation.access.AccessibleOwners;
+import com.flowzati.archone.foundation.access.CurrentUserAccess;
 import com.flowzati.archone.foundation.time.BusinessClock;
 import com.flowzati.archone.inventory.balance.application.result.StockQuantView;
 import com.flowzati.archone.inventory.balance.application.usecase.GetStockQuantUsecase;
@@ -10,6 +13,7 @@ import com.flowzati.archone.inventory.balance.domain.aggregate.StockQuant;
 import com.flowzati.archone.inventory.balance.entrypoint.rest.StockQuantRest;
 import com.flowzati.archone.inventory.position.onhand.testsupport.StockFixtures;
 import com.flowzati.archone.inventory.testsupport.InventoryFixtures;
+import com.flowzati.archone.support.spring.web.validation.GlobalRestExceptionHandler;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -17,6 +21,8 @@ import java.time.ZoneOffset;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -29,7 +35,7 @@ import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResultAssert;
 
 @WebMvcTest(StockQuantRest.class)
-@Import(StockQuantRestTest.FixedClockConfiguration.class)
+@Import({StockQuantRestTest.FixedClockConfiguration.class, GlobalRestExceptionHandler.class})
 class StockQuantRestTest {
 
     /**
@@ -61,6 +67,23 @@ class StockQuantRestTest {
 
     @MockitoBean
     private GetStockQuantUsecase getStockQuantUsecase;
+
+    @MockitoBean
+    private CurrentUserAccess currentUserAccess;
+
+    @BeforeEach
+    void allowEveryOwner() {
+        when(currentUserAccess.accessibleOwners()).thenReturn(AccessibleOwners.all());
+    }
+
+    @Test
+    @DisplayName("沒有該貨主的權限時應回 403，不查詢庫存")
+    void rejectsOwnerWithoutAccess() {
+        when(currentUserAccess.accessibleOwners()).thenReturn(AccessibleOwners.only(Set.of()));
+
+        assertThat(mvc.get().uri(QUERY)).hasStatus(403);
+        verifyNoInteractions(getStockQuantUsecase);
+    }
 
     @Test
     @DisplayName("一個 SKU 分成三批時應逐批回報，並保持配貨會取用的順序")

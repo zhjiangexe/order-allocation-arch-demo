@@ -3,6 +3,7 @@ package com.flowzati.archone.ordering.application.store;
 import com.flowzati.archone.ordering.domain.aggregate.Order;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 public interface OrderStore {
@@ -25,5 +26,6 @@ public interface OrderStore {
      */
     List<Order> findRecent(int limit);
 
-    List<Order> findRecent(UUID ownerId, int limit);
+    /** {@code ownerIds} 為空時沒有任何結果。 */
+    List<Order> findRecent(Set<UUID> ownerIds, int limit);
 }

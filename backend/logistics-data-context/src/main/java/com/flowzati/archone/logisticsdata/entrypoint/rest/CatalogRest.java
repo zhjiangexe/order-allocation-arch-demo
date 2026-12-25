@@ -1,5 +1,6 @@
 package com.flowzati.archone.logisticsdata.entrypoint.rest;
 
+import com.flowzati.archone.foundation.access.CurrentUserAccess;
 import com.flowzati.archone.logisticsdata.application.usecase.ListFacilitiesForOwnerUsecase;
 import com.flowzati.archone.logisticsdata.application.usecase.ListOwnersUsecase;
 import com.flowzati.archone.logisticsdata.application.usecase.ListProductsUsecase;
@@ -33,21 +34,26 @@ public class CatalogRest {
     private final ListProductsUsecase listProductsUsecase;
     private final ListSkusUsecase listSkusUsecase;
     private final ListFacilitiesForOwnerUsecase listFacilitiesForOwnerUsecase;
+    private final CurrentUserAccess currentUserAccess;
 
     public CatalogRest(
             ListOwnersUsecase listOwnersUsecase,
             ListProductsUsecase listProductsUsecase,
             ListSkusUsecase listSkusUsecase,
-            ListFacilitiesForOwnerUsecase listFacilitiesForOwnerUsecase) {
+            ListFacilitiesForOwnerUsecase listFacilitiesForOwnerUsecase,
+            CurrentUserAccess currentUserAccess) {
         this.listOwnersUsecase = listOwnersUsecase;
         this.listProductsUsecase = listProductsUsecase;
         this.listSkusUsecase = listSkusUsecase;
         this.listFacilitiesForOwnerUsecase = listFacilitiesForOwnerUsecase;
+        this.currentUserAccess = currentUserAccess;
     }
 
     @GetMapping
     public List<OwnerResponse> listOwners() {
-        return listOwnersUsecase.listAll().stream().map(OwnerResponse::from).toList();
+        return listOwnersUsecase.list(currentUserAccess.accessibleOwners()).stream()
+                .map(OwnerResponse::from)
+                .toList();
     }
 
     /**
@@ -57,6 +63,7 @@ public class CatalogRest {
      */
     @GetMapping("/{ownerId}/products")
     public List<ProductResponse> listProducts(@PathVariable(name = "ownerId") UUID ownerId) {
+        currentUserAccess.accessibleOwners().requireAccess(ownerId);
         return listProductsUsecase.listByOwner(ownerId).stream()
                 .map(ProductResponse::from)
                 .toList();
@@ -69,6 +76,7 @@ public class CatalogRest {
      */
     @GetMapping("/{ownerId}/facilities")
     public List<FacilityResponse> listFacilities(@PathVariable(name = "ownerId") UUID ownerId) {
+        currentUserAccess.accessibleOwners().requireAccess(ownerId);
         return listFacilitiesForOwnerUsecase.listByOwner(ownerId).stream()
                 .map(FacilityResponse::from)
                 .toList();
@@ -77,6 +85,7 @@ public class CatalogRest {
     @GetMapping("/{ownerId}/products/{productCode}/skus")
     public List<SkuResponse> listSkus(
             @PathVariable(name = "ownerId") UUID ownerId, @PathVariable(name = "productCode") String productCode) {
+        currentUserAccess.accessibleOwners().requireAccess(ownerId);
         return listSkusUsecase.listByProduct(ownerId, productCode).stream()
                 .map(SkuResponse::from)
                 .toList();

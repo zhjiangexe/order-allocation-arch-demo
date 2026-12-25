@@ -17,6 +17,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -264,6 +265,23 @@ class OrderPersistenceIntegrationTest {
         assertThat(repositoryAdapter.findRecent(10))
                 .extracting(Order::getId)
                 .containsExactly(uuid(4), uuid(3), uuid(2), uuid(1));
+    }
+
+    @Test
+    @DisplayName("限定貨主時只取那些貨主的訂單，沒有任何貨主時沒有結果")
+    void limitsRecentOrdersToGivenOwners() {
+        OrderFixtures.seedCatalog(jdbcTemplate, OrderFixtures.OTHER_OWNER_ID, "SKU-1");
+        persistOrder(uuid(1), "SKU-1", OrderStatus.PENDING, null, null);
+        persistOrder(uuid(2), OrderFixtures.OTHER_OWNER_ID, "SKU-1", OrderStatus.PENDING, null, null, RECEIVED_AT);
+        entityManager.clear();
+
+        assertThat(repositoryAdapter.findRecent(Set.of(OrderFixtures.OWNER_ID), 10))
+                .extracting(Order::getId)
+                .containsExactly(uuid(1));
+        assertThat(repositoryAdapter.findRecent(Set.of(OrderFixtures.OWNER_ID, OrderFixtures.OTHER_OWNER_ID), 10))
+                .extracting(Order::getId)
+                .containsExactly(uuid(2), uuid(1));
+        assertThat(repositoryAdapter.findRecent(Set.of(), 10)).isEmpty();
     }
 
     @Test

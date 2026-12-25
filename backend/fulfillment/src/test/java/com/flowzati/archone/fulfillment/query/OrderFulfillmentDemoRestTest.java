@@ -1,11 +1,19 @@
 package com.flowzati.archone.fulfillment.query;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.flowzati.archone.foundation.access.AccessibleOwners;
+import com.flowzati.archone.foundation.access.CurrentUserAccess;
+import com.flowzati.archone.foundation.error.NotFoundException;
+import com.flowzati.archone.fulfillment.application.enums.FulfillmentApplicationErrorCode;
 import com.flowzati.archone.fulfillment.application.enums.FulfillmentWorkflowQueryStatus;
+import com.flowzati.archone.fulfillment.application.invocation.VerifyOrderAccessCommand;
 import com.flowzati.archone.fulfillment.application.result.OrderFulfillmentQueryResult;
 import com.flowzati.archone.fulfillment.application.usecase.GetOrderFulfillmentUsecase;
+import com.flowzati.archone.fulfillment.application.usecase.VerifyOrderAccessUsecase;
 import com.flowzati.archone.fulfillment.entrypoint.rest.OrderFulfillmentDemoRest;
 import com.flowzati.archone.fulfillment.entrypoint.rest.response.OrderFulfillmentResponse;
 import com.flowzati.archone.inventory.api.operation.InventoryOperationView;
@@ -22,6 +30,7 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -46,6 +55,17 @@ class OrderFulfillmentDemoRestTest {
 
     @MockitoBean
     private GetOrderFulfillmentUsecase queryService;
+
+    @MockitoBean
+    private VerifyOrderAccessUsecase verifyOrderAccessUsecase;
+
+    @MockitoBean
+    private CurrentUserAccess currentUserAccess;
+
+    @BeforeEach
+    void allowEveryOwner() {
+        when(currentUserAccess.accessibleOwners()).thenReturn(AccessibleOwners.all());
+    }
 
     @Test
     @DisplayName("履約查詢應以一份 response 組合 source、stock operation 與 WMS")
@@ -190,5 +210,17 @@ class OrderFulfillmentDemoRestTest {
                 view.shipments(),
                 view.temporalWorkflow(),
                 view.workflowQueryStatus());
+    }
+
+    @Test
+    @DisplayName("沒有訂單權限時應回 404，不執行後續動作")
+    void rejectsOrderWithoutAccess() {
+        doThrow(new NotFoundException(FulfillmentApplicationErrorCode.ORDER_NOT_FOUND, "Order not found"))
+                .when(verifyOrderAccessUsecase)
+                .verify(new VerifyOrderAccessCommand(ORDER_ID, AccessibleOwners.all()));
+
+        assertThat(mvc.get().uri("/demo/orders/{orderId}/fulfillment", ORDER_ID))
+                .hasStatus(404);
+        verifyNoInteractions(queryService);
     }
 }

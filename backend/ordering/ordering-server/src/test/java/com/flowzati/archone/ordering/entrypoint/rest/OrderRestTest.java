@@ -7,6 +7,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.flowzati.archone.foundation.access.AccessibleOwners;
+import com.flowzati.archone.foundation.access.CurrentUserAccess;
 import com.flowzati.archone.ordering.application.invocation.ListRecentOrdersQuery;
 import com.flowzati.archone.ordering.application.invocation.PlaceOrderCommand;
 import com.flowzati.archone.ordering.application.usecase.GetOrderUsecase;
@@ -19,7 +21,9 @@ import com.flowzati.archone.ordering.testsupport.OrderingFixtures;
 import com.flowzati.archone.support.spring.web.validation.GlobalRestExceptionHandler;
 import java.time.Instant;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -94,13 +98,22 @@ class OrderRestTest {
     @MockitoBean
     private ListRecentOrdersUsecase listRecentOrdersUsecase;
 
+    @MockitoBean
+    private CurrentUserAccess currentUserAccess;
+
+    @BeforeEach
+    void allowEveryOwner() {
+        when(currentUserAccess.accessibleOwners()).thenReturn(AccessibleOwners.all());
+    }
+
     @Test
     void filtersRecentOrdersByOwner() {
         UUID ownerId = UUID.randomUUID();
-        when(listRecentOrdersUsecase.listRecent(ListRecentOrdersQuery.forOwner(ownerId, 20)))
+        when(listRecentOrdersUsecase.listRecent(new ListRecentOrdersQuery(AccessibleOwners.only(Set.of(ownerId)), 20)))
                 .thenReturn(List.of());
         assertThat(mvc.get().uri("/orders?ownerId=" + ownerId + "&limit=20")).hasStatusOk();
-        verify(listRecentOrdersUsecase).listRecent(ListRecentOrdersQuery.forOwner(ownerId, 20));
+        verify(listRecentOrdersUsecase)
+                .listRecent(new ListRecentOrdersQuery(AccessibleOwners.only(Set.of(ownerId)), 20));
     }
 
     @Test
@@ -237,7 +250,7 @@ class OrderRestTest {
                 null,
                 null,
                 null);
-        when(listRecentOrdersUsecase.listRecent(ListRecentOrdersQuery.forAllOwners(20)))
+        when(listRecentOrdersUsecase.listRecent(new ListRecentOrdersQuery(AccessibleOwners.all(), 20)))
                 .thenReturn(List.of(twoLineOrder));
 
         MvcTestResultAssert response = assertThat(mvc.get().uri("/orders"));
@@ -276,7 +289,7 @@ class OrderRestTest {
                 null,
                 null,
                 null);
-        when(listRecentOrdersUsecase.listRecent(ListRecentOrdersQuery.forAllOwners(20)))
+        when(listRecentOrdersUsecase.listRecent(new ListRecentOrdersQuery(AccessibleOwners.all(), 20)))
                 .thenReturn(List.of(backordered));
 
         MvcTestResultAssert response = assertThat(mvc.get().uri("/orders"));
@@ -307,7 +320,7 @@ class OrderRestTest {
                 null,
                 fulfilledAt,
                 1L);
-        when(listRecentOrdersUsecase.listRecent(ListRecentOrdersQuery.forAllOwners(20)))
+        when(listRecentOrdersUsecase.listRecent(new ListRecentOrdersQuery(AccessibleOwners.all(), 20)))
                 .thenReturn(List.of(fulfilled));
 
         MvcTestResultAssert response = assertThat(mvc.get().uri("/orders"));
@@ -320,7 +333,7 @@ class OrderRestTest {
     @Test
     @DisplayName("訂單只帶貨主識別碼，不帶名稱——名稱由呼叫端用它已載入的主檔自行解析")
     void carriesOwnerIdButNotOwnerName() {
-        when(listRecentOrdersUsecase.listRecent(ListRecentOrdersQuery.forAllOwners(20)))
+        when(listRecentOrdersUsecase.listRecent(new ListRecentOrdersQuery(AccessibleOwners.all(), 20)))
                 .thenReturn(List.of(OrderingFixtures.pendingOrder(UUID.randomUUID(), SKU, 3, RECEIVED_AT)));
 
         MvcTestResultAssert response = assertThat(mvc.get().uri("/orders"));
@@ -335,7 +348,7 @@ class OrderRestTest {
     @DisplayName("最近訂單列表預設取 20 筆")
     void shouldListRecentOrdersWithDefaultLimit() {
         UUID orderId = UUID.randomUUID();
-        when(listRecentOrdersUsecase.listRecent(ListRecentOrdersQuery.forAllOwners(20)))
+        when(listRecentOrdersUsecase.listRecent(new ListRecentOrdersQuery(AccessibleOwners.all(), 20)))
                 .thenReturn(List.of(OrderingFixtures.pendingOrder(orderId, SKU, 3, RECEIVED_AT)));
 
         MvcTestResultAssert response = assertThat(mvc.get().uri("/orders"));
@@ -350,7 +363,7 @@ class OrderRestTest {
     @ValueSource(ints = {1, 100})
     @DisplayName("limit 在有效範圍內應被接受")
     void shouldAcceptLimitWithinRange(int limit) {
-        when(listRecentOrdersUsecase.listRecent(ListRecentOrdersQuery.forAllOwners(limit)))
+        when(listRecentOrdersUsecase.listRecent(new ListRecentOrdersQuery(AccessibleOwners.all(), limit)))
                 .thenReturn(List.of());
 
         assertThat(mvc.get().uri("/orders?limit=" + limit)).hasStatus(200);
@@ -377,5 +390,26 @@ class OrderRestTest {
         assertThat(mvc.method(HttpMethod.DELETE).uri("/orders")).hasStatus(405);
 
         verify(placeOrderUsecase, never()).placeOrder(any(PlaceOrderCommand.class));
+    }
+
+    @Test
+    @DisplayName("貨主人員只列出有權限的貨主；指定其他貨主或替其他貨主下單時回 403，不建立訂單")
+    void limitsOwnerStaffToTheirOwners() {
+        UUID ownOwnerId = UUID.randomUUID();
+        AccessibleOwners owners = AccessibleOwners.only(Set.of(ownOwnerId));
+        when(currentUserAccess.accessibleOwners()).thenReturn(owners);
+
+        assertThat(mvc.get().uri("/orders")).hasStatusOk();
+        verify(listRecentOrdersUsecase).listRecent(new ListRecentOrdersQuery(owners, 20));
+
+        MvcTestResultAssert foreignList = assertThat(mvc.get().uri("/orders?ownerId=" + UUID.randomUUID()));
+        foreignList.hasStatus(403);
+        foreignList.bodyJson().extractingPath("$.code").isEqualTo("OWNER_ACCESS_DENIED");
+        assertThat(mvc.post()
+                        .uri("/orders")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(PLACE_ORDER_BODY))
+                .hasStatus(403);
+        verifyNoInteractions(placeOrderUsecase);
     }
 }

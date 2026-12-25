@@ -6,6 +6,7 @@ import com.flowzati.archone.ordering.infrastructure.persistence.jpa.mapper.Order
 import com.flowzati.archone.ordering.infrastructure.persistence.jpa.repository.JpaOrderRepository;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Repository;
@@ -30,8 +31,8 @@ public class OrderStoreAdapter implements OrderStore {
     }
 
     @Override
-    public List<Order> findRecent(UUID ownerId, int limit) {
-        return repository.findByOwnerIdOrderByReceivedAtDescIdDesc(ownerId, Limit.of(limit)).stream()
+    public List<Order> findRecent(Set<UUID> ownerIds, int limit) {
+        return repository.findByOwnerIdInOrderByReceivedAtDescIdDesc(ownerIds, Limit.of(limit)).stream()
                 .map(OrderMapper::toDomain)
                 .toList();
     }

@@ -1,5 +1,6 @@
 package com.flowzati.archone.ordering.entrypoint.rest;
 
+import com.flowzati.archone.foundation.access.AccessibleOwners;
 import com.flowzati.archone.ordering.api.query.OrderLineQueryView;
 import com.flowzati.archone.ordering.api.query.OrderQueryApi;
 import com.flowzati.archone.ordering.api.query.OrderQueryView;
@@ -18,9 +19,10 @@ public class OrderQueryRpcRest implements OrderQueryApi {
         this.getOrderUsecase = getOrderUsecase;
     }
 
+    /** 模組之間的查詢，不代表某個使用者。 */
     @Override
     public OrderQueryView get(UUID orderId) {
-        return toView(getOrderUsecase.getOrder(new GetOrderQuery(orderId)));
+        return toView(getOrderUsecase.getOrder(new GetOrderQuery(orderId, AccessibleOwners.all())));
     }
 
     private static OrderQueryView toView(Order order) {

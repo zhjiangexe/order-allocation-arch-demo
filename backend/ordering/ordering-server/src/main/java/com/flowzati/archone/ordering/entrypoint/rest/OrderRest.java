@@ -1,5 +1,6 @@
 package com.flowzati.archone.ordering.entrypoint.rest;
 
+import com.flowzati.archone.foundation.access.CurrentUserAccess;
 import com.flowzati.archone.ordering.application.invocation.GetOrderQuery;
 import com.flowzati.archone.ordering.application.invocation.ListRecentOrdersQuery;
 import com.flowzati.archone.ordering.application.invocation.PlaceOrderCommand;
@@ -29,18 +30,22 @@ public class OrderRest {
     private final PlaceOrderUsecase placeOrderUsecase;
     private final GetOrderUsecase getOrderUsecase;
     private final ListRecentOrdersUsecase listRecentOrdersUsecase;
+    private final CurrentUserAccess currentUserAccess;
 
     public OrderRest(
             PlaceOrderUsecase placeOrderUsecase,
             GetOrderUsecase getOrderUsecase,
-            ListRecentOrdersUsecase listRecentOrdersUsecase) {
+            ListRecentOrdersUsecase listRecentOrdersUsecase,
+            CurrentUserAccess currentUserAccess) {
         this.placeOrderUsecase = placeOrderUsecase;
         this.getOrderUsecase = getOrderUsecase;
         this.listRecentOrdersUsecase = listRecentOrdersUsecase;
+        this.currentUserAccess = currentUserAccess;
     }
 
     @PostMapping
     public OrderStatusResponse placeOrder(@Valid @RequestBody PlaceOrderRequest request) {
+        currentUserAccess.accessibleOwners().requireAccess(request.ownerId());
         return OrderStatusResponse.from(placeOrderUsecase.placeOrder(toCommand(request)));
     }
 
@@ -74,9 +79,8 @@ public class OrderRest {
             throw new IllegalArgumentException(
                     "limit must be between " + MIN_LIMIT + " and " + MAX_LIMIT + ", but was " + limit);
         }
-        ListRecentOrdersQuery query = ownerId == null
-                ? ListRecentOrdersQuery.forAllOwners(limit)
-                : ListRecentOrdersQuery.forOwner(ownerId, limit);
+        ListRecentOrdersQuery query =
+                new ListRecentOrdersQuery(currentUserAccess.accessibleOwners().narrowTo(ownerId), limit);
         return listRecentOrdersUsecase.listRecent(query).stream()
                 .map(OrderStatusResponse::from)
                 .toList();
@@ -84,6 +88,7 @@ public class OrderRest {
 
     @GetMapping("/{orderId}")
     public OrderStatusResponse getOrder(@PathVariable(name = "orderId") UUID orderId) {
-        return OrderStatusResponse.from(getOrderUsecase.getOrder(new GetOrderQuery(orderId)));
+        return OrderStatusResponse.from(
+                getOrderUsecase.getOrder(new GetOrderQuery(orderId, currentUserAccess.accessibleOwners())));
     }
 }

@@ -8,6 +8,7 @@ import com.flowzati.archone.inventory.movement.infrastructure.persistence.jdbc.s
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -34,14 +35,24 @@ class StockOperationViewStoreAdapterTest {
             }
         };
         UUID ownerId = UUID.randomUUID();
-        new StockOperationViewStoreAdapter(JdbcClient.create(template)).findConfirmedOutbound(ownerId, 20);
+        new StockOperationViewStoreAdapter(JdbcClient.create(template)).findConfirmedOutbound(Set.of(ownerId), 20);
         ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
         verify(connection).prepareStatement(sql.capture());
-        assertThat(sql.getValue()).contains("AND owner_id = ?");
-        assertThat(sql.getValue().indexOf("AND owner_id = ?"))
+        assertThat(sql.getValue()).contains("AND owner_id IN (?)");
+        assertThat(sql.getValue().indexOf("AND owner_id IN (?)"))
                 .isLessThan(sql.getValue().indexOf("LIMIT ?"));
         verify(statement).setObject(1, ownerId);
         verify(statement).setObject(2, 20);
+    }
+
+    @Test
+    void noAccessibleOwnerReturnsNothingWithoutQuerying() {
+        CountingJdbcTemplate jdbcTemplate = new CountingJdbcTemplate();
+
+        assertThat(new StockOperationViewStoreAdapter(JdbcClient.create(jdbcTemplate))
+                        .findConfirmedOutbound(Set.of(), 20))
+                .isEmpty();
+        assertThat(jdbcTemplate.statementCount()).isZero();
     }
 
     @Test

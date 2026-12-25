@@ -84,6 +84,7 @@ application rollback 不等於 schema rollback；本入口不自動回退 SQL。
 | V7 | Events cancellation process |
 | V8 | Cancellation outcome 記錄 |
 | V9 | 使用者帳號、角色與密碼雜湊 |
+| V10 | 貨主人員可存取的貨主 |
 
 欄位、PRIMARY KEY、UNIQUE、CHECK 與 FOREIGN KEY 都在各自的 CREATE TABLE 內定義。
 索引緊接其表格；跨表的 deferred guards 在所有表建立後定義，保留交易結束時的完整性檢查。

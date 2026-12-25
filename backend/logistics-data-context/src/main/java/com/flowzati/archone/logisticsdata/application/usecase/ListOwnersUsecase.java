@@ -1,5 +1,6 @@
 package com.flowzati.archone.logisticsdata.application.usecase;
 
+import com.flowzati.archone.foundation.access.AccessibleOwners;
 import com.flowzati.archone.logisticsdata.application.store.OwnerStore;
 import com.flowzati.archone.logisticsdata.domain.aggregate.Owner;
 import java.util.List;
@@ -14,7 +15,9 @@ public class ListOwnersUsecase {
         this.ownerStore = ownerStore;
     }
 
-    public List<Owner> listAll() {
-        return ownerStore.findAll();
+    public List<Owner> list(AccessibleOwners owners) {
+        return ownerStore.findAll().stream()
+                .filter(owner -> owners.includes(owner.getId()))
+                .toList();
     }
 }

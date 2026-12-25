@@ -3,6 +3,7 @@ package com.flowzati.archone.logisticsdata.application.usecase;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
 
+import com.flowzati.archone.foundation.access.AccessibleOwners;
 import com.flowzati.archone.logisticsdata.application.store.OwnerStore;
 import com.flowzati.archone.logisticsdata.application.store.ProductStore;
 import com.flowzati.archone.logisticsdata.application.store.SkuStore;
@@ -11,6 +12,7 @@ import com.flowzati.archone.logisticsdata.domain.aggregate.Product;
 import com.flowzati.archone.logisticsdata.domain.aggregate.Sku;
 import com.flowzati.archone.logisticsdata.domain.enums.TemperatureZoneType;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -46,9 +48,22 @@ class CatalogQueryUsecaseTest {
             Owner second = new Owner(OWNER_B, "OWNER-B", "乙貨主");
             when(ownerStore.findAll()).thenReturn(List.of(first, second));
 
-            List<Owner> owners = new ListOwnersUsecase(ownerStore).listAll();
+            List<Owner> owners = new ListOwnersUsecase(ownerStore).list(AccessibleOwners.all());
 
             assertThat(owners).extracting(Owner::getCode).containsExactly("OWNER-A", "OWNER-B");
+        }
+
+        @Test
+        @DisplayName("只回傳可存取的貨主")
+        void returnsOnlyAccessibleOwners() {
+            when(ownerStore.findAll())
+                    .thenReturn(List.of(new Owner(OWNER_A, "OWNER-A", "甲貨主"), new Owner(OWNER_B, "OWNER-B", "乙貨主")));
+            ListOwnersUsecase usecase = new ListOwnersUsecase(ownerStore);
+
+            assertThat(usecase.list(AccessibleOwners.only(Set.of(OWNER_B))))
+                    .extracting(Owner::getCode)
+                    .containsExactly("OWNER-B");
+            assertThat(usecase.list(AccessibleOwners.only(Set.of()))).isEmpty();
         }
     }
 

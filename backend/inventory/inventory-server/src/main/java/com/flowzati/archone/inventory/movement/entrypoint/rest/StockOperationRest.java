@@ -1,5 +1,6 @@
 package com.flowzati.archone.inventory.movement.entrypoint.rest;
 
+import com.flowzati.archone.foundation.access.CurrentUserAccess;
 import com.flowzati.archone.inventory.movement.application.usecase.ListConfirmedStockOperationsUsecase;
 import com.flowzati.archone.inventory.movement.entrypoint.rest.response.StockOperationResponse;
 import java.util.List;
@@ -18,9 +19,13 @@ public class StockOperationRest {
     private static final int MAX_LIMIT = 200;
 
     private final ListConfirmedStockOperationsUsecase listConfirmedStockOperationsUsecase;
+    private final CurrentUserAccess currentUserAccess;
 
-    public StockOperationRest(ListConfirmedStockOperationsUsecase listConfirmedStockOperationsUsecase) {
+    public StockOperationRest(
+            ListConfirmedStockOperationsUsecase listConfirmedStockOperationsUsecase,
+            CurrentUserAccess currentUserAccess) {
         this.listConfirmedStockOperationsUsecase = listConfirmedStockOperationsUsecase;
+        this.currentUserAccess = currentUserAccess;
     }
 
     @GetMapping
@@ -34,7 +39,9 @@ public class StockOperationRest {
         if (limit <= 0 || limit > MAX_LIMIT) {
             throw new IllegalArgumentException("limit must be between 1 and " + MAX_LIMIT);
         }
-        return listConfirmedStockOperationsUsecase.list(ownerId, limit).stream()
+        return listConfirmedStockOperationsUsecase
+                .list(currentUserAccess.accessibleOwners().narrowTo(ownerId), limit)
+                .stream()
                 .map(StockOperationResponse::from)
                 .toList();
     }

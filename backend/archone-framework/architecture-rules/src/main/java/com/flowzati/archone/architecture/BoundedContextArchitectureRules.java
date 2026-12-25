@@ -166,7 +166,8 @@ public final class BoundedContextArchitectureRules {
                 new SharedRule("BC-62", tech.businessTimeComesFromBusinessClockOrEvents()),
                 new SharedRule("BC-63", tech.identifiersComeFromIdGenerator()),
                 new SharedRule("BC-64", roles.portsAndStoresAreImplementedByInfrastructure()),
-                new SharedRule("BC-65", tech.beansAreAssembledInConfiguration()));
+                new SharedRule("BC-65", tech.beansAreAssembledInConfiguration()),
+                new SharedRule("BC-66", tech.loginMechanismStaysInDeployment()));
     }
 
     /**

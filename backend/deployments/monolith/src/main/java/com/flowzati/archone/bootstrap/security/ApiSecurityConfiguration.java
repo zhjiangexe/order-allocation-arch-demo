@@ -1,5 +1,6 @@
 package com.flowzati.archone.bootstrap.security;
 
+import com.flowzati.archone.identity.domain.enums.Role;
 import jakarta.servlet.DispatcherType;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.boot.security.autoconfigure.actuate.web.servlet.EndpointRequest;
@@ -11,7 +12,11 @@ import org.springframework.security.config.annotation.web.configurers.AbstractHt
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
 
-/** 每個 HTTP 請求的進入條件：沒有列為公開的路徑一律要有 Access Token。 */
+/**
+ * 每個 HTTP 請求的進入條件：沒有列出的路徑一律拒絕，新增 API 時要在這裡加上允許的角色。
+ *
+ * <p>這裡只看角色；能存取哪些貨主由各模組以 {@code CurrentUserAccess} 檢查。
+ */
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
 public class ApiSecurityConfiguration {
@@ -30,8 +35,24 @@ public class ApiSecurityConfiguration {
                         // 模組之間的查詢，Monolith 直接注入 bean 呼叫，不經過 HTTP。
                         .requestMatchers("/internal/**")
                         .denyAll()
+                        .requestMatchers(HttpMethod.POST, "/stock-receipts")
+                        .hasRole(Role.WAREHOUSE_STAFF.name())
+                        .requestMatchers(HttpMethod.POST, "/orders", "/orders/*/cancellation-requests")
+                        .hasAnyRole(Role.WAREHOUSE_STAFF.name(), Role.OWNER_STAFF.name())
+                        .requestMatchers(HttpMethod.GET, "/demo/dead-letters/**")
+                        .hasRole(Role.SYSTEM_SUPPORT.name())
+                        .requestMatchers(
+                                HttpMethod.GET,
+                                "/auth/me",
+                                "/orders/**",
+                                "/demo/orders/*/fulfillment",
+                                "/stock-operations",
+                                "/stock-pool",
+                                "/owners/**",
+                                "/facilities/*/locations")
+                        .authenticated()
                         .anyRequest()
-                        .authenticated())
+                        .denyAll())
                 .oauth2ResourceServer(resourceServer ->
                         resourceServer.jwt(jwt -> jwt.jwtAuthenticationConverter(accessTokenAuthenticationConverter)))
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
