@@ -39,6 +39,7 @@
 | [決策與待決問題](ddd/decisions.md) | 已定案的取捨、演進條件與仍需決定的事項 |
 | [C4 Model](architecture/c4-model.md) | 系統、container、component、deployment 與 Current／Target 邊界 |
 | [Quality attributes](architecture/quality-attributes.md) | 品質目標、可驗收 scenarios、證據與尚未量化的缺口 |
+| [登入與貨主權限規格](architecture/authentication.md) | 誰能登入、能看哪些貨主，以及各 API 的權限（Target） |
 | [Inventory 架構](architecture/inventory.md) | 庫存真相、搬運、配貨與一致性規則 |
 | [Fulfillment orchestration](architecture/fulfillment-orchestration.md) | Events／Temporal 如何協調 Ordering、Inventory 與 WMS |
 | [Architecture Decision Records](adr/README.md) | 架構重大決策的背景、選項、後果、驗證與重開條件 |

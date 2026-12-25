@@ -1,6 +1,6 @@
 # Ubiquitous Language
 
-更新日期：2026-09-26
+更新日期：2026-12-25
 
 同一個字在不同 context 可以有不同意思；跨 boundary 時必須使用 published contract 的語言，不直接傳遞內部
 aggregate 或 persistence model。
@@ -38,6 +38,13 @@ aggregate 或 persistence model。
 
 | 詞彙 | Context | 定義 |
 | --- | --- | --- |
+| User／使用者 | Platform／Identity | 能登入 Archone 的人；不稱 Account，避免與計費帳戶混淆 |
+| Role／角色 | Platform／Identity | User 的身分類別；目前有 Warehouse Staff、Owner Staff 與 System Support |
+| Warehouse Staff／倉庫人員 | Platform／Identity | 3PL 自己的作業人員，可存取所有 Owner；不稱 Admin，因為不代表能管理系統 |
+| Owner Staff／貨主人員 | Platform／Identity | 貨主公司的人員，只能存取 Owner Access 指定的 Owner；不稱客戶，避免與收件人混淆 |
+| System Support／系統維運人員 | Platform／Identity | 查找系統問題的人員，可查看所有 Owner 與失敗訊息，但不能執行業務操作；不稱 Developer，因為那是職稱 |
+| Owner Access／貨主權限 | Platform／Identity | Owner Staff 可存取哪些 Owner 的對應關係；可以不只一個 |
+| Access Token／通行證 | Platform／Identity | 登入後取得、有期限的身分憑證；不包含 Role 與 Owner Access |
 | Operational Product Profile | Logistics Data | SKU 的版本化倉儲作業屬性與硬限制，不取代 Owner ERP 的商業主檔 |
 | Operational Service Profile | Service Policy | Owner 的服務等級、SLA、核准、分批與混放等版本化作業設定 |
 | Order Submission | Outbound Fulfillment Operations | 尚待驗證／核准的履約申請；不形成正式 Order 或庫存承諾 |
