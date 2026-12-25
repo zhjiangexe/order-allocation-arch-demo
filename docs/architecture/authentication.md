@@ -127,7 +127,7 @@ Access Token 只放簽發者、使用者 ID、簽發時間與到期時間，有�
 
 | 部分 | 要做的事 |
 | --- | --- |
-| API | 改為信任 Keycloak 簽發的通行證，並把 Keycloak 使用者對應到 User |
+| API | 刪除 `bootstrap/security/passwordlogin` 與 `/auth/login` 的公開規則，改為信任 Keycloak 簽發的通行證，並把 Keycloak 使用者對應到 User |
 | 前端 | 移除自製登入頁，改用 Keycloak 登入 |
 | 帳號 | 搬到 Keycloak，本系統不再保存密碼 |
 | Owner Access 與業務程式 | 不變 |

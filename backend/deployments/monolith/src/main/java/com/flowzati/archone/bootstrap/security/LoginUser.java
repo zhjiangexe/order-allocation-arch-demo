@@ -8,15 +8,15 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
 
 /** 把 identity 的 User 轉成 Spring Security 認得的形式，讓 identity 不必依賴 Spring Security。 */
-class LoginUser implements UserDetails {
+public class LoginUser implements UserDetails {
 
     private final transient User user;
 
-    LoginUser(User user) {
+    public LoginUser(User user) {
         this.user = user;
     }
 
-    User user() {
+    public User user() {
         return user;
     }
 

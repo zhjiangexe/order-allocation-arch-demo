@@ -1,4 +1,4 @@
-package com.flowzati.archone.bootstrap.security;
+package com.flowzati.archone.bootstrap.security.passwordlogin;
 
 import static org.assertj.core.api.Assertions.assertThat;
 

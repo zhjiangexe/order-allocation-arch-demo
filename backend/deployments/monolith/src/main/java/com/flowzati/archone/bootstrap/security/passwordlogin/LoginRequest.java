@@ -1,4 +1,4 @@
-package com.flowzati.archone.bootstrap.security;
+package com.flowzati.archone.bootstrap.security.passwordlogin;
 
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;

@@ -1,5 +1,6 @@
-package com.flowzati.archone.bootstrap.security;
+package com.flowzati.archone.bootstrap.security.passwordlogin;
 
+import com.flowzati.archone.bootstrap.security.LoginUser;
 import com.flowzati.archone.identity.application.usecase.GetUserByUsernameUsecase;
 import java.time.Clock;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;

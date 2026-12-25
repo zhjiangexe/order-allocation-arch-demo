@@ -1,4 +1,4 @@
-package com.flowzati.archone.bootstrap.security;
+package com.flowzati.archone.bootstrap.security.passwordlogin;
 
 import java.time.Instant;
 import org.springframework.security.oauth2.jwt.Jwt;

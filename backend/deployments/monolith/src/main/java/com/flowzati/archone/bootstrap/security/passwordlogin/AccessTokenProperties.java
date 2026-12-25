@@ -1,4 +1,4 @@
-package com.flowzati.archone.bootstrap.security;
+package com.flowzati.archone.bootstrap.security.passwordlogin;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;

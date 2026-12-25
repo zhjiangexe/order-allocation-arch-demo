@@ -1,4 +1,4 @@
-package com.flowzati.archone.bootstrap.security;
+package com.flowzati.archone.bootstrap.security.passwordlogin;
 
 import com.flowzati.archone.foundation.time.BusinessClock;
 import com.flowzati.archone.identity.domain.aggregate.User;
