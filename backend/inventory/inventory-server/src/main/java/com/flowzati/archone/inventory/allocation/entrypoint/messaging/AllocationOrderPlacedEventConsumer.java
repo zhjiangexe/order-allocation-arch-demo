@@ -2,7 +2,6 @@ package com.flowzati.archone.inventory.allocation.entrypoint.messaging;
 
 import com.flowzati.archone.contracts.ordering.v1.OrderPlacedIntegrationEvent;
 import com.flowzati.archone.contracts.ordering.v1.OrderingEventDestinations;
-import com.flowzati.archone.foundation.configuration.FulfillmentOrchestrationMode;
 import com.flowzati.archone.inventory.allocation.application.invocation.AllocateOrderCommand;
 import com.flowzati.archone.inventory.allocation.application.usecase.AllocateOrderUsecase;
 import com.flowzati.archone.messaging.autoconfigure.ConditionalOnIntegrationEventConsumption;
@@ -10,17 +9,14 @@ import com.flowzati.archone.messaging.events.IntegrationEventDispatcher;
 import com.flowzati.archone.messaging.events.IntegrationEventDispatcherFactory;
 import com.flowzati.archone.messaging.events.IntegrationEventHandlers;
 import com.flowzati.archone.messaging.events.IntegrationEventHandlersBuilder;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import com.flowzati.archone.support.spring.orchestration.EnabledInEventsMode;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 /** Event-driven 模式的 order-placement driver；Temporal 模式由同一 subscriber identity 接手。 */
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnIntegrationEventConsumption
-@ConditionalOnProperty(
-        name = FulfillmentOrchestrationMode.ORCHESTRATION_MODE,
-        havingValue = FulfillmentOrchestrationMode.EVENTS,
-        matchIfMissing = true)
+@EnabledInEventsMode
 public class AllocationOrderPlacedEventConsumer {
 
     private final AllocateOrderUsecase allocateOrderUsecase;

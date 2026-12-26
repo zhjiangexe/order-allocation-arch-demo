@@ -1,6 +1,5 @@
 package com.flowzati.archone.inventory.movement.entrypoint.temporal;
 
-import com.flowzati.archone.foundation.configuration.FulfillmentOrchestrationMode;
 import com.flowzati.archone.foundation.simulation.SimulationUtil;
 import com.flowzati.archone.inventory.movement.application.invocation.CompleteOutboundMovementsCommand;
 import com.flowzati.archone.inventory.movement.application.invocation.ConfirmStockReceiptCommand;
@@ -9,17 +8,15 @@ import com.flowzati.archone.inventory.movement.application.usecase.ConfirmStockR
 import com.flowzati.archone.orchestration.contract.activity.inventory.CompleteOutboundMovementsActivityInput;
 import com.flowzati.archone.orchestration.contract.activity.inventory.ConfirmStockReceiptActivityInput;
 import com.flowzati.archone.orchestration.contract.activity.inventory.InventoryMovementActivities;
+import com.flowzati.archone.support.spring.orchestration.EnabledInTemporalMode;
 import io.temporal.activity.Activity;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 /** Temporal Inventory Movement Activity contract 到 Movement application use case 的 inbound adapter。 */
 @Component
-@ConditionalOnProperty(
-        name = FulfillmentOrchestrationMode.ORCHESTRATION_MODE,
-        havingValue = FulfillmentOrchestrationMode.TEMPORAL)
+@EnabledInTemporalMode
 public final class TemporalInventoryMovementActivitiesAdapter implements InventoryMovementActivities {
 
     private final CompleteOutboundMovementsUsecase completeOutboundMovementsUsecase;

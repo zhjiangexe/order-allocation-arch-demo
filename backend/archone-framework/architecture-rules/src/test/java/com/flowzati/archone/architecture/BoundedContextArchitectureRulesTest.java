@@ -192,7 +192,14 @@ class BoundedContextArchitectureRulesTest {
             new Violation("BC-66", "usecasesecurity"),
             new Violation("BC-67", "usecasemodecondition"),
             new Violation("BC-67", "usecasemodebranch"),
-            new Violation("BC-67", "adaptermodecondition"));
+            new Violation("BC-67", "adaptermodecondition"),
+            new Violation("BC-67", "usecasemodemarker"),
+            new Violation("BC-68", "rawmodecondition"),
+            new Violation("BC-68", "rawmodeconditionrepeated"),
+            new Violation("BC-68", "rawmodeconditionbean"),
+            new Violation("BC-68", "twomodemarkers"),
+            new Violation("BC-69", "temporalwithoutmarker"),
+            new Violation("BC-69", "temporalmarkerwithoutname"));
 
     @TestFactory
     @DisplayName("每條規則都會擋下對應的違規")

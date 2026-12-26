@@ -166,7 +166,9 @@ public final class BoundedContextArchitectureRules {
                 new SharedRule("BC-64", roles.portsAndStoresAreImplementedByInfrastructure()),
                 new SharedRule("BC-65", tech.beansAreAssembledInConfiguration()),
                 new SharedRule("BC-66", tech.loginMechanismStaysInDeployment()),
-                new SharedRule("BC-67", tech.orchestrationModeIsChosenByEntrypointsAndConfiguration()));
+                new SharedRule("BC-67", tech.orchestrationModeIsChosenByEntrypointsAndConfiguration()),
+                new SharedRule("BC-68", tech.orchestrationModeIsDeclaredWithOneMarker()),
+                new SharedRule("BC-69", tech.temporalOnlyClassesAreNamedTemporal()));
     }
 
     /**

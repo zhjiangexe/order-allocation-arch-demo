@@ -9,6 +9,8 @@ dependencies {
 
     // fixture 需要模式的列舉，才能驗證 BC-67。
     testImplementation project(':archone-framework:foundation')
+    // fixture 需要模式標記，才能驗證 BC-67～BC-69。
+    testImplementation project(':spring-framework-support')
     testImplementation project(':archone-framework:messaging:messaging-api')
     testImplementation project(':archone-framework:messaging:messaging-events')
     // fixture 需要 consumer 的條件 annotation 與 Temporal SDK，才能驗證 BC-54、BC-56。

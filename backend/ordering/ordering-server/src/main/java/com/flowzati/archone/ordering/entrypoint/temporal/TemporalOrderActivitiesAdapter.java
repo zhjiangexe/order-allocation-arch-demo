@@ -1,6 +1,5 @@
 package com.flowzati.archone.ordering.entrypoint.temporal;
 
-import com.flowzati.archone.foundation.configuration.FulfillmentOrchestrationMode;
 import com.flowzati.archone.foundation.simulation.SimulationUtil;
 import com.flowzati.archone.orchestration.contract.activity.ordering.CancelOrderActivityInput;
 import com.flowzati.archone.orchestration.contract.activity.ordering.CancelOrderActivityResult;
@@ -12,14 +11,12 @@ import com.flowzati.archone.ordering.application.invocation.RecordOrderFulfillme
 import com.flowzati.archone.ordering.application.usecase.CancelOrderUsecase;
 import com.flowzati.archone.ordering.application.usecase.RecordOrderFulfillmentUsecase;
 import com.flowzati.archone.ordering.domain.enums.OrderCancellationOutcome;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import com.flowzati.archone.support.spring.orchestration.EnabledInTemporalMode;
 import org.springframework.stereotype.Component;
 
 /** Temporal Order Activity contract 到 Ordering application use cases 的 inbound adapter。 */
 @Component
-@ConditionalOnProperty(
-        name = FulfillmentOrchestrationMode.ORCHESTRATION_MODE,
-        havingValue = FulfillmentOrchestrationMode.TEMPORAL)
+@EnabledInTemporalMode
 public final class TemporalOrderActivitiesAdapter implements OrderActivities {
 
     private final RecordOrderFulfillmentUsecase recordOrderFulfillmentUsecase;

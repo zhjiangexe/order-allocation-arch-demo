@@ -102,7 +102,7 @@ enum → `enums`；有身分且為主體 → `aggregate`；隸屬主體的身分
 | BC-44 | Entrypoint 只能透過 Usecase 進入 application：只能用 `usecase`、`invocation`、`result`、`enums`、`state`、`event`；Usecase／Interactor 只能被 entrypoint、其他 Usecase／Interactor 與 `infrastructure.configuration` 使用 | 入口不繞過 Usecase（不直接用 service、store、port），交易邊界與檢查才只有一處；Service 也不能反過來呼叫 Usecase，交易與事件發布的責任才不會混在一起 | 查詢也建一個 `Get*`／`List*` Usecase；Service 需要 Usecase 裡的一段邏輯時，把那段抽成 Service |
 | BC-45 | `*Interactor` 只能讀：不得依賴 `*Publisher` 或 Application Event；呼叫或以 method reference 使用 store 時只能用 `find` 開頭的 method（同 BC-39） | Interactor 只負責撈清單、逐筆轉交、隔離失敗；寫入若分散在 Interactor 與 Usecase 兩處，直接呼叫 Usecase 的人就會漏掉那段寫入 | 寫入（包含冪等登記）移進 Usecase；例如收貨編號的登記在 `ConfirmStockReceiptUsecase` 同一交易內完成 |
 
-### 技術機制、資料形狀與方向（BC-51～BC-67）
+### 技術機制、資料形狀與方向（BC-51～BC-69）
 
 | 編號 | 規則 | 為什麼 | 正確做法 |
 | --- | --- | --- | --- |
@@ -122,7 +122,9 @@ enum → `enums`；有身分且為主體 → `aggregate`；隸屬主體的身分
 | BC-64 | `application.store` 只由 `infrastructure.persistence` 實作；`application.port` 只由 infrastructure 的 `messaging`、`event`、`temporal` 實作 | Port／store 是 application 對外部技術的需求，由 infrastructure 提供；Usecase 自己實作 port 等於把技術細節放回業務層 | 實作放進對應的 infrastructure 子套件（store → `*StoreAdapter`，port → `*IntegrationEventAdapter`／`*ApplicationEventAdapter`／temporal adapter） |
 | BC-65 | `@Configuration` 只能是 `infrastructure.configuration` 的類別或 `*EventConsumer`；`@Bean` 只能宣告在 `@Configuration` 類別裡 | Bean 怎麼組裝集中在一處才找得到；`@Component` 裡的 `@Bean`（lite mode）不經代理，互相呼叫時會建立多個實例 | 組裝寫在 `infrastructure.configuration` 的 `*Configuration`；Consumer 照 BC-56 |
 | BC-66 | 只有部署的 `bootstrap` 可以使用 Spring Security | 登入方式之後會換（例如 Keycloak），而且訊息、排程與微服務部署沒有登入的使用者 | REST 入口注入 `foundation.access` 的 `CurrentUserAccess`，把 `AccessibleOwners` 傳給 Usecase |
-| BC-67 | 只有 `entrypoint` 與 `infrastructure.configuration` 可以依 Events／Temporal 模式或設定決定是否啟用（Spring 的條件 annotation、`FulfillmentOrchestrationMode`） | 兩種模式共用同一份業務規則；Usecase 或發布端自己判斷模式，另一種模式的結果就可能不同 | 由入口決定要不要呼叫。Usecase 與 adapter 兩種模式都建立，沒有被呼叫就沒有作用；兩種模式要用不同實作時，在 `infrastructure.configuration` 選擇 |
+| BC-67 | 只有 `entrypoint` 與 `infrastructure.configuration` 可以依 Events／Temporal 模式或設定決定是否啟用（Spring 的條件 annotation、模式標記、`FulfillmentOrchestrationMode`） | 兩種模式共用同一份業務規則；Usecase 或發布端自己判斷模式，另一種模式的結果就可能不同 | 由入口決定要不要呼叫。Usecase 與 adapter 兩種模式都建立，沒有被呼叫就沒有作用；兩種模式要用不同實作時，在 `infrastructure.configuration` 選擇 |
+| BC-68 | 只在一種模式啟用時，標註 `@EnabledInEventsMode` 或 `@EnabledInTemporalMode` 其中一個，不直接用設定值判斷 | 設定值判斷每處要寫四行，也容易漏掉「沒有設定時使用 Events」；兩種模式互斥，同時標註就永遠不會啟用 | 兩種模式都要執行時不標；兩種模式各自接手同一件事時，使用相同的訂閱名稱，漏標會在啟動時失敗 |
+| BC-69 | 只在 Temporal 模式啟用的入口與組裝類別，名稱以 `Temporal` 開頭並標註 `@EnabledInTemporalMode` | 名稱與實際啟用的模式一致，不開檔也看得出來；只有名稱而漏標時，兩種模式都會執行 | 補上標註，或改成符合實際模式的名稱 |
 
 `domain`、`entrypoint`、`infrastructure` 不存在的 context（例如 fulfillment 沒有 domain）可以通過；但 `application`
 不存在時 BC-02 一定失敗，避免根套件寫錯讓所有規則空轉通過。

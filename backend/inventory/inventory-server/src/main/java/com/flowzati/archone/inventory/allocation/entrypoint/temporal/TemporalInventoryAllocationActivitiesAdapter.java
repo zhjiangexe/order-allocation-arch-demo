@@ -1,19 +1,16 @@
 package com.flowzati.archone.inventory.allocation.entrypoint.temporal;
 
-import com.flowzati.archone.foundation.configuration.FulfillmentOrchestrationMode;
 import com.flowzati.archone.foundation.simulation.SimulationUtil;
 import com.flowzati.archone.inventory.allocation.application.invocation.AllocateOrderCommand;
 import com.flowzati.archone.inventory.allocation.application.usecase.AllocateOrderUsecase;
 import com.flowzati.archone.orchestration.contract.activity.inventory.InventoryAllocationActivities;
 import com.flowzati.archone.orchestration.contract.activity.inventory.RequestAllocationActivityInput;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import com.flowzati.archone.support.spring.orchestration.EnabledInTemporalMode;
 import org.springframework.stereotype.Component;
 
 /** Temporal Inventory Allocation Activity contract 到 Allocation application use case 的 inbound adapter。 */
 @Component
-@ConditionalOnProperty(
-        name = FulfillmentOrchestrationMode.ORCHESTRATION_MODE,
-        havingValue = FulfillmentOrchestrationMode.TEMPORAL)
+@EnabledInTemporalMode
 public final class TemporalInventoryAllocationActivitiesAdapter implements InventoryAllocationActivities {
 
     private final AllocateOrderUsecase allocateOrderUsecase;

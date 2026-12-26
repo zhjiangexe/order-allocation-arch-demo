@@ -1,13 +1,12 @@
 package com.flowzati.archone.fulfillment.entrypoint.rest;
 
 import com.flowzati.archone.foundation.access.CurrentUserAccess;
-import com.flowzati.archone.foundation.configuration.FulfillmentOrchestrationMode;
 import com.flowzati.archone.fulfillment.application.invocation.VerifyOrderAccessCommand;
 import com.flowzati.archone.fulfillment.application.usecase.GetCancellationProcessUsecase;
 import com.flowzati.archone.fulfillment.application.usecase.VerifyOrderAccessUsecase;
 import com.flowzati.archone.fulfillment.entrypoint.rest.response.CancellationProcessResponse;
+import com.flowzati.archone.support.spring.orchestration.EnabledInEventsMode;
 import java.util.UUID;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -16,10 +15,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/orders/{orderId}/cancellation-requests")
-@ConditionalOnProperty(
-        name = FulfillmentOrchestrationMode.ORCHESTRATION_MODE,
-        havingValue = FulfillmentOrchestrationMode.EVENTS,
-        matchIfMissing = true)
+@EnabledInEventsMode
 public class CancellationProcessRest {
     private final GetCancellationProcessUsecase getCancellationProcess;
     private final VerifyOrderAccessUsecase verifyOrderAccessUsecase;

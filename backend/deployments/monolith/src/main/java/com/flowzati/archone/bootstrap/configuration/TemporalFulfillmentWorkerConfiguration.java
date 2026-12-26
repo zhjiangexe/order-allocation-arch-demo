@@ -1,6 +1,5 @@
 package com.flowzati.archone.bootstrap.configuration;
 
-import com.flowzati.archone.foundation.configuration.FulfillmentOrchestrationMode;
 import com.flowzati.archone.orchestration.contract.activity.inbound.PutawayActivities;
 import com.flowzati.archone.orchestration.contract.activity.inventory.InventoryAllocationActivities;
 import com.flowzati.archone.orchestration.contract.activity.inventory.InventoryMovementActivities;
@@ -10,18 +9,16 @@ import com.flowzati.archone.orchestration.contract.workflow.inbound.PutawayStock
 import com.flowzati.archone.orchestration.contract.workflow.order.OrderFulfillmentWorkflow;
 import com.flowzati.archone.orchestration.runtime.workflow.inbound.PutawayStockUpdateWorkflowImpl;
 import com.flowzati.archone.orchestration.runtime.workflow.order.OrderFulfillmentWorkflowImpl;
+import com.flowzati.archone.support.spring.orchestration.EnabledInTemporalMode;
 import io.temporal.client.WorkflowClient;
 import io.temporal.worker.Worker;
 import io.temporal.worker.WorkerFactory;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 /** 組裝此 deployable 承載的 Workflow 與 Activity Workers。 */
 @Configuration(proxyBeanMethods = false)
-@ConditionalOnProperty(
-        name = FulfillmentOrchestrationMode.ORCHESTRATION_MODE,
-        havingValue = FulfillmentOrchestrationMode.TEMPORAL)
+@EnabledInTemporalMode
 public class TemporalFulfillmentWorkerConfiguration {
 
     @Bean(destroyMethod = "shutdown")

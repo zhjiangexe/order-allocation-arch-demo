@@ -3,7 +3,6 @@ package com.flowzati.archone.fulfillment.entrypoint.messaging;
 import com.flowzati.archone.contracts.cancel.v1.CancellationEventDestinations;
 import com.flowzati.archone.contracts.cancel.v1.ShipmentCancelledIntegrationEvent;
 import com.flowzati.archone.contracts.cancel.v1.WmsCancellationRequestResolvedIntegrationEvent;
-import com.flowzati.archone.foundation.configuration.FulfillmentOrchestrationMode;
 import com.flowzati.archone.fulfillment.application.enums.WmsCancellationOutcome;
 import com.flowzati.archone.fulfillment.application.invocation.WmsCancellationOutcomeCommand;
 import com.flowzati.archone.fulfillment.application.usecase.HandleWmsCancellationOutcomeUsecase;
@@ -11,17 +10,14 @@ import com.flowzati.archone.messaging.autoconfigure.ConditionalOnIntegrationEven
 import com.flowzati.archone.messaging.events.IntegrationEventDispatcher;
 import com.flowzati.archone.messaging.events.IntegrationEventDispatcherFactory;
 import com.flowzati.archone.messaging.events.IntegrationEventHandlersBuilder;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import com.flowzati.archone.support.spring.orchestration.EnabledInEventsMode;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 /** Events 模式：WMS 回報的取消結果（出貨單已取消，或取消請求已處理）推進取消流程。 */
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnIntegrationEventConsumption
-@ConditionalOnProperty(
-        name = FulfillmentOrchestrationMode.ORCHESTRATION_MODE,
-        havingValue = FulfillmentOrchestrationMode.EVENTS,
-        matchIfMissing = true)
+@EnabledInEventsMode
 public class EventDrivenWmsCancellationOutcomeEventConsumer {
 
     private final HandleWmsCancellationOutcomeUsecase usecase;

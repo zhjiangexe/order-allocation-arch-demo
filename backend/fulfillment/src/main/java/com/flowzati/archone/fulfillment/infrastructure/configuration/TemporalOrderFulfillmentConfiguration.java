@@ -1,22 +1,19 @@
 package com.flowzati.archone.fulfillment.infrastructure.configuration;
 
-import com.flowzati.archone.foundation.configuration.FulfillmentOrchestrationMode;
 import com.flowzati.archone.fulfillment.application.port.OrderFulfillmentWorkflowPort;
 import com.flowzati.archone.fulfillment.application.usecase.RecordShipmentCancelledUsecase;
 import com.flowzati.archone.fulfillment.application.usecase.RecordShipmentHandedOverUsecase;
 import com.flowzati.archone.fulfillment.application.usecase.RecordStockOperationAssignedUsecase;
 import com.flowzati.archone.fulfillment.application.usecase.StartOrderFulfillmentUsecase;
 import com.flowzati.archone.fulfillment.infrastructure.temporal.TemporalOrderFulfillmentWorkflowAdapter;
+import com.flowzati.archone.support.spring.orchestration.EnabledInTemporalMode;
 import io.temporal.client.WorkflowClient;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 /** Temporal 模式：訂單履約流程由 Temporal Workflow 管理。 */
 @Configuration(proxyBeanMethods = false)
-@ConditionalOnProperty(
-        name = FulfillmentOrchestrationMode.ORCHESTRATION_MODE,
-        havingValue = FulfillmentOrchestrationMode.TEMPORAL)
+@EnabledInTemporalMode
 public class TemporalOrderFulfillmentConfiguration {
 
     @Bean

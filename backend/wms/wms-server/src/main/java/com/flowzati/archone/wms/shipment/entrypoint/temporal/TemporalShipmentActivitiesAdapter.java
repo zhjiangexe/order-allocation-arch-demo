@@ -1,6 +1,5 @@
 package com.flowzati.archone.wms.shipment.entrypoint.temporal;
 
-import com.flowzati.archone.foundation.configuration.FulfillmentOrchestrationMode;
 import com.flowzati.archone.foundation.identity.IdGenerator;
 import com.flowzati.archone.foundation.simulation.SimulationUtil;
 import com.flowzati.archone.orchestration.contract.activity.wms.CancelShipmentActivityInput;
@@ -8,6 +7,7 @@ import com.flowzati.archone.orchestration.contract.activity.wms.CancelShipmentAc
 import com.flowzati.archone.orchestration.contract.activity.wms.ReleaseToWarehouseActivityInput;
 import com.flowzati.archone.orchestration.contract.activity.wms.ReleaseToWarehouseActivityResult;
 import com.flowzati.archone.orchestration.contract.activity.wms.ShipmentActivities;
+import com.flowzati.archone.support.spring.orchestration.EnabledInTemporalMode;
 import com.flowzati.archone.wms.shipment.application.invocation.CancelShipmentCommand;
 import com.flowzati.archone.wms.shipment.application.invocation.CreateShipmentCommand;
 import com.flowzati.archone.wms.shipment.application.invocation.MovementLine;
@@ -15,14 +15,11 @@ import com.flowzati.archone.wms.shipment.application.result.CreateShipmentResult
 import com.flowzati.archone.wms.shipment.application.usecase.CancelShipmentUsecase;
 import com.flowzati.archone.wms.shipment.application.usecase.CreateShipmentUsecase;
 import com.flowzati.archone.wms.shipment.domain.enums.CancelShipmentStatus;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 /** Temporal Shipment Activity contract 到 WMS Shipment application use cases 的 inbound adapter。 */
 @Component
-@ConditionalOnProperty(
-        name = FulfillmentOrchestrationMode.ORCHESTRATION_MODE,
-        havingValue = FulfillmentOrchestrationMode.TEMPORAL)
+@EnabledInTemporalMode
 public final class TemporalShipmentActivitiesAdapter implements ShipmentActivities {
 
     private final CreateShipmentUsecase createShipmentUsecase;

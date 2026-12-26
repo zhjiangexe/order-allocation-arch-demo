@@ -2,7 +2,6 @@ package com.flowzati.archone.fulfillment.entrypoint.messaging;
 
 import com.flowzati.archone.contracts.promising.v1.AllocationEventDestinations;
 import com.flowzati.archone.contracts.promising.v1.OrderAllocationCommittedIntegrationEvent;
-import com.flowzati.archone.foundation.configuration.FulfillmentOrchestrationMode;
 import com.flowzati.archone.fulfillment.application.invocation.AssignedStockMoveLine;
 import com.flowzati.archone.fulfillment.application.invocation.RecordStockOperationAssignedCommand;
 import com.flowzati.archone.fulfillment.application.usecase.RecordStockOperationAssignedUsecase;
@@ -10,16 +9,14 @@ import com.flowzati.archone.messaging.autoconfigure.ConditionalOnIntegrationEven
 import com.flowzati.archone.messaging.events.IntegrationEventDispatcher;
 import com.flowzati.archone.messaging.events.IntegrationEventDispatcherFactory;
 import com.flowzati.archone.messaging.events.IntegrationEventHandlersBuilder;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import com.flowzati.archone.support.spring.orchestration.EnabledInTemporalMode;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 /** Temporal 模式：把「庫存已配貨」交給履約流程。 */
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnIntegrationEventConsumption
-@ConditionalOnProperty(
-        name = FulfillmentOrchestrationMode.ORCHESTRATION_MODE,
-        havingValue = FulfillmentOrchestrationMode.TEMPORAL)
+@EnabledInTemporalMode
 public class TemporalStockOperationAssignedEventConsumer {
 
     private final RecordStockOperationAssignedUsecase usecase;

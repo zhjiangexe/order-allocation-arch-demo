@@ -43,6 +43,21 @@ facts；差別只在跨 context coordination 的保存與推進方式。
 Activity 執行配貨、建立出貨單、完成出庫與回寫訂單；Signal 通知外部結果，Query 讀取流程進度，Update 接收取消請求。
 Activity 的逾時與重試由 Temporal 處理，業務入口仍須能安全處理重複執行。
 
+### 從程式看出屬於哪種模式
+
+套件依用途分，不依模式分。
+
+| 入口的標註 | 執行的模式 |
+| --- | --- |
+| 不標 | 兩種模式 |
+| `@EnabledInEventsMode` | 只有 Events；沒有設定模式時也是 Events |
+| `@EnabledInTemporalMode`，名稱以 `Temporal` 開頭 | 只有 Temporal |
+
+- 架構規則 `BC-67`～`BC-69` 檢查標註的位置、寫法與名稱，見[規則說明](../../backend/archone-framework/architecture-rules/README.md)。
+- 兩種模式各自接手同一件事時，使用相同的訂閱名稱。其中一邊漏標時，會因訂閱名稱重複而啟動失敗。
+- 其他漏標或標錯，由 review 與兩種模式的 E2E 發現。
+- 哪些業務需要兩份流程，見 [DEC-006](../ddd/decisions.md#dec-006模組依業務能力切分)。
+
 ## Required semantic parity
 
 Events 與 Temporal 可以保存不同 coordination state，但不能形成兩套業務產品。下列項目是 mode parity 的最低

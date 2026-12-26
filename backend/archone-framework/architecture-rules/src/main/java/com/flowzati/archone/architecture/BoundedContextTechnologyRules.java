@@ -4,6 +4,7 @@ import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.methods;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 
+import com.tngtech.archunit.core.domain.JavaAnnotation;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaCodeUnitAccess;
 import com.tngtech.archunit.lang.ArchCondition;
@@ -11,8 +12,11 @@ import com.tngtech.archunit.lang.ArchRule;
 import com.tngtech.archunit.lang.CompositeArchRule;
 import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
+import java.util.Set;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * 技術機制只能出現在負責它的套件：持久化、HTTP、排程、Temporal、交易宣告，以及 Integration Event consumer 的條件組裝。
@@ -29,6 +33,14 @@ final class BoundedContextTechnologyRules {
 
     static final String ORCHESTRATION_MODE =
             "com.flowzati.archone.foundation.configuration.FulfillmentOrchestrationMode";
+    static final String ORCHESTRATION_MODE_PROPERTY = "archone.fulfillment.orchestration-mode";
+    static final String ORCHESTRATION_MARKERS = "com.flowzati.archone.support.spring.orchestration";
+    static final String ENABLED_IN_EVENTS_MODE = ORCHESTRATION_MARKERS + ".EnabledInEventsMode";
+    static final String ENABLED_IN_TEMPORAL_MODE = ORCHESTRATION_MARKERS + ".EnabledInTemporalMode";
+    static final String CONDITIONAL_ON_PROPERTY =
+            "org.springframework.boot.autoconfigure.condition.ConditionalOnProperty";
+    static final String CONDITIONAL_ON_PROPERTIES =
+            "org.springframework.boot.autoconfigure.condition.ConditionalOnProperties";
 
     private final String basePackage;
     private final String contextName;
@@ -96,12 +108,45 @@ final class BoundedContextTechnologyRules {
                 .resideOutsideOfPackages(basePackage + "..entrypoint..", layerRole("infrastructure", "configuration"))
                 .should()
                 .dependOnClassesThat()
-                .resideInAPackage("org.springframework.boot.autoconfigure.condition..")
+                .resideInAnyPackage("org.springframework.boot.autoconfigure.condition..", ORCHESTRATION_MARKERS)
                 .orShould()
                 .dependOnClassesThat()
                 .haveNameMatching(Pattern.quote(ORCHESTRATION_MODE) + "(\\$.*)?")
                 .allowEmptyShould(true)
                 .as(describe("BC-67", "只有 entrypoint 與 infrastructure.configuration 可以依 Events／Temporal 模式或設定決定是否啟用"));
+    }
+
+    ArchRule orchestrationModeIsDeclaredWithOneMarker() {
+        return classes()
+                .that()
+                .resideInAPackage(context)
+                .should(declareModeWithOneMarker())
+                .allowEmptyShould(true)
+                .as(describe("BC-68", "只在一種模式啟用時，標註 @EnabledInEventsMode 或 @EnabledInTemporalMode 其中一個，不直接用設定值判斷"));
+    }
+
+    ArchRule temporalOnlyClassesAreNamedTemporal() {
+        ArchRule namedClassesAreMarked = classes()
+                .that()
+                .resideInAnyPackage(basePackage + "..entrypoint..", layerRole("infrastructure", "configuration"))
+                .and()
+                .areTopLevelClasses()
+                .and()
+                .haveSimpleNameStartingWith("Temporal")
+                .should()
+                .beAnnotatedWith(ENABLED_IN_TEMPORAL_MODE)
+                .allowEmptyShould(true);
+        ArchRule markedClassesAreNamed = classes()
+                .that()
+                .resideInAPackage(context)
+                .and()
+                .areAnnotatedWith(ENABLED_IN_TEMPORAL_MODE)
+                .should()
+                .haveSimpleNameStartingWith("Temporal")
+                .allowEmptyShould(true);
+        return CompositeArchRule.of(namedClassesAreMarked)
+                .and(markedClassesAreNamed)
+                .as(describe("BC-69", "只在 Temporal 模式啟用的入口與組裝類別，名稱以 Temporal 開頭並標註 @EnabledInTemporalMode"));
     }
 
     ArchRule schedulingStaysInScheduleEntrypoints() {
@@ -235,6 +280,48 @@ final class BoundedContextTechnologyRules {
                         "BC-65",
                         "@Configuration 只能是 infrastructure.configuration 的類別或 *EventConsumer；"
                                 + "@Bean 只能宣告在 @Configuration 類別裡"));
+    }
+
+    private static ArchCondition<JavaClass> declareModeWithOneMarker() {
+        return new ArchCondition<>("declare the orchestration mode with one marker") {
+            @Override
+            public void check(JavaClass javaClass, ConditionEvents events) {
+                checkAnnotations(javaClass.getName(), javaClass.getAnnotations(), events);
+                javaClass
+                        .getMethods()
+                        .forEach(method -> checkAnnotations(method.getFullName(), method.getAnnotations(), events));
+            }
+
+            private void checkAnnotations(
+                    String owner, Set<? extends JavaAnnotation<?>> annotations, ConditionEvents events) {
+                if (annotations.stream().anyMatch(BoundedContextTechnologyRules::readsOrchestrationMode)) {
+                    events.add(SimpleConditionEvent.violated(owner, owner + " 直接用設定值判斷模式"));
+                }
+                Set<String> types = annotations.stream()
+                        .map(annotation -> annotation.getRawType().getName())
+                        .collect(Collectors.toSet());
+                if (types.containsAll(Set.of(ENABLED_IN_EVENTS_MODE, ENABLED_IN_TEMPORAL_MODE))) {
+                    events.add(SimpleConditionEvent.violated(owner, owner + " 同時標了兩種模式"));
+                }
+            }
+        };
+    }
+
+    private static boolean readsOrchestrationMode(JavaAnnotation<?> annotation) {
+        String type = annotation.getRawType().getName();
+        if (type.equals(CONDITIONAL_ON_PROPERTIES)) {
+            return Stream.of((JavaAnnotation<?>[]) annotation.get("value").orElseThrow())
+                    .anyMatch(BoundedContextTechnologyRules::readsOrchestrationMode);
+        }
+        if (!type.equals(CONDITIONAL_ON_PROPERTY)) {
+            return false;
+        }
+        String prefix = (String) annotation.get("prefix").orElse("");
+        String base = prefix.isEmpty() || prefix.endsWith(".") ? prefix : prefix + ".";
+        return Stream.of("name", "value")
+                .flatMap(attribute ->
+                        Stream.of((String[]) annotation.get(attribute).orElse(new String[0])))
+                .anyMatch(name -> ORCHESTRATION_MODE_PROPERTY.equals(base + name));
     }
 
     /** 呼叫與 method reference（{@code Instant::now}）都算。 */

@@ -1,6 +1,5 @@
 package com.flowzati.archone.fulfillment.infrastructure.configuration;
 
-import com.flowzati.archone.foundation.configuration.FulfillmentOrchestrationMode;
 import com.flowzati.archone.fulfillment.application.enums.FulfillmentWorkflowQueryStatus;
 import com.flowzati.archone.fulfillment.application.port.FulfillmentWorkflowStateReader;
 import com.flowzati.archone.fulfillment.application.result.FulfillmentWorkflowQueryResult;
@@ -8,9 +7,10 @@ import com.flowzati.archone.fulfillment.application.usecase.GetOrderFulfillmentU
 import com.flowzati.archone.fulfillment.infrastructure.temporal.TemporalFulfillmentWorkflowStateReader;
 import com.flowzati.archone.inventory.api.operation.InventoryOperationQueryApi;
 import com.flowzati.archone.ordering.api.query.OrderQueryApi;
+import com.flowzati.archone.support.spring.orchestration.EnabledInEventsMode;
+import com.flowzati.archone.support.spring.orchestration.EnabledInTemporalMode;
 import com.flowzati.archone.wms.api.shipment.WmsShipmentQueryApi;
 import io.temporal.client.WorkflowClient;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -20,18 +20,13 @@ import org.springframework.context.annotation.Configuration;
 @Configuration(proxyBeanMethods = false)
 public class OrderFulfillmentQueryConfiguration {
     @Bean
-    @ConditionalOnProperty(
-            name = FulfillmentOrchestrationMode.ORCHESTRATION_MODE,
-            havingValue = FulfillmentOrchestrationMode.EVENTS,
-            matchIfMissing = true)
+    @EnabledInEventsMode
     FulfillmentWorkflowStateReader eventDrivenFulfillmentWorkflowStateReader() {
         return _ -> new FulfillmentWorkflowQueryResult(FulfillmentWorkflowQueryStatus.NOT_APPLICABLE, null);
     }
 
     @Bean
-    @ConditionalOnProperty(
-            name = FulfillmentOrchestrationMode.ORCHESTRATION_MODE,
-            havingValue = FulfillmentOrchestrationMode.TEMPORAL)
+    @EnabledInTemporalMode
     FulfillmentWorkflowStateReader temporalFulfillmentWorkflowStateReader(WorkflowClient workflowClient) {
         return new TemporalFulfillmentWorkflowStateReader(workflowClient);
     }

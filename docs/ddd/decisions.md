@@ -112,7 +112,10 @@
 - `inbound` 已由 `wms/receiving` 搬出；實作出貨時，`wms` 改名為 `outbound`。
 - `inbound` 與 `outbound` 不直接溝通，都只和 `inventory` 往來。
 - 改變其他模組資料時使用 Integration Event 或 Temporal Activity；`*-api` 只供查詢。
-- 新流程同時支援 Events 與 Temporal：流程走向各用原生寫法，業務規則與 Usecase 共用。
+- 必須等待其他模組的結果才能走下一步的流程，同時支援 Events 與 Temporal：流程走向各用原生寫法，業務規則與 Usecase 共用。
+  入庫已完成，出貨與退貨預計適用。
+- 只動自己的資料，或收到完成的事件後記錄即可的功能，只寫一份，兩種模式都執行。盤點、移庫、計費與通知預計屬於這類；
+  跨倉移庫與需要多關審核的盤點，設計時再判斷。
 
 ## Open：尚待決定
 

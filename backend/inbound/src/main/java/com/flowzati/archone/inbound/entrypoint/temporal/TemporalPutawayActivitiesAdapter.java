@@ -1,6 +1,5 @@
 package com.flowzati.archone.inbound.entrypoint.temporal;
 
-import com.flowzati.archone.foundation.configuration.FulfillmentOrchestrationMode;
 import com.flowzati.archone.inbound.application.invocation.MarkPutawayNeedsAttentionCommand;
 import com.flowzati.archone.inbound.application.invocation.MarkPutawayStockedCommand;
 import com.flowzati.archone.inbound.application.usecase.MarkPutawayNeedsAttentionUsecase;
@@ -8,14 +7,12 @@ import com.flowzati.archone.inbound.application.usecase.MarkPutawayStockedUsecas
 import com.flowzati.archone.orchestration.contract.activity.inbound.MarkPutawayNeedsAttentionActivityInput;
 import com.flowzati.archone.orchestration.contract.activity.inbound.MarkPutawayStockedActivityInput;
 import com.flowzati.archone.orchestration.contract.activity.inbound.PutawayActivities;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import com.flowzati.archone.support.spring.orchestration.EnabledInTemporalMode;
 import org.springframework.stereotype.Component;
 
 /** Temporal 模式：把流程得知的結果記到上架紀錄。 */
 @Component
-@ConditionalOnProperty(
-        name = FulfillmentOrchestrationMode.ORCHESTRATION_MODE,
-        havingValue = FulfillmentOrchestrationMode.TEMPORAL)
+@EnabledInTemporalMode
 public final class TemporalPutawayActivitiesAdapter implements PutawayActivities {
 
     private final MarkPutawayStockedUsecase markPutawayStockedUsecase;

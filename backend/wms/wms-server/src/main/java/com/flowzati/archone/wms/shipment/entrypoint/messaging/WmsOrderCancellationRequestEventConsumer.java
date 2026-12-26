@@ -2,24 +2,20 @@ package com.flowzati.archone.wms.shipment.entrypoint.messaging;
 
 import com.flowzati.archone.contracts.cancel.v1.CancellationEventDestinations;
 import com.flowzati.archone.contracts.cancel.v1.WmsCancellationRequestedIntegrationEvent;
-import com.flowzati.archone.foundation.configuration.FulfillmentOrchestrationMode;
 import com.flowzati.archone.messaging.autoconfigure.ConditionalOnIntegrationEventConsumption;
 import com.flowzati.archone.messaging.events.IntegrationEventDispatcher;
 import com.flowzati.archone.messaging.events.IntegrationEventDispatcherFactory;
 import com.flowzati.archone.messaging.events.IntegrationEventHandlers;
 import com.flowzati.archone.messaging.events.IntegrationEventHandlersBuilder;
+import com.flowzati.archone.support.spring.orchestration.EnabledInEventsMode;
 import com.flowzati.archone.wms.shipment.application.invocation.RequestOrderShipmentCancellationCommand;
 import com.flowzati.archone.wms.shipment.application.usecase.RequestOrderShipmentCancellationUsecase;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnIntegrationEventConsumption
-@ConditionalOnProperty(
-        name = FulfillmentOrchestrationMode.ORCHESTRATION_MODE,
-        havingValue = FulfillmentOrchestrationMode.EVENTS,
-        matchIfMissing = true)
+@EnabledInEventsMode
 public class WmsOrderCancellationRequestEventConsumer {
 
     private final RequestOrderShipmentCancellationUsecase requestCancellation;

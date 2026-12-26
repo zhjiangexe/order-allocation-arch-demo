@@ -1,17 +1,14 @@
 package com.flowzati.archone.inbound.entrypoint.schedule;
 
-import com.flowzati.archone.foundation.configuration.FulfillmentOrchestrationMode;
 import com.flowzati.archone.inbound.application.usecase.ResendPendingPutawaysInteractor;
+import com.flowzati.archone.support.spring.orchestration.EnabledInEventsMode;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 /** Events 模式定期重新發布還沒加進庫存的上架紀錄；Temporal 模式由流程自行重試。 */
 @Component
-@ConditionalOnProperty(
-        name = FulfillmentOrchestrationMode.ORCHESTRATION_MODE,
-        havingValue = FulfillmentOrchestrationMode.EVENTS,
-        matchIfMissing = true)
+@EnabledInEventsMode
 @ConditionalOnProperty(
         name = "archone.inbound.stock-update.scheduler-enabled",
         havingValue = "true",
