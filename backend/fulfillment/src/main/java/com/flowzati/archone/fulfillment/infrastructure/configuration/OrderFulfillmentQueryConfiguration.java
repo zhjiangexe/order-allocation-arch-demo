@@ -5,9 +5,11 @@ import com.flowzati.archone.fulfillment.application.enums.FulfillmentWorkflowQue
 import com.flowzati.archone.fulfillment.application.port.FulfillmentWorkflowStateReader;
 import com.flowzati.archone.fulfillment.application.result.FulfillmentWorkflowQueryResult;
 import com.flowzati.archone.fulfillment.application.usecase.GetOrderFulfillmentUsecase;
+import com.flowzati.archone.fulfillment.infrastructure.temporal.TemporalFulfillmentWorkflowStateReader;
 import com.flowzati.archone.inventory.api.operation.InventoryOperationQueryApi;
 import com.flowzati.archone.ordering.api.query.OrderQueryApi;
 import com.flowzati.archone.wms.api.shipment.WmsShipmentQueryApi;
+import io.temporal.client.WorkflowClient;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -24,6 +26,14 @@ public class OrderFulfillmentQueryConfiguration {
             matchIfMissing = true)
     FulfillmentWorkflowStateReader eventDrivenFulfillmentWorkflowStateReader() {
         return _ -> new FulfillmentWorkflowQueryResult(FulfillmentWorkflowQueryStatus.NOT_APPLICABLE, null);
+    }
+
+    @Bean
+    @ConditionalOnProperty(
+            name = FulfillmentOrchestrationMode.ORCHESTRATION_MODE,
+            havingValue = FulfillmentOrchestrationMode.TEMPORAL)
+    FulfillmentWorkflowStateReader temporalFulfillmentWorkflowStateReader(WorkflowClient workflowClient) {
+        return new TemporalFulfillmentWorkflowStateReader(workflowClient);
     }
 
     @Bean

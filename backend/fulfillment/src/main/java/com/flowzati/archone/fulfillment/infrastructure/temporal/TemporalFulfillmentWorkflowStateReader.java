@@ -1,6 +1,5 @@
 package com.flowzati.archone.fulfillment.infrastructure.temporal;
 
-import com.flowzati.archone.foundation.configuration.FulfillmentOrchestrationMode;
 import com.flowzati.archone.fulfillment.application.enums.FulfillmentWorkflowQueryStatus;
 import com.flowzati.archone.fulfillment.application.port.FulfillmentWorkflowStateReader;
 import com.flowzati.archone.fulfillment.application.result.FulfillmentWorkflowQueryResult;
@@ -12,14 +11,8 @@ import io.temporal.client.WorkflowServiceException;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.stereotype.Component;
 
 /** Reads Workflow state using the shared Temporal client and its existing timeout/retry settings. */
-@Component
-@ConditionalOnProperty(
-        name = FulfillmentOrchestrationMode.ORCHESTRATION_MODE,
-        havingValue = FulfillmentOrchestrationMode.TEMPORAL)
 public class TemporalFulfillmentWorkflowStateReader implements FulfillmentWorkflowStateReader {
     private static final Logger log = LoggerFactory.getLogger(TemporalFulfillmentWorkflowStateReader.class);
     private final WorkflowClient workflowClient;

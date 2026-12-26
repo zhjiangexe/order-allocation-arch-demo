@@ -12,6 +12,7 @@ import com.tngtech.archunit.lang.CompositeArchRule;
 import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
 import java.util.function.Predicate;
+import java.util.regex.Pattern;
 
 /**
  * 技術機制只能出現在負責它的套件：持久化、HTTP、排程、Temporal、交易宣告，以及 Integration Event consumer 的條件組裝。
@@ -25,6 +26,9 @@ final class BoundedContextTechnologyRules {
     static final String SPRING_BEAN = "org.springframework.context.annotation.Bean";
     static final String CONDITIONAL_ON_CONSUMPTION =
             "com.flowzati.archone.messaging.autoconfigure.ConditionalOnIntegrationEventConsumption";
+
+    static final String ORCHESTRATION_MODE =
+            "com.flowzati.archone.foundation.configuration.FulfillmentOrchestrationMode";
 
     private final String basePackage;
     private final String contextName;
@@ -79,6 +83,25 @@ final class BoundedContextTechnologyRules {
                 .resideInAPackage("org.springframework.security..")
                 .allowEmptyShould(true)
                 .as(describe("BC-66", "只有部署的 bootstrap 可以使用 Spring Security"));
+    }
+
+    /**
+     * 模式名稱是編譯期常數，會直接寫進 class 檔而看不出依賴，因此連同 Spring 的條件 annotation 一起檢查。
+     */
+    ArchRule orchestrationModeIsChosenByEntrypointsAndConfiguration() {
+        return noClasses()
+                .that()
+                .resideInAPackage(context)
+                .and()
+                .resideOutsideOfPackages(basePackage + "..entrypoint..", layerRole("infrastructure", "configuration"))
+                .should()
+                .dependOnClassesThat()
+                .resideInAPackage("org.springframework.boot.autoconfigure.condition..")
+                .orShould()
+                .dependOnClassesThat()
+                .haveNameMatching(Pattern.quote(ORCHESTRATION_MODE) + "(\\$.*)?")
+                .allowEmptyShould(true)
+                .as(describe("BC-67", "只有 entrypoint 與 infrastructure.configuration 可以依 Events／Temporal 模式或設定決定是否啟用"));
     }
 
     ArchRule schedulingStaysInScheduleEntrypoints() {

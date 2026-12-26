@@ -5,15 +5,16 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.flowzati.archone.fulfillment.application.enums.FulfillmentWorkflowQueryStatus;
-import com.flowzati.archone.fulfillment.application.port.FulfillmentWorkflowStateReader;
-import com.flowzati.archone.fulfillment.application.result.FulfillmentWorkflowQueryResult;
 import com.flowzati.archone.fulfillment.application.usecase.GetOrderFulfillmentUsecase;
 import com.flowzati.archone.fulfillment.infrastructure.configuration.OrderFulfillmentProperties;
 import com.flowzati.archone.fulfillment.infrastructure.configuration.OrderFulfillmentQueryConfiguration;
 import com.flowzati.archone.inventory.api.operation.InventoryOperationQueryApi;
+import com.flowzati.archone.orchestration.contract.workflow.order.OrderFulfillmentWorkflow;
 import com.flowzati.archone.ordering.api.query.OrderQueryApi;
 import com.flowzati.archone.ordering.api.query.OrderQueryView;
 import com.flowzati.archone.wms.api.shipment.WmsShipmentQueryApi;
+import io.temporal.client.WorkflowClient;
+import io.temporal.client.WorkflowNotFoundException;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -41,11 +42,14 @@ class OrderFulfillmentQueryConfigurationTest {
     @Test
     void passesConfiguredTemporalModeToService() {
         prepareOrder();
-        FulfillmentWorkflowStateReader reader = mock(FulfillmentWorkflowStateReader.class);
-        when(reader.find(orderId))
-                .thenReturn(new FulfillmentWorkflowQueryResult(FulfillmentWorkflowQueryStatus.NOT_FOUND, null));
+        OrderFulfillmentWorkflow workflow = mock(OrderFulfillmentWorkflow.class);
+        when(workflow.state()).thenThrow(mock(WorkflowNotFoundException.class));
+        WorkflowClient workflowClient = mock(WorkflowClient.class);
+        when(workflowClient.newWorkflowStub(
+                        OrderFulfillmentWorkflow.class, OrderFulfillmentWorkflow.workflowId(orderId)))
+                .thenReturn(workflow);
         runner.withPropertyValues("archone.fulfillment.orchestration-mode=temporal")
-                .withBean(FulfillmentWorkflowStateReader.class, () -> reader)
+                .withBean(WorkflowClient.class, () -> workflowClient)
                 .run(context -> {
                     var response =
                             context.getBean(GetOrderFulfillmentUsecase.class).query(orderId);

@@ -7,6 +7,8 @@ description = 'shared ArchUnit rules for bounded context boundaries'
 dependencies {
     api libs.archunit
 
+    // fixture 需要模式的列舉，才能驗證 BC-67。
+    testImplementation project(':archone-framework:foundation')
     testImplementation project(':archone-framework:messaging:messaging-api')
     testImplementation project(':archone-framework:messaging:messaging-events')
     // fixture 需要 consumer 的條件 annotation 與 Temporal SDK，才能驗證 BC-54、BC-56。
