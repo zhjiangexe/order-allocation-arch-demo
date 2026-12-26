@@ -15,13 +15,3 @@ Feature: Debezium connector 暫停後追趕
     And 已完成的庫存作業來源對應該訂單，移動需求亦已完成
     And 恰有一張 Shipment 已交付承運商
     And 履約查詢沒有 Temporal workflow
-
-  # case-id: MSG-002
-  Scenario: 無法增加庫存時仍可上架，超過期限標示需要處理；重試並恢復後補上庫存
-    Given 一車貨已驗收良品 100 件
-    And Debezium connector 已確認暫停傳遞事件
-    When 倉庫人員上架 100 件
-    Then 上架成功，但庫存還沒有增加
-    And 超過期限後，這筆上架紀錄標示需要處理
-    When 倉庫人員要求重試，且 connector 恢復運作
-    Then 庫存只增加 100 件，入庫單變成已入庫

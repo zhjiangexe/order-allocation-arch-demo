@@ -23,6 +23,7 @@ function fn() {
     fulfillmentUrl: System.getenv('E2E_FULFILLMENT_URL') || baseUrl,
     inboundUrl: System.getenv('E2E_INBOUND_URL') || baseUrl,
     logisticsDataUrl: System.getenv('E2E_LOGISTICS_DATA_URL') || baseUrl,
+    orchestrationMode: System.getenv('E2E_ORCHESTRATION_MODE') || 'events',
     connectUrl: connectUrl,
     connectorName: connectorName,
     ownerId: ownerId,

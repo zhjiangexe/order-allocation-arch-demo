@@ -1,9 +1,10 @@
-# 對應：e2e/spec/features/events-inbound.feature
-@events @inbound
-Feature: Events 模式的入庫流程
+# 對應：e2e/spec/features/inbound.feature
+@inbound
+Feature: 兩種模式的入庫流程
+  Events 與 Temporal 模式的結果必須相同。
   貨到倉後，經過驗收與上架才增加庫存；庫存數量必須等於實際上架的良品。
 
-  # case-id: EVT-INB-001
+  # case-id: INB-001
   Scenario: 每上架一批就增加庫存，全部入庫存後才是已入庫
     Given 貨主預告 100 件，實際到倉的良品 98 件、不良 2 件，而且不會再送
     When 倉庫人員先上架 60 件
@@ -11,7 +12,7 @@ Feature: Events 模式的入庫流程
     When 倉庫人員再上架 38 件
     Then 庫存增加為 98 件，入庫單變成已入庫
 
-  # case-id: EVT-INB-002
+  # case-id: INB-002
   Scenario: 上架超過良品時先擋下，填原因後才能調高；同一筆送出兩次庫存只增加一次
     Given 貨主預告 100 件，驗收良品 98 件，而且不會再送
     When 倉庫人員沒有填原因就上架 100 件
@@ -20,7 +21,7 @@ Feature: Events 模式的入庫流程
     Then 良品由 98 件調整為 100 件，只留下一筆上架紀錄
     And 庫存只增加 100 件，入庫單變成已入庫
 
-  # case-id: EVT-INB-003
+  # case-id: INB-003
   Scenario: 逾期仍可到倉；分兩車各自處理，提前結束後庫存只增加實際上架的數量
     Given 入庫單預告 100 件，已過預定到倉日而標示逾期
     When 第一車到倉，良品 60 件，先上架 20 件
@@ -29,3 +30,13 @@ Feature: Events 模式的入庫流程
     Then 沒有填原因時不能提前結束第二車
     When 倉庫人員以搬運破損 5 件為原因提前結束第二車
     Then 入庫單變成已入庫，庫存為 95 件
+
+  # case-id: INB-004
+  Scenario: 無法增加庫存時仍可上架，超過期限標示需要處理；重試並恢復後補上庫存
+    Given 一車貨已驗收良品 100 件
+    And Debezium connector 已確認暫停傳遞事件
+    When 倉庫人員上架 100 件
+    Then 上架成功，但庫存還沒有增加
+    And 超過期限後，這筆上架紀錄標示需要處理
+    When 倉庫人員要求重試，且 connector 恢復運作
+    Then 庫存只增加 100 件，入庫單變成已入庫

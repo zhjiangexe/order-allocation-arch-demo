@@ -21,7 +21,7 @@ npm run preview
 
 - 首頁：專案介紹、業務流程與文件目錄。
 - 完整規格：依序呈現 01 業務範疇、02 BPMN、03 資料模型、04 資料字典、05 API、06 整合、07 BDD 規格案例、08 UAT、09 排障；章節採用 1、1-1 層級編號。
-- BDD：由 `sa_specs/biz-bdd/` 的 7 個 feature 呈現 21 個業務情境，保留 Background、Given／When／Then 與資料表，支援案例搜尋及檔案下載。
+- BDD：由 `sa_specs/biz-bdd/` 的 8 個 feature 呈現 25 個業務情境，保留 Background、Given／When／Then 與資料表，支援案例搜尋及檔案下載。
 - 圖表：17 張 Mermaid 圖在進入閱讀範圍時繪製；六張黑白 BPMN 提供 SVG 預覽及 BPMN／PNG／SVG 下載。
 - 圖片檢視：獨立視窗、放大縮小、拖曳平移、滾輪及雙指縮放、重設與關閉。鍵盤可使用 `+`／`-`、方向鍵、`0` 及 `Esc`。
 - 搜尋：全站規格章節、流程與 API 操作；使用搜尋按鈕或 `Ctrl+K`／`⌘K` 開啟。

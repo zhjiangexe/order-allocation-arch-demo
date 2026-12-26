@@ -3,7 +3,7 @@ package com.flowzati.archone.orchestration.contract.activity.inventory;
 import io.temporal.activity.ActivityInterface;
 import io.temporal.activity.ActivityMethod;
 
-/** Inventory Movement capability 執行的 fulfillment Activity contract。 */
+/** Inventory Movement capability 執行的 Activity contract。 */
 @ActivityInterface
 public interface InventoryMovementActivities {
 
@@ -16,4 +16,8 @@ public interface InventoryMovementActivities {
      */
     @ActivityMethod(name = "CompleteOutboundMovements")
     void completeOutboundMovements(CompleteOutboundMovementsActivityInput input);
+
+    /** 貨已上架，增加庫存。implementation 以 {@code receiptId} 防止重複增加。 */
+    @ActivityMethod(name = "ConfirmStockReceipt")
+    void confirmStockReceipt(ConfirmStockReceiptActivityInput input);
 }

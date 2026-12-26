@@ -54,8 +54,8 @@ for (const file of featureFiles) {
     for (const row of step.rows) for (const cell of row.split('|').slice(1, -1)) assert.ok(bddText.includes(cell.trim()));
   }
 }
-assert.equal(featureFiles.length, 7);
-assert.equal(scenarios, 21);
+assert.equal(featureFiles.length, 8);
+assert.equal(scenarios, 25);
 assert.equal([...pages.values()].reduce((n, page) => n + page.querySelectorAll('.mermaid-source').length, 0), 17);
 const dictionary = pages.get('data-dictionary.html');
 let physicalFields = 0, viewFields = 0;
@@ -69,11 +69,11 @@ for (const table of dictionary.querySelectorAll('table')) {
     if (headers[0] === 'View 欄位') viewFields++; else physicalFields++;
   }
 }
-assert.equal(physicalFields, 209);
+assert.equal(physicalFields, 256);
 assert.equal(viewFields, 13);
 const storage = pages.get('data-model.html');
 const indexTable = [...storage.querySelectorAll('table')].find(el => el.querySelector('th')?.textContent === '索引定義');
-assert.equal(indexTable.querySelectorAll('tbody tr').length, 25, 'All index definitions must stay inside the table');
+assert.equal(indexTable.querySelectorAll('tbody tr').length, 29, 'All index definitions must stay inside the table');
 assert.ok(files.every(file => !file.startsWith('source-')), 'No implementation source pages');
 for (const page of pages.values()) {
   const text = page.querySelector('main').textContent;
@@ -82,4 +82,4 @@ for (const page of pages.values()) {
   for (const heading of page.querySelectorAll('.prose h3')) assert.match(heading.textContent, /^\d+-\d+ /);
 }
 assert.equal(errors.length, 0, errors.join('\n'));
-console.log(`Checked ${pages.size} HTML pages, ${links} local links, ${search.length} search sections, 7 features / 21 scenarios, 17 Mermaid diagrams, 6 BPMN models, 25 indexes and 222 Chinese field descriptions.`);
+console.log(`Checked ${pages.size} HTML pages, ${links} local links, ${search.length} search sections, 8 features / 25 scenarios, 17 Mermaid diagrams, 6 BPMN models, 29 indexes and 269 Chinese field descriptions.`);

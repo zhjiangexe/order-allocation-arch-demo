@@ -38,7 +38,7 @@ E2E_DEPLOYMENT=microservice make e2e
 4. 執行 migration／check，載入共用主檔／SKU／庫存 fixture，建立 topics／DLT 與 Outbox connector，再啟動所有 JVM 並等待 health。測試使用 `e2e` profile 與明確的連線參數，不依賴 monolith 的 dev seed。Monolith 需要登入，執行器用 fixture 內的測試帳號取得通行證。
 5. 先以 Events mode 驗證配貨、補貨、FIFO、取消、完整履約、入庫及 Debezium pause/resume 追趕。
 6. 以 30 秒 WMS simulation delay 重啟 Events mode，穩定驗證 Shipment 建立後、作業前的取消窗口。
-7. Monolith 的 all／temporal mode 另驗證成功、等待補貨與取消 workflow；取消 Shipment 的案例同樣使用 30 秒窗口。
+7. Monolith 的 all／temporal mode 另驗證成功、等待補貨與取消 workflow，並重跑同一份入庫情境；取消 Shipment 的案例同樣使用 30 秒窗口。
 8. 測試成功或失敗後關閉本次所有 JVM，移除這次 E2E 的 containers 與 volumes。任何 feature 失敗都回傳非零 exit code。
 
 HTML／JUnit 報告輸出在 `e2e/spec/build/<deployment>/reports/`，各 JVM 的 log 在同層 build 目錄。
@@ -95,8 +95,8 @@ Karate 只從 HTTP 與 Connect 管理契約觀察系統，涵蓋下列使用者�
 | 命令安全 | 重複上游單號拒絕、收貨 retry 冪等、同 receiptId 不同內容拒絕 |
 | Events 配貨 | 立即配貨、缺貨等待與補貨喚醒、ship-complete、同 SKU 多行加總、嚴格 FIFO |
 | Events 取消 | 待配貨取消、取消後不再被喚醒、Shipment 建立後取消、交運後拒絕取消 |
-| Events 入庫 | 分批上架、超量確認與重複送出、逾期、分兩車與提前結束 |
-| Messaging | Connect 暫停時提交 outbox，恢復後從 WAL 追趕；上架後遲遲無法增加庫存時標示需要處理，重試後補上 |
+| 入庫（Events 與 Temporal 各跑一次） | 分批上架、超量確認與重複送出、逾期、分兩車與提前結束；訊息中斷而無法增加庫存時標示需要處理，重試後補上 |
+| Messaging | Connect 暫停時提交 outbox，恢復後從 WAL 追趕 |
 | Temporal | 成功履約、缺貨等待後恢復、無 Shipment 取消、Shipment 建立後取消、取消請求內容衝突回 409 與原請求冪等重送、交運後拒絕取消 |
 
 庫存隔離在 Events／Temporal 各有兩個案例：同倉不同貨主、同貨主不同倉，兩邊都使用相同 SKU。

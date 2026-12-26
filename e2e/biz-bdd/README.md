@@ -13,8 +13,8 @@ Scenario 名稱、順序與 tags。每個檔案頂端註明對照檔案；以兩
 | [Events 履約](features/events-fulfillment.feature) | [events-fulfillment.feature](../spec/features/events-fulfillment.feature) | 7 |
 | [Events 取消](features/events-cancellation.feature) | [events-cancellation.feature](../spec/features/events-cancellation.feature) | 2 |
 | [Events Shipment 取消](features/events-shipment-cancellation.feature) | [events-shipment-cancellation.feature](../spec/features/events-shipment-cancellation.feature) | 1 |
-| [事件傳遞恢復](features/connector-catch-up.feature) | [connector-catch-up.feature](../spec/features/connector-catch-up.feature) | 2 |
-| [Events 入庫](features/events-inbound.feature) | [events-inbound.feature](../spec/features/events-inbound.feature) | 3 |
+| [事件傳遞恢復](features/connector-catch-up.feature) | [connector-catch-up.feature](../spec/features/connector-catch-up.feature) | 1 |
+| [入庫（兩種模式）](features/inbound.feature) | [inbound.feature](../spec/features/inbound.feature) | 4 |
 | [Temporal 履約](features/temporal-fulfillment.feature) | [temporal-fulfillment.feature](../spec/features/temporal-fulfillment.feature) | 5 |
 | [Temporal 取消](features/temporal-cancellation.feature) | [temporal-cancellation.feature](../spec/features/temporal-cancellation.feature) | 2 |
 

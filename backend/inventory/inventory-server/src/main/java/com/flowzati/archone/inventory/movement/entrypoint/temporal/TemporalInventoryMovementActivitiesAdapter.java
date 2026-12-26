@@ -3,8 +3,11 @@ package com.flowzati.archone.inventory.movement.entrypoint.temporal;
 import com.flowzati.archone.foundation.configuration.FulfillmentOrchestrationMode;
 import com.flowzati.archone.foundation.simulation.SimulationUtil;
 import com.flowzati.archone.inventory.movement.application.invocation.CompleteOutboundMovementsCommand;
+import com.flowzati.archone.inventory.movement.application.invocation.ConfirmStockReceiptCommand;
 import com.flowzati.archone.inventory.movement.application.usecase.CompleteOutboundMovementsUsecase;
+import com.flowzati.archone.inventory.movement.application.usecase.ConfirmStockReceiptUsecase;
 import com.flowzati.archone.orchestration.contract.activity.inventory.CompleteOutboundMovementsActivityInput;
+import com.flowzati.archone.orchestration.contract.activity.inventory.ConfirmStockReceiptActivityInput;
 import com.flowzati.archone.orchestration.contract.activity.inventory.InventoryMovementActivities;
 import io.temporal.activity.Activity;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -20,19 +23,23 @@ import org.springframework.stereotype.Component;
 public final class TemporalInventoryMovementActivitiesAdapter implements InventoryMovementActivities {
 
     private final CompleteOutboundMovementsUsecase completeOutboundMovementsUsecase;
+    private final ConfirmStockReceiptUsecase confirmStockReceiptUsecase;
     private final boolean simulateRetryOnce;
 
     /** Test-friendly constructor with retry simulation disabled. */
     public TemporalInventoryMovementActivitiesAdapter(
-            CompleteOutboundMovementsUsecase completeOutboundMovementsUsecase) {
-        this(completeOutboundMovementsUsecase, false);
+            CompleteOutboundMovementsUsecase completeOutboundMovementsUsecase,
+            ConfirmStockReceiptUsecase confirmStockReceiptUsecase) {
+        this(completeOutboundMovementsUsecase, confirmStockReceiptUsecase, false);
     }
 
     @Autowired
     public TemporalInventoryMovementActivitiesAdapter(
             CompleteOutboundMovementsUsecase completeOutboundMovementsUsecase,
+            ConfirmStockReceiptUsecase confirmStockReceiptUsecase,
             @Value("${archone.temporal.simulate-retry-once:true}") boolean simulateRetryOnce) {
         this.completeOutboundMovementsUsecase = completeOutboundMovementsUsecase;
+        this.confirmStockReceiptUsecase = confirmStockReceiptUsecase;
         this.simulateRetryOnce = simulateRetryOnce;
     }
 
@@ -48,5 +55,18 @@ public final class TemporalInventoryMovementActivitiesAdapter implements Invento
                 input.stockOperationId(),
                 input.movementIds(),
                 input.handedOverAt()));
+    }
+
+    @Override
+    public void confirmStockReceipt(ConfirmStockReceiptActivityInput input) {
+        confirmStockReceiptUsecase.execute(new ConfirmStockReceiptCommand(
+                input.receiptId(),
+                input.ownerId(),
+                input.facilityId(),
+                input.locationId(),
+                input.sku(),
+                input.inDate(),
+                input.expiryDate(),
+                input.quantity()));
     }
 }

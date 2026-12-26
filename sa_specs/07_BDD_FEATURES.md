@@ -45,3 +45,9 @@ Feature 檔案保留業務描述與案例識別碼，供需求討論與驗收閱
 [下載 Feature](biz-bdd/temporal-cancellation.feature)
 
 <!-- feature: temporal-cancellation.feature -->
+
+## 8 兩種模式的入庫流程
+
+[下載 Feature](biz-bdd/inbound.feature)
+
+<!-- feature: inbound.feature -->

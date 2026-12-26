@@ -2,7 +2,7 @@
 
 更新日期：2026-12-26
 
-> Target · 方向已定案，實作中：順序 1～4 已完成。兩種模式的現況見 [Fulfillment orchestration](fulfillment-orchestration.md)。
+> Target · 方向已定案，實作中：順序 1～5 已完成。兩種模式的現況見 [Fulfillment orchestration](fulfillment-orchestration.md)。
 
 ## 目標
 
@@ -37,9 +37,10 @@ Events 與 Temporal 兩種模式都支援，各用原生寫法，業務規則共
 
 | 共用 | 分開寫 |
 | --- | --- |
-| 業務規則，例如上架不能超過實收良品 | 流程走向，例如還有上架紀錄未入庫存就繼續等 |
+| 業務規則，例如上架不能超過實收良品 | 流程走向，例如無法增加庫存時等人員重試 |
 | Usecase、資料表、REST API、畫面 | 下一步由誰觸發 |
-| `inbound` 發布的事件 | 等待、計時與重試 |
+| `inbound` 發布的事件 | 自動重試 |
+| 30 分鐘期限的檢查 | 收到重試要求後如何再執行 |
 | 上架紀錄編號防止重複 | 流程進度存在哪裡 |
 | E2E 情境 | 各自的流程測試 |
 
@@ -180,23 +181,28 @@ Events 與 Temporal 兩種模式都支援，各用原生寫法，業務規則共
 | 步驟 | Events | Temporal |
 | --- | --- | --- |
 | 1. 記錄上架（共用） | `inbound` 存檔並發布「已上架」 | 相同 |
-| 2. 推動 | `inventory` 的 Consumer 收到事件 | Consumer 將事件轉成 Signal，Workflow 呼叫 Activity |
+| 2. 推動 | `inventory` 的 Consumer 收到事件 | `inbound` 的 Consumer 啟動 Workflow 並送出 Signal，Workflow 呼叫 Activity |
 | 3. 增加庫存（共用） | 執行增加庫存的 Usecase | 相同 |
 | 4. 得知結果 | `inventory` 發布「已加庫存」，`inbound` 的 Consumer 收到 | Activity 直接回傳 |
 | 5. 標示已入庫存（共用） | 執行 `inbound` 的 Usecase | 由另一個 Activity 執行相同 Usecase |
 
 `inventory` 在兩種模式都會發布「已加庫存」，只有 Events 模式的 `inbound` 會接收，因此 Usecase 不必判斷模式。
 
+Temporal 模式每一筆上架紀錄各有一條 Workflow，加進庫存後就結束。入庫單可能要等好幾天才有下一車，不需要讓一條流程一直等著；
+整張單是否已入庫，仍由已記錄的事實推算。
+
 ### 等待與失敗
 
 | 情況 | Events | Temporal | 相同的結果 |
 | --- | --- | --- | --- |
 | 暫時無法加庫存 | Consumer 重試；排程每 10 分鐘重新發布未入庫存的上架紀錄 | Activity 自動重試 | 恢復後補上庫存 |
-| 30 分鐘仍未入庫存 | 排程標示，停止重新發布 | Workflow 計時後標示，Activity 繼續重試 | 標示「需要處理」 |
+| 30 分鐘仍未入庫存 | 共用的排程標示，並停止重新發布 | 共用的排程標示，Activity 繼續重試 | 標示「需要處理」 |
 | 修好後要求重試 | 重新發布同一筆 | Signal 讓 Workflow 再執行一次；仍在重試時不重複執行 | 成功後改為「已入庫存」 |
 
 - Activity 遇到不可重試的錯誤時，Workflow 不結束，直接標示「需要處理」並等待重試。
-- 30 分鐘是業務期限，兩種模式共用同一個設定值。
+- 30 分鐘是業務期限，兩種模式共用同一個設定值與同一個排程。不由 Workflow 計時，因為訊息中斷時 Workflow 根本不會啟動，
+  上架紀錄會一直停在「庫存更新中」，沒有人知道。
+- 先標示「需要處理」、之後才成功時，仍要改為「已入庫存」。
 - 重試後重新計算 30 分鐘；仍在更新中或已入庫存時，重試不會有作用。
 - 逾期不需要排程或計時：查詢時比較預定到倉日與今天即可，因此兩種模式相同。只有還沒有車到倉的入庫單才算逾期。
 
@@ -204,10 +210,9 @@ Events 與 Temporal 兩種模式都支援，各用原生寫法，業務規則共
 
 | 設定 | 預設 | 意思 |
 | --- | --- | --- |
-| `archone.inbound.stock-update.resend-interval` | `10m` | 等多久後重新發布，之後每隔多久再發布 |
+| `archone.inbound.stock-update.resend-interval` | `10m` | 只用於 Events：等多久後重新發布，之後每隔多久再發布 |
 | `archone.inbound.stock-update.attention-after` | `30m` | 等多久後標示「需要處理」 |
 | `archone.inbound.stock-update.attention-check-interval` | `1m` | 多久檢查一次是否超過期限 |
-- 先標示「需要處理」、之後才成功時，仍要改為「已入庫存」。
 
 ### 程式位置
 
@@ -215,8 +220,8 @@ Events 與 Temporal 兩種模式都支援，各用原生寫法，業務規則共
 
 | 程式 | 位置 |
 | --- | --- |
-| Events 的事件接收、Temporal 的事件轉 Signal | 各模組的 `entrypoint.messaging` |
-| Events 的重送與期限檢查 | `inbound` 的 `entrypoint.schedule` |
+| 事件接收 | 各模組的 `entrypoint.messaging` |
+| 期限檢查、Events 的重送 | `inbound` 的 `entrypoint.schedule` |
 | Temporal Activity | 各模組的 `entrypoint.temporal` |
 | 啟動 Workflow、送出 Signal | `inbound` 的 `infrastructure.temporal` |
 | Workflow 與 Activity 的介面 | `orchestration-temporal-contract` |
@@ -226,7 +231,6 @@ Events 與 Temporal 兩種模式都支援，各用原生寫法，業務規則共
 
 | 地方 | 現在 | 改成 | 順序 |
 | --- | --- | --- | --- |
-| Temporal 模式上架後 | 上架紀錄停在「庫存更新中」，庫存沒有增加 | 由 Workflow 增加庫存，超過期限時標示「需要處理」 | 5 |
 | 操作台「收貨」按鈕 | 直接增加庫存 | 改走入庫單 | 6 |
 
 `POST /stock-receipts` 先保留，因為現有 E2E 情境用它準備庫存。
@@ -261,7 +265,7 @@ Events 與 Temporal 兩種模式都支援，各用原生寫法，業務規則共
 2. （已完成）將 `wms/receiving` 搬成 `inbound`，行為不變。
 3. （已完成）入庫單、到倉紀錄、驗收、分批上架、調整與結案的規則、資料表、API 與權限。
 4. （已完成）Events 模式：上架後增加庫存、自動重送、「需要處理」與重試。
-5. 完成 Temporal 模式，兩種模式跑同一組 E2E。
+5. （已完成）Temporal 模式；兩種模式跑同一組 E2E。
 6. 更新操作台，包含入庫管理、詳情自動更新與「需要處理」的數量。
 
 ## 代價

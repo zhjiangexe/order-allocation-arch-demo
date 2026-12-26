@@ -1,39 +1,22 @@
 package com.flowzati.archone.inbound.entrypoint.schedule;
 
-import com.flowzati.archone.foundation.configuration.FulfillmentOrchestrationMode;
 import com.flowzati.archone.inbound.application.usecase.MarkOverduePutawaysInteractor;
-import com.flowzati.archone.inbound.application.usecase.ResendPendingPutawaysInteractor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
-/** Events 模式定期檢查還沒加進庫存的上架紀錄。 */
+/** 定期標示等太久的上架紀錄。兩種模式都執行：訊息中斷時，Temporal 的流程不會啟動，也就無法自行計時。 */
 @Component
-@ConditionalOnProperty(
-        name = FulfillmentOrchestrationMode.ORCHESTRATION_MODE,
-        havingValue = FulfillmentOrchestrationMode.EVENTS,
-        matchIfMissing = true)
 @ConditionalOnProperty(
         name = "archone.inbound.stock-update.scheduler-enabled",
         havingValue = "true",
         matchIfMissing = true)
 public class StockUpdateScheduler {
 
-    private final ResendPendingPutawaysInteractor resendPendingPutawaysInteractor;
     private final MarkOverduePutawaysInteractor markOverduePutawaysInteractor;
 
-    public StockUpdateScheduler(
-            ResendPendingPutawaysInteractor resendPendingPutawaysInteractor,
-            MarkOverduePutawaysInteractor markOverduePutawaysInteractor) {
-        this.resendPendingPutawaysInteractor = resendPendingPutawaysInteractor;
+    public StockUpdateScheduler(MarkOverduePutawaysInteractor markOverduePutawaysInteractor) {
         this.markOverduePutawaysInteractor = markOverduePutawaysInteractor;
-    }
-
-    @Scheduled(
-            initialDelayString = "${archone.inbound.stock-update.resend-interval:10m}",
-            fixedDelayString = "${archone.inbound.stock-update.resend-interval:10m}")
-    public void resendPendingPutaways() {
-        resendPendingPutawaysInteractor.execute();
     }
 
     @Scheduled(

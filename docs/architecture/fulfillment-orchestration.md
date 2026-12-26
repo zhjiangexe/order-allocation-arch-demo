@@ -29,7 +29,7 @@ facts；差別只在跨 context coordination 的保存與推進方式。
 
 ### Temporal
 
-- 收單事件啟動 `OrderFulfillmentWorkflow`。
+- 收單事件啟動 `OrderFulfillmentWorkflow`；每一筆上架紀錄啟動一條 `PutawayStockUpdateWorkflow`，見[入庫設計](inbound.md#兩種模式)。
 - Workflow 透過 Activities 呼叫各 context 的既有 application boundary。
 - Allocation、handover 與 cancellation outcome 經 event bridge 轉成 Signals。
 - Workflow history 保存 coordination checkpoint；Activity 仍必須冪等，business transaction 仍由 owner context

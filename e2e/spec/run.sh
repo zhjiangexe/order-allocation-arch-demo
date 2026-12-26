@@ -164,6 +164,7 @@ download_karate() {
 start_app() {
   # 同時啟動所選部署的所有 JVM，分別記錄 PID、port 與 log，再等待全數 health。
   local mode="$1"
+  RUNNING_MODE="${mode}"
   local processing_delay="${2:-0s}"
   local phase_name="${3:-${mode}}"
   # 取消釋放後由既有 reconciliation 喚醒等待訂單；取消階段縮短間隔，避免等待預設 15 分鐘。
@@ -254,6 +255,7 @@ run_feature() {
 
   E2E_BASE_URL="http://localhost:${E2E_APP_PORT}" \
   E2E_ACCESS_TOKEN="${ACCESS_TOKEN}" \
+  E2E_ORCHESTRATION_MODE="${RUNNING_MODE}" \
   E2E_CONNECT_URL="http://localhost:${ARCHONE_CONNECT_PORT}" \
   E2E_CONNECTOR_NAME="archone-karate-e2e-outbox" \
   "${JAVA_BIN}" -jar "${KARATE_JAR}" run \
@@ -318,7 +320,7 @@ if [ "${E2E_MODE}" != "temporal" ]; then
   # 一般流程使用零延遲；Shipment 取消需要重啟為 30 秒延遲以保留操作窗口。
   run_feature "events-fulfillment.feature" "events"
   run_feature "events-cancellation.feature" "events-cancellation"
-  run_feature "events-inbound.feature" "events-inbound"
+  run_feature "inbound.feature" "events-inbound"
   run_feature "connector-catch-up.feature" "connector-catch-up"
   stop_app
   start_app events 30s events-cancellation-window
@@ -332,6 +334,7 @@ if [ "${E2E_MODE}" != "events" ]; then
     start_app temporal 0s temporal
   fi
   run_feature "temporal-fulfillment.feature" "temporal"
+  run_feature "inbound.feature" "temporal-inbound"
   stop_app
   start_app temporal 30s temporal-cancellation-window
   run_feature "temporal-cancellation.feature" "temporal-cancellation"

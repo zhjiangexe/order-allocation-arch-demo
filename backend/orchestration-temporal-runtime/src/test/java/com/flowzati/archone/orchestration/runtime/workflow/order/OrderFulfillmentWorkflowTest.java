@@ -10,6 +10,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.flowzati.archone.orchestration.contract.activity.inventory.CompleteOutboundMovementsActivityInput;
+import com.flowzati.archone.orchestration.contract.activity.inventory.ConfirmStockReceiptActivityInput;
 import com.flowzati.archone.orchestration.contract.activity.inventory.InventoryAllocationActivities;
 import com.flowzati.archone.orchestration.contract.activity.inventory.InventoryMovementActivities;
 import com.flowzati.archone.orchestration.contract.activity.inventory.RequestAllocationActivityInput;
@@ -973,6 +974,11 @@ public class OrderFulfillmentWorkflowTest {
                 Thread.currentThread().interrupt();
                 throw new IllegalStateException("Outbound completion was interrupted", exception);
             }
+        }
+
+        @Override
+        public void confirmStockReceipt(ConfirmStockReceiptActivityInput input) {
+            throw new UnsupportedOperationException("Order fulfillment does not receive stock");
         }
     }
 
