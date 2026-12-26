@@ -1,42 +1,54 @@
 package com.flowzati.archone.inbound.application.usecase;
 
+import com.flowzati.archone.foundation.error.ApplicationConflictException;
+import com.flowzati.archone.foundation.identity.IdGenerator;
+import com.flowzati.archone.foundation.time.BusinessClock;
 import com.flowzati.archone.inbound.application.invocation.ConfirmPutawayCommand;
-import com.flowzati.archone.inbound.application.store.InboundOperationStore;
-import com.flowzati.archone.inbound.domain.aggregate.InboundOperation;
-import com.flowzati.archone.inbound.domain.valueobject.PutawayLine;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import com.flowzati.archone.inbound.application.service.InboundOrderUpdateService;
+import com.flowzati.archone.inbound.application.store.InboundOrderStore;
+import com.flowzati.archone.inbound.domain.aggregate.InboundOrder;
+import com.flowzati.archone.inbound.domain.entity.Putaway;
+import com.flowzati.archone.inbound.domain.enums.InboundErrorCode;
+import com.flowzati.archone.inbound.domain.valueobject.ActionStamp;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+/** 記錄一次上架；增加庫存由 inventory 負責，因此先停在庫存更新中。 */
 @Service
 public class ConfirmPutawayUsecase {
 
-    private static final Logger log = LoggerFactory.getLogger(ConfirmPutawayUsecase.class);
+    private final InboundOrderUpdateService inboundOrderUpdateService;
+    private final InboundOrderStore inboundOrderStore;
+    private final BusinessClock clock;
 
-    private final InboundOperationStore repository;
-
-    public ConfirmPutawayUsecase(InboundOperationStore repository) {
-        this.repository = repository;
+    public ConfirmPutawayUsecase(
+            InboundOrderUpdateService inboundOrderUpdateService,
+            InboundOrderStore inboundOrderStore,
+            BusinessClock clock) {
+        this.inboundOrderUpdateService = inboundOrderUpdateService;
+        this.inboundOrderStore = inboundOrderStore;
+        this.clock = clock;
     }
 
     @Transactional
-    public void handle(ConfirmPutawayCommand command) {
-        InboundOperation operation = repository
-                .findById(command.inboundOperationId())
-                .orElseThrow(() ->
-                        new IllegalStateException("Inbound operation not found: " + command.inboundOperationId()));
-        operation.completePutaway(
-                command.lines().stream()
-                        .map(line -> new PutawayLine(
-                                line.skuCode(), line.locationId(), line.inDate(), line.expiryDate(), line.quantity()))
-                        .toList(),
-                command.completedAt());
-        repository.save(operation);
-        log.info(
-                "Inbound putaway confirmed: inboundOperationId={}, lineCount={}, status={}",
-                operation.id(),
-                command.lines().size(),
-                operation.status());
+    public InboundOrder confirm(ConfirmPutawayCommand command) {
+        Putaway putaway = Putaway.confirmed(
+                command.putawayId(),
+                command.skuCode(),
+                command.locationId(),
+                command.inDate(),
+                command.expiryDate(),
+                command.quantity(),
+                new ActionStamp(clock.instant(), command.userId()));
+        return inboundOrderUpdateService.updateArrival(
+                command.inboundOrderId(), command.arrivalId(), command.owners(), order -> {
+                    // 編號由呼叫端產生；存檔以編號比對，用到別張單的編號會把那筆資料搬過來。
+                    if (!order.hasPutaway(putaway.id()) && inboundOrderStore.existsPutaway(putaway.id())) {
+                        throw new ApplicationConflictException(
+                                InboundErrorCode.REQUEST_CONFLICT,
+                                "Putaway belongs to another inbound order: " + command.putawayId());
+                    }
+                    order.confirmPutaway(command.arrivalId(), putaway, command.overageReason(), IdGenerator.nextId());
+                });
     }
 }

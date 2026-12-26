@@ -75,6 +75,11 @@ Access Token 只放簽發者、使用者 ID、簽發時間與到期時間，有�
 | `GET /owners` | 可 | 只列出有權限的 Owner | 可 |
 | `GET /owners/{ownerId}/**` | 可 | 只限有權限的 `ownerId` | 可 |
 | `GET /facilities/{facilityId}/locations` | 可 | 只限有權限的 Owner 使用的 Facility | 可 |
+| `POST /inbound-orders` | 可 | 只限有權限的 `ownerId` | 不可 |
+| `GET /inbound-orders` | 可 | 只列出有權限的 Owner | 可 |
+| `GET /inbound-orders/{inboundOrderId}` | 可 | 只限有權限 Owner 的入庫單 | 可 |
+| `POST /inbound-orders/{inboundOrderId}/cancellation` | 可 | 只限有權限 Owner 的入庫單 | 不可 |
+| 其他 `/inbound-orders/**` 操作 | 可 | 不可 | 不可 |
 | `POST /stock-receipts` | 可 | 不可 | 不可 |
 | `GET /demo/dead-letters/**` | 不可 | 不可 | 可 |
 | `/internal/**` | 不可 | 不可 | 不可 |
@@ -92,7 +97,7 @@ Access Token 只放簽發者、使用者 ID、簽發時間與到期時間，有�
 | 沒有 Access Token、已過期、簽章不符或使用者已停用 | 401 | 前端清除登入狀態並回到登入頁 |
 | 帳號不存在、密碼錯誤或使用者已停用 | 401 | 三種情況的訊息相同，不透露帳號是否存在 |
 | 指定沒有權限的 `ownerId`，或角色不能使用該功能 | 403 | |
-| 以編號查詢或操作沒有權限的訂單 | 404 | 與編號不存在的回應相同 |
+| 以編號查詢或操作沒有權限的訂單、入庫單 | 404 | 與編號不存在的回應相同 |
 | 查詢沒有權限的 Facility 有哪些庫位 | 200 | 空清單，與 Facility 不存在的回應相同 |
 
 ## 程式邊界

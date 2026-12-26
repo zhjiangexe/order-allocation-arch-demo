@@ -89,7 +89,11 @@ erDiagram
     wms_waves ||--o{ wms_picking_works : release
     wms_picking_works ||--o{ wms_pick_tasks : tasks
     wms_shipments ||--o| wms_dispatches : dispatch
-    wms_inbound_operations ||--o{ wms_inbound_expected_lines : expected
+    inbound_orders ||--|{ inbound_order_lines : expected
+    inbound_orders ||--o{ inbound_arrivals : arrives
+    inbound_arrivals ||--o{ inbound_arrival_lines : inspected
+    inbound_arrival_lines ||--o{ inbound_putaways : puts_away
+    inbound_arrival_lines ||--o{ inbound_quantity_adjustments : adjusted
     wms_shipments {
         uuid id PK
         uuid order_id
@@ -115,7 +119,7 @@ erDiagram
 | --- | --- |
 | 實體外鍵 | assignments、works、tasks、dispatches 有 WMS 內部 FK；`wms_shipments.wave_id` 本身未定義 FK |
 | WMS 與 Inventory | Shipment 保存 move／order line correlation，實際庫存餘額由 Inventory 管理 |
-| Inbound 模型 | `wms_inbound_*` 由 `inbound` 模組負責，資料表沿用原名；`POST /stock-receipts` 的同步 Inventory 收貨流程不等同完整進貨作業介面 |
+| Inbound 模型 | `inbound_*` 由 `inbound` 模組負責，記錄到倉、驗收與上架，尚未增加庫存；`POST /stock-receipts` 仍是直接增加庫存的收貨流程 |
 
 ## 2 資料責任與命名對照
 
@@ -127,7 +131,7 @@ erDiagram
 | stock_pools、stock_operations、stock_moves、stock_move_lines | Inventory | 訂單需求由 `stock_order_movement_sources` view 讀取；收貨由 receipt command 提供 |
 | owner_allocation_policies | Inventory 配貨設定 | 缺省使用 `DISPATCH_DATE_FIRST` |
 | stock_receipt_requests、stock_operation_cancellations | Inventory 冪等與取消協調紀錄 | receiptId／取消 correlation 由呼叫端或流程傳入 |
-| wms_*（`wms_inbound_*` 除外） | WMS 倉內執行 | 已配貨事實建立 Shipment；simulation driver 現行自動推進 |
+| wms_* | WMS 倉內執行 | 已配貨事實建立 Shipment；simulation driver 現行自動推進 |
 | cancellation_processes | Fulfillment（Events 模式） | 外部不可變 request、WMS 與 Ordering outcome |
 | event_outbox、event_inbox | 共用 messaging infrastructure | publication／subscriber 消費事實；不是另一份可人工編輯的業務狀態 |
 
@@ -186,7 +190,10 @@ View 的逐欄型別與來源見 [資料字典：stock_order_movement_sources](0
 | `CREATE INDEX idx_wms_shipment_lines_shipment ON wms_shipment_lines (shipment_id, order_line_id);` | `wms_shipment_lines` |
 | `CREATE INDEX idx_wms_wave_assignments_wave ON wms_wave_assignments (wave_id, shipment_id);` | `wms_wave_assignments` |
 | `CREATE INDEX idx_wms_pick_tasks_work ON wms_pick_tasks (work_id, id);` | `wms_pick_tasks` |
-| `CREATE INDEX idx_wms_inbound_expected_lines_operation ON wms_inbound_expected_lines (inbound_operation_id, sku_code, id);` | `wms_inbound_expected_lines` |
+| `CREATE INDEX idx_inbound_orders_recent ON inbound_orders (created_at DESC, id DESC);` | `inbound_orders` |
+| `CREATE INDEX idx_inbound_orders_external_order_no ON inbound_orders (owner_id, external_order_no);` | `inbound_orders` |
+| `CREATE INDEX idx_inbound_putaways_arrival ON inbound_putaways (arrival_id, sku_code);` | `inbound_putaways` |
+| `CREATE INDEX idx_inbound_quantity_adjustments_arrival ON inbound_quantity_adjustments (arrival_id, sku_code);` | `inbound_quantity_adjustments` |
 | `CREATE UNIQUE INDEX ux_cancellation_process_active_order ON cancellation_processes (order_id) WHERE state IN ('WAITING_WMS', 'WAITING_ORDERING');` | `cancellation_processes` |
 
 | 高頻查詢／用途 | 已有支援與分析 | 規劃狀態 |

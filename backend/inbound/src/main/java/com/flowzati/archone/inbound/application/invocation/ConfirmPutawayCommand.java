@@ -1,18 +1,19 @@
 package com.flowzati.archone.inbound.application.invocation;
 
-import java.time.Instant;
+import com.flowzati.archone.foundation.access.AccessibleOwners;
 import java.time.LocalDate;
-import java.util.List;
 import java.util.UUID;
 
-public record ConfirmPutawayCommand(UUID inboundOperationId, List<ActualLine> lines, Instant completedAt) {
-
-    public ConfirmPutawayCommand {
-        if (lines == null) {
-            throw new IllegalArgumentException("Putaway lines are required");
-        }
-        lines = List.copyOf(lines);
-    }
-
-    public record ActualLine(String skuCode, UUID locationId, LocalDate inDate, LocalDate expiryDate, int quantity) {}
-}
+/** {@code putawayId} 由呼叫端產生；重送不會重複上架。 */
+public record ConfirmPutawayCommand(
+        UUID inboundOrderId,
+        UUID arrivalId,
+        AccessibleOwners owners,
+        UUID userId,
+        UUID putawayId,
+        String skuCode,
+        UUID locationId,
+        LocalDate inDate,
+        LocalDate expiryDate,
+        int quantity,
+        String overageReason) {}

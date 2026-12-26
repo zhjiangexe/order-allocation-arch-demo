@@ -45,11 +45,13 @@ aggregate 或 persistence model。
 | System Support／系統維運人員 | Platform／Identity | 查找系統問題的人員，可查看所有 Owner 與失敗訊息，但不能執行業務操作；不稱 Developer，因為那是職稱 |
 | Owner Access／貨主權限 | Platform／Identity | Owner Staff 可存取哪些 Owner 的對應關係；可以不只一個 |
 | Access Token／通行證 | Platform／Identity | 登入後取得、有期限的身分憑證；不包含 Role 與 Owner Access |
-| Advance Shipping Notice／進貨預告 | Inbound | 貨主預先告知會送什麼、多少與何時送到；不代表貨已收到 |
-| Inbound Operation／進貨作業 | Inbound | 倉庫實際執行的一次進貨，記錄到貨、驗收與上架；不等於進貨預告 |
-| Receiving Discrepancy／進貨差異 | Inbound | 預告數量與實收數量不同 |
-| Putaway Batch／上架批次 | Inbound | 同一 SKU、儲位、入庫日與效期的一次上架；每批各自增加庫存，編號用來避免重複增加 |
-| Early Close／提前結束 | Inbound | 剩餘良品無法上架時，填寫原因後不再等待；不等於取消進貨 |
+| Inbound Order／入庫單 | Inbound | 貨主要送來的貨，以及總共做到哪一步；預告是它還沒到倉的狀態，不另開預告單 |
+| External Order No.／貨主單號 | Inbound | 貨主自己的單號；可以重複，因此不能用來識別入庫單；與訂單的 `externalOrderNo` 同義 |
+| Arrival／到倉紀錄 | Inbound | 一車貨從到倉、驗收到上架；一張入庫單可以有多車。不稱到貨，避免與送到收件人混淆 |
+| Accepted Quantity／良品數量 | Inbound | 驗收後可以上架的數量；尚欠只看良品，不良品不算收到 |
+| Receiving Closure／結案 | Inbound | 決定不再等下一車；已到倉的車仍可做完，但不能重新開啟 |
+| Putaway／上架紀錄 | Inbound | 同一 SKU、儲位、入庫日與效期的一次上架；每筆各自增加庫存，編號用來避免重複增加；不稱 Batch，避免與批號混淆 |
+| Putaway Closure／提前結束 | Inbound | 某一車的剩餘良品無法上架時，填寫原因後不再上架；不等於結案 |
 | Operational Product Profile | Logistics Data | SKU 的版本化倉儲作業屬性與硬限制，不取代 Owner ERP 的商業主檔 |
 | Operational Service Profile | Service Policy | Owner 的服務等級、SLA、核准、分批與混放等版本化作業設定 |
 | Order Submission | Outbound Fulfillment Operations | 尚待驗證／核准的履約申請；不形成正式 Order 或庫存承諾 |

@@ -1,6 +1,7 @@
 package com.flowzati.archone.inbound.application.invocation;
 
-import java.time.Instant;
+import com.flowzati.archone.foundation.access.AccessibleOwners;
 import java.util.UUID;
 
-public record ConfirmArrivalCommand(UUID inboundOperationId, Instant arrivedAt) {}
+/** {@code arrivalId} 由呼叫端產生；重送不會多記一車。 */
+public record ConfirmArrivalCommand(UUID inboundOrderId, UUID arrivalId, AccessibleOwners owners, UUID userId) {}

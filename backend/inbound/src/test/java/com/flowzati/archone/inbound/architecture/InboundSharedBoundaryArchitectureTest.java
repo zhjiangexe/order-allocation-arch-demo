@@ -12,7 +12,7 @@ import org.junit.jupiter.api.TestFactory;
 class InboundSharedBoundaryArchitectureTest {
 
     private static final JavaClasses CLASSES = new ClassFileImporter()
-            .importUrl(com.flowzati.archone.inbound.application.usecase.ConfirmArrivalUsecase.class
+            .importUrl(com.flowzati.archone.inbound.domain.aggregate.InboundOrder.class
                     .getProtectionDomain()
                     .getCodeSource()
                     .getLocation());

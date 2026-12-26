@@ -2,6 +2,7 @@ package com.flowzati.archone.bootstrap.microservice;
 
 import com.flowzati.archone.foundation.access.AccessibleOwners;
 import com.flowzati.archone.foundation.access.CurrentUserAccess;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -21,6 +22,11 @@ public class MicroserviceModeConfiguration {
     @Bean
     CurrentUserAccess unrestrictedUserAccess() {
         return new CurrentUserAccess() {
+            @Override
+            public Optional<UUID> userId() {
+                return Optional.empty();
+            }
+
             @Override
             public AccessibleOwners accessibleOwners() {
                 return AccessibleOwners.all();

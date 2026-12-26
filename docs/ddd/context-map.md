@@ -8,7 +8,7 @@
 | --- | --- | --- |
 | Ordering | `Order`、`OrderLine` 與 order lifecycle | `backend/ordering` |
 | Inventory | stock operation／move、allocation、reservation、quant 與 location | `backend/inventory` |
-| Inbound | 進貨作業的到貨、驗收與上架進度 | `backend/inbound` |
+| Inbound | 入庫單與每一車的到倉、驗收、上架進度 | `backend/inbound` |
 | WMS | Shipment、Wave、Picking 與 Dispatch | `backend/wms` |
 | Logistics Data | Owner、Product、SKU 與 Facility reference data | `backend/logistics-data-context` |
 | Fulfillment Coordination | 跨 context 履約查詢、Events cancellation process 與 Temporal workflow coordination | `backend/fulfillment`、`backend/orchestration-temporal-*` |
@@ -69,8 +69,8 @@ Shipment 或商品主檔生命週期。詳細規則見 [Inventory 架構](../arc
 
 ### Inbound
 
-記錄進貨作業的到貨、驗收與上架進度，不擁有庫存數量。目前尚未對外提供 API，也還沒有通知 Inventory；
-後續見[進貨設計](../architecture/inbound.md)。
+記錄入庫單與每一車的到倉、驗收、上架進度，不擁有庫存數量。已提供 API，但上架後還沒有通知 Inventory；
+後續見[入庫設計](../architecture/inbound.md)。
 
 ### WMS
 
@@ -96,15 +96,15 @@ Shipment 或商品主檔生命週期。詳細規則見 [Inventory 架構](../arc
 | Control Tower | `Not started` | 初期為 read-only projection／工作入口 | 需要跨 context timeline、告警與人工工作清單；若開始擁有工作狀態，重開 OPEN-003 |
 | 3PL Billing | `Not started` | 獨立 bounded context；ERP 保留開票與總帳 | 第一個 billable activity／rate card 方案進入實作 |
 | Returns | `Not started` | 先為獨立 capability，必要時升格 bounded context | RMA、退款、換貨、整新、disposition 或逆向 SLA 形成獨立語言 |
-| Inbound | `Partial` | 已是獨立模組；待補預告、數量差異與上架批次，不擁有庫存數量 | 進行中，見[進貨設計](../architecture/inbound.md) |
+| Inbound | `Partial` | 已有規則、資料表與 API；上架後尚未增加庫存，不擁有庫存數量 | 進行中，見[入庫設計](../architecture/inbound.md) |
 | Outbound | `Partial` | 由其餘 `wms` 改名；擁有 Shipment、Wave、Picking 與 Dispatch | 開始補完整出貨流程 |
 
-Inbound 完成分批上架後，會新增兩個關係：
+Inbound 與 Inventory 接通後，會新增兩個關係：
 
 | Upstream → Downstream | 合作方式 | 邊界語意 |
 | --- | --- | --- |
-| Inbound → Inventory | Published Language 或 Temporal Activity | 已上架批次使 Inventory 增加庫存 |
-| Inventory → Inbound | Published Language 或 Activity 結果 | 該批次已入庫存 |
+| Inbound → Inventory | Published Language 或 Temporal Activity | 已上架紀錄使 Inventory 增加庫存 |
+| Inventory → Inbound | Published Language 或 Activity 結果 | 該筆上架已入庫存 |
 
 目前沒有為 `Not started` capability 預留空 module。開始實作時，先在[決策與待決問題](decisions.md)確認 ownership、
 authoritative facts 與 boundary，再建立程式結構。

@@ -35,9 +35,20 @@ public class ApiSecurityConfiguration {
                         // 模組之間的查詢，Monolith 直接注入 bean 呼叫，不經過 HTTP。
                         .requestMatchers("/internal/**")
                         .denyAll()
-                        .requestMatchers(HttpMethod.POST, "/stock-receipts")
+                        .requestMatchers(
+                                HttpMethod.POST,
+                                "/stock-receipts",
+                                "/inbound-orders/*/receiving-closure",
+                                "/inbound-orders/*/arrivals/**")
                         .hasRole(Role.WAREHOUSE_STAFF.name())
-                        .requestMatchers(HttpMethod.POST, "/orders", "/orders/*/cancellation-requests")
+                        .requestMatchers(HttpMethod.PUT, "/inbound-orders/*/note")
+                        .hasRole(Role.WAREHOUSE_STAFF.name())
+                        .requestMatchers(
+                                HttpMethod.POST,
+                                "/orders",
+                                "/orders/*/cancellation-requests",
+                                "/inbound-orders",
+                                "/inbound-orders/*/cancellation")
                         .hasAnyRole(Role.WAREHOUSE_STAFF.name(), Role.OWNER_STAFF.name())
                         .requestMatchers(HttpMethod.GET, "/demo/dead-letters/**")
                         .hasRole(Role.SYSTEM_SUPPORT.name())
@@ -45,6 +56,7 @@ public class ApiSecurityConfiguration {
                                 HttpMethod.GET,
                                 "/auth/me",
                                 "/orders/**",
+                                "/inbound-orders/**",
                                 "/demo/orders/*/fulfillment",
                                 "/stock-operations",
                                 "/stock-pool",

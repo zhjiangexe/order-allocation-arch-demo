@@ -53,6 +53,12 @@ public final class SitDatabase {
         "wms_shipment_lines",
         "wms_shipments",
         "stock_receipt_requests",
+        "inbound_quantity_adjustments",
+        "inbound_putaways",
+        "inbound_arrival_lines",
+        "inbound_arrivals",
+        "inbound_order_lines",
+        "inbound_orders",
         // 執行層：deferred target constraints 要求明細與搬運在同一 transaction 清除。
         "stock_move_lines",
         "stock_moves",

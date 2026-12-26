@@ -106,7 +106,7 @@
 | 狀態 | `Target`：`inbound` 已獨立，`outbound` 尚未從 `wms` 改名 |
 | 理由 | OMS、WMS、WES 是產品類別，範圍因廠商而異；依業務能力切分，才看得出每個模組負責什麼 |
 | 重新檢討條件 | 兩個模組必須經常一起修改，或同一份資料出現兩個擁有者 |
-| 主要證據 | [進貨設計](../architecture/inbound.md)、[Context map](context-map.md) |
+| 主要證據 | [入庫設計](../architecture/inbound.md)、[Context map](context-map.md) |
 
 - 目標模組是 `ordering`、`inbound`、`inventory`、`outbound`、`returns` 與 `billing`。
 - `inbound` 已由 `wms/receiving` 搬出；實作出貨時，`wms` 改名為 `outbound`。

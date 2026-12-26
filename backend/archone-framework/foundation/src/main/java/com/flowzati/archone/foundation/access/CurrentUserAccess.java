@@ -1,5 +1,6 @@
 package com.flowzati.archone.foundation.access;
 
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -8,6 +9,9 @@ import java.util.UUID;
  * <p>Kafka consumer、排程與 Temporal activity 不是由使用者發起，不得使用。
  */
 public interface CurrentUserAccess {
+
+    /** 用來記錄是誰操作的；沒有登入功能的部署是空的。 */
+    Optional<UUID> userId();
 
     AccessibleOwners accessibleOwners();
 

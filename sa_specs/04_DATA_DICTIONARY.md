@@ -6,6 +6,7 @@ flowchart TD
     Dictionary --> Ordering[Ordering：訂單]
     Dictionary --> Inventory[Inventory：庫位、庫存與移動]
     Dictionary --> WMS[WMS：倉內作業]
+    Dictionary --> Inbound[Inbound：入庫]
     Dictionary --> Fulfillment[Fulfillment：取消協調]
     Dictionary --> Messaging[Messaging：Inbox／Outbox]
     Inventory --> SourceView[stock_order_movement_sources：訂單需求 View]
@@ -16,7 +17,8 @@ flowchart TD
 | [Logistics Data｜主檔](#logistics-data) | [owners](#owners)、[products](#products)、[skus](#skus)、[facilities](#facilities)、[owner_facilities](#owner_facilities) |
 | [Ordering｜訂單](#ordering) | [orders](#orders)、[order_lines](#order_lines) |
 | [Inventory｜庫位、庫存與移動](#inventory) | [stock_locations](#stock_locations)、[stock_pools](#stock_pools)、[owner_allocation_policies](#owner_allocation_policies)、[stock_operation_types](#stock_operation_types)、[stock_operations](#stock_operations)、[stock_moves](#stock_moves)、[stock_move_lines](#stock_move_lines)、[stock_operation_cancellations](#stock_operation_cancellations)、[stock_receipt_requests](#stock_receipt_requests) |
-| [WMS｜倉內作業](#wms) | [wms_shipments](#wms_shipments)、[wms_shipment_lines](#wms_shipment_lines)、[wms_waves](#wms_waves)、[wms_wave_assignments](#wms_wave_assignments)、[wms_picking_works](#wms_picking_works)、[wms_pick_tasks](#wms_pick_tasks)、[wms_dispatches](#wms_dispatches)、[wms_inbound_operations](#wms_inbound_operations)、[wms_inbound_expected_lines](#wms_inbound_expected_lines) |
+| [WMS｜倉內作業](#wms) | [wms_shipments](#wms_shipments)、[wms_shipment_lines](#wms_shipment_lines)、[wms_waves](#wms_waves)、[wms_wave_assignments](#wms_wave_assignments)、[wms_picking_works](#wms_picking_works)、[wms_pick_tasks](#wms_pick_tasks)、[wms_dispatches](#wms_dispatches) |
+| [Inbound｜入庫](#inbound) | [inbound_orders](#inbound_orders)、[inbound_order_lines](#inbound_order_lines)、[inbound_arrivals](#inbound_arrivals)、[inbound_arrival_lines](#inbound_arrival_lines)、[inbound_putaways](#inbound_putaways)、[inbound_quantity_adjustments](#inbound_quantity_adjustments) |
 | [Fulfillment｜取消協調](#fulfillment) | [cancellation_processes](#cancellation_processes) |
 | [Messaging｜事件基礎設施](#messaging) | [event_inbox](#event_inbox)、[event_outbox](#event_outbox) |
 | [需求來源 View](#source-view) | [stock_order_movement_sources](#stock_order_movement_sources) |
@@ -562,42 +564,6 @@ flowchart TD
 | `wms_dispatches_pkey` | `PRIMARY KEY (id)` |
 | `fk_wms_dispatches_shipment` | `FOREIGN KEY (shipment_id) REFERENCES wms_shipments(id)` |
 
-<a id="wms_inbound_operations"></a>
-
-### 4-8 入庫作業 `wms_inbound_operations`
-
-| 欄位 | 中文說明 | PostgreSQL 型別 | PK／FK | 允許 NULL | DEFAULT | Unique／Check／FK 約束 |
-| --- | --- | --- | --- | --- | --- | --- |
-| `id` | 入庫作業的唯一識別碼。 | `UUID` | PK | 否 | `無` | `wms_inbound_operations_pkey` |
-| `owner_id` | 貨主識別碼，用於區分資料與庫存歸屬。 | `UUID` | — | 否 | `無` | — |
-| `facility_id` | 設施識別碼，指定作業所屬倉儲設施。 | `UUID` | — | 否 | `無` | — |
-| `external_reference` | 外部入庫單據的參照編號。 | `VARCHAR(255)` | — | 否 | `無` | `uq_wms_inbound_operations_external_reference` |
-| `status` | 入庫作業狀態。 | `VARCHAR(32)` | — | 否 | `無` | `ck_wms_inbound_operations_status` |
-| `version` | 樂觀鎖版本號，用於偵測並行更新衝突。 | `BIGINT` | — | 否 | `0` | — |
-
-| 約束 | 精確定義 |
-| --- | --- |
-| `ck_wms_inbound_operations_status` | `CHECK (status IN ( 'REGISTERED', 'ARRIVED', 'READY_FOR_PUTAWAY', 'QUARANTINED', 'COMPLETED'))` |
-| `uq_wms_inbound_operations_external_reference` | `UNIQUE (external_reference)` |
-| `wms_inbound_operations_pkey` | `PRIMARY KEY (id)` |
-
-<a id="wms_inbound_expected_lines"></a>
-
-### 4-9 預計入庫明細 `wms_inbound_expected_lines`
-
-| 欄位 | 中文說明 | PostgreSQL 型別 | PK／FK | 允許 NULL | DEFAULT | Unique／Check／FK 約束 |
-| --- | --- | --- | --- | --- | --- | --- |
-| `id` | 預計入庫明細的唯一識別碼。 | `UUID` | PK | 否 | `無` | `wms_inbound_expected_lines_pkey` |
-| `inbound_operation_id` | 所屬入庫作業識別碼。 | `UUID` | FK | 否 | `無` | `fk_wms_inbound_expected_lines_operation` |
-| `sku_code` | 貨主範圍內的商品規格代碼，用於配貨與庫存識別。 | `VARCHAR(64)` | — | 否 | `無` | — |
-| `expected_quantity` | 此明細預計入庫的數量。 | `INTEGER` | — | 否 | `無` | `ck_wms_inbound_expected_lines_quantity` |
-
-| 約束 | 精確定義 |
-| --- | --- |
-| `ck_wms_inbound_expected_lines_quantity` | `CHECK (expected_quantity > 0)` |
-| `wms_inbound_expected_lines_pkey` | `PRIMARY KEY (id)` |
-| `fk_wms_inbound_expected_lines_operation` | `FOREIGN KEY (inbound_operation_id) REFERENCES wms_inbound_operations(id) ON DELETE CASCADE` |
-
 <a id="fulfillment"></a>
 
 ## 5 Fulfillment｜取消協調
@@ -690,3 +656,152 @@ flowchart TD
 | quantity | 明細需求數量 | INTEGER | order_lines.quantity |
 
 View 篩選條件、用途與跨表一致性規則見 [資料模型與儲存](03_DATA_MODEL_AND_STORAGE.md)。
+
+<a id="inbound"></a>
+
+## 8 Inbound｜入庫
+
+<a id="inbound_orders"></a>
+
+### 8-1 入庫單 `inbound_orders`
+
+| 欄位 | 中文說明 | PostgreSQL 型別 | PK／FK | 允許 NULL | DEFAULT | Unique／Check／FK 約束 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `id` | 唯一識別碼。 | `UUID` | PK | 否 | `無` | `inbound_orders_pkey`<br>`uq_inbound_orders_id_owner` |
+| `owner_id` | 貨主識別碼。 | `UUID` | FK | 否 | `無` | `uq_inbound_orders_id_owner`<br>`fk_inbound_orders_owner_facility` |
+| `facility_id` | 設施識別碼。 | `UUID` | FK | 否 | `無` | `fk_inbound_orders_owner_facility` |
+| `external_order_no` | 貨主單號，可以重複。 | `VARCHAR(128)` | — | 否 | `無` | — |
+| `expected_arrival_date` | 預定到倉日。 | `DATE` | — | 否 | `無` | — |
+| `note` | 備註。 | `VARCHAR(1000)` | — | 是 | `無` | — |
+| `created_at` | 建立時間。 | `TIMESTAMPTZ` | — | 否 | `無` | — |
+| `created_by` | 建立的使用者。 | `UUID` | — | 是 | `無` | — |
+| `cancelled_at` | 取消時間。 | `TIMESTAMPTZ` | — | 是 | `無` | `ck_inbound_orders_cancellation` |
+| `cancelled_by` | 取消的使用者。 | `UUID` | — | 是 | `無` | — |
+| `cancellation_reason` | 取消原因。 | `VARCHAR(512)` | — | 是 | `無` | `ck_inbound_orders_cancellation` |
+| `receiving_closed_at` | 決定不再等下一車的時間。 | `TIMESTAMPTZ` | — | 是 | `無` | `ck_inbound_orders_receiving_closure` |
+| `receiving_closed_by` | 決定不再等下一車的使用者。 | `UUID` | — | 是 | `無` | — |
+| `receiving_closure_type` | 不再等下一車的原因類別。 | `VARCHAR(32)` | — | 是 | `無` | `ck_inbound_orders_receiving_closure`<br>`ck_inbound_orders_receiving_closure_type`<br>`ck_inbound_orders_receiving_closure_reason` |
+| `receiving_closure_reason` | 結案原因。 | `VARCHAR(512)` | — | 是 | `無` | `ck_inbound_orders_receiving_closure_reason` |
+
+| 約束 | 精確定義 |
+| --- | --- |
+| `inbound_orders_pkey` | `PRIMARY KEY (id)` |
+| `uq_inbound_orders_id_owner` | `UNIQUE (id, owner_id)` |
+| `ck_inbound_orders_cancellation` | `CHECK ((cancelled_at IS NULL) = (cancellation_reason IS NULL))` |
+| `ck_inbound_orders_receiving_closure` | `CHECK ( (receiving_closed_at IS NULL) = (receiving_closure_type IS NULL))` |
+| `ck_inbound_orders_receiving_closure_type` | `CHECK ( receiving_closure_type IN ('ALL_RECEIVED', 'CONFIRMED_NO_MORE', 'CLOSED_WITH_REASON'))` |
+| `ck_inbound_orders_receiving_closure_reason` | `CHECK ( (receiving_closure_type IS NOT DISTINCT FROM 'CLOSED_WITH_REASON') = (receiving_closure_reason IS NOT NULL))` |
+| `fk_inbound_orders_owner_facility` | `FOREIGN KEY (owner_id, facility_id) REFERENCES owner_facilities(owner_id, facility_id)` |
+
+<a id="inbound_order_lines"></a>
+
+### 8-2 預告明細 `inbound_order_lines`
+
+| 欄位 | 中文說明 | PostgreSQL 型別 | PK／FK | 允許 NULL | DEFAULT | Unique／Check／FK 約束 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `inbound_order_id` | 所屬入庫單。 | `UUID` | PK、FK | 否 | `無` | `inbound_order_lines_pkey`<br>`uq_inbound_order_lines_sku`<br>`fk_inbound_order_lines_order` |
+| `line_no` | 行號，從 1 開始。 | `INTEGER` | PK | 否 | `無` | `inbound_order_lines_pkey` |
+| `owner_id` | 貨主識別碼。 | `UUID` | FK | 否 | `無` | `fk_inbound_order_lines_order`<br>`fk_inbound_order_lines_sku` |
+| `sku_code` | 商品規格代碼。 | `VARCHAR(64)` | FK | 否 | `無` | `uq_inbound_order_lines_sku`<br>`fk_inbound_order_lines_sku` |
+| `expected_quantity` | 預告數量。 | `INTEGER` | — | 否 | `無` | `ck_inbound_order_lines_quantity` |
+
+| 約束 | 精確定義 |
+| --- | --- |
+| `inbound_order_lines_pkey` | `PRIMARY KEY (inbound_order_id, line_no)` |
+| `uq_inbound_order_lines_sku` | `UNIQUE (inbound_order_id, sku_code)` |
+| `ck_inbound_order_lines_quantity` | `CHECK (expected_quantity > 0)` |
+| `fk_inbound_order_lines_order` | `FOREIGN KEY (inbound_order_id, owner_id) REFERENCES inbound_orders(id, owner_id)` |
+| `fk_inbound_order_lines_sku` | `FOREIGN KEY (owner_id, sku_code) REFERENCES skus(owner_id, sku_code)` |
+
+<a id="inbound_arrivals"></a>
+
+### 8-3 到倉紀錄 `inbound_arrivals`
+
+| 欄位 | 中文說明 | PostgreSQL 型別 | PK／FK | 允許 NULL | DEFAULT | Unique／Check／FK 約束 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `id` | 唯一識別碼。 | `UUID` | PK | 否 | `無` | `inbound_arrivals_pkey` |
+| `inbound_order_id` | 所屬入庫單。 | `UUID` | FK | 否 | `無` | `uq_inbound_arrivals_sequence`<br>`fk_inbound_arrivals_order` |
+| `sequence` | 第幾車，從 1 開始。 | `INTEGER` | — | 否 | `無` | `uq_inbound_arrivals_sequence` |
+| `arrived_at` | 到倉時間。 | `TIMESTAMPTZ` | — | 否 | `無` | — |
+| `arrived_by` | 確認到倉的使用者。 | `UUID` | — | 是 | `無` | — |
+| `withdrawn_at` | 撤回時間。 | `TIMESTAMPTZ` | — | 是 | `無` | `ck_inbound_arrivals_withdrawn_or_inspected` |
+| `withdrawn_by` | 撤回的使用者。 | `UUID` | — | 是 | `無` | — |
+| `inspected_at` | 完成驗收時間。 | `TIMESTAMPTZ` | — | 是 | `無` | `ck_inbound_arrivals_withdrawn_or_inspected` |
+| `inspected_by` | 完成驗收的使用者。 | `UUID` | — | 是 | `無` | — |
+| `putaway_closed_at` | 提前結束時間。 | `TIMESTAMPTZ` | — | 是 | `無` | `ck_inbound_arrivals_putaway_closure` |
+| `putaway_closed_by` | 提前結束的使用者。 | `UUID` | — | 是 | `無` | — |
+| `putaway_closure_reason` | 提前結束原因。 | `VARCHAR(512)` | — | 是 | `無` | `ck_inbound_arrivals_putaway_closure` |
+
+| 約束 | 精確定義 |
+| --- | --- |
+| `inbound_arrivals_pkey` | `PRIMARY KEY (id)` |
+| `uq_inbound_arrivals_sequence` | `UNIQUE (inbound_order_id, sequence)` |
+| `ck_inbound_arrivals_withdrawn_or_inspected` | `CHECK (withdrawn_at IS NULL OR inspected_at IS NULL)` |
+| `ck_inbound_arrivals_putaway_closure` | `CHECK ( (putaway_closed_at IS NULL) = (putaway_closure_reason IS NULL))` |
+| `fk_inbound_arrivals_order` | `FOREIGN KEY (inbound_order_id) REFERENCES inbound_orders(id)` |
+
+<a id="inbound_arrival_lines"></a>
+
+### 8-4 到倉商品明細 `inbound_arrival_lines`
+
+| 欄位 | 中文說明 | PostgreSQL 型別 | PK／FK | 允許 NULL | DEFAULT | Unique／Check／FK 約束 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `arrival_id` | 所屬到倉紀錄。 | `UUID` | PK、FK | 否 | `無` | `inbound_arrival_lines_pkey`<br>`uq_inbound_arrival_lines_sku`<br>`fk_inbound_arrival_lines_arrival` |
+| `line_no` | 行號，從 1 開始。 | `INTEGER` | PK | 否 | `無` | `inbound_arrival_lines_pkey` |
+| `sku_code` | 商品規格代碼。 | `VARCHAR(64)` | — | 否 | `無` | `uq_inbound_arrival_lines_sku` |
+| `accepted_quantity` | 良品數量。 | `INTEGER` | — | 否 | `無` | `ck_inbound_arrival_lines_quantities` |
+| `damaged_quantity` | 不良數量。 | `INTEGER` | — | 否 | `無` | `ck_inbound_arrival_lines_quantities` |
+
+| 約束 | 精確定義 |
+| --- | --- |
+| `inbound_arrival_lines_pkey` | `PRIMARY KEY (arrival_id, line_no)` |
+| `uq_inbound_arrival_lines_sku` | `UNIQUE (arrival_id, sku_code)` |
+| `ck_inbound_arrival_lines_quantities` | `CHECK (accepted_quantity >= 0 AND damaged_quantity >= 0)` |
+| `fk_inbound_arrival_lines_arrival` | `FOREIGN KEY (arrival_id) REFERENCES inbound_arrivals(id)` |
+
+<a id="inbound_putaways"></a>
+
+### 8-5 上架紀錄 `inbound_putaways`
+
+| 欄位 | 中文說明 | PostgreSQL 型別 | PK／FK | 允許 NULL | DEFAULT | Unique／Check／FK 約束 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `id` | 唯一識別碼；同時是 `inventory` 的 `receipt_id`。 | `UUID` | PK | 否 | `無` | `inbound_putaways_pkey` |
+| `arrival_id` | 所屬到倉紀錄。 | `UUID` | FK | 否 | `無` | `fk_inbound_putaways_arrival_line` |
+| `sku_code` | 商品規格代碼。 | `VARCHAR(64)` | FK | 否 | `無` | `fk_inbound_putaways_arrival_line` |
+| `facility_id` | 設施識別碼。 | `UUID` | FK | 否 | `無` | `fk_inbound_putaways_location` |
+| `location_id` | 上架儲位。 | `UUID` | FK | 否 | `無` | `fk_inbound_putaways_location` |
+| `in_date` | 入庫日。 | `DATE` | — | 否 | `無` | — |
+| `expiry_date` | 效期。 | `DATE` | — | 否 | `無` | — |
+| `quantity` | 本次上架數量。 | `INTEGER` | — | 否 | `無` | `ck_inbound_putaways_quantity` |
+| `status` | 庫存更新中 STOCK_UPDATING 或已加進庫存 STOCKED。 | `VARCHAR(32)` | — | 否 | `無` | `ck_inbound_putaways_status` |
+| `put_away_at` | 上架時間。 | `TIMESTAMPTZ` | — | 否 | `無` | — |
+| `put_away_by` | 上架的使用者。 | `UUID` | — | 是 | `無` | — |
+
+| 約束 | 精確定義 |
+| --- | --- |
+| `inbound_putaways_pkey` | `PRIMARY KEY (id)` |
+| `ck_inbound_putaways_quantity` | `CHECK (quantity > 0)` |
+| `ck_inbound_putaways_status` | `CHECK (status IN ('STOCK_UPDATING', 'STOCKED'))` |
+| `fk_inbound_putaways_arrival_line` | `FOREIGN KEY (arrival_id, sku_code) REFERENCES inbound_arrival_lines(arrival_id, sku_code)` |
+| `fk_inbound_putaways_location` | `FOREIGN KEY (location_id, facility_id) REFERENCES stock_locations(id, facility_id)` |
+
+<a id="inbound_quantity_adjustments"></a>
+
+### 8-6 良品數量調整 `inbound_quantity_adjustments`
+
+| 欄位 | 中文說明 | PostgreSQL 型別 | PK／FK | 允許 NULL | DEFAULT | Unique／Check／FK 約束 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `id` | 唯一識別碼。 | `UUID` | PK | 否 | `無` | `inbound_quantity_adjustments_pkey` |
+| `arrival_id` | 所屬到倉紀錄。 | `UUID` | FK | 否 | `無` | `fk_inbound_quantity_adjustments_arrival_line` |
+| `sku_code` | 商品規格代碼。 | `VARCHAR(64)` | FK | 否 | `無` | `fk_inbound_quantity_adjustments_arrival_line` |
+| `quantity_before` | 調整前的良品數量。 | `INTEGER` | — | 否 | `無` | `ck_inbound_quantity_adjustments_change` |
+| `quantity_after` | 調整後的良品數量。 | `INTEGER` | — | 否 | `無` | `ck_inbound_quantity_adjustments_change` |
+| `reason` | 調整原因。 | `VARCHAR(512)` | — | 否 | `無` | — |
+| `adjusted_at` | 調整時間。 | `TIMESTAMPTZ` | — | 否 | `無` | — |
+| `adjusted_by` | 調整的使用者。 | `UUID` | — | 是 | `無` | — |
+
+| 約束 | 精確定義 |
+| --- | --- |
+| `inbound_quantity_adjustments_pkey` | `PRIMARY KEY (id)` |
+| `ck_inbound_quantity_adjustments_change` | `CHECK ( quantity_before >= 0 AND quantity_after >= 0 AND quantity_before <> quantity_after)` |
+| `fk_inbound_quantity_adjustments_arrival_line` | `FOREIGN KEY (arrival_id, sku_code) REFERENCES inbound_arrival_lines(arrival_id, sku_code)` |
