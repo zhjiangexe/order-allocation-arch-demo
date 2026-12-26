@@ -7,6 +7,7 @@ import com.flowzati.archone.inbound.application.invocation.ClosePutawayCommand;
 import com.flowzati.archone.inbound.application.invocation.CompleteInspectionCommand;
 import com.flowzati.archone.inbound.application.invocation.ConfirmArrivalCommand;
 import com.flowzati.archone.inbound.application.invocation.ConfirmPutawayCommand;
+import com.flowzati.archone.inbound.application.invocation.ReinspectArrivalCommand;
 import com.flowzati.archone.inbound.application.invocation.RetryStockUpdateCommand;
 import com.flowzati.archone.inbound.application.invocation.WithdrawArrivalCommand;
 import com.flowzati.archone.inbound.application.usecase.AdjustAcceptedQuantityUsecase;
@@ -14,6 +15,7 @@ import com.flowzati.archone.inbound.application.usecase.ClosePutawayUsecase;
 import com.flowzati.archone.inbound.application.usecase.CompleteInspectionUsecase;
 import com.flowzati.archone.inbound.application.usecase.ConfirmArrivalUsecase;
 import com.flowzati.archone.inbound.application.usecase.ConfirmPutawayUsecase;
+import com.flowzati.archone.inbound.application.usecase.ReinspectArrivalUsecase;
 import com.flowzati.archone.inbound.application.usecase.RetryStockUpdateUsecase;
 import com.flowzati.archone.inbound.application.usecase.WithdrawArrivalUsecase;
 import com.flowzati.archone.inbound.domain.aggregate.InboundOrder;
@@ -23,8 +25,10 @@ import com.flowzati.archone.inbound.entrypoint.rest.request.CompleteInspectionRe
 import com.flowzati.archone.inbound.entrypoint.rest.request.ConfirmArrivalRequest;
 import com.flowzati.archone.inbound.entrypoint.rest.request.ConfirmPutawayRequest;
 import com.flowzati.archone.inbound.entrypoint.rest.request.ReasonRequest;
+import com.flowzati.archone.inbound.entrypoint.rest.request.ReinspectArrivalRequest;
 import com.flowzati.archone.inbound.entrypoint.rest.response.InboundOrderResponse;
 import jakarta.validation.Valid;
+import java.util.List;
 import java.util.UUID;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -40,6 +44,7 @@ public class InboundArrivalRest {
     private final ConfirmArrivalUsecase confirmArrivalUsecase;
     private final WithdrawArrivalUsecase withdrawArrivalUsecase;
     private final CompleteInspectionUsecase completeInspectionUsecase;
+    private final ReinspectArrivalUsecase reinspectArrivalUsecase;
     private final AdjustAcceptedQuantityUsecase adjustAcceptedQuantityUsecase;
     private final ConfirmPutawayUsecase confirmPutawayUsecase;
     private final ClosePutawayUsecase closePutawayUsecase;
@@ -51,6 +56,7 @@ public class InboundArrivalRest {
             ConfirmArrivalUsecase confirmArrivalUsecase,
             WithdrawArrivalUsecase withdrawArrivalUsecase,
             CompleteInspectionUsecase completeInspectionUsecase,
+            ReinspectArrivalUsecase reinspectArrivalUsecase,
             AdjustAcceptedQuantityUsecase adjustAcceptedQuantityUsecase,
             ConfirmPutawayUsecase confirmPutawayUsecase,
             ClosePutawayUsecase closePutawayUsecase,
@@ -60,6 +66,7 @@ public class InboundArrivalRest {
         this.confirmArrivalUsecase = confirmArrivalUsecase;
         this.withdrawArrivalUsecase = withdrawArrivalUsecase;
         this.completeInspectionUsecase = completeInspectionUsecase;
+        this.reinspectArrivalUsecase = reinspectArrivalUsecase;
         this.adjustAcceptedQuantityUsecase = adjustAcceptedQuantityUsecase;
         this.confirmPutawayUsecase = confirmPutawayUsecase;
         this.closePutawayUsecase = closePutawayUsecase;
@@ -100,10 +107,30 @@ public class InboundArrivalRest {
                 arrivalId,
                 currentUserAccess.accessibleOwners(),
                 currentUserAccess.userId().orElse(null),
-                request.lines().stream()
-                        .map(line -> new ArrivalLine(line.skuCode(), line.acceptedQuantity(), line.damagedQuantity()))
-                        .toList(),
+                arrivalLines(request.lines()),
                 request.moreExpected())));
+    }
+
+    /** 還沒有貨上架前更正整車的驗收結果。 */
+    @PostMapping("/{arrivalId}/reinspection")
+    public InboundOrderResponse reinspect(
+            @PathVariable(name = "inboundOrderId") UUID inboundOrderId,
+            @PathVariable(name = "arrivalId") UUID arrivalId,
+            @Valid @RequestBody ReinspectArrivalRequest request) {
+        return respond(reinspectArrivalUsecase.reinspect(new ReinspectArrivalCommand(
+                inboundOrderId,
+                arrivalId,
+                currentUserAccess.accessibleOwners(),
+                currentUserAccess.userId().orElse(null),
+                arrivalLines(request.lines()),
+                request.moreExpected(),
+                request.reason())));
+    }
+
+    private static List<ArrivalLine> arrivalLines(List<CompleteInspectionRequest.Line> lines) {
+        return lines.stream()
+                .map(line -> new ArrivalLine(line.skuCode(), line.acceptedQuantity(), line.damagedQuantity()))
+                .toList();
     }
 
     @PostMapping("/{arrivalId}/quantity-adjustments")
@@ -161,7 +188,11 @@ public class InboundArrivalRest {
             @PathVariable(name = "arrivalId") UUID arrivalId,
             @PathVariable(name = "putawayId") UUID putawayId) {
         return respond(retryStockUpdateUsecase.retry(new RetryStockUpdateCommand(
-                inboundOrderId, arrivalId, currentUserAccess.accessibleOwners(), putawayId)));
+                inboundOrderId,
+                arrivalId,
+                currentUserAccess.accessibleOwners(),
+                currentUserAccess.userId().orElse(null),
+                putawayId)));
     }
 
     private InboundOrderResponse respond(InboundOrder order) {

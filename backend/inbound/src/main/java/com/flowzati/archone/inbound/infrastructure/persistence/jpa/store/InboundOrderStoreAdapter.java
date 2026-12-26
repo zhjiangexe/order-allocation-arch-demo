@@ -1,31 +1,50 @@
 package com.flowzati.archone.inbound.infrastructure.persistence.jpa.store;
 
 import com.flowzati.archone.foundation.access.AccessibleOwners;
+import com.flowzati.archone.inbound.application.enums.InboundOrderFilter;
 import com.flowzati.archone.inbound.application.store.InboundOrderStore;
 import com.flowzati.archone.inbound.domain.aggregate.InboundOrder;
 import com.flowzati.archone.inbound.domain.enums.PutawayStatus;
+import com.flowzati.archone.inbound.domain.valueobject.InboundOrderRecord;
 import com.flowzati.archone.inbound.infrastructure.persistence.jpa.mapper.InboundOrderMapper;
+import com.flowzati.archone.inbound.infrastructure.persistence.jpa.repository.JpaInboundOrderRecordRepository;
 import com.flowzati.archone.inbound.infrastructure.persistence.jpa.repository.JpaInboundOrderRepository;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.domain.Limit;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
 @Repository
 public class InboundOrderStoreAdapter implements InboundOrderStore {
 
-    private final JpaInboundOrderRepository repository;
+    private static final Sort NEWEST_FIRST = Sort.by(Sort.Direction.DESC, "createdAt", "id");
+    private static final Sort EARLIEST_ARRIVAL_FIRST = Sort.by("expectedArrivalDate", "createdAt", "id");
 
-    public InboundOrderStoreAdapter(JpaInboundOrderRepository repository) {
+    /** 任何單號都包含空字串；不用 null，因為資料庫無法判斷它的型別。 */
+    private static final String ANY_ORDER_NO = "";
+
+    private final JpaInboundOrderRepository repository;
+    private final JpaInboundOrderRecordRepository recordRepository;
+
+    public InboundOrderStoreAdapter(
+            JpaInboundOrderRepository repository, JpaInboundOrderRecordRepository recordRepository) {
         this.repository = repository;
+        this.recordRepository = recordRepository;
     }
 
     @Override
+    @Transactional
     public void save(InboundOrder order) {
-        repository.save(InboundOrderMapper.toEntity(order));
+        // 紀錄的編號由資料庫產生，會立刻寫入；入庫單必須先寫入，外鍵才成立。
+        repository.saveAndFlush(InboundOrderMapper.toEntity(order));
+        recordRepository.saveAll(order.takeNewRecords().stream()
+                .map(record -> InboundOrderMapper.toEntity(order.id(), record))
+                .toList());
     }
 
     @Override
@@ -67,10 +86,32 @@ public class InboundOrderStoreAdapter implements InboundOrderStore {
 
     @Override
     @Transactional(readOnly = true)
-    public List<InboundOrder> findRecent(AccessibleOwners owners, String externalOrderNo, int limit) {
+    public List<InboundOrder> findMatching(
+            AccessibleOwners owners, String externalOrderNo, InboundOrderFilter filter, LocalDate today, int limit) {
+        boolean finishedOrAny = filter == null || filter == InboundOrderFilter.FINISHED;
         return repository
-                .findRecent(owners.unrestricted(), owners.ownerIds(), externalOrderNo, Limit.of(limit))
+                .findMatching(
+                        owners.unrestricted(),
+                        owners.ownerIds(),
+                        externalOrderNo == null ? ANY_ORDER_NO : externalOrderNo,
+                        filter == null ? null : filter.name(),
+                        today,
+                        finishedOrAny ? NEWEST_FIRST : EARLIEST_ARRIVAL_FIRST,
+                        Limit.of(limit))
                 .stream()
+                .map(InboundOrderMapper::toDomain)
+                .toList();
+    }
+
+    @Override
+    public long findCount(AccessibleOwners owners, InboundOrderFilter filter, LocalDate today) {
+        return repository.countMatching(owners.unrestricted(), owners.ownerIds(), ANY_ORDER_NO, filter.name(), today);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<InboundOrderRecord> findRecords(UUID inboundOrderId) {
+        return recordRepository.findByInboundOrderIdOrderById(inboundOrderId).stream()
                 .map(InboundOrderMapper::toDomain)
                 .toList();
     }

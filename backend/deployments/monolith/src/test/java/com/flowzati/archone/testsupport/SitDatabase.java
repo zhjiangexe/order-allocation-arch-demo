@@ -26,6 +26,8 @@ public final class SitDatabase {
             }
             JdbcTemplate transaction = new JdbcTemplate(new SingleConnectionDataSource(connection, true));
             try {
+                // 操作紀錄不准刪除，測試之間只能整張清空。
+                transaction.execute("TRUNCATE inbound_order_record_changes, inbound_order_records");
                 for (String table : TABLES_IN_DELETE_ORDER) {
                     transaction.execute("DELETE FROM " + table);
                 }

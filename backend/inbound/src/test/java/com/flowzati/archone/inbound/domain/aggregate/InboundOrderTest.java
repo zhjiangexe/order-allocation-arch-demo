@@ -11,12 +11,16 @@ import com.flowzati.archone.inbound.domain.entity.Putaway;
 import com.flowzati.archone.inbound.domain.enums.ArrivalStatus;
 import com.flowzati.archone.inbound.domain.enums.InboundErrorCode;
 import com.flowzati.archone.inbound.domain.enums.InboundOrderStatus;
+import com.flowzati.archone.inbound.domain.enums.InboundRecordType;
 import com.flowzati.archone.inbound.domain.enums.PutawayStatus;
 import com.flowzati.archone.inbound.domain.enums.ReceivingClosureType;
+import com.flowzati.archone.inbound.domain.enums.RecordedField;
 import com.flowzati.archone.inbound.domain.valueobject.ActionStamp;
 import com.flowzati.archone.inbound.domain.valueobject.ArrivalLine;
 import com.flowzati.archone.inbound.domain.valueobject.InboundOrderLine;
+import com.flowzati.archone.inbound.domain.valueobject.InboundOrderRecord;
 import com.flowzati.archone.inbound.domain.valueobject.ReasonedAction;
+import com.flowzati.archone.inbound.domain.valueobject.RecordedChange;
 import com.flowzati.archone.inbound.domain.valueobject.SkuProgress;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -32,6 +36,7 @@ class InboundOrderTest {
     private static final UUID USER = IdGenerator.nextId();
     private static final UUID LOCATION = IdGenerator.nextId();
     private static final ActionStamp STAMP = new ActionStamp(Instant.parse("2026-12-26T02:00:00Z"), USER);
+    private static final ActionStamp SYSTEM = new ActionStamp(Instant.parse("2026-12-26T03:00:00Z"), null);
     private static final UUID TRUCK_1 = IdGenerator.nextId();
     private static final UUID TRUCK_2 = IdGenerator.nextId();
 
@@ -55,9 +60,9 @@ class InboundOrderTest {
         order.confirmPutaway(TRUCK_1, second, null, IdGenerator.nextId());
         assertThat(truck(order, TRUCK_1).status()).isEqualTo(ArrivalStatus.STOCK_UPDATING);
 
-        order.confirmStocked(first.id());
+        order.confirmStocked(first.id(), STAMP);
         assertThat(order.status()).isEqualTo(InboundOrderStatus.RECEIVING);
-        order.confirmStocked(second.id());
+        order.confirmStocked(second.id(), STAMP);
         assertThat(truck(order, TRUCK_1).status()).isEqualTo(ArrivalStatus.STOCKED);
         assertThat(order.status()).isEqualTo(InboundOrderStatus.COMPLETED);
     }
@@ -247,7 +252,7 @@ class InboundOrderTest {
         assertRejected(
                 () -> order.confirmPutaway(TRUCK_1, putaway("A", 3), null, IdGenerator.nextId()),
                 InboundErrorCode.ARRIVAL_STATE_INVALID);
-        order.confirmStocked(stored.id());
+        order.confirmStocked(stored.id(), STAMP);
         assertThat(order.status()).isEqualTo(InboundOrderStatus.COMPLETED);
     }
 
@@ -292,21 +297,24 @@ class InboundOrderTest {
         order.confirmPutaway(TRUCK_1, putaway, null, IdGenerator.nextId());
         Instant started = STAMP.at();
 
-        assertThat(order.retryStockUpdate(putaway.id(), started)).isFalse();
-        order.markNeedsAttention(putaway.id(), started.minusSeconds(1));
+        assertThat(order.retryStockUpdate(putaway.id(), new ActionStamp(started, USER)))
+                .isFalse();
+        order.markNeedsAttention(putaway.id(), started.minusSeconds(1), STAMP);
         assertThat(putawayStatus(order, putaway)).isEqualTo(PutawayStatus.STOCK_UPDATING);
-        order.markNeedsAttention(putaway.id(), started);
+        order.markNeedsAttention(putaway.id(), started, STAMP);
         assertThat(putawayStatus(order, putaway)).isEqualTo(PutawayStatus.NEEDS_ATTENTION);
         assertThat(order.status()).isEqualTo(InboundOrderStatus.RECEIVING);
 
         Instant retried = started.plusSeconds(3600);
-        assertThat(order.retryStockUpdate(putaway.id(), retried)).isTrue();
-        order.markNeedsAttention(putaway.id(), started);
+        assertThat(order.retryStockUpdate(putaway.id(), new ActionStamp(retried, USER)))
+                .isTrue();
+        order.markNeedsAttention(putaway.id(), started, STAMP);
         assertThat(putawayStatus(order, putaway)).isEqualTo(PutawayStatus.STOCK_UPDATING);
 
-        order.confirmStocked(putaway.id());
-        order.markNeedsAttention(putaway.id(), retried);
-        assertThat(order.retryStockUpdate(putaway.id(), retried)).isFalse();
+        order.confirmStocked(putaway.id(), STAMP);
+        order.markNeedsAttention(putaway.id(), retried, STAMP);
+        assertThat(order.retryStockUpdate(putaway.id(), new ActionStamp(retried, USER)))
+                .isFalse();
         assertThat(order.status()).isEqualTo(InboundOrderStatus.COMPLETED);
     }
 
@@ -320,6 +328,113 @@ class InboundOrderTest {
 
         order.confirmArrival(TRUCK_1, STAMP);
         assertThat(order.isOverdue(nextDay)).isFalse();
+    }
+
+    @Test
+    @DisplayName("還沒有貨上架前可以重新驗收：以新的結果取代，上次多點的商品改為 0；開始上架後不行")
+    void reinspectsBeforeAnyPutaway() {
+        InboundOrder order = order(line("A", 100), line("B", 50));
+        order.confirmArrival(TRUCK_1, STAMP);
+        assertRejected(
+                () -> order.reinspect(TRUCK_1, List.of(inspected("A", 1, 0)), true, reason("還沒驗收")),
+                InboundErrorCode.ARRIVAL_STATE_INVALID);
+        order.completeInspection(TRUCK_1, List.of(inspected("A", 90, 0)), true, STAMP);
+
+        order.reinspect(TRUCK_1, List.of(inspected("B", 50, 1)), true, reason("商品看錯"));
+
+        assertThat(truck(order, TRUCK_1).lines()).containsExactly(inspected("A", 0, 0), inspected("B", 50, 1));
+        assertThat(truck(order, TRUCK_1).status()).isEqualTo(ArrivalStatus.AWAITING_PUTAWAY);
+        assertRejected(
+                () -> order.reinspect(TRUCK_1, List.of(inspected("C", 1, 0)), true, reason("看錯")),
+                InboundErrorCode.SKU_NOT_IN_ORDER);
+
+        order.confirmPutaway(TRUCK_1, putaway("B", 10), null, IdGenerator.nextId());
+        assertRejected(
+                () -> order.reinspect(TRUCK_1, List.of(inspected("A", 90, 0)), true, reason("又看錯")),
+                InboundErrorCode.ARRIVAL_STATE_INVALID);
+    }
+
+    @Test
+    @DisplayName("全部誤填成不良時也能重新驗收；因到齊而自動結束後變少，必須重新決定還會不會再送")
+    void reinspectionDecidesAgainWhetherMoreIsExpected() {
+        InboundOrder damaged = order(line("A", 100));
+        damaged.confirmArrival(TRUCK_1, STAMP);
+        damaged.completeInspection(TRUCK_1, List.of(inspected("A", 0, 100)), false, STAMP);
+        assertThat(damaged.status()).isEqualTo(InboundOrderStatus.CLOSED_WITHOUT_STOCK);
+        damaged.reinspect(TRUCK_1, List.of(inspected("A", 100, 0)), null, reason("良品與不良填反"));
+        assertThat(damaged.status()).isEqualTo(InboundOrderStatus.RECEIVING);
+
+        InboundOrder complete = inspectedOrder(100);
+        assertRejected(
+                () -> complete.reinspect(TRUCK_1, List.of(inspected("A", 80, 0)), null, reason("點錯")),
+                InboundErrorCode.REMAINING_DECISION_REQUIRED);
+        InboundOrder reopened = inspectedOrder(100);
+        reopened.reinspect(TRUCK_1, List.of(inspected("A", 80, 0)), true, reason("點錯"));
+        assertThat(reopened.receivingClosure()).isNull();
+        assertThat(reopened.status()).isEqualTo(InboundOrderStatus.PARTIALLY_ARRIVED);
+    }
+
+    @Test
+    @DisplayName("每個動作都留下誰在何時做了什麼、改前與改後、原因；重送而沒有改變時不留")
+    void recordsEveryChange() {
+        InboundOrder order = order(line("A", 100));
+        order.updateNote("易碎", STAMP);
+        order.updateNote("易碎", STAMP);
+        order.confirmArrival(TRUCK_2, STAMP);
+        order.withdrawArrival(TRUCK_2, STAMP);
+        order.withdrawArrival(TRUCK_2, STAMP);
+        order.confirmArrival(TRUCK_1, STAMP);
+        order.completeInspection(TRUCK_1, List.of(inspected("A", 90, 10)), true, STAMP);
+        order.completeInspection(TRUCK_1, List.of(inspected("A", 90, 10)), true, STAMP);
+        order.reinspect(TRUCK_1, List.of(inspected("A", 100, 10)), null, reason("少點一排"));
+        order.reinspect(TRUCK_1, List.of(inspected("A", 100, 10)), null, reason("少點一排"));
+        order.adjustAcceptedQuantity(TRUCK_1, IdGenerator.nextId(), "A", 95, true, reason("破損"));
+        Putaway putaway = putaway("A", 96);
+        order.confirmPutaway(TRUCK_1, putaway, "多一箱", IdGenerator.nextId());
+        order.confirmPutaway(TRUCK_1, putaway, "多一箱", IdGenerator.nextId());
+        order.markNeedsAttention(putaway.id(), STAMP.at(), SYSTEM);
+        order.retryStockUpdate(putaway.id(), STAMP);
+        order.confirmStocked(putaway.id(), SYSTEM);
+        order.confirmStocked(putaway.id(), SYSTEM);
+        order.closeReceiving(reason("不送了"));
+
+        List<InboundOrderRecord> records = order.takeNewRecords();
+        assertThat(records)
+                .extracting(InboundOrderRecord::type)
+                .containsExactly(
+                        InboundRecordType.ORDER_CREATED,
+                        InboundRecordType.NOTE_CHANGED,
+                        InboundRecordType.ARRIVAL_CONFIRMED,
+                        InboundRecordType.ARRIVAL_WITHDRAWN,
+                        InboundRecordType.ARRIVAL_CONFIRMED,
+                        InboundRecordType.INSPECTED,
+                        InboundRecordType.REINSPECTED,
+                        InboundRecordType.RECEIVING_CLOSED,
+                        InboundRecordType.ACCEPTED_QUANTITY_ADJUSTED,
+                        InboundRecordType.RECEIVING_REOPENED,
+                        InboundRecordType.ACCEPTED_QUANTITY_ADJUSTED,
+                        InboundRecordType.PUTAWAY_CONFIRMED,
+                        InboundRecordType.STOCK_UPDATE_OVERDUE,
+                        InboundRecordType.STOCK_UPDATE_RETRIED,
+                        InboundRecordType.STOCK_UPDATED,
+                        InboundRecordType.RECEIVING_CLOSED);
+        assertThat(records.get(1).changes()).containsExactly(new RecordedChange(RecordedField.NOTE, null, null, "易碎"));
+        assertThat(records.get(5).changes())
+                .containsExactly(
+                        new RecordedChange(RecordedField.ACCEPTED_QUANTITY, "A", null, "90"),
+                        new RecordedChange(RecordedField.DAMAGED_QUANTITY, "A", null, "10"));
+        InboundOrderRecord reinspected = records.get(6);
+        assertThat(reinspected.changes())
+                .containsExactly(new RecordedChange(RecordedField.ACCEPTED_QUANTITY, "A", "90", "100"));
+        assertThat(reinspected.reason()).isEqualTo("少點一排");
+        assertThat(reinspected.stamp()).isEqualTo(STAMP);
+        assertThat(reinspected.arrivalId()).isEqualTo(TRUCK_1);
+        assertThat(records.get(9).changes())
+                .containsExactly(new RecordedChange(RecordedField.RECEIVING_CLOSURE, null, "ALL_RECEIVED", null));
+        assertThat(records.get(10).reason()).isEqualTo("多一箱");
+        assertThat(records.get(14).putawayId()).isEqualTo(putaway.id());
+        assertThat(records.get(14).stamp()).isEqualTo(SYSTEM);
+        assertThat(order.takeNewRecords()).isEmpty();
     }
 
     @Test

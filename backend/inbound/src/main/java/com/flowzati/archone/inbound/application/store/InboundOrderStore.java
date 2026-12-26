@@ -1,14 +1,18 @@
 package com.flowzati.archone.inbound.application.store;
 
 import com.flowzati.archone.foundation.access.AccessibleOwners;
+import com.flowzati.archone.inbound.application.enums.InboundOrderFilter;
 import com.flowzati.archone.inbound.domain.aggregate.InboundOrder;
+import com.flowzati.archone.inbound.domain.valueobject.InboundOrderRecord;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
 public interface InboundOrderStore {
 
+    /** 連同尚未存檔的操作紀錄一起存；兩者在同一個交易內。 */
     void save(InboundOrder order);
 
     Optional<InboundOrder> findById(UUID inboundOrderId);
@@ -31,9 +35,16 @@ public interface InboundOrderStore {
     boolean existsByExternalOrderNo(UUID ownerId, String externalOrderNo);
 
     /**
-     * 依建立時間由新到舊。
+     * 已結束或不限篩選時依建立時間由新到舊；其餘依預定到倉日由早到晚。
      *
-     * @param externalOrderNo 貨主單號；{@code null} 表示不限
+     * @param externalOrderNo 貨主單號包含的文字，不分大小寫；{@code null} 表示不限
+     * @param filter {@code null} 表示不限
      */
-    List<InboundOrder> findRecent(AccessibleOwners owners, String externalOrderNo, int limit);
+    List<InboundOrder> findMatching(
+            AccessibleOwners owners, String externalOrderNo, InboundOrderFilter filter, LocalDate today, int limit);
+
+    long findCount(AccessibleOwners owners, InboundOrderFilter filter, LocalDate today);
+
+    /** 由舊到新。 */
+    List<InboundOrderRecord> findRecords(UUID inboundOrderId);
 }

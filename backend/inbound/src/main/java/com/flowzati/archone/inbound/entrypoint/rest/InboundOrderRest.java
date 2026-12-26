@@ -2,23 +2,29 @@ package com.flowzati.archone.inbound.entrypoint.rest;
 
 import com.flowzati.archone.foundation.access.CurrentUserAccess;
 import com.flowzati.archone.foundation.time.BusinessClock;
+import com.flowzati.archone.inbound.application.enums.InboundOrderFilter;
 import com.flowzati.archone.inbound.application.invocation.CancelInboundOrderCommand;
 import com.flowzati.archone.inbound.application.invocation.CloseReceivingCommand;
 import com.flowzati.archone.inbound.application.invocation.CreateInboundOrderCommand;
+import com.flowzati.archone.inbound.application.invocation.GetInboundOrderCountsQuery;
 import com.flowzati.archone.inbound.application.invocation.GetInboundOrderQuery;
-import com.flowzati.archone.inbound.application.invocation.ListRecentInboundOrdersQuery;
+import com.flowzati.archone.inbound.application.invocation.ListInboundOrdersQuery;
 import com.flowzati.archone.inbound.application.invocation.UpdateInboundOrderNoteCommand;
 import com.flowzati.archone.inbound.application.usecase.CancelInboundOrderUsecase;
 import com.flowzati.archone.inbound.application.usecase.CloseReceivingUsecase;
 import com.flowzati.archone.inbound.application.usecase.CreateInboundOrderUsecase;
+import com.flowzati.archone.inbound.application.usecase.GetInboundOrderCountsUsecase;
 import com.flowzati.archone.inbound.application.usecase.GetInboundOrderUsecase;
-import com.flowzati.archone.inbound.application.usecase.ListRecentInboundOrdersUsecase;
+import com.flowzati.archone.inbound.application.usecase.ListInboundOrderRecordsUsecase;
+import com.flowzati.archone.inbound.application.usecase.ListInboundOrdersUsecase;
 import com.flowzati.archone.inbound.application.usecase.UpdateInboundOrderNoteUsecase;
 import com.flowzati.archone.inbound.domain.aggregate.InboundOrder;
 import com.flowzati.archone.inbound.domain.valueobject.InboundOrderLine;
 import com.flowzati.archone.inbound.entrypoint.rest.request.CreateInboundOrderRequest;
 import com.flowzati.archone.inbound.entrypoint.rest.request.ReasonRequest;
 import com.flowzati.archone.inbound.entrypoint.rest.request.UpdateNoteRequest;
+import com.flowzati.archone.inbound.entrypoint.rest.response.InboundOrderCountsResponse;
+import com.flowzati.archone.inbound.entrypoint.rest.response.InboundOrderRecordResponse;
 import com.flowzati.archone.inbound.entrypoint.rest.response.InboundOrderResponse;
 import jakarta.validation.Valid;
 import java.util.List;
@@ -45,7 +51,9 @@ public class InboundOrderRest {
     private final CloseReceivingUsecase closeReceivingUsecase;
     private final UpdateInboundOrderNoteUsecase updateInboundOrderNoteUsecase;
     private final GetInboundOrderUsecase getInboundOrderUsecase;
-    private final ListRecentInboundOrdersUsecase listRecentInboundOrdersUsecase;
+    private final ListInboundOrdersUsecase listInboundOrdersUsecase;
+    private final GetInboundOrderCountsUsecase getInboundOrderCountsUsecase;
+    private final ListInboundOrderRecordsUsecase listInboundOrderRecordsUsecase;
     private final CurrentUserAccess currentUserAccess;
     private final BusinessClock clock;
 
@@ -55,7 +63,9 @@ public class InboundOrderRest {
             CloseReceivingUsecase closeReceivingUsecase,
             UpdateInboundOrderNoteUsecase updateInboundOrderNoteUsecase,
             GetInboundOrderUsecase getInboundOrderUsecase,
-            ListRecentInboundOrdersUsecase listRecentInboundOrdersUsecase,
+            ListInboundOrdersUsecase listInboundOrdersUsecase,
+            GetInboundOrderCountsUsecase getInboundOrderCountsUsecase,
+            ListInboundOrderRecordsUsecase listInboundOrderRecordsUsecase,
             CurrentUserAccess currentUserAccess,
             BusinessClock clock) {
         this.createInboundOrderUsecase = createInboundOrderUsecase;
@@ -63,7 +73,9 @@ public class InboundOrderRest {
         this.closeReceivingUsecase = closeReceivingUsecase;
         this.updateInboundOrderNoteUsecase = updateInboundOrderNoteUsecase;
         this.getInboundOrderUsecase = getInboundOrderUsecase;
-        this.listRecentInboundOrdersUsecase = listRecentInboundOrdersUsecase;
+        this.listInboundOrdersUsecase = listInboundOrdersUsecase;
+        this.getInboundOrderCountsUsecase = getInboundOrderCountsUsecase;
+        this.listInboundOrderRecordsUsecase = listInboundOrderRecordsUsecase;
         this.currentUserAccess = currentUserAccess;
         this.clock = clock;
     }
@@ -86,20 +98,36 @@ public class InboundOrderRest {
     }
 
     @GetMapping
-    public List<InboundOrderResponse> listRecent(
+    public List<InboundOrderResponse> list(
             @RequestParam(name = "limit", defaultValue = "" + DEFAULT_LIMIT) int limit,
             @RequestParam(name = "ownerId", required = false) UUID ownerId,
-            @RequestParam(name = "externalOrderNo", required = false) String externalOrderNo) {
+            @RequestParam(name = "externalOrderNo", required = false) String externalOrderNo,
+            @RequestParam(name = "filter", required = false) InboundOrderFilter filter) {
         if (limit < MIN_LIMIT || limit > MAX_LIMIT) {
             throw new IllegalArgumentException(
                     "limit must be between " + MIN_LIMIT + " and " + MAX_LIMIT + ", but was " + limit);
         }
-        ListRecentInboundOrdersQuery query = new ListRecentInboundOrdersQuery(
+        ListInboundOrdersQuery query = new ListInboundOrdersQuery(
                 currentUserAccess.accessibleOwners().narrowTo(ownerId),
                 externalOrderNo == null ? null : externalOrderNo.strip(),
+                filter,
                 limit);
-        return listRecentInboundOrdersUsecase.list(query).stream()
-                .map(this::respond)
+        return listInboundOrdersUsecase.list(query).stream().map(this::respond).toList();
+    }
+
+    /** 每一種篩選各有幾張，供清單分頁與選單顯示。 */
+    @GetMapping("/counts")
+    public InboundOrderCountsResponse getCounts(@RequestParam(name = "ownerId", required = false) UUID ownerId) {
+        return InboundOrderCountsResponse.from(getInboundOrderCountsUsecase.get(new GetInboundOrderCountsQuery(
+                currentUserAccess.accessibleOwners().narrowTo(ownerId))));
+    }
+
+    @GetMapping("/{inboundOrderId}/records")
+    public List<InboundOrderRecordResponse> listRecords(@PathVariable(name = "inboundOrderId") UUID inboundOrderId) {
+        return listInboundOrderRecordsUsecase
+                .list(new GetInboundOrderQuery(inboundOrderId, currentUserAccess.accessibleOwners()))
+                .stream()
+                .map(InboundOrderRecordResponse::from)
                 .toList();
     }
 
@@ -113,7 +141,10 @@ public class InboundOrderRest {
     public InboundOrderResponse updateNote(
             @PathVariable(name = "inboundOrderId") UUID inboundOrderId, @Valid @RequestBody UpdateNoteRequest request) {
         return respond(updateInboundOrderNoteUsecase.update(new UpdateInboundOrderNoteCommand(
-                inboundOrderId, currentUserAccess.accessibleOwners(), request.note())));
+                inboundOrderId,
+                currentUserAccess.accessibleOwners(),
+                currentUserAccess.userId().orElse(null),
+                request.note())));
     }
 
     @PostMapping("/{inboundOrderId}/cancellation")

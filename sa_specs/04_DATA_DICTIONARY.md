@@ -18,7 +18,7 @@ flowchart TD
 | [Ordering｜訂單](#ordering) | [orders](#orders)、[order_lines](#order_lines) |
 | [Inventory｜庫位、庫存與移動](#inventory) | [stock_locations](#stock_locations)、[stock_quants](#stock_quants)、[owner_allocation_policies](#owner_allocation_policies)、[stock_operation_types](#stock_operation_types)、[stock_operations](#stock_operations)、[stock_moves](#stock_moves)、[stock_move_lines](#stock_move_lines)、[stock_operation_cancellations](#stock_operation_cancellations)、[stock_receipt_requests](#stock_receipt_requests) |
 | [WMS｜倉內作業](#wms) | [wms_shipments](#wms_shipments)、[wms_shipment_lines](#wms_shipment_lines)、[wms_waves](#wms_waves)、[wms_wave_assignments](#wms_wave_assignments)、[wms_picking_works](#wms_picking_works)、[wms_pick_tasks](#wms_pick_tasks)、[wms_dispatches](#wms_dispatches) |
-| [Inbound｜入庫](#inbound) | [inbound_orders](#inbound_orders)、[inbound_order_lines](#inbound_order_lines)、[inbound_arrivals](#inbound_arrivals)、[inbound_arrival_lines](#inbound_arrival_lines)、[inbound_putaways](#inbound_putaways)、[inbound_quantity_adjustments](#inbound_quantity_adjustments) |
+| [Inbound｜入庫](#inbound) | [inbound_orders](#inbound_orders)、[inbound_order_lines](#inbound_order_lines)、[inbound_arrivals](#inbound_arrivals)、[inbound_arrival_lines](#inbound_arrival_lines)、[inbound_putaways](#inbound_putaways)、[inbound_quantity_adjustments](#inbound_quantity_adjustments)、[inbound_order_records](#inbound_order_records)、[inbound_order_record_changes](#inbound_order_record_changes) |
 | [Fulfillment｜取消協調](#fulfillment) | [cancellation_processes](#cancellation_processes) |
 | [Messaging｜事件基礎設施](#messaging) | [event_inbox](#event_inbox)、[event_outbox](#event_outbox) |
 | [需求來源 View](#source-view) | [stock_order_movement_sources](#stock_order_movement_sources) |
@@ -670,6 +670,7 @@ View 篩選條件、用途與跨表一致性規則見 [資料模型與儲存](03
 | `id` | 唯一識別碼。 | `UUID` | PK | 否 | `無` | `inbound_orders_pkey`<br>`uq_inbound_orders_id_owner` |
 | `owner_id` | 貨主識別碼。 | `UUID` | FK | 否 | `無` | `uq_inbound_orders_id_owner`<br>`fk_inbound_orders_owner_facility` |
 | `facility_id` | 設施識別碼。 | `UUID` | FK | 否 | `無` | `fk_inbound_orders_owner_facility` |
+| `status` | 由已發生的事實推算後寫入，只供清單篩選與計數。 | `VARCHAR(32)` | — | 否 | `無` | `ck_inbound_orders_status` |
 | `external_order_no` | 貨主單號，可以重複。 | `VARCHAR(128)` | — | 否 | `無` | — |
 | `expected_arrival_date` | 預定到倉日。 | `DATE` | — | 否 | `無` | — |
 | `note` | 備註。 | `VARCHAR(1000)` | — | 是 | `無` | — |
@@ -691,6 +692,7 @@ View 篩選條件、用途與跨表一致性規則見 [資料模型與儲存](03
 | `ck_inbound_orders_receiving_closure` | `CHECK ( (receiving_closed_at IS NULL) = (receiving_closure_type IS NULL))` |
 | `ck_inbound_orders_receiving_closure_type` | `CHECK ( receiving_closure_type IN ('ALL_RECEIVED', 'CONFIRMED_NO_MORE', 'CLOSED_WITH_REASON'))` |
 | `ck_inbound_orders_receiving_closure_reason` | `CHECK ( (receiving_closure_type IS NOT DISTINCT FROM 'CLOSED_WITH_REASON') = (receiving_closure_reason IS NOT NULL))` |
+| `ck_inbound_orders_status` | `CHECK (status IN ('AWAITING_ARRIVAL', 'RECEIVING', 'PARTIALLY_ARRIVED', 'COMPLETED', 'CLOSED_WITHOUT_STOCK', 'CANCELLED'))` |
 | `fk_inbound_orders_owner_facility` | `FOREIGN KEY (owner_id, facility_id) REFERENCES owner_facilities(owner_id, facility_id)` |
 
 <a id="inbound_order_lines"></a>
@@ -722,6 +724,7 @@ View 篩選條件、用途與跨表一致性規則見 [資料模型與儲存](03
 | `id` | 唯一識別碼。 | `UUID` | PK | 否 | `無` | `inbound_arrivals_pkey` |
 | `inbound_order_id` | 所屬入庫單。 | `UUID` | FK | 否 | `無` | `uq_inbound_arrivals_sequence`<br>`fk_inbound_arrivals_order` |
 | `sequence` | 第幾車，從 1 開始。 | `INTEGER` | — | 否 | `無` | `uq_inbound_arrivals_sequence` |
+| `status` | 由已發生的事實推算後寫入，只供清單篩選與計數。 | `VARCHAR(32)` | — | 否 | `無` | `ck_inbound_arrivals_status` |
 | `arrived_at` | 到倉時間。 | `TIMESTAMPTZ` | — | 否 | `無` | — |
 | `arrived_by` | 確認到倉的使用者。 | `UUID` | — | 是 | `無` | — |
 | `withdrawn_at` | 撤回時間。 | `TIMESTAMPTZ` | — | 是 | `無` | `ck_inbound_arrivals_withdrawn_or_inspected` |
@@ -738,6 +741,7 @@ View 篩選條件、用途與跨表一致性規則見 [資料模型與儲存](03
 | `uq_inbound_arrivals_sequence` | `UNIQUE (inbound_order_id, sequence)` |
 | `ck_inbound_arrivals_withdrawn_or_inspected` | `CHECK (withdrawn_at IS NULL OR inspected_at IS NULL)` |
 | `ck_inbound_arrivals_putaway_closure` | `CHECK ( (putaway_closed_at IS NULL) = (putaway_closure_reason IS NULL))` |
+| `ck_inbound_arrivals_status` | `CHECK (status IN ('AWAITING_INSPECTION', 'AWAITING_PUTAWAY', 'PUTTING_AWAY', 'STOCK_UPDATING', 'STOCKED', 'CLOSED_WITHOUT_STOCK', 'WITHDRAWN'))` |
 | `fk_inbound_arrivals_order` | `FOREIGN KEY (inbound_order_id) REFERENCES inbound_orders(id)` |
 
 <a id="inbound_arrival_lines"></a>
@@ -806,3 +810,47 @@ View 篩選條件、用途與跨表一致性規則見 [資料模型與儲存](03
 | `inbound_quantity_adjustments_pkey` | `PRIMARY KEY (id)` |
 | `ck_inbound_quantity_adjustments_change` | `CHECK ( quantity_before >= 0 AND quantity_after >= 0 AND quantity_before <> quantity_after)` |
 | `fk_inbound_quantity_adjustments_arrival_line` | `FOREIGN KEY (arrival_id, sku_code) REFERENCES inbound_arrival_lines(arrival_id, sku_code)` |
+
+<a id="inbound_order_records"></a>
+
+### 8-7 入庫單操作紀錄 `inbound_order_records`
+
+只能新增；`trg_inbound_order_records_append_only` 會擋下修改與刪除。
+
+| 欄位 | 中文說明 | PostgreSQL 型別 | PK／FK | 允許 NULL | DEFAULT | Unique／Check／FK 約束 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `id` | 遞增編號，同一時間的多筆仍分得出先後。 | `BIGINT` | PK | 否 | `GENERATED ALWAYS AS IDENTITY` | `inbound_order_records_pkey` |
+| `inbound_order_id` | 所屬入庫單。 | `UUID` | FK | 否 | `無` | `fk_inbound_order_records_order` |
+| `type` | 動作種類，例如 INSPECTED、REINSPECTED。 | `VARCHAR(64)` | — | 否 | `無` | — |
+| `arrival_id` | 與某一車有關時的到倉紀錄。 | `UUID` | FK | 是 | `無` | `fk_inbound_order_records_arrival` |
+| `putaway_id` | 與某一次上架有關時的上架紀錄。 | `UUID` | FK | 是 | `無` | `fk_inbound_order_records_putaway` |
+| `reason` | 必須說明原因的動作才有。 | `VARCHAR(512)` | — | 是 | `無` | — |
+| `recorded_at` | 發生時間。 | `TIMESTAMPTZ` | — | 否 | `無` | — |
+| `recorded_by` | 操作的使用者；系統動作為空。 | `UUID` | — | 是 | `無` | — |
+
+| 約束 | 精確定義 |
+| --- | --- |
+| `inbound_order_records_pkey` | `PRIMARY KEY (id)` |
+| `fk_inbound_order_records_order` | `FOREIGN KEY (inbound_order_id) REFERENCES inbound_orders(id)` |
+| `fk_inbound_order_records_arrival` | `FOREIGN KEY (arrival_id) REFERENCES inbound_arrivals(id)` |
+| `fk_inbound_order_records_putaway` | `FOREIGN KEY (putaway_id) REFERENCES inbound_putaways(id)` |
+
+<a id="inbound_order_record_changes"></a>
+
+### 8-8 操作紀錄的改前與改後 `inbound_order_record_changes`
+
+只能新增；`trg_inbound_order_record_changes_append_only` 會擋下修改與刪除。
+
+| 欄位 | 中文說明 | PostgreSQL 型別 | PK／FK | 允許 NULL | DEFAULT | Unique／Check／FK 約束 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `id` | 遞增編號，也是顯示順序。 | `BIGINT` | PK | 否 | `GENERATED ALWAYS AS IDENTITY` | `inbound_order_record_changes_pkey` |
+| `record_id` | 所屬操作紀錄。 | `BIGINT` | FK | 否 | `無` | `fk_inbound_order_record_changes_record` |
+| `field` | 改變的內容：備註 NOTE、良品 ACCEPTED_QUANTITY、不良 DAMAGED_QUANTITY、是否還等下一車 RECEIVING_CLOSURE。 | `VARCHAR(32)` | — | 否 | `無` | — |
+| `sku_code` | 只有商品數量才有。 | `VARCHAR(64)` | — | 是 | `無` | — |
+| `value_before` | 改前；空值代表原本沒有內容。 | `VARCHAR(1000)` | — | 是 | `無` | — |
+| `value_after` | 改後；空值代表改成沒有內容。 | `VARCHAR(1000)` | — | 是 | `無` | — |
+
+| 約束 | 精確定義 |
+| --- | --- |
+| `inbound_order_record_changes_pkey` | `PRIMARY KEY (id)` |
+| `fk_inbound_order_record_changes_record` | `FOREIGN KEY (record_id) REFERENCES inbound_order_records(id)` |

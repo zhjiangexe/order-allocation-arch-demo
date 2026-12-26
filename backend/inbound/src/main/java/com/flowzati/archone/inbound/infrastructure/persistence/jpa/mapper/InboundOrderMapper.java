@@ -7,14 +7,18 @@ import com.flowzati.archone.inbound.domain.entity.Putaway;
 import com.flowzati.archone.inbound.domain.valueobject.ActionStamp;
 import com.flowzati.archone.inbound.domain.valueobject.ArrivalLine;
 import com.flowzati.archone.inbound.domain.valueobject.InboundOrderLine;
+import com.flowzati.archone.inbound.domain.valueobject.InboundOrderRecord;
 import com.flowzati.archone.inbound.domain.valueobject.ReasonedAction;
 import com.flowzati.archone.inbound.domain.valueobject.ReceivingClosure;
+import com.flowzati.archone.inbound.domain.valueobject.RecordedChange;
 import com.flowzati.archone.inbound.infrastructure.persistence.jpa.model.ArrivalEntity;
 import com.flowzati.archone.inbound.infrastructure.persistence.jpa.model.ArrivalLineEntity;
 import com.flowzati.archone.inbound.infrastructure.persistence.jpa.model.ArrivalLinePrimaryKey;
 import com.flowzati.archone.inbound.infrastructure.persistence.jpa.model.InboundOrderEntity;
 import com.flowzati.archone.inbound.infrastructure.persistence.jpa.model.InboundOrderLineEntity;
 import com.flowzati.archone.inbound.infrastructure.persistence.jpa.model.InboundOrderLinePrimaryKey;
+import com.flowzati.archone.inbound.infrastructure.persistence.jpa.model.InboundOrderRecordChangeEntity;
+import com.flowzati.archone.inbound.infrastructure.persistence.jpa.model.InboundOrderRecordEntity;
 import com.flowzati.archone.inbound.infrastructure.persistence.jpa.model.PutawayEntity;
 import com.flowzati.archone.inbound.infrastructure.persistence.jpa.model.QuantityAdjustmentEntity;
 import java.time.Instant;
@@ -35,6 +39,7 @@ public final class InboundOrderMapper {
                 order.facilityId(),
                 order.externalOrderNo(),
                 order.expectedArrivalDate(),
+                order.status(),
                 order.note(),
                 order.created().at(),
                 order.created().userId(),
@@ -49,6 +54,37 @@ public final class InboundOrderMapper {
                 order.arrivals().stream()
                         .map(arrival -> toEntity(arrival, order.facilityId()))
                         .toList());
+    }
+
+    public static InboundOrderRecordEntity toEntity(UUID inboundOrderId, InboundOrderRecord record) {
+        return new InboundOrderRecordEntity(
+                inboundOrderId,
+                record.type(),
+                record.arrivalId(),
+                record.putawayId(),
+                record.reason(),
+                record.stamp().at(),
+                record.stamp().userId(),
+                record.changes().stream()
+                        .map(change -> new InboundOrderRecordChangeEntity(
+                                change.field(), change.skuCode(), change.before(), change.after()))
+                        .toList());
+    }
+
+    public static InboundOrderRecord toDomain(InboundOrderRecordEntity entity) {
+        return new InboundOrderRecord(
+                entity.getType(),
+                entity.getArrivalId(),
+                entity.getPutawayId(),
+                entity.getChanges().stream()
+                        .map(change -> new RecordedChange(
+                                change.getField(),
+                                change.getSkuCode(),
+                                change.getValueBefore(),
+                                change.getValueAfter()))
+                        .toList(),
+                entity.getReason(),
+                new ActionStamp(entity.getRecordedAt(), entity.getRecordedBy()));
     }
 
     private static List<InboundOrderLineEntity> orderLines(InboundOrder order) {
@@ -68,6 +104,7 @@ public final class InboundOrderMapper {
         return new ArrivalEntity(
                 arrival.id(),
                 arrival.sequence(),
+                arrival.status(),
                 arrival.arrived().at(),
                 arrival.arrived().userId(),
                 at(arrival.withdrawn()),

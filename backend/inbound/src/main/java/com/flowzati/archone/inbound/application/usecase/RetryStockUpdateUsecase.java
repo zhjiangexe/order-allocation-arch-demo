@@ -9,6 +9,7 @@ import com.flowzati.archone.inbound.application.port.PutawayConfirmedPublisher;
 import com.flowzati.archone.inbound.application.service.InboundOrderUpdateService;
 import com.flowzati.archone.inbound.domain.aggregate.InboundOrder;
 import com.flowzati.archone.inbound.domain.entity.Putaway;
+import com.flowzati.archone.inbound.domain.valueobject.ActionStamp;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -38,7 +39,7 @@ public class RetryStockUpdateUsecase {
                             .orElseThrow(() -> new NotFoundException(
                                     InboundApplicationErrorCode.PUTAWAY_NOT_FOUND,
                                     "Putaway not found: " + command.putawayId()));
-                    if (order.retryStockUpdate(putaway.id(), clock.instant())) {
+                    if (order.retryStockUpdate(putaway.id(), new ActionStamp(clock.instant(), command.userId()))) {
                         putawayConfirmedPublisher.publish(PutawayConfirmed.of(order, putaway));
                     }
                 });

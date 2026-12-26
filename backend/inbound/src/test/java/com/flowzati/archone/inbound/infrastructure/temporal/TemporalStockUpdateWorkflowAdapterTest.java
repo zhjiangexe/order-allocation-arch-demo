@@ -76,8 +76,8 @@ class TemporalStockUpdateWorkflowAdapterTest {
     @DisplayName("第一次啟動流程，之後通知同一條流程；流程成功後重送不再執行，也不失敗")
     void usesOneWorkflowPerPutaway() throws Exception {
         request();
-        order.markNeedsAttention(putaway.id(), PUT_AWAY_AT);
-        order.retryStockUpdate(putaway.id(), PUT_AWAY_AT.plusSeconds(1800));
+        order.markNeedsAttention(putaway.id(), PUT_AWAY_AT, new ActionStamp(PUT_AWAY_AT, null));
+        order.retryStockUpdate(putaway.id(), new ActionStamp(PUT_AWAY_AT.plusSeconds(1800), null));
         request();
         workflow().getResult(10, TimeUnit.SECONDS, Void.class);
         request();
@@ -101,8 +101,8 @@ class TemporalStockUpdateWorkflowAdapterTest {
         workflow().terminate("operator");
 
         request();
-        order.markNeedsAttention(putaway.id(), PUT_AWAY_AT);
-        order.retryStockUpdate(putaway.id(), PUT_AWAY_AT.plusSeconds(1800));
+        order.markNeedsAttention(putaway.id(), PUT_AWAY_AT, new ActionStamp(PUT_AWAY_AT, null));
+        order.retryStockUpdate(putaway.id(), new ActionStamp(PUT_AWAY_AT.plusSeconds(1800), null));
         request();
 
         workflow().getResult(10, TimeUnit.SECONDS, Void.class);
@@ -113,12 +113,12 @@ class TemporalStockUpdateWorkflowAdapterTest {
     @DisplayName("標示需要處理後才送達仍要處理；已入庫存或不是上架紀錄時略過")
     void skipsOnlyStockedOrUnknownPutaways() {
         requestStockUpdateUsecase.request(new RequestStockUpdateCommand(IdGenerator.nextId()));
-        order.markNeedsAttention(putaway.id(), PUT_AWAY_AT);
+        order.markNeedsAttention(putaway.id(), PUT_AWAY_AT, new ActionStamp(PUT_AWAY_AT, null));
         request();
         assertThat(workflow().describe().getWorkflowType()).isEqualTo(PutawayStockUpdateWorkflow.WORKFLOW_TYPE);
         workflow().terminate("test finished");
 
-        order.confirmStocked(putaway.id());
+        order.confirmStocked(putaway.id(), new ActionStamp(PUT_AWAY_AT, null));
         request();
         assertThat(workflow().describe().getStatus().name()).endsWith("TERMINATED");
     }

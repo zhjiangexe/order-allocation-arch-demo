@@ -1,15 +1,21 @@
 package com.flowzati.archone.inbound;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.flowzati.archone.ArchoneApplication;
 import com.flowzati.archone.foundation.identity.IdGenerator;
 import com.flowzati.archone.identity.application.store.UserStore;
 import com.flowzati.archone.identity.domain.aggregate.User;
 import com.flowzati.archone.identity.domain.enums.Role;
+import com.flowzati.archone.inbound.application.invocation.MarkPutawayNeedsAttentionCommand;
+import com.flowzati.archone.inbound.application.invocation.MarkPutawayStockedCommand;
+import com.flowzati.archone.inbound.application.usecase.MarkPutawayNeedsAttentionUsecase;
+import com.flowzati.archone.inbound.application.usecase.MarkPutawayStockedUsecase;
 import com.flowzati.archone.testsupport.OrderFixtures;
 import com.flowzati.archone.testsupport.PostgreSQLTestConfiguration;
 import com.flowzati.archone.testsupport.SitDatabase;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -20,6 +26,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -67,6 +74,12 @@ class InboundOrderApiIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private MarkPutawayStockedUsecase markPutawayStockedUsecase;
+
+    @Autowired
+    private MarkPutawayNeedsAttentionUsecase markPutawayNeedsAttentionUsecase;
 
     private String warehouse;
     private String ownerStaffA;
@@ -219,6 +232,128 @@ class InboundOrderApiIntegrationTest {
     }
 
     @Test
+    @DisplayName("清單依下一步篩選，數量與清單一致；推算的狀態隨每次操作更新")
+    void filtersOrdersByNextStep() {
+        UUID due = IdGenerator.nextId();
+        post(warehouse, "/inbound-orders", body(due, OWNER_A, "PO-DUE", false).replace("2026-12-26", "2026-08-26"));
+        UUID later = IdGenerator.nextId();
+        post(
+                warehouse,
+                "/inbound-orders",
+                body(later, OWNER_A, "PO-LATER", false).replace("2026-12-26", "2099-01-01"));
+        UUID inspecting = create(warehouse, OWNER_A, "PO-INSPECT");
+        arrive(inspecting);
+        UUID puttingAway = create(warehouse, OWNER_A, "PO-PUT");
+        UUID truck = arrive(puttingAway);
+        inspect(puttingAway, truck, 100, 0, "null");
+        putAway(puttingAway, truck, IdGenerator.nextId(), 40, null);
+        UUID attention = create(warehouse, OWNER_A, "PO-ATTENTION");
+        UUID stuckTruck = arrive(attention);
+        inspect(attention, stuckTruck, 100, 0, "null");
+        UUID stuck = IdGenerator.nextId();
+        putAway(attention, stuckTruck, stuck, 100, null);
+        markPutawayNeedsAttentionUsecase.mark(
+                new MarkPutawayNeedsAttentionCommand(stuck, Instant.parse("2100-01-01T00:00:00Z")));
+        UUID cancelled = create(warehouse, OWNER_A, "PO-CANCELLED");
+        cancel(warehouse, cancelled);
+        UUID done = create(warehouse, OWNER_B, "PO-DONE");
+        UUID doneTruck = arrive(done);
+        inspect(done, doneTruck, 100, 0, "null");
+        UUID stocked = IdGenerator.nextId();
+        putAway(done, doneTruck, stocked, 100, null);
+        markPutawayStockedUsecase.mark(new MarkPutawayStockedCommand(stocked));
+
+        assertFilter("UNFINISHED", "unfinished", due, inspecting, puttingAway, attention, later);
+        assertFilter("DUE", "due", due);
+        assertFilter("AWAITING_INSPECTION", "awaitingInspection", inspecting);
+        assertFilter("AWAITING_PUTAWAY", "awaitingPutaway", puttingAway);
+        assertFilter("NEEDS_ATTENTION", "needsAttention", attention);
+        assertFilter("FINISHED", "finished", done, cancelled);
+        assertThat(ids(get(warehouse, "/inbound-orders?externalOrderNo=po-c"))).containsExactly(cancelled.toString());
+        assertThat(ids(get(warehouse, "/inbound-orders?externalOrderNo=%25"))).isEmpty();
+        assertThat(json(get(ownerStaffA, "/inbound-orders/counts"))
+                        .get("finished")
+                        .asInt())
+                .isEqualTo(1);
+        assertThat(status(get(ownerStaffA, "/inbound-orders/counts?ownerId=" + OWNER_B)))
+                .isEqualTo(403);
+        assertThat(jdbcTemplate.queryForList("SELECT id, status FROM inbound_orders"))
+                .hasSize(7)
+                .allSatisfy(row -> assertThat(row.get("status"))
+                        .isEqualTo(field(get(warehouse, "/inbound-orders/" + row.get("id")), "status")));
+    }
+
+    private void assertFilter(String filter, String count, UUID... expected) {
+        assertThat(ids(get(warehouse, "/inbound-orders?filter=" + filter)))
+                .containsExactly(Stream.of(expected).map(UUID::toString).toArray(String[]::new));
+        assertThat(json(get(warehouse, "/inbound-orders/counts")).get(count).asInt())
+                .isEqualTo(expected.length);
+    }
+
+    @Test
+    @DisplayName("重新驗收會取代結果；備註、驗收與更正都查得到是誰、改前改後與原因")
+    void keepsACompleteHistory() {
+        UUID order = create(ownerStaffA, OWNER_A, "PO-1");
+        exchange(HttpMethod.PUT, warehouse, "/inbound-orders/" + order + "/note", "{\"note\": \"易碎\"}");
+        exchange(HttpMethod.PUT, warehouse, "/inbound-orders/" + order + "/note", "{\"note\": \"易碎，勿疊\"}");
+        UUID truck = arrive(order);
+        inspect(order, truck, 90, 10, "true");
+        String reinspection = """
+                {"lines": [{"skuCode": "SKU-1", "acceptedQuantity": 100, "damagedQuantity": 0}], "reason": "良品點錯"}
+                """;
+        ResponseEntity<String> corrected =
+                post(warehouse, arrivals(order) + "/" + truck + "/reinspection", reinspection);
+        assertThat(status(corrected)).isEqualTo(200);
+        assertThat(json(corrected).get("lines").get(0).get("acceptedQuantity").asInt())
+                .isEqualTo(100);
+        assertThat(status(post(warehouse, arrivals(order) + "/" + truck + "/reinspection", reinspection)))
+                .isEqualTo(200);
+
+        JsonNode records = json(get(ownerStaffA, "/inbound-orders/" + order + "/records"));
+        assertThat(records.valueStream().map(record -> record.get("type").asString()))
+                .containsExactly(
+                        "ORDER_CREATED",
+                        "NOTE_CHANGED",
+                        "NOTE_CHANGED",
+                        "ARRIVAL_CONFIRMED",
+                        "INSPECTED",
+                        "REINSPECTED",
+                        "RECEIVING_CLOSED");
+        assertThat(records.get(0).get("userId").asString()).isEqualTo(userId("owner-a"));
+        JsonNode note = records.get(2).get("changes").get(0);
+        assertThat(note.get("before").asString()).isEqualTo("易碎");
+        assertThat(note.get("after").asString()).isEqualTo("易碎，勿疊");
+        JsonNode reinspected = records.get(5);
+        assertThat(reinspected.get("userId").asString()).isEqualTo(userId("warehouse"));
+        assertThat(reinspected.get("reason").asString()).isEqualTo("良品點錯");
+        assertThat(reinspected.get("changes").size()).isEqualTo(2);
+        assertThat(reinspected.get("changes").get(0).get("before").asString()).isEqualTo("90");
+        assertThat(reinspected.get("changes").get(0).get("after").asString()).isEqualTo("100");
+
+        UUID foreign = create(warehouse, OWNER_B, "PO-B");
+        assertThat(status(get(ownerStaffA, "/inbound-orders/" + foreign + "/records")))
+                .isEqualTo(404);
+    }
+
+    @Test
+    @DisplayName("操作紀錄只能新增，資料庫擋下修改與刪除；操作被拒絕時不留紀錄")
+    void neverChangesRecords() {
+        UUID order = create(warehouse, OWNER_A, "PO-1");
+        inspect(order, arrive(order), 90, 0, "true");
+        int recorded = count("inbound_order_records");
+
+        for (String change : List.of(
+                "UPDATE inbound_order_records SET reason = 'x'",
+                "DELETE FROM inbound_order_records",
+                "UPDATE inbound_order_record_changes SET value_after = '1'",
+                "DELETE FROM inbound_order_record_changes")) {
+            assertThatThrownBy(() -> jdbcTemplate.update(change)).hasMessageContaining("only accepts new rows");
+        }
+        assertThat(status(cancel(warehouse, order))).isEqualTo(409);
+        assertThat(count("inbound_order_records")).isEqualTo(recorded);
+    }
+
+    @Test
     @DisplayName("用到別張單的到倉或上架紀錄編號時拒絕，不會把那筆資料搬走")
     void neverTakesRecordsFromAnotherOrder() {
         UUID first = create(warehouse, OWNER_A, "PO-1");
@@ -343,6 +478,7 @@ class InboundOrderApiIntegrationTest {
                 arrivals(order),
                 arrival + "/withdrawal",
                 arrival + "/inspection",
+                arrival + "/reinspection",
                 arrival + "/quantity-adjustments",
                 arrival + "/putaways",
                 arrival + "/putaway-closure",

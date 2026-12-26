@@ -1,8 +1,11 @@
 package com.flowzati.archone.inbound.infrastructure.persistence.jpa.model;
 
+import com.flowzati.archone.inbound.domain.enums.ArrivalStatus;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.OneToMany;
@@ -22,6 +25,11 @@ public class ArrivalEntity {
 
     @Column(name = "sequence", nullable = false)
     private int sequence;
+
+    /** 由到倉紀錄推算後寫入，只供查詢；讀回時不使用。 */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "status", nullable = false)
+    private ArrivalStatus status;
 
     @Column(name = "arrived_at", nullable = false)
     private Instant arrivedAt;
@@ -73,6 +81,7 @@ public class ArrivalEntity {
     public ArrivalEntity(
             UUID id,
             int sequence,
+            ArrivalStatus status,
             Instant arrivedAt,
             UUID arrivedBy,
             Instant withdrawnAt,
@@ -87,6 +96,7 @@ public class ArrivalEntity {
             List<QuantityAdjustmentEntity> adjustments) {
         this.id = id;
         this.sequence = sequence;
+        this.status = status;
         this.arrivedAt = arrivedAt;
         this.arrivedBy = arrivedBy;
         this.withdrawnAt = withdrawnAt;

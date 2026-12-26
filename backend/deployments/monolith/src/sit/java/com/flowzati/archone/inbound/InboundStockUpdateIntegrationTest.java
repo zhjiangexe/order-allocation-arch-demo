@@ -275,7 +275,7 @@ class InboundStockUpdateIntegrationTest {
     }
 
     private void retry(UUID putaway) {
-        retryStockUpdateUsecase.retry(new RetryStockUpdateCommand(order, truck, ALL, putaway));
+        retryStockUpdateUsecase.retry(new RetryStockUpdateCommand(order, truck, ALL, null, putaway));
     }
 
     private void checkStockUpdates() {

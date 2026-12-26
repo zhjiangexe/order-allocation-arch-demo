@@ -1,7 +1,9 @@
 package com.flowzati.archone.inbound.application.usecase;
 
+import com.flowzati.archone.foundation.time.BusinessClock;
 import com.flowzati.archone.inbound.application.invocation.MarkPutawayStockedCommand;
 import com.flowzati.archone.inbound.application.service.InboundOrderUpdateService;
+import com.flowzati.archone.inbound.domain.valueobject.ActionStamp;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -10,14 +12,17 @@ import org.springframework.transaction.annotation.Transactional;
 public class MarkPutawayStockedUsecase {
 
     private final InboundOrderUpdateService inboundOrderUpdateService;
+    private final BusinessClock clock;
 
-    public MarkPutawayStockedUsecase(InboundOrderUpdateService inboundOrderUpdateService) {
+    public MarkPutawayStockedUsecase(InboundOrderUpdateService inboundOrderUpdateService, BusinessClock clock) {
         this.inboundOrderUpdateService = inboundOrderUpdateService;
+        this.clock = clock;
     }
 
     @Transactional
     public void mark(MarkPutawayStockedCommand command) {
         inboundOrderUpdateService.updateOrderOfPutaway(
-                command.putawayId(), order -> order.confirmStocked(command.putawayId()));
+                command.putawayId(),
+                order -> order.confirmStocked(command.putawayId(), new ActionStamp(clock.instant(), null)));
     }
 }

@@ -26,6 +26,13 @@ Feature: 兩種模式的入庫流程
     * match each completed.response.arrivals[0].putaways contains { status: 'STOCKED' }
     * call read('support/assert-stock-balance.feature') { onHand: 98, reserved: 0, available: 98 }
 
+    Given url inboundUrl
+    And path 'inbound-orders', inboundOrderId, 'records'
+    When method get
+    Then status 200
+    # 第一批的庫存結果可能比第二批上架更晚回報，因此不比較先後。
+    And match $[*].type contains only ['ORDER_CREATED', 'ARRIVAL_CONFIRMED', 'INSPECTED', 'RECEIVING_CLOSED', 'PUTAWAY_CONFIRMED', 'PUTAWAY_CONFIRMED', 'STOCK_UPDATED', 'STOCK_UPDATED']
+
   # case-id: INB-002
   Scenario: 上架超過良品時先擋下，填原因後才能調高；同一筆送出兩次庫存只增加一次
     * def sku = skuPrefix + 'OVERAGE'
@@ -122,3 +129,10 @@ Feature: 兩種模式的入庫流程
     # 原本的發布與重試的發布都會送達，庫存仍只增加一次。
     * call read('support/await-inbound-order.feature') { expected: 'COMPLETED' }
     * call read('support/assert-stock-balance.feature') { onHand: 100, reserved: 0, available: 100 }
+
+    Given url inboundUrl
+    And path 'inbound-orders', inboundOrderId, 'records'
+    When method get
+    Then status 200
+    And match $[*].type contains ['STOCK_UPDATE_OVERDUE', 'STOCK_UPDATE_RETRIED', 'STOCK_UPDATED']
+    And match response == '#[8]'

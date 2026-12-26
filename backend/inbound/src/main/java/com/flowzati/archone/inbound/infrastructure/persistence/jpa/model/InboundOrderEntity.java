@@ -1,5 +1,6 @@
 package com.flowzati.archone.inbound.infrastructure.persistence.jpa.model;
 
+import com.flowzati.archone.inbound.domain.enums.InboundOrderStatus;
 import com.flowzati.archone.inbound.domain.enums.ReceivingClosureType;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
@@ -36,6 +37,11 @@ public class InboundOrderEntity {
 
     @Column(name = "expected_arrival_date", nullable = false)
     private LocalDate expectedArrivalDate;
+
+    /** 由入庫單推算後寫入，只供查詢；讀回入庫單時不使用。 */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "status", nullable = false)
+    private InboundOrderStatus status;
 
     @Column(name = "note")
     private String note;
@@ -88,6 +94,7 @@ public class InboundOrderEntity {
             UUID facilityId,
             String externalOrderNo,
             LocalDate expectedArrivalDate,
+            InboundOrderStatus status,
             String note,
             Instant createdAt,
             UUID createdBy,
@@ -105,6 +112,7 @@ public class InboundOrderEntity {
         this.facilityId = facilityId;
         this.externalOrderNo = externalOrderNo;
         this.expectedArrivalDate = expectedArrivalDate;
+        this.status = status;
         this.note = note;
         this.createdAt = createdAt;
         this.createdBy = createdBy;

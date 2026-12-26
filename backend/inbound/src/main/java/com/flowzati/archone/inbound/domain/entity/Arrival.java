@@ -92,13 +92,18 @@ public class Arrival {
                 : ArrivalStatus.STOCK_UPDATING;
     }
 
-    /** 按錯單時撤回；驗收後就有實際數量，不能再撤回。 */
-    public void withdraw(ActionStamp stamp) {
+    /**
+     * 按錯單時撤回；驗收後就有實際數量，不能再撤回。
+     *
+     * @return 是否為新的撤回；重送時回傳 {@code false}
+     */
+    public boolean withdraw(ActionStamp stamp) {
         if (withdrawn != null) {
-            return;
+            return false;
         }
         requireStatus("Only an arrival awaiting inspection can be withdrawn", ArrivalStatus.AWAITING_INSPECTION);
         withdrawn = stamp;
+        return true;
     }
 
     /** @return 是否為新的驗收；同一份結果重送時回傳 {@code false} */
@@ -111,6 +116,38 @@ public class Arrival {
         lines.addAll(inspectedLines);
         inspected = stamp;
         return true;
+    }
+
+    /**
+     * 還沒有貨上架時重新驗收，以新的結果取代。上次有、這次沒有的商品改為 0，不刪除。
+     *
+     * @return 結果是否改變；與目前相同時回傳 {@code false}
+     */
+    public boolean reinspect(List<ArrivalLine> inspectedLines, ActionStamp stamp) {
+        requireValidInspection(inspectedLines);
+        if (inspected == null || withdrawn != null || !putaways.isEmpty() || putawayClosure != null) {
+            throw new InvalidStateTransitionException(
+                    InboundErrorCode.ARRIVAL_STATE_INVALID,
+                    "Only an inspected arrival without any putaway can be inspected again, was " + status());
+        }
+        List<ArrivalLine> replaced = new ArrayList<>();
+        for (ArrivalLine line : lines) {
+            replaced.add(findLine(inspectedLines, line.skuCode()).orElse(new ArrivalLine(line.skuCode(), 0, 0)));
+        }
+        inspectedLines.stream()
+                .filter(line -> findLine(lines, line.skuCode()).isEmpty())
+                .forEach(replaced::add);
+        if (replaced.equals(lines)) {
+            return false;
+        }
+        lines.clear();
+        lines.addAll(replaced);
+        inspected = stamp;
+        return true;
+    }
+
+    private static Optional<ArrivalLine> findLine(List<ArrivalLine> lines, String skuCode) {
+        return lines.stream().filter(line -> line.skuCode().equals(skuCode)).findFirst();
     }
 
     private static void requireValidInspection(List<ArrivalLine> inspectedLines) {
@@ -150,15 +187,16 @@ public class Arrival {
      * 記錄一次上架。
      *
      * @param overageReason 重新點數後確認真的多出來的原因；沒有填寫時，超過剩餘良品就拒絕
+     * @return 是否為新的上架；同一筆重送時回傳 {@code false}
      */
-    public void confirmPutaway(Putaway putaway, String overageReason, UUID adjustmentId) {
+    public boolean confirmPutaway(Putaway putaway, String overageReason, UUID adjustmentId) {
         Optional<Putaway> recorded = putaway(putaway.id());
         if (recorded.isPresent()) {
             if (!recorded.get().hasSameContent(putaway)) {
                 throw new DomainConflictException(
                         InboundErrorCode.REQUEST_CONFLICT, "Putaway already has different content: " + putaway.id());
             }
-            return;
+            return false;
         }
         requirePutawayOpen();
         int required = Math.addExact(putawayQuantity(putaway.skuCode()), putaway.quantity());
@@ -174,29 +212,46 @@ public class Arrival {
                     adjustmentId, putaway.skuCode(), required, new ReasonedAction(overageReason, putaway.putAway()));
         }
         putaways.add(putaway);
+        return true;
     }
 
-    /** 剩餘良品無法上架時提前結束；沒有上架的數量不會增加庫存。 */
-    public void closePutaway(ReasonedAction closure) {
+    /**
+     * 剩餘良品無法上架時提前結束；沒有上架的數量不會增加庫存。
+     *
+     * @return 是否為新的結束；重送時回傳 {@code false}
+     */
+    public boolean closePutaway(ReasonedAction closure) {
         if (putawayClosure != null && putawayClosure.reason().equals(closure.reason())) {
-            return;
+            return false;
         }
         requirePutawayOpen();
         putawayClosure = closure;
+        return true;
     }
 
-    public void confirmStocked(UUID putawayId) {
+    /** @return 是否剛完成；已入庫存時回傳 {@code false} */
+    public boolean confirmStocked(UUID putawayId) {
         Putaway putaway = requirePutaway(putawayId);
-        putaways.set(putaways.indexOf(putaway), putaway.stocked());
-    }
-
-    /** 等到期限仍未加進庫存時標示需要處理；已完成，或期間又重新起算的不受影響。 */
-    public void markNeedsAttention(UUID putawayId, Instant startedAtOrBefore) {
-        Putaway putaway = requirePutaway(putawayId);
-        if (putaway.status() == PutawayStatus.STOCK_UPDATING
-                && !putaway.stockUpdateStartedAt().isAfter(startedAtOrBefore)) {
-            putaways.set(putaways.indexOf(putaway), putaway.needingAttention());
+        if (putaway.status() == PutawayStatus.STOCKED) {
+            return false;
         }
+        putaways.set(putaways.indexOf(putaway), putaway.stocked());
+        return true;
+    }
+
+    /**
+     * 等到期限仍未加進庫存時標示需要處理；已完成，或期間又重新起算的不受影響。
+     *
+     * @return 是否剛標示
+     */
+    public boolean markNeedsAttention(UUID putawayId, Instant startedAtOrBefore) {
+        Putaway putaway = requirePutaway(putawayId);
+        if (putaway.status() != PutawayStatus.STOCK_UPDATING
+                || putaway.stockUpdateStartedAt().isAfter(startedAtOrBefore)) {
+            return false;
+        }
+        putaways.set(putaways.indexOf(putaway), putaway.needingAttention());
+        return true;
     }
 
     /** @return 是否重新開始；仍在更新中或已入庫存時不重複執行，回傳 {@code false} */
@@ -228,9 +283,7 @@ public class Arrival {
     }
 
     private ArrivalLine requireLine(String skuCode) {
-        return lines.stream()
-                .filter(line -> line.skuCode().equals(skuCode))
-                .findFirst()
+        return findLine(lines, skuCode)
                 .orElseThrow(() -> new DomainRuleViolationException(
                         InboundErrorCode.SKU_NOT_ACCEPTED, "SKU was not inspected in this arrival: " + skuCode));
     }

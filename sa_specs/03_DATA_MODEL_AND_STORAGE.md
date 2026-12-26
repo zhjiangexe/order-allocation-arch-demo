@@ -94,6 +94,8 @@ erDiagram
     inbound_arrivals ||--o{ inbound_arrival_lines : inspected
     inbound_arrival_lines ||--o{ inbound_putaways : puts_away
     inbound_arrival_lines ||--o{ inbound_quantity_adjustments : adjusted
+    inbound_orders ||--o{ inbound_order_records : recorded
+    inbound_order_records ||--o{ inbound_order_record_changes : changed
     wms_shipments {
         uuid id PK
         uuid order_id
@@ -195,6 +197,10 @@ View 的逐欄型別與來源見 [資料字典：stock_order_movement_sources](0
 | `CREATE INDEX idx_inbound_putaways_arrival ON inbound_putaways (arrival_id, sku_code);` | `inbound_putaways` |
 | `CREATE INDEX idx_inbound_putaways_stock_updating ON inbound_putaways (stock_update_started_at, id) WHERE status = 'STOCK_UPDATING';` | `inbound_putaways` |
 | `CREATE INDEX idx_inbound_quantity_adjustments_arrival ON inbound_quantity_adjustments (arrival_id, sku_code);` | `inbound_quantity_adjustments` |
+| `CREATE INDEX idx_inbound_orders_status ON inbound_orders (status, expected_arrival_date);` | `inbound_orders` |
+| `CREATE INDEX idx_inbound_putaways_needs_attention ON inbound_putaways (arrival_id) WHERE status = 'NEEDS_ATTENTION';` | `inbound_putaways` |
+| `CREATE INDEX idx_inbound_order_records_order ON inbound_order_records (inbound_order_id, id);` | `inbound_order_records` |
+| `CREATE INDEX idx_inbound_order_record_changes_record ON inbound_order_record_changes (record_id, id);` | `inbound_order_record_changes` |
 | `CREATE UNIQUE INDEX ux_cancellation_process_active_order ON cancellation_processes (order_id) WHERE state IN ('WAITING_WMS', 'WAITING_ORDERING');` | `cancellation_processes` |
 
 | 高頻查詢／用途 | 已有支援與分析 | 規劃狀態 |
