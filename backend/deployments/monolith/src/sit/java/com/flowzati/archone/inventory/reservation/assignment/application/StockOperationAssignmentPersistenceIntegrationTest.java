@@ -242,7 +242,7 @@ class StockOperationAssignmentPersistenceIntegrationTest {
                 .isZero();
         assertThat(reservedQuantity()).isZero();
         assertThat(jdbcTemplate.queryForObject(
-                        "SELECT SUM(on_hand_quantity) FROM stock_pools WHERE id IN (?, ?)",
+                        "SELECT SUM(on_hand_quantity) FROM stock_quants WHERE id IN (?, ?)",
                         Integer.class,
                         QUANT_1,
                         QUANT_2))
@@ -288,7 +288,7 @@ class StockOperationAssignmentPersistenceIntegrationTest {
                 .isEqualTo(3);
         assertThat(reservedQuantity()).isZero();
         assertThat(jdbcTemplate.queryForObject(
-                        "SELECT SUM(on_hand_quantity) FROM stock_pools WHERE id IN (?, ?)",
+                        "SELECT SUM(on_hand_quantity) FROM stock_quants WHERE id IN (?, ?)",
                         Integer.class,
                         QUANT_1,
                         QUANT_2))
@@ -326,7 +326,7 @@ class StockOperationAssignmentPersistenceIntegrationTest {
     private void insertQuant(UUID quantId, LocalDate expiryDate, int onHand) {
         jdbcTemplate.update(
                 """
-        INSERT INTO stock_pools
+        INSERT INTO stock_quants
             (id, owner_id, location_id, sku_code, in_date, expiry_date,
              on_hand_quantity, reserved_quantity, version)
         VALUES (?, ?, ?, 'SKU-A', ?, ?, ?, 0, 0)
@@ -341,7 +341,7 @@ class StockOperationAssignmentPersistenceIntegrationTest {
 
     private int reservedQuantity() {
         return jdbcTemplate.queryForObject(
-                "SELECT SUM(reserved_quantity) FROM stock_pools WHERE id IN (?, ?)", Integer.class, QUANT_1, QUANT_2);
+                "SELECT SUM(reserved_quantity) FROM stock_quants WHERE id IN (?, ?)", Integer.class, QUANT_1, QUANT_2);
     }
 
     private static UUID uuid(int seed) {

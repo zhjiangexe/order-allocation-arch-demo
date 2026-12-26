@@ -85,7 +85,7 @@ class StockMovementSchemaIntegrationTest {
         @DisplayName("parallel demand and reservation ledgers are absent")
         void hasNoParallelDemandOrReservationLedger() {
             assertThat(tableNames())
-                    .contains("stock_operations", "stock_moves", "stock_move_lines", "stock_pools")
+                    .contains("stock_operations", "stock_moves", "stock_move_lines", "stock_quants")
                     .doesNotContain(
                             "stock_reservations",
                             "allocation_demands",
@@ -131,7 +131,7 @@ class StockMovementSchemaIntegrationTest {
         @DisplayName("move line is only current batch detail and owns no lifecycle")
         void moveLineCarriesOnlyBatchAndQuantity() {
             assertThat(columnNames("stock_move_lines"))
-                    .containsExactlyInAnyOrder("id", "move_id", "stock_pool_id", "quantity")
+                    .containsExactlyInAnyOrder("id", "move_id", "stock_quant_id", "quantity")
                     .doesNotContain("state", "status", "allocation_slice_id", "assigned_at", "created_at");
         }
     }
@@ -307,7 +307,7 @@ class StockMovementSchemaIntegrationTest {
                     "ASSIGNED",
                     ENQUEUED_AT.plusSeconds(10));
             insertMoveLine(uuid(44), moveId, 2);
-            jdbcTemplate.update("UPDATE stock_pools SET reserved_quantity = 2 WHERE id = ?", STOCK_QUANT_ID);
+            jdbcTemplate.update("UPDATE stock_quants SET reserved_quantity = 2 WHERE id = ?", STOCK_QUANT_ID);
 
             assertThatThrownBy(StockMovementSchemaIntegrationTest.this::forceDeferredConstraints)
                     .isInstanceOf(DataIntegrityViolationException.class)
@@ -333,7 +333,7 @@ class StockMovementSchemaIntegrationTest {
             UUID stockOperationId = uuid(48);
             UUID moveId = uuid(49);
             insertAssignedGroup(stockOperationId, moveId, "ORDER-10", 3);
-            jdbcTemplate.update("UPDATE stock_pools SET reserved_quantity = 2 WHERE id = ?", STOCK_QUANT_ID);
+            jdbcTemplate.update("UPDATE stock_quants SET reserved_quantity = 2 WHERE id = ?", STOCK_QUANT_ID);
 
             assertThatThrownBy(StockMovementSchemaIntegrationTest.this::forceDeferredConstraints)
                     .isInstanceOf(DataIntegrityViolationException.class)
@@ -352,7 +352,7 @@ class StockMovementSchemaIntegrationTest {
                             "SELECT state FROM stock_operations WHERE id = ?", String.class, stockOperationId))
                     .isEqualTo("ASSIGNED");
             assertThat(jdbcTemplate.queryForObject(
-                            "SELECT reserved_quantity FROM stock_pools WHERE id = ?", Integer.class, STOCK_QUANT_ID))
+                            "SELECT reserved_quantity FROM stock_quants WHERE id = ?", Integer.class, STOCK_QUANT_ID))
                     .isEqualTo(3);
         }
     }
@@ -411,7 +411,7 @@ class StockMovementSchemaIntegrationTest {
         @Test
         @DisplayName("finds quant counter drift from active assigned move lines")
         void findsReservedCounterMismatch() {
-            jdbcTemplate.update("UPDATE stock_pools SET reserved_quantity = 1 WHERE id = ?", STOCK_QUANT_ID);
+            jdbcTemplate.update("UPDATE stock_quants SET reserved_quantity = 1 WHERE id = ?", STOCK_QUANT_ID);
 
             assertThat(stockOperationReconciliationStore.inspect(20).reservedCounterMismatchStockQuantIds())
                     .containsExactly(STOCK_QUANT_ID);
@@ -446,7 +446,7 @@ class StockMovementSchemaIntegrationTest {
                 "ASSIGNED",
                 ENQUEUED_AT.plusSeconds(10));
         insertMoveLine(uuid(90), moveId, quantity);
-        jdbcTemplate.update("UPDATE stock_pools SET reserved_quantity = ? WHERE id = ?", quantity, STOCK_QUANT_ID);
+        jdbcTemplate.update("UPDATE stock_quants SET reserved_quantity = ? WHERE id = ?", quantity, STOCK_QUANT_ID);
     }
 
     private void insertOutboundPicking(UUID stockOperationId, String sourceId, String allocationUnitKey, String state) {
@@ -514,7 +514,7 @@ class StockMovementSchemaIntegrationTest {
 
     private void insertMoveLine(UUID moveLineId, UUID moveId, int quantity) {
         jdbcTemplate.update(
-                "INSERT INTO stock_move_lines (id, move_id, stock_pool_id, quantity) VALUES (?, ?, ?, ?)",
+                "INSERT INTO stock_move_lines (id, move_id, stock_quant_id, quantity) VALUES (?, ?, ?, ?)",
                 moveLineId,
                 moveId,
                 STOCK_QUANT_ID,
@@ -524,7 +524,7 @@ class StockMovementSchemaIntegrationTest {
     private void insertQuant(int reservedQuantity) {
         jdbcTemplate.update(
                 """
-        INSERT INTO stock_pools
+        INSERT INTO stock_quants
             (id, owner_id, location_id, sku_code, in_date, expiry_date,
              on_hand_quantity, reserved_quantity, version)
         VALUES (?, ?, ?, ?, ?, ?, 10, ?, 0)

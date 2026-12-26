@@ -14,12 +14,12 @@ erDiagram
     orders ||--o{ order_lines : contains
     skus ||--o{ order_lines : composite_owner_sku
     facilities |o--o{ stock_locations : internal_location
-    stock_locations ||--o{ stock_pools : internal_usage
-    skus ||--o{ stock_pools : composite_owner_sku
+    stock_locations ||--o{ stock_quants : internal_usage
+    skus ||--o{ stock_quants : composite_owner_sku
     stock_operation_types ||--o{ stock_operations : classifies
     stock_operations |o--o{ stock_moves : groups
     stock_moves ||--o{ stock_move_lines : assigned_batches
-    stock_pools ||--o{ stock_move_lines : references
+    stock_quants ||--o{ stock_move_lines : references
     stock_operations ||--o{ stock_operation_cancellations : cancellation_history
     orders {
         uuid id PK
@@ -56,10 +56,10 @@ erDiagram
     stock_move_lines {
         uuid id PK
         uuid move_id FK
-        uuid stock_pool_id FK
+        uuid stock_quant_id FK
         integer quantity
     }
-    stock_pools {
+    stock_quants {
         uuid id PK
         uuid owner_id FK
         uuid location_id FK
@@ -128,7 +128,7 @@ erDiagram
 | owners、products、skus、facilities、owner_facilities | Logistics Data 主檔；現有讀 API，seed／fixture 初始化 | 貨主與商品識別資料，不包含本次未實作的 ERP 同步 |
 | stock_locations、stock_operation_types | Inventory 庫位與作業配置 | facility 身分引用主檔 |
 | orders、order_lines | Ordering | externalOrderNo、shipTo、promisedDeliveryDate、dispatchBy、releasePriority、placedAt 由上游提供；receivedAt 由系統產生 |
-| stock_pools、stock_operations、stock_moves、stock_move_lines | Inventory | 訂單需求由 `stock_order_movement_sources` view 讀取；收貨由 receipt command 提供 |
+| stock_quants、stock_operations、stock_moves、stock_move_lines | Inventory | 訂單需求由 `stock_order_movement_sources` view 讀取；收貨由 receipt command 提供 |
 | owner_allocation_policies | Inventory 配貨設定 | 缺省使用 `DISPATCH_DATE_FIRST` |
 | stock_receipt_requests、stock_operation_cancellations | Inventory 冪等與取消協調紀錄 | receiptId／取消 correlation 由呼叫端或流程傳入 |
 | wms_* | WMS 倉內執行 | 已配貨事實建立 Shipment；simulation driver 現行自動推進 |
@@ -172,7 +172,7 @@ View 的逐欄型別與來源見 [資料字典：stock_order_movement_sources](0
 | `CREATE UNIQUE INDEX uq_orders_cancellation_request ON orders (cancellation_request_id) WHERE (cancellation_request_id IS NOT NULL);` | `orders` |
 | `CREATE UNIQUE INDEX uq_orders_fulfilled_shipment ON orders (fulfilled_by_shipment_id) WHERE (fulfilled_by_shipment_id IS NOT NULL);` | `orders` |
 | `CREATE INDEX idx_order_lines_demand_fifo ON order_lines (owner_id, sku_code, order_id);` | `order_lines` |
-| `CREATE INDEX idx_stock_pools_fefo ON stock_pools (owner_id, location_id, sku_code, expiry_date, in_date, id);` | `stock_pools` |
+| `CREATE INDEX idx_stock_quants_fefo ON stock_quants (owner_id, location_id, sku_code, expiry_date, in_date, id);` | `stock_quants` |
 | `CREATE INDEX idx_stock_operations_confirmed_scope_queue ON stock_operations (owner_id, from_location_id, enqueued_at, id) WHERE (((state)::TEXT = 'CONFIRMED'::TEXT) AND ((direction)::TEXT = 'OUTBOUND'::TEXT));` | `stock_operations` |
 | `CREATE INDEX idx_stock_operations_dispatch_sequence ON stock_operations (owner_id, from_location_id, dispatch_by, enqueued_at, id) WHERE (((state)::TEXT = 'CONFIRMED'::TEXT) AND ((direction)::TEXT = 'OUTBOUND'::TEXT));` | `stock_operations` |
 | `CREATE UNIQUE INDEX uq_stock_operations_source_unit ON stock_operations (source_type, source_id, allocation_unit_key) WHERE (source_type IS NOT NULL);` | `stock_operations` |
@@ -181,7 +181,7 @@ View 的逐欄型別與來源見 [資料字典：stock_order_movement_sources](0
 | `CREATE INDEX idx_stock_moves_operation_ordered ON stock_moves (stock_operation_id, line_sequence, id);` | `stock_moves` |
 | `CREATE UNIQUE INDEX uq_stock_moves_operation_line_sequence ON stock_moves (stock_operation_id, line_sequence) WHERE (line_sequence IS NOT NULL);` | `stock_moves` |
 | `CREATE UNIQUE INDEX uq_stock_moves_operation_source_line ON stock_moves (stock_operation_id, source_line_id) WHERE (source_line_id IS NOT NULL);` | `stock_moves` |
-| `CREATE INDEX idx_stock_move_lines_stock_pool ON stock_move_lines (stock_pool_id);` | `stock_move_lines` |
+| `CREATE INDEX idx_stock_move_lines_stock_quant ON stock_move_lines (stock_quant_id);` | `stock_move_lines` |
 | `CREATE INDEX idx_event_inbox_event_id ON event_inbox (event_id);` | `event_inbox` |
 | `CREATE INDEX idx_event_outbox_timestamp ON event_outbox ("timestamp");` | `event_outbox` |
 | `CREATE INDEX idx_wms_shipments_due_simulation ON wms_shipments (created_at, id) WHERE ((status)::TEXT = 'CREATED'::TEXT);` | `wms_shipments` |
@@ -198,7 +198,7 @@ View 的逐欄型別與來源見 [資料字典：stock_order_movement_sources](0
 
 | 高頻查詢／用途 | 已有支援與分析 | 規劃狀態 |
 | --- | --- | --- |
-| owner + location + sku 的有效批 FEFO | `idx_stock_pools_fefo` 支援 scope 與 expiry_date／in_date／id；供給 SQL 另濾 `expiry_date >= today` 與可用數量 | 已存在 |
+| owner + location + sku 的有效批 FEFO | `idx_stock_quants_fefo` 支援 scope 與 expiry_date／in_date／id；供給 SQL 另濾 `expiry_date >= today` 與可用數量 | 已存在 |
 | 待配貨 FIFO／dispatch deadline queue | `idx_stock_operations_confirmed_scope_queue` 與 `idx_stock_operations_dispatch_sequence`；partial predicate 限 CONFIRMED OUTBOUND | 已存在 |
 | 候選單是否包含 SKU、同 operation 行序 | `idx_stock_moves_confirmed_scope_sku`、`idx_stock_moves_operation_ordered` | 已存在 |
 | WMS 波次候選 | `idx_wms_shipments_wave_candidates` 的 facility、priority DESC、dispatch_by、created_at、id | 已存在 |

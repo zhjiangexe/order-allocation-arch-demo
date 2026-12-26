@@ -297,7 +297,7 @@ class StockOperationAssignmentConcurrencyIntegrationTest {
     private void seedQuant(int quantity) {
         jdbcTemplate.update(
                 """
-        INSERT INTO stock_pools
+        INSERT INTO stock_quants
             (id, owner_id, location_id, sku_code, in_date, expiry_date,
              on_hand_quantity, reserved_quantity, version)
         VALUES (?, ?, ?, 'SKU-HOT', ?, ?, ?, 0, 0)
@@ -321,7 +321,7 @@ class StockOperationAssignmentConcurrencyIntegrationTest {
                         stockOperationId))
                 .isEqualTo(1);
         assertThat(jdbcTemplate.queryForObject(
-                        "SELECT reserved_quantity FROM stock_pools WHERE id = ?", Integer.class, QUANT_ID))
+                        "SELECT reserved_quantity FROM stock_quants WHERE id = ?", Integer.class, QUANT_ID))
                 .isEqualTo(quantity);
     }
 
@@ -359,7 +359,7 @@ class StockOperationAssignmentConcurrencyIntegrationTest {
             jdbcTemplate.execute("DELETE FROM stock_move_lines");
             jdbcTemplate.execute("DELETE FROM stock_moves");
             jdbcTemplate.execute("DELETE FROM stock_operations");
-            jdbcTemplate.execute("DELETE FROM stock_pools");
+            jdbcTemplate.execute("DELETE FROM stock_quants");
         });
     }
 

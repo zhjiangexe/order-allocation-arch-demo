@@ -85,7 +85,7 @@ public final class OrderFixtures {
         VALUES (?, ?)
         ON CONFLICT DO NOTHING
         """, ownerId, OTHER_FACILITY_ID);
-        // 每個倉一個內部位置：stock_pools.location_id 有複合外鍵指向 (id, usage)，庫存因此
+        // 每個倉一個內部位置：stock_quants.location_id 有複合外鍵指向 (id, usage)，庫存因此
         // 只掛得上 INTERNAL 的位置。倉與位置刻意取不同的 UUID——拿倉去查庫存會查不到而失敗，
         // 那正是這一步最容易踩的錯。
         jdbcTemplate.update("""

@@ -10,7 +10,7 @@ import type {
   ConfirmStockReceiptRequest,
   StockReceiptConfirmed,
   SkuView,
-  StockPoolView,
+  StockQuantView,
   StockLocationView,
 } from './types';
 
@@ -92,9 +92,9 @@ export function listSkus(ownerId: string, productCode: string, signal?: AbortSig
  *
  * 這個倉什麼都沒放時回 200 與空清單，不是 404。
  */
-export function getStockInLocation(ownerId: string, locationId: string, signal?: AbortSignal): Promise<StockPoolView> {
-  return request<StockPoolView>(
-    `/stock-pool?ownerId=${encodeURIComponent(ownerId)}&locationId=${encodeURIComponent(locationId)}`,
+export function getStockInLocation(ownerId: string, locationId: string, signal?: AbortSignal): Promise<StockQuantView> {
+  return request<StockQuantView>(
+    `/stock-quants?ownerId=${encodeURIComponent(ownerId)}&locationId=${encodeURIComponent(locationId)}`,
     signal ? { signal } : {},
   );
 }

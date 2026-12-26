@@ -130,7 +130,7 @@ class StockOperationViewStoreIntegrationTest {
     private void insertQuant(UUID id, String skuCode, String expiryDate) {
         jdbcTemplate.update(
                 """
-                INSERT INTO stock_pools
+                INSERT INTO stock_quants
                     (id, owner_id, location_id, sku_code, in_date, expiry_date,
                      on_hand_quantity, reserved_quantity, version)
                 VALUES (?, ?, ?, ?, ?, ?, 10, 0, 0)
@@ -145,7 +145,7 @@ class StockOperationViewStoreIntegrationTest {
 
     private void insertLine(UUID id, UUID moveId, UUID quantId, int quantity) {
         jdbcTemplate.update(
-                "INSERT INTO stock_move_lines (id, move_id, stock_pool_id, quantity) VALUES (?, ?, ?, ?)",
+                "INSERT INTO stock_move_lines (id, move_id, stock_quant_id, quantity) VALUES (?, ?, ?, ?)",
                 id,
                 moveId,
                 quantId,

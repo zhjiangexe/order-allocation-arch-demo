@@ -17,8 +17,8 @@ import java.util.UUID;
         name = "stock_move_lines",
         uniqueConstraints =
                 @UniqueConstraint(
-                        name = "uq_stock_move_lines_move_pool",
-                        columnNames = {"move_id", "stock_pool_id"}))
+                        name = "uq_stock_move_lines_move_quant",
+                        columnNames = {"move_id", "stock_quant_id"}))
 public class StockMoveLineEntity {
 
     @Id
@@ -27,7 +27,7 @@ public class StockMoveLineEntity {
     @Column(name = "move_id", nullable = false)
     private UUID moveId;
 
-    @Column(name = "stock_pool_id", nullable = false)
+    @Column(name = "stock_quant_id", nullable = false)
     private UUID stockQuantId;
 
     @Column(nullable = false)

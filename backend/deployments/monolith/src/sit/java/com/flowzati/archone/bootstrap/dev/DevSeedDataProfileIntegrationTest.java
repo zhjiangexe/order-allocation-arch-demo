@@ -39,7 +39,7 @@ class DevSeedDataProfileIntegrationTest {
     void shouldNotLoadDevSeedDataOutsideDevProfile() {
         assertThat(applicationContext.getBeansOfType(DevSeedDataInitializer.class))
                 .isEmpty();
-        assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM stock_pools", Integer.class))
+        assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM stock_quants", Integer.class))
                 .isZero();
     }
 }

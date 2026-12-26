@@ -122,7 +122,7 @@ class OwnerAccessIntegrationTest {
         for (String path : List.of(
                 "/orders?ownerId=%s",
                 "/stock-operations?ownerId=%s",
-                "/stock-pool?locationId=" + OrderFixtures.LOCATION_ID + "&ownerId=%s",
+                "/stock-quants?locationId=" + OrderFixtures.LOCATION_ID + "&ownerId=%s",
                 "/owners/%s/products",
                 "/owners/%s/facilities",
                 "/owners/%s/products/P-TEST/skus")) {
@@ -196,10 +196,10 @@ class OwnerAccessIntegrationTest {
     void onlyWarehouseStaffReceivesStock() {
         assertThat(status(post(ownerStaffA, "/stock-receipts", receiptBody()))).isEqualTo(403);
         assertThat(status(post(support, "/stock-receipts", receiptBody()))).isEqualTo(403);
-        assertThat(count("stock_pools")).isZero();
+        assertThat(count("stock_quants")).isZero();
 
         assertThat(status(post(warehouse, "/stock-receipts", receiptBody()))).isEqualTo(200);
-        assertThat(count("stock_pools")).isEqualTo(1);
+        assertThat(count("stock_quants")).isEqualTo(1);
     }
 
     @Test

@@ -22,7 +22,7 @@ public class StockAllocationSupplyStoreAdapter implements StockAllocationSupplyS
     private static final String SQL = """
       SELECT id, owner_id, location_id, sku_code, in_date, expiry_date,
              on_hand_quantity, reserved_quantity
-        FROM stock_pools
+        FROM stock_quants
        WHERE owner_id = :ownerId
          AND location_id = :locationId
          AND sku_code IN (:skuCodes)

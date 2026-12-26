@@ -14,14 +14,14 @@ import org.hibernate.annotations.UpdateTimestamp;
 
 @Entity
 @Table(
-        name = "stock_pools",
+        name = "stock_quants",
         uniqueConstraints =
                 @UniqueConstraint(
-                        name = "uq_stock_pools_batch",
+                        name = "uq_stock_quants_batch",
                         columnNames = {"owner_id", "location_id", "sku_code", "in_date", "expiry_date"}),
         indexes =
                 @Index(
-                        name = "idx_stock_pools_fefo",
+                        name = "idx_stock_quants_fefo",
                         columnList = "owner_id,location_id,sku_code,expiry_date,in_date,id"))
 public class StockQuantEntity {
 

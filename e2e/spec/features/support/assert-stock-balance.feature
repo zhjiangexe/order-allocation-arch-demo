@@ -3,7 +3,7 @@ Feature: 驗證單批測試 SKU 的庫存餘額
 
   Scenario:
     Given url inventoryUrl
-    And path 'stock-pool'
+    And path 'stock-quants'
     And param ownerId = ownerId
     And param locationId = locationId
     And retry until responseStatus == 200 && response.skus.some(x => x.sku == sku && x.batches.length == 1 && x.batches[0].onHandQuantity == onHand && x.batches[0].reservedQuantity == reserved && x.batches[0].availableToPromise == available)

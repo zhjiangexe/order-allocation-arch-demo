@@ -132,11 +132,11 @@ public final class MovementFixtures {
                 java.sql.Timestamp.from(order.getReceivedAt()),
                 java.sql.Timestamp.from(order.getReceivedAt()));
         jdbcTemplate.update("""
-        INSERT INTO stock_move_lines (id, move_id, stock_pool_id, quantity)
+        INSERT INTO stock_move_lines (id, move_id, stock_quant_id, quantity)
         VALUES (?, ?, ?, ?)
         """, IdGenerator.nextId(), moveId, stockQuantId, quantity);
         int updated = jdbcTemplate.update(
-                "UPDATE stock_pools SET reserved_quantity = reserved_quantity + ?, version = version + 1 WHERE id = ?",
+                "UPDATE stock_quants SET reserved_quantity = reserved_quantity + ?, version = version + 1 WHERE id = ?",
                 quantity,
                 stockQuantId);
         if (updated != 1) {
@@ -246,16 +246,16 @@ public final class MovementFixtures {
     public static List<HeldQuantity> heldBy(JdbcTemplate jdbcTemplate, UUID orderId) {
         return jdbcTemplate.query(
                 """
-        SELECT move_line.stock_pool_id, move_line.quantity
+        SELECT move_line.stock_quant_id, move_line.quantity
           FROM stock_move_lines move_line
           JOIN stock_moves move ON move.id = move_line.move_id
           JOIN stock_operations operation ON operation.id = move.stock_operation_id
          WHERE operation.source_type = 'ORDER'
            AND operation.source_id = ?
            AND move.state = 'ASSIGNED'
-         ORDER BY move_line.quantity DESC, move_line.stock_pool_id
+         ORDER BY move_line.quantity DESC, move_line.stock_quant_id
         """,
-                (rs, rowNum) -> new HeldQuantity(rs.getObject("stock_pool_id", UUID.class), rs.getInt("quantity")),
+                (rs, rowNum) -> new HeldQuantity(rs.getObject("stock_quant_id", UUID.class), rs.getInt("quantity")),
                 orderId.toString());
     }
 

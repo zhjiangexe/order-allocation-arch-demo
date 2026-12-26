@@ -154,14 +154,14 @@ class InboundEntrypointTransactionIntegrationTest {
 
         // 以合法且一致的 assigned group 起始，再拒絕 quant 的 release update，驗證整個取消交易回滾。
         jdbcTemplate.execute(
-                "ALTER TABLE stock_pools ADD CONSTRAINT ck_test_reject_release CHECK (reserved_quantity >= 3) NOT VALID");
+                "ALTER TABLE stock_quants ADD CONSTRAINT ck_test_reject_release CHECK (reserved_quantity >= 3) NOT VALID");
         try {
             assertThatThrownBy(() -> consumeOrderingEvent(
                             new OrderCancelledIntegrationEvent(eventId, orderId, PostgreSQLTestConfiguration.NOW),
                             orderId))
                     .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
         } finally {
-            jdbcTemplate.execute("ALTER TABLE stock_pools DROP CONSTRAINT ck_test_reject_release");
+            jdbcTemplate.execute("ALTER TABLE stock_quants DROP CONSTRAINT ck_test_reject_release");
         }
 
         assertThat(inboxClaimExists(AllocationEventSubscriptions.ORDER_PLACEMENT, eventId))

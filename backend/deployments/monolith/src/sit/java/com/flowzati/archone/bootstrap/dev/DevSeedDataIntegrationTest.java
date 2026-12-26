@@ -123,7 +123,7 @@ class DevSeedDataIntegrationTest {
         initializer.run(null);
 
         // 七批（近／中早／中晚／已過期／空／部分預留／乙貨主充足）、四張單、三條明細。
-        assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM stock_pools", Integer.class))
+        assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM stock_quants", Integer.class))
                 .isEqualTo(7);
         assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM orders", Integer.class))
                 .isEqualTo(4);

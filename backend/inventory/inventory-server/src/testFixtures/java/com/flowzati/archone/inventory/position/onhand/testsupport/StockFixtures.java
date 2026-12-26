@@ -46,7 +46,7 @@ public final class StockFixtures {
     /**
      * 同上，但 id 由呼叫端給定。
      *
-     * <p>需要它的有兩種測試：預留要指向這一批（`stock_pool_id` 得對得上），以及 mapper 要比對
+     * <p>需要它的有兩種測試：預留要指向這一批（`stock_quant_id` 得對得上），以及 mapper 要比對
      * 往返後的 id。
      */
     public static StockQuant unexpiredBatch(UUID id, String skuCode, int onHandQuantity, int reservedQuantity) {
@@ -80,7 +80,7 @@ public final class StockFixtures {
      * <p><b>同效期不同入庫日是 tie-break 唯一測得到的形狀</b>，而那是唯一需要兩個日期的情形。
      *
      * <p>方法名把參數順序寫明（arrived 在前、expiring 在後），因為兩個相鄰的 {@code LocalDate}
-     * 寫反不會被任何約束擋下——{@code stock_pools} 刻意沒有 {@code expiry_date >= in_date} 的
+     * 寫反不會被任何約束擋下——{@code stock_quants} 刻意沒有 {@code expiry_date >= in_date} 的
      * CHECK，理由見該 migration（貨可能到貨時就已經過期）。
      */
     public static StockQuant batchArrivedOnExpiringOn(

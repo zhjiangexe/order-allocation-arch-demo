@@ -225,7 +225,7 @@ ON CONFLICT (facility_id, code) DO NOTHING;
 
 -- 以固定 id 做 upsert 而不是 DELETE 後重建：stock_reservations 的外鍵指向這一列，
 -- 前一輪壓測留下的預留會讓 DELETE 失敗。UPDATE 沒有這個問題。
-INSERT INTO stock_pools (
+INSERT INTO stock_quants (
     id, owner_id, location_id, sku_code, in_date, expiry_date,
     on_hand_quantity, reserved_quantity, version, updated_at)
 VALUES ('${PERF_STOCK_QUANT_ID}', '${PERF_OWNER_ID}', '${PERF_LOCATION_ID}', '${sku}',
@@ -233,7 +233,7 @@ VALUES ('${PERF_STOCK_QUANT_ID}', '${PERF_OWNER_ID}', '${PERF_LOCATION_ID}', '${
 ON CONFLICT (id) DO UPDATE
   SET on_hand_quantity = EXCLUDED.on_hand_quantity,
       reserved_quantity = 0,
-      version = stock_pools.version + 1,
+      version = stock_quants.version + 1,
       updated_at = now();
 SQL
   then
@@ -246,7 +246,7 @@ SQL
   # 競爭分散。散開之後 checks 與 thresholds 仍然全過，所以這裡不查就沒人會發現。
   local batch_count
   batch_count=$(docker exec -i "${POSTGRES_CONTAINER}" psql -U order_promising -d order_promising \
-    -tAc "SELECT count(*) FROM stock_pools WHERE owner_id = '${PERF_OWNER_ID}' AND location_id = '${PERF_LOCATION_ID}' AND sku_code = '${sku}'")
+    -tAc "SELECT count(*) FROM stock_quants WHERE owner_id = '${PERF_OWNER_ID}' AND location_id = '${PERF_LOCATION_ID}' AND sku_code = '${sku}'")
   if [ "${batch_count}" != "1" ]; then
     echo "熱點庫存必須只有一列，實際有 ${batch_count} 列——競爭已被分散，這次壓測測不到" >&2
     echo "真實的樂觀鎖衝突。先 ./e2e/perf/run.sh down 重建再跑。" >&2

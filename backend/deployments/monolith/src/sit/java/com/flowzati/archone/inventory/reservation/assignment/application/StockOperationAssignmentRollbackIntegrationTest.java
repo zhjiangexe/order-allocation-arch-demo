@@ -151,7 +151,7 @@ class StockOperationAssignmentRollbackIntegrationTest {
         });
         jdbcTemplate.update(
                 """
-        INSERT INTO stock_pools
+        INSERT INTO stock_quants
             (id, owner_id, location_id, sku_code, in_date, expiry_date,
              on_hand_quantity, reserved_quantity, version)
         VALUES (?, ?, ?, 'SKU-A', ?, ?, 3, 0, 0)
@@ -198,7 +198,7 @@ class StockOperationAssignmentRollbackIntegrationTest {
                         "SELECT state FROM stock_operations WHERE id = ?", String.class, STOCK_OPERATION_ID),
                 jdbcTemplate.queryForObject("SELECT state FROM stock_moves WHERE id = ?", String.class, MOVE_ID),
                 jdbcTemplate.queryForObject(
-                        "SELECT reserved_quantity FROM stock_pools WHERE id = ?", Integer.class, QUANT_ID),
+                        "SELECT reserved_quantity FROM stock_quants WHERE id = ?", Integer.class, QUANT_ID),
                 jdbcTemplate.queryForObject(
                         "SELECT COUNT(*) FROM stock_move_lines WHERE move_id = ?", Integer.class, MOVE_ID),
                 jdbcTemplate.queryForObject("SELECT COUNT(*) FROM event_outbox", Integer.class));
@@ -211,7 +211,7 @@ class StockOperationAssignmentRollbackIntegrationTest {
             jdbcTemplate.execute("DELETE FROM stock_moves");
             jdbcTemplate.execute("DELETE FROM stock_operations");
         });
-        jdbcTemplate.execute("DELETE FROM stock_pools");
+        jdbcTemplate.execute("DELETE FROM stock_quants");
     }
 
     private void removeFailureConstraints() {
@@ -232,7 +232,7 @@ class StockOperationAssignmentRollbackIntegrationTest {
             String pickingState, String moveState, int reservedQuantity, int moveLineCount, int outboxCount) {}
 
     private enum AssignmentFailure {
-        COUNTER("stock_pools", "reserved_quantity = 0", "ck_test_reject_assignment_counter"),
+        COUNTER("stock_quants", "reserved_quantity = 0", "ck_test_reject_assignment_counter"),
         MOVE_LINE("stock_move_lines", "false", "ck_test_reject_assignment_move_line"),
         MOVE_STATE("stock_moves", "state = 'CONFIRMED'", "ck_test_reject_assignment_move_state"),
         STOCK_OPERATION_STATE(

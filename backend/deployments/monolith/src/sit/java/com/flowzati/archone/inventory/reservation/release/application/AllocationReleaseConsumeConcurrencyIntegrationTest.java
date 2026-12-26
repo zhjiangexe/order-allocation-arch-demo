@@ -87,7 +87,7 @@ class AllocationReleaseConsumeConcurrencyIntegrationTest {
         OrderFixtures.seedCatalog(transaction, OrderFixtures.OWNER_ID, "SKU-TERMINAL-RACE");
         transaction.update(
                 """
-        INSERT INTO stock_pools
+        INSERT INTO stock_quants
             (id, owner_id, location_id, sku_code, in_date, expiry_date,
              on_hand_quantity, reserved_quantity, version)
         VALUES (?, ?, ?, 'SKU-TERMINAL-RACE', ?, ?, 10, 3, 0)
@@ -128,7 +128,7 @@ class AllocationReleaseConsumeConcurrencyIntegrationTest {
                 Timestamp.from(ASSIGNED_AT.minusSeconds(60)),
                 Timestamp.from(ASSIGNED_AT));
         transaction.update(
-                "INSERT INTO stock_move_lines (id, move_id, stock_pool_id, quantity) VALUES (?, ?, ?, 3)",
+                "INSERT INTO stock_move_lines (id, move_id, stock_quant_id, quantity) VALUES (?, ?, ?, 3)",
                 UUID.randomUUID(),
                 MOVE_ID,
                 QUANT_ID);
@@ -166,9 +166,9 @@ class AllocationReleaseConsumeConcurrencyIntegrationTest {
         }
 
         int onHand = jdbcTemplate.queryForObject(
-                "SELECT on_hand_quantity FROM stock_pools WHERE id = ?", Integer.class, QUANT_ID);
+                "SELECT on_hand_quantity FROM stock_quants WHERE id = ?", Integer.class, QUANT_ID);
         int reserved = jdbcTemplate.queryForObject(
-                "SELECT reserved_quantity FROM stock_pools WHERE id = ?", Integer.class, QUANT_ID);
+                "SELECT reserved_quantity FROM stock_quants WHERE id = ?", Integer.class, QUANT_ID);
         String pickingState = jdbcTemplate.queryForObject(
                 "SELECT state FROM stock_operations WHERE id = ?", String.class, STOCK_OPERATION_ID);
         String moveState =

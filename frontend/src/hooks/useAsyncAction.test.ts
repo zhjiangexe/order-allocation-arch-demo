@@ -24,7 +24,7 @@ describe('useAsyncAction', () => {
   it('失敗時進入 failure 並帶可呈現的訊息，run 回傳 null 而不是拋出', async () => {
     const { result } = renderHook(() =>
       useAsyncAction(async () => {
-        throw new Error('StockPool not found: SKU-NOT-A-THING');
+        throw new Error('StockQuant not found: SKU-NOT-A-THING');
       }),
     );
 
@@ -37,7 +37,7 @@ describe('useAsyncAction', () => {
     expect(resolved).toBeNull();
     await waitFor(() => expect(result.current.state).toEqual({
       status: 'failure',
-      message: 'StockPool not found: SKU-NOT-A-THING',
+      message: 'StockQuant not found: SKU-NOT-A-THING',
     }));
   });
 

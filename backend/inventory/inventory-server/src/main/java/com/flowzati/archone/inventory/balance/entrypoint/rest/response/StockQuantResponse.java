@@ -1,6 +1,5 @@
 package com.flowzati.archone.inventory.balance.entrypoint.rest.response;
 
-import com.fasterxml.jackson.annotation.JsonProperty;
 import com.flowzati.archone.inventory.balance.application.result.StockQuantView;
 import java.time.LocalDate;
 import java.util.LinkedHashMap;
@@ -57,7 +56,7 @@ public record StockQuantResponse(List<SkuStockResponse> skus) {
      * 抄回來。改動前它是必要的——那時一次回答跨所有倉。
      */
     public record StockBatchResponse(
-            @JsonProperty("stockPoolId") UUID stockQuantId,
+            UUID stockQuantId,
             LocalDate inDate,
             LocalDate expiryDate,
             int onHandQuantity,

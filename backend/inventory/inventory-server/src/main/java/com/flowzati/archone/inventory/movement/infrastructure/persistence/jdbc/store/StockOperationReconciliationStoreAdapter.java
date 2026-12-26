@@ -63,12 +63,12 @@ public class StockOperationReconciliationStoreAdapter implements StockOperationR
     private List<UUID> reservedCounterMismatchStockQuantIds(int sampleLimit) {
         return jdbcClient.sql("""
                 SELECT stock_quant.id
-                  FROM stock_pools stock_quant
+                  FROM stock_quants stock_quant
                  WHERE stock_quant.reserved_quantity <> COALESCE((
                        SELECT SUM(move_line.quantity)
                          FROM stock_move_lines move_line
                          JOIN stock_moves move ON move.id = move_line.move_id
-                        WHERE move_line.stock_pool_id = stock_quant.id
+                        WHERE move_line.stock_quant_id = stock_quant.id
                           AND move.state = 'ASSIGNED'
                    ), 0)
                  ORDER BY stock_quant.id

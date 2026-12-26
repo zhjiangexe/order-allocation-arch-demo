@@ -45,7 +45,7 @@ const CENTRAL_LOCATION: StockLocationView = {
 
 function batch(overrides: Partial<StockBatchView> = {}): StockBatchView {
   return {
-    stockPoolId: crypto.randomUUID(),
+    stockQuantId: crypto.randomUUID(),
     inDate: '2026-01-05',
     expiryDate: '2026-12-31',
     onHandQuantity: 10,

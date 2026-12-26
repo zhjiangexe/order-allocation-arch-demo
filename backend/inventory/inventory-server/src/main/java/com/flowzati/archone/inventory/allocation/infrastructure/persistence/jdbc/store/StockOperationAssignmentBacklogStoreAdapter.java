@@ -38,7 +38,7 @@ public class StockOperationAssignmentBacklogStoreAdapter implements StockOperati
                    AND move.state = 'CONFIRMED'
                    AND EXISTS (
                          SELECT 1
-                           FROM stock_pools quant
+                           FROM stock_quants quant
                           WHERE quant.owner_id = operation.owner_id
                             AND quant.location_id = operation.from_location_id
                             AND quant.sku_code = move.sku_code

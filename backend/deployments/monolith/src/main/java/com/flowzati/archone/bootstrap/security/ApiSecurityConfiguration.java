@@ -59,7 +59,7 @@ public class ApiSecurityConfiguration {
                                 "/inbound-orders/**",
                                 "/demo/orders/*/fulfillment",
                                 "/stock-operations",
-                                "/stock-pool",
+                                "/stock-quants",
                                 "/owners/**",
                                 "/facilities/*/locations")
                         .authenticated()

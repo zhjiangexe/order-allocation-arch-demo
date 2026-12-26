@@ -31,7 +31,7 @@ test('navigation, search and deep links', async ({ page }, testInfo) => {
   await page.locator('.nav-link[href="data-dictionary.html"]').click();
   await expect(page).toHaveURL(/data-dictionary/);
   await page.locator('[data-search-open]').click();
-  await page.getByRole('searchbox').fill('stock_pools');
+  await page.getByRole('searchbox').fill('stock_quants');
   await expect(page.locator('.search-result').first()).toBeVisible();
   await page.locator('.search-result').first().click();
   await expect(page.locator('.search-dialog')).not.toBeVisible();

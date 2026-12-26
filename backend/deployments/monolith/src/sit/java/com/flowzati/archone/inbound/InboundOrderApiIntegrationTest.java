@@ -130,7 +130,7 @@ class InboundOrderApiIntegrationTest {
         assertThat(second.get("sequence").asInt()).isEqualTo(2);
         assertThat(second.get("putawayClosed").get("reason").asString()).isEqualTo("搬運破損 5 箱");
         // 這一步只記錄上架；庫存由 inventory 在下一步增加。
-        assertThat(count("stock_pools")).isZero();
+        assertThat(count("stock_quants")).isZero();
     }
 
     @Test

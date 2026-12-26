@@ -137,7 +137,7 @@ flowchart LR
 
 | 項目 | 操作 |
 | --- | --- |
-| 症狀與告警線索 | 409 receipt conflict、optimistic retry exhausted、`stock pool reserved quantity must equal assigned move-line quantity` 或使用者回報重複入帳 |
+| 症狀與告警線索 | 409 receipt conflict、optimistic retry exhausted、`stock quant reserved quantity must equal assigned move-line quantity` 或使用者回報重複入帳 |
 | 0–1 分鐘 | 保存兩份請求，核對是否同 receiptId 卻異內容，或每次點擊都換 ID；409 衝突不可透過換 ID 自動重試 |
 | 1–3 分鐘 | 執行下列唯讀守恆 SQL；用原 receiptId 查 `stock_receipt_requests`。同外部單號下單重複以 orders unique 阻擋，不是重複履約證據 |
 | 3–5 分鐘 | 暫緩受影響貨主／庫位的命令；若只是暫時並行競爭，觀察既有有界 retry。若資料不一致，交 DBA／SA 保存交易與事件證據，禁止直接修改 reserved 或刪除 claim |
@@ -146,8 +146,8 @@ flowchart LR
 ```sql
 SELECT p.id, p.on_hand_quantity, p.reserved_quantity,
        COALESCE(SUM(CASE WHEN m.state = 'ASSIGNED' THEN l.quantity ELSE 0 END), 0) AS derived_reserved
-FROM stock_pools p
-LEFT JOIN stock_move_lines l ON l.stock_pool_id = p.id
+FROM stock_quants p
+LEFT JOIN stock_move_lines l ON l.stock_quant_id = p.id
 LEFT JOIN stock_moves m ON m.id = l.move_id
 GROUP BY p.id, p.on_hand_quantity, p.reserved_quantity
 HAVING p.reserved_quantity < 0

@@ -91,7 +91,7 @@ SELECT
 FROM e2e_sku_fixture
 ON CONFLICT (owner_id, sku_code) DO NOTHING;
 
-INSERT INTO stock_pools (
+INSERT INTO stock_quants (
     id,
     owner_id,
     location_id,
@@ -114,7 +114,7 @@ ON CONFLICT (owner_id, location_id, sku_code, in_date, expiry_date) DO NOTHING;
 
 -- UI FEFO：原批 2099-12-31 有 5；較早有效批 2 + 3；過期批 7。
 -- 下 4 件應取 2098-12-31 的兩批（2 + 2），不能取過期批或較晚批。
-INSERT INTO stock_pools (
+INSERT INTO stock_quants (
     id, owner_id, location_id, sku_code, in_date, expiry_date,
     on_hand_quantity, reserved_quantity)
 SELECT
@@ -185,7 +185,7 @@ CROSS JOIN LATERAL (VALUES
 ON CONFLICT (owner_id, sku_code) DO NOTHING;
 
 -- 目標範圍只有 2 件，其他範圍有 7 件；批次日期與 HTTP 收貨 builder 一致，補貨合併同一批。
-INSERT INTO stock_pools (id, owner_id, location_id, sku_code, in_date, expiry_date, on_hand_quantity, reserved_quantity)
+INSERT INTO stock_quants (id, owner_id, location_id, sku_code, in_date, expiry_date, on_hand_quantity, reserved_quantity)
 SELECT
     md5('karate-isolation-stock:' || stocks.owner_id::text || ':' || stocks.location_id::text || ':' || sku_code)::uuid,
     stocks.owner_id, stocks.location_id, sku_code, DATE '2026-08-24', DATE '2099-12-31', stocks.quantity, 0

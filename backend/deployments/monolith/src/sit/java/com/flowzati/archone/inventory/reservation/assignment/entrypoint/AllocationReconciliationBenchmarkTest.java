@@ -78,13 +78,13 @@ class AllocationReconciliationBenchmarkTest {
                 """);
         long assigned =
                 jdbc.queryForObject("SELECT count(*) FROM stock_operations WHERE state = 'ASSIGNED'", Long.class);
-        long reserved = jdbc.queryForObject("SELECT COALESCE(sum(reserved_quantity), 0) FROM stock_pools", Long.class);
+        long reserved = jdbc.queryForObject("SELECT COALESCE(sum(reserved_quantity), 0) FROM stock_quants", Long.class);
         long lines = jdbc.queryForObject("SELECT count(*) FROM stock_move_lines", Long.class);
         assertThat(attempts.failures).isZero();
         assertThat(reserved).isEqualTo(assigned);
         assertThat(lines).isEqualTo(assigned);
         assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM stock_pools WHERE reserved_quantity > on_hand_quantity", Long.class))
+                        "SELECT count(*) FROM stock_quants WHERE reserved_quantity > on_hand_quantity", Long.class))
                 .isZero();
         if (scenario.equals("SHORTAGE")) {
             assertThat(jdbc.queryForObject(
@@ -165,7 +165,7 @@ class AllocationReconciliationBenchmarkTest {
                 size / 2,
                 size);
         jdbc.update("""
-                INSERT INTO stock_pools
+                INSERT INTO stock_quants
                 (id, owner_id, location_id, sku_code, in_date, expiry_date, on_hand_quantity, reserved_quantity, version)
                 SELECT md5('quant' || i)::uuid, ?, ?, 'BENCH-' || lpad(i::text, 5, '0'),
                 DATE '2020-01-01', DATE '2099-12-31', ?, 0, 0 FROM generate_series(1, ?) i

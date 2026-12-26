@@ -343,7 +343,7 @@ function BatchTable({ batches }: { batches: readonly StockBatchView[] }) {
       </thead>
       <tbody>
         {batches.map((batch) => (
-          <tr key={batch.stockPoolId} className={batch.expired ? styles.expiredRow : undefined}>
+          <tr key={batch.stockQuantId} className={batch.expired ? styles.expiredRow : undefined}>
             <td className={styles.dateCell}>{batch.inDate}</td>
             <td className={styles.dateCell}>{batch.expiryDate}</td>
             <td className={styles.numberCell}>{batch.onHandQuantity}</td>

@@ -111,7 +111,7 @@ class StockOperationAssignmentCandidateStoreIntegrationTest {
                     assertThat(predecessor.stockOperationId()).isEqualTo(PREDECESSOR_ID);
                     assertThat(predecessor.sharedSkuCodes()).containsExactly("SKU-B");
                 });
-        assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM stock_pools", Integer.class))
+        assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM stock_quants", Integer.class))
                 .isZero();
     }
 
@@ -195,7 +195,7 @@ class StockOperationAssignmentCandidateStoreIntegrationTest {
                         .stockOperationId())
                 .isEqualTo(CANDIDATE_ID);
         // No stock exists: shortage must not allow the lower-ranked operation to bypass this predecessor.
-        assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM stock_pools", Integer.class))
+        assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM stock_quants", Integer.class))
                 .isZero();
         ownerAllocationPolicyStore.save(OrderFixtures.OWNER_ID, AllocationSequencePolicy.FIFO);
         assertThat(jdbcStockOperationAssignmentCandidateStoreAdapter
@@ -274,7 +274,7 @@ class StockOperationAssignmentCandidateStoreIntegrationTest {
     private void insertQuant(int seed, String skuCode) {
         jdbcTemplate.update(
                 """
-        INSERT INTO stock_pools
+        INSERT INTO stock_quants
             (id, owner_id, location_id, sku_code, in_date, expiry_date,
              on_hand_quantity, reserved_quantity, version)
         VALUES (?, ?, ?, ?, ?, ?, 10, 0, 0)

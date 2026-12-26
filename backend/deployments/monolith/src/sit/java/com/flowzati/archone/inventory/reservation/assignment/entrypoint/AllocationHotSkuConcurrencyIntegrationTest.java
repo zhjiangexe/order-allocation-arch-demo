@@ -279,7 +279,7 @@ class AllocationHotSkuConcurrencyIntegrationTest {
         // 衝突就分散了，競爭強度完全不同，而上面每一條斷言仍然會通過——那是最糟的失敗方式，
         // 因為測試是綠的，測到的東西卻不見了。
         Integer batchCount = jdbcTemplate.queryForObject(
-                "SELECT count(*) FROM stock_pools WHERE sku_code = ?", Integer.class, HOT_SKU);
+                "SELECT count(*) FROM stock_quants WHERE sku_code = ?", Integer.class, HOT_SKU);
         assertThat(batchCount)
                 .withFailMessage("熱點庫存必須只有一列，實際有 %d 列——競爭已被分散，這支測試不再測到" + "真實的樂觀鎖衝突", batchCount)
                 .isEqualTo(1);

@@ -69,7 +69,7 @@ public final class SitDatabase {
         "order_lines",
         "orders",
         // 庫存：在搬運與明細之後，因為兩者都指向它
-        "stock_pools",
+        "stock_quants",
         // 主檔
         "skus",
         "products",

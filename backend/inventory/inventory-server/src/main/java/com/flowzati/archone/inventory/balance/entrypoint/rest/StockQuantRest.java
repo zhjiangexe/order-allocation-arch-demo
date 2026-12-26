@@ -16,7 +16,7 @@ import org.springframework.web.bind.annotation.RestController;
  */
 @RestController
 // URL 是既有 HTTP contract；這次只把內部 domain model 從 pool 改為 quant。
-@RequestMapping("/stock-pool")
+@RequestMapping("/stock-quants")
 public class StockQuantRest {
 
     private final GetStockQuantUsecase getStockQuantUsecase;

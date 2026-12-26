@@ -55,7 +55,7 @@ class StockQuantSchemaIntegrationTest {
         @Test
         @DisplayName("庫存應持有位置而不是倉")
         void holdsALocationRatherThanAWarehouse() {
-            assertThat(columnNames("stock_pools"))
+            assertThat(columnNames("stock_quants"))
                     .contains("owner_id", "location_id", "sku_code", "in_date", "expiry_date")
                     .doesNotContain("facility_id");
         }
@@ -80,7 +80,7 @@ class StockQuantSchemaIntegrationTest {
 
             assertThatThrownBy(() -> insertPool(uuid(43), INTERNAL_LOCATION_ID, 5))
                     .isInstanceOf(DataIntegrityViolationException.class)
-                    .hasMessageContaining("uq_stock_pools_batch");
+                    .hasMessageContaining("uq_stock_quants_batch");
         }
     }
 
@@ -119,7 +119,7 @@ class StockQuantSchemaIntegrationTest {
             // 等值篩選在前、排序鍵其次、id 作為最後的 tie-breaker——這個結構的理由與位置無關，
             // 因此只有第二欄換名字。三層排序鍵不是裝飾：同效期不同日到貨很常見，少了 in_date
             // 與 id，配貨結果不可重現，防死鎖的寫入排序也失去依據。
-            assertThat(indexDefinitionOf("idx_stock_pools_fefo"))
+            assertThat(indexDefinitionOf("idx_stock_quants_fefo"))
                     .contains("owner_id", "location_id", "sku_code", "expiry_date", "in_date", "id")
                     .doesNotContain("facility_id");
         }
@@ -165,7 +165,7 @@ class StockQuantSchemaIntegrationTest {
 
     private void insertPool(UUID id, UUID locationId, int onHand) {
         jdbcTemplate.update(
-                "INSERT INTO stock_pools "
+                "INSERT INTO stock_quants "
                         + "(id, owner_id, location_id, sku_code, in_date, expiry_date, on_hand_quantity, "
                         + " reserved_quantity, version) VALUES (?, ?, ?, ?, ?, ?, ?, 0, 0)",
                 id,
@@ -178,7 +178,7 @@ class StockQuantSchemaIntegrationTest {
     }
 
     private int poolCount() {
-        Integer count = jdbcTemplate.queryForObject("SELECT count(*) FROM stock_pools", Integer.class);
+        Integer count = jdbcTemplate.queryForObject("SELECT count(*) FROM stock_quants", Integer.class);
         return count == null ? 0 : count;
     }
 

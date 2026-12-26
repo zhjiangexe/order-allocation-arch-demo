@@ -84,7 +84,7 @@ Feature: 下單前主檔與同步命令的邊界行為
 
     # 從庫存 read model 確認 retry 沒有造成重複入帳。
     Given url inventoryUrl
-    And path 'stock-pool'
+    And path 'stock-quants'
     And param ownerId = ownerId
     And param locationId = locationId
     When method get

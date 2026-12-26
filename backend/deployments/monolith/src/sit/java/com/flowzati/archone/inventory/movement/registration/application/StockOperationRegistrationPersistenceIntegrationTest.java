@@ -242,7 +242,7 @@ class StockMovementRegistrationPersistenceIntegrationTest {
     void rollsBackRegistrationAndAssignmentWithoutAnOuterTransaction() {
         for (String sku : new String[] {"SKU-A", "SKU-B"}) {
             jdbcTemplate.update("""
-                    INSERT INTO stock_pools
+                    INSERT INTO stock_quants
                         (id, owner_id, location_id, sku_code, in_date, expiry_date,
                          on_hand_quantity, reserved_quantity, version)
                     VALUES (?, ?, ?, ?, DATE '2026-01-01', DATE '2026-12-31', 10, 0, 0)
@@ -268,7 +268,7 @@ class StockMovementRegistrationPersistenceIntegrationTest {
                     .isZero();
             assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM stock_move_lines", Long.class))
                     .isZero();
-            assertThat(jdbcTemplate.queryForObject("SELECT SUM(reserved_quantity) FROM stock_pools", Long.class))
+            assertThat(jdbcTemplate.queryForObject("SELECT SUM(reserved_quantity) FROM stock_quants", Long.class))
                     .isZero();
             assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM event_outbox", Long.class))
                     .isZero();
@@ -281,7 +281,7 @@ class StockMovementRegistrationPersistenceIntegrationTest {
                     .isEqualTo(2);
             assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM stock_move_lines", Long.class))
                     .isEqualTo(2);
-            assertThat(jdbcTemplate.queryForObject("SELECT SUM(reserved_quantity) FROM stock_pools", Long.class))
+            assertThat(jdbcTemplate.queryForObject("SELECT SUM(reserved_quantity) FROM stock_quants", Long.class))
                     .isEqualTo(5);
         } finally {
             SitDatabase.clear(jdbcTemplate);
@@ -323,7 +323,7 @@ class StockMovementRegistrationPersistenceIntegrationTest {
         for (String sku : java.util.List.of("SKU-A", "SKU-B")) {
             jdbcTemplate.update(
                     """
-                INSERT INTO stock_pools (id, owner_id, location_id, sku_code, in_date, expiry_date, on_hand_quantity, reserved_quantity, version)
+                INSERT INTO stock_quants (id, owner_id, location_id, sku_code, in_date, expiry_date, on_hand_quantity, reserved_quantity, version)
                 VALUES (?, ?, ?, ?, ?, ?, 10, 0, 0)
                 """,
                     UUID.randomUUID(),
@@ -339,7 +339,7 @@ class StockMovementRegistrationPersistenceIntegrationTest {
         allocateOrder.execute(new AllocateOrderCommand(ORDER_ID));
         entityManager.flush();
         assertThat(jdbcTemplate.queryForObject(
-                        "SELECT SUM(reserved_quantity) FROM stock_pools WHERE owner_id = ?",
+                        "SELECT SUM(reserved_quantity) FROM stock_quants WHERE owner_id = ?",
                         Integer.class,
                         OrderFixtures.OWNER_ID))
                 .isEqualTo(5);

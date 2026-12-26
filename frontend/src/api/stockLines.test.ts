@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { Catalog } from './catalog';
 import { facilityStockLines } from './stockLines';
-import type { StockBatchView, StockPoolView } from './types';
+import type { StockBatchView, StockQuantView } from './types';
 
 const OWNER_ID = '00000000-0000-0000-0000-000000000001';
 const FACILITY_ID = '00000000-0000-0000-0000-000000000011';
@@ -68,7 +68,7 @@ let nextId = 0;
 function batch(overrides: Partial<StockBatchView>): StockBatchView {
   nextId += 1;
   return {
-    stockPoolId: `pool-${nextId}`,
+    stockQuantId: `pool-${nextId}`,
     inDate: '2026-01-05',
     expiryDate: '2026-12-31',
     onHandQuantity: 0,
@@ -79,7 +79,7 @@ function batch(overrides: Partial<StockBatchView>): StockBatchView {
   };
 }
 
-function held(skus: StockPoolView['skus']): StockPoolView {
+function held(skus: StockQuantView['skus']): StockQuantView {
   return { skus };
 }
 

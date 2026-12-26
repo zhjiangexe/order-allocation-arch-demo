@@ -16,7 +16,7 @@ flowchart TD
 | --- | --- |
 | [Logistics Data｜主檔](#logistics-data) | [owners](#owners)、[products](#products)、[skus](#skus)、[facilities](#facilities)、[owner_facilities](#owner_facilities) |
 | [Ordering｜訂單](#ordering) | [orders](#orders)、[order_lines](#order_lines) |
-| [Inventory｜庫位、庫存與移動](#inventory) | [stock_locations](#stock_locations)、[stock_pools](#stock_pools)、[owner_allocation_policies](#owner_allocation_policies)、[stock_operation_types](#stock_operation_types)、[stock_operations](#stock_operations)、[stock_moves](#stock_moves)、[stock_move_lines](#stock_move_lines)、[stock_operation_cancellations](#stock_operation_cancellations)、[stock_receipt_requests](#stock_receipt_requests) |
+| [Inventory｜庫位、庫存與移動](#inventory) | [stock_locations](#stock_locations)、[stock_quants](#stock_quants)、[owner_allocation_policies](#owner_allocation_policies)、[stock_operation_types](#stock_operation_types)、[stock_operations](#stock_operations)、[stock_moves](#stock_moves)、[stock_move_lines](#stock_move_lines)、[stock_operation_cancellations](#stock_operation_cancellations)、[stock_receipt_requests](#stock_receipt_requests) |
 | [WMS｜倉內作業](#wms) | [wms_shipments](#wms_shipments)、[wms_shipment_lines](#wms_shipment_lines)、[wms_waves](#wms_waves)、[wms_wave_assignments](#wms_wave_assignments)、[wms_picking_works](#wms_picking_works)、[wms_pick_tasks](#wms_pick_tasks)、[wms_dispatches](#wms_dispatches) |
 | [Inbound｜入庫](#inbound) | [inbound_orders](#inbound_orders)、[inbound_order_lines](#inbound_order_lines)、[inbound_arrivals](#inbound_arrivals)、[inbound_arrival_lines](#inbound_arrival_lines)、[inbound_putaways](#inbound_putaways)、[inbound_quantity_adjustments](#inbound_quantity_adjustments) |
 | [Fulfillment｜取消協調](#fulfillment) | [cancellation_processes](#cancellation_processes) |
@@ -201,34 +201,34 @@ flowchart TD
 | `uq_stock_locations_id_usage` | `UNIQUE (id, usage)` |
 | `fk_stock_locations_facility` | `FOREIGN KEY (facility_id) REFERENCES facilities(id)` |
 
-<a id="stock_pools"></a>
+<a id="stock_quants"></a>
 
-### 3-2 庫存批次 `stock_pools`
+### 3-2 庫存批次 `stock_quants`
 
 | 欄位 | 中文說明 | PostgreSQL 型別 | PK／FK | 允許 NULL | DEFAULT | Unique／Check／FK 約束 |
 | --- | --- | --- | --- | --- | --- | --- |
-| `id` | 庫存批次的唯一識別碼。 | `UUID` | PK | 否 | `無` | `stock_pools_pkey` |
-| `owner_id` | 貨主識別碼，用於區分資料與庫存歸屬。 | `UUID` | FK（複合） | 否 | `無` | `uq_stock_pools_batch`<br>`fk_stock_pools_sku` |
-| `location_id` | 庫位識別碼，指定實體庫存所在位置。 | `UUID` | FK（複合） | 否 | `無` | `uq_stock_pools_batch`<br>`fk_stock_pools_internal_location` |
-| `sku_code` | 貨主範圍內的商品規格代碼，用於配貨與庫存識別。 | `VARCHAR(64)` | FK（複合） | 否 | `無` | `uq_stock_pools_batch`<br>`fk_stock_pools_sku` |
-| `in_date` | 庫存入庫日期，參與批次識別與同效期排序。 | `DATE` | — | 否 | `無` | `uq_stock_pools_batch` |
-| `expiry_date` | 批次有效期限；配貨時排除已過期批次。 | `DATE` | — | 否 | `無` | `uq_stock_pools_batch` |
-| `location_usage` | 庫存批次的庫位用途，固定為 INTERNAL。 | `VARCHAR(32)` | FK（複合） | 否 | `'INTERNAL'::VARCHAR` | `ck_stock_pools_location_usage_internal`<br>`fk_stock_pools_internal_location` |
-| `on_hand_quantity` | 目前在手數量，包含已預留但尚未出庫的數量。 | `INTEGER` | — | 否 | `無` | `ck_stock_pools_on_hand_non_negative`<br>`ck_stock_pools_reserved_not_above_on_hand` |
-| `reserved_quantity` | 已配置給出庫需求、尚未實際扣帳的預留數量。 | `INTEGER` | — | 否 | `0` | `ck_stock_pools_reserved_non_negative`<br>`ck_stock_pools_reserved_not_above_on_hand` |
+| `id` | 庫存批次的唯一識別碼。 | `UUID` | PK | 否 | `無` | `stock_quants_pkey` |
+| `owner_id` | 貨主識別碼，用於區分資料與庫存歸屬。 | `UUID` | FK（複合） | 否 | `無` | `uq_stock_quants_batch`<br>`fk_stock_quants_sku` |
+| `location_id` | 庫位識別碼，指定實體庫存所在位置。 | `UUID` | FK（複合） | 否 | `無` | `uq_stock_quants_batch`<br>`fk_stock_quants_internal_location` |
+| `sku_code` | 貨主範圍內的商品規格代碼，用於配貨與庫存識別。 | `VARCHAR(64)` | FK（複合） | 否 | `無` | `uq_stock_quants_batch`<br>`fk_stock_quants_sku` |
+| `in_date` | 庫存入庫日期，參與批次識別與同效期排序。 | `DATE` | — | 否 | `無` | `uq_stock_quants_batch` |
+| `expiry_date` | 批次有效期限；配貨時排除已過期批次。 | `DATE` | — | 否 | `無` | `uq_stock_quants_batch` |
+| `location_usage` | 庫存批次的庫位用途，固定為 INTERNAL。 | `VARCHAR(32)` | FK（複合） | 否 | `'INTERNAL'::VARCHAR` | `ck_stock_quants_location_usage_internal`<br>`fk_stock_quants_internal_location` |
+| `on_hand_quantity` | 目前在手數量，包含已預留但尚未出庫的數量。 | `INTEGER` | — | 否 | `無` | `ck_stock_quants_on_hand_non_negative`<br>`ck_stock_quants_reserved_not_above_on_hand` |
+| `reserved_quantity` | 已配置給出庫需求、尚未實際扣帳的預留數量。 | `INTEGER` | — | 否 | `0` | `ck_stock_quants_reserved_non_negative`<br>`ck_stock_quants_reserved_not_above_on_hand` |
 | `version` | 樂觀鎖版本號，用於偵測並行更新衝突。 | `BIGINT` | — | 否 | `0` | — |
 | `updated_at` | 此筆資料最後更新時間。 | `TIMESTAMPTZ` | — | 否 | `CURRENT_TIMESTAMP` | — |
 
 | 約束 | 精確定義 |
 | --- | --- |
-| `ck_stock_pools_location_usage_internal` | `CHECK (location_usage = 'INTERNAL')` |
-| `ck_stock_pools_on_hand_non_negative` | `CHECK (on_hand_quantity >= 0)` |
-| `ck_stock_pools_reserved_non_negative` | `CHECK (reserved_quantity >= 0)` |
-| `ck_stock_pools_reserved_not_above_on_hand` | `CHECK (reserved_quantity <= on_hand_quantity)` |
-| `stock_pools_pkey` | `PRIMARY KEY (id)` |
-| `uq_stock_pools_batch` | `UNIQUE (owner_id, location_id, sku_code, in_date, expiry_date)` |
-| `fk_stock_pools_internal_location` | `FOREIGN KEY (location_id, location_usage) REFERENCES stock_locations(id, usage)` |
-| `fk_stock_pools_sku` | `FOREIGN KEY (owner_id, sku_code) REFERENCES skus(owner_id, sku_code)` |
+| `ck_stock_quants_location_usage_internal` | `CHECK (location_usage = 'INTERNAL')` |
+| `ck_stock_quants_on_hand_non_negative` | `CHECK (on_hand_quantity >= 0)` |
+| `ck_stock_quants_reserved_non_negative` | `CHECK (reserved_quantity >= 0)` |
+| `ck_stock_quants_reserved_not_above_on_hand` | `CHECK (reserved_quantity <= on_hand_quantity)` |
+| `stock_quants_pkey` | `PRIMARY KEY (id)` |
+| `uq_stock_quants_batch` | `UNIQUE (owner_id, location_id, sku_code, in_date, expiry_date)` |
+| `fk_stock_quants_internal_location` | `FOREIGN KEY (location_id, location_usage) REFERENCES stock_locations(id, usage)` |
+| `fk_stock_quants_sku` | `FOREIGN KEY (owner_id, sku_code) REFERENCES skus(owner_id, sku_code)` |
 
 <a id="owner_allocation_policies"></a>
 
@@ -341,17 +341,17 @@ flowchart TD
 | 欄位 | 中文說明 | PostgreSQL 型別 | PK／FK | 允許 NULL | DEFAULT | Unique／Check／FK 約束 |
 | --- | --- | --- | --- | --- | --- | --- |
 | `id` | 庫存批次配置明細的唯一識別碼。 | `UUID` | PK | 否 | `無` | `stock_move_lines_pkey` |
-| `move_id` | 庫存移動需求識別碼。 | `UUID` | FK | 否 | `無` | `uq_stock_move_lines_move_pool`<br>`fk_stock_move_lines_move` |
-| `stock_pool_id` | 被配置的庫存批次識別碼。 | `UUID` | FK | 否 | `無` | `uq_stock_move_lines_move_pool`<br>`fk_stock_move_lines_stock_pool` |
+| `move_id` | 庫存移動需求識別碼。 | `UUID` | FK | 否 | `無` | `uq_stock_move_lines_move_quant`<br>`fk_stock_move_lines_move` |
+| `stock_quant_id` | 被配置的庫存批次識別碼。 | `UUID` | FK | 否 | `無` | `uq_stock_move_lines_move_quant`<br>`fk_stock_move_lines_stock_quant` |
 | `quantity` | 此移動需求分配至指定庫存批次的數量。 | `INTEGER` | — | 否 | `無` | `ck_stock_move_lines_quantity_positive` |
 
 | 約束 | 精確定義 |
 | --- | --- |
 | `ck_stock_move_lines_quantity_positive` | `CHECK (quantity > 0)` |
 | `stock_move_lines_pkey` | `PRIMARY KEY (id)` |
-| `uq_stock_move_lines_move_pool` | `UNIQUE (move_id, stock_pool_id)` |
+| `uq_stock_move_lines_move_quant` | `UNIQUE (move_id, stock_quant_id)` |
 | `fk_stock_move_lines_move` | `FOREIGN KEY (move_id) REFERENCES stock_moves(id)` |
-| `fk_stock_move_lines_stock_pool` | `FOREIGN KEY (stock_pool_id) REFERENCES stock_pools(id)` |
+| `fk_stock_move_lines_stock_quant` | `FOREIGN KEY (stock_quant_id) REFERENCES stock_quants(id)` |
 
 <a id="stock_operation_cancellations"></a>
 

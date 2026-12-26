@@ -41,7 +41,7 @@ public class StockOperationViewStoreAdapter implements StockOperationViewStore {
              move.created_at,
              move.assigned_at,
              line.id AS move_line_id,
-             line.stock_pool_id AS stock_quant_id,
+             line.stock_quant_id,
              line.quantity AS reserved_quantity,
              quant.location_id AS quant_location_id,
              quant.sku_code AS quant_sku_code,
@@ -50,8 +50,8 @@ public class StockOperationViewStoreAdapter implements StockOperationViewStore {
         FROM selected_operation operation
         JOIN stock_moves move ON move.stock_operation_id = operation.id
         LEFT JOIN stock_move_lines line ON line.move_id = move.id
-        LEFT JOIN stock_pools quant ON quant.id = line.stock_pool_id
-       ORDER BY operation.enqueued_at, operation.id, move.line_sequence, move.id, line.stock_pool_id, line.id
+        LEFT JOIN stock_quants quant ON quant.id = line.stock_quant_id
+       ORDER BY operation.enqueued_at, operation.id, move.line_sequence, move.id, line.stock_quant_id, line.id
       """;
 
     private final JdbcClient jdbcClient;

@@ -11,8 +11,7 @@ import java.util.UUID;
  * 某組庫存身分維度下的一筆物化餘額，對應 Odoo 的 {@code stock.quant}。
  *
  * <p>{@code quant} 不是批號，也不是一個 SKU 的總池；它代表某貨主在某庫位、某日到貨、某效期
- * 下的那一列數量。資料表暫時保留 {@code stock_pools}，只為避免這次內部 ubiquitous language
- * 重命名同時造成 schema migration；domain model 不再沿用容易誤解的 {@code pool}。
+ * 下的那一列數量。
  *
  * <p>身分是五個維度的組合：貨主、庫位、SKU、入庫日、效期。少任何一個都會讓不可互換的貨被
  * 合併——兩個貨主的同碼 SKU 不可互相調用、不同庫位的貨不是同一批、不同效期的貨可出貨期限

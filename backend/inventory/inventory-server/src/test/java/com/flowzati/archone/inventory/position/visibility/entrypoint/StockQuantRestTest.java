@@ -47,7 +47,7 @@ class StockQuantRestTest {
     private static final ZoneId BUSINESS_ZONE = ZoneId.of("Asia/Taipei");
 
     private static final String QUERY =
-            "/stock-pool?ownerId=" + StockFixtures.OWNER_ID + "&locationId=" + StockFixtures.LOCATION_ID;
+            "/stock-quants?ownerId=" + StockFixtures.OWNER_ID + "&locationId=" + StockFixtures.LOCATION_ID;
 
     /**
      * 時刻取營運時區當天的零點。刻意不用 UTC 零點——那個瞬間在台北已經是早上八點，兩者剛好
@@ -114,9 +114,7 @@ class StockQuantRestTest {
         response.bodyJson()
                 .extractingPath("$.skus[0].batches[0].availableToPromise")
                 .isEqualTo(50);
-        // Java domain 已改稱 quant，但 v1 HTTP payload 暫時保留既有欄位，避免純內部改名破壞呼叫端。
-        response.bodyJson().extractingPath("$.skus[0].batches[0].stockPoolId").isNotNull();
-        response.bodyJson().doesNotHavePath("$.skus[0].batches[0].stockQuantId");
+        response.bodyJson().extractingPath("$.skus[0].batches[0].stockQuantId").isNotNull();
         // 同效期的兩批以入庫日分先後，回應保持那個順序。
         response.bodyJson().extractingPath("$.skus[0].batches[1].inDate").isEqualTo("2026-01-05");
         response.bodyJson().extractingPath("$.skus[0].batches[2].inDate").isEqualTo("2026-02-05");
@@ -197,14 +195,14 @@ class StockQuantRestTest {
     @Test
     @DisplayName("沒帶 ownerId 時應回 400——SKU 代碼跨貨主撞號，只憑倉問不出答案")
     void shouldRejectAQueryWithoutAnOwner() {
-        assertThat(mvc.get().uri("/stock-pool?locationId=" + StockFixtures.LOCATION_ID))
+        assertThat(mvc.get().uri("/stock-quants?locationId=" + StockFixtures.LOCATION_ID))
                 .hasStatus(400);
     }
 
     @Test
     @DisplayName("沒帶 locationId 時應回 400——多庫位設施必須指定實際庫存端點")
     void shouldRejectAQueryWithoutALocation() {
-        assertThat(mvc.get().uri("/stock-pool?ownerId=" + StockFixtures.OWNER_ID))
+        assertThat(mvc.get().uri("/stock-quants?ownerId=" + StockFixtures.OWNER_ID))
                 .hasStatus(400);
     }
 

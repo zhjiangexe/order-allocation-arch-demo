@@ -131,10 +131,10 @@ class AllocationConcurrencyEndToEndIntegrationTest {
                                    SELECT SUM(move_line.quantity)
                                      FROM stock_move_lines move_line
                                      JOIN stock_moves move ON move.id = move_line.move_id
-                                    WHERE move_line.stock_pool_id = ?
+                                    WHERE move_line.stock_quant_id = ?
                                       AND move.state = 'ASSIGNED'
                                ), 0)
-                          FROM stock_pools
+                          FROM stock_quants
                          WHERE id = ?
                         """, Integer.class, stockQuantId, stockQuantId))
                 .isZero();

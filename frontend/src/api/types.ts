@@ -123,7 +123,7 @@ export interface PlaceOrderCommand {
  * 等出貨）。後端曾經有一個 `unsellableReason`，但它永遠只會是 `null` 或 `"EXPIRED"`。
  */
 export interface StockBatchView {
-  stockPoolId: string;
+  stockQuantId: string;
   /** ISO 日期（`2026-01-05`）。同效期時它決定 FEFO 的先後。 */
   inDate: string;
   expiryDate: string;
@@ -150,7 +150,7 @@ export interface SkuStockView {
  *
  * 這個倉一批都沒有時 `skus` 是空陣列，不是 404——「什麼都沒放」是正常答案。
  */
-export interface StockPoolView {
+export interface StockQuantView {
   skus: SkuStockView[];
 }
 
@@ -162,7 +162,7 @@ export interface StockPoolView {
  * 庫存批的五個身分維度（貨主、庫位、SKU、入庫日、效期）都是必填；facilityId 另負責作業
  * 類型與庫位歸屬驗證。後端缺任一個回 `400`。
  *
- * 庫存查詢**現在也需要貨主**——`stock_pools` 已按貨主分開，兩個貨主的同碼 SKU 是不同的貨。
+ * 庫存查詢**現在也需要貨主**——`stock_quants` 已按貨主分開，兩個貨主的同碼 SKU 是不同的貨。
  */
 export interface ConfirmStockReceiptRequest {
   receiptId: string;
@@ -176,7 +176,7 @@ export interface ConfirmStockReceiptRequest {
   quantity: number;
 }
 
-/** HTTP 成功時，收貨 movement 與 StockPool 已在同一交易完成。 */
+/** HTTP 成功時，收貨 movement 與 StockQuant 已在同一交易完成。 */
 export interface StockReceiptConfirmed {
   receiptId: string;
   sku: string;

@@ -98,7 +98,7 @@ class StockQuantPersistenceIntegrationTest {
 
     @BeforeEach
     void seedCatalog() {
-        // stock_pools 的 (owner_id, sku_code) 有外鍵指向 skus，所以主檔要先存在。
+        // stock_quants 的 (owner_id, sku_code) 有外鍵指向 skus，所以主檔要先存在。
         OrderFixtures.seedCatalog(jdbcTemplate, OrderFixtures.OWNER_ID, SKU, "SKU-2");
     }
 
@@ -237,7 +237,7 @@ class StockQuantPersistenceIntegrationTest {
                 "\n",
                 jdbcTemplate.queryForList(
                         """
-        EXPLAIN SELECT * FROM stock_pools
+        EXPLAIN SELECT * FROM stock_quants
         WHERE owner_id = ? AND location_id = ? AND sku_code = ? AND expiry_date >= ?
           AND on_hand_quantity > reserved_quantity
         ORDER BY expiry_date, in_date, id
@@ -248,7 +248,7 @@ class StockQuantPersistenceIntegrationTest {
                         SKU,
                         Date.valueOf(TODAY)));
 
-        assertThat(plan).contains("idx_stock_pools_fefo");
+        assertThat(plan).contains("idx_stock_quants_fefo");
         // 出現 Sort 就代表索引的欄位順序與 ORDER BY 不一致，資料庫得把結果再排一次。
         assertThat(plan).doesNotContain("Sort");
     }
@@ -285,7 +285,7 @@ class StockQuantPersistenceIntegrationTest {
 
         // 模擬另一個 transaction 已先更新同一筆並遞增 version。
         jdbcTemplate.update("""
-        UPDATE stock_pools
+        UPDATE stock_quants
         SET on_hand_quantity = 11,
             version = version + 1
         WHERE id = ?
@@ -316,7 +316,7 @@ class StockQuantPersistenceIntegrationTest {
                         0))
                 .isInstanceOf(DataIntegrityViolationException.class)
                 .rootCause()
-                .hasMessageContaining("uq_stock_pools_batch");
+                .hasMessageContaining("uq_stock_quants_batch");
     }
 
     @ParameterizedTest(name = "[{index}] 只差 {0}")
@@ -354,7 +354,7 @@ class StockQuantPersistenceIntegrationTest {
                         0))
                 .isInstanceOf(DataIntegrityViolationException.class)
                 .rootCause()
-                .hasMessageContaining("fk_stock_pools_sku");
+                .hasMessageContaining("fk_stock_quants_sku");
     }
 
     @Test
@@ -387,9 +387,9 @@ class StockQuantPersistenceIntegrationTest {
 
     static Stream<Arguments> invalidDatabaseQuantities() {
         return Stream.of(
-                Arguments.of(-1, 0, "ck_stock_pools_on_hand_non_negative"),
-                Arguments.of(1, -1, "ck_stock_pools_reserved_non_negative"),
-                Arguments.of(1, 2, "ck_stock_pools_reserved_not_above_on_hand"));
+                Arguments.of(-1, 0, "ck_stock_quants_on_hand_non_negative"),
+                Arguments.of(1, -1, "ck_stock_quants_reserved_non_negative"),
+                Arguments.of(1, 2, "ck_stock_quants_reserved_not_above_on_hand"));
     }
 
     private List<StockQuantSupply> allocatable() {
@@ -449,7 +449,7 @@ class StockQuantPersistenceIntegrationTest {
         return saved;
     }
 
-    /** {@code stock_pools.location_id} 外鍵指向 {@code stock_locations}，所以位置要先存在。 */
+    /** {@code stock_quants.location_id} 外鍵指向 {@code stock_locations}，所以位置要先存在。 */
     /** 建倉，順帶建它的內部位置——庫存掛在位置上，少了它外鍵過不了。 */
     private void insertNode(UUID facilityId, String code, String name) {
         jdbcTemplate.update("""
@@ -465,7 +465,7 @@ class StockQuantPersistenceIntegrationTest {
     }
 
     private void setOldUpdatedAt(UUID id) {
-        jdbcTemplate.update("UPDATE stock_pools SET updated_at = ? WHERE id = ?", Timestamp.from(OLD_UPDATED_AT), id);
+        jdbcTemplate.update("UPDATE stock_quants SET updated_at = ? WHERE id = ?", Timestamp.from(OLD_UPDATED_AT), id);
         entityManager.clear();
     }
 
@@ -479,7 +479,7 @@ class StockQuantPersistenceIntegrationTest {
             int reservedQuantity) {
         jdbcTemplate.update(
                 """
-        INSERT INTO stock_pools (
+        INSERT INTO stock_quants (
             id, owner_id, location_id, sku_code, in_date, expiry_date,
             on_hand_quantity, reserved_quantity)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?)

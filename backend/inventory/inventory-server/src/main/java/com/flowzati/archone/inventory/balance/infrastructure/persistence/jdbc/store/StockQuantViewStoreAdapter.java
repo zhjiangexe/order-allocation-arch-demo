@@ -13,7 +13,7 @@ public class StockQuantViewStoreAdapter implements StockQuantViewStore {
 
     private static final String SQL = """
       SELECT id, sku_code, in_date, expiry_date, on_hand_quantity, reserved_quantity
-        FROM stock_pools
+        FROM stock_quants
        WHERE owner_id = ?
          AND location_id = ?
        ORDER BY sku_code, expiry_date, in_date, id

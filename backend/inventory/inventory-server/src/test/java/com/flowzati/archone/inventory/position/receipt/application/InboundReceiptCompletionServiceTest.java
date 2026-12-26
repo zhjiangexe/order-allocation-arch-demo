@@ -142,7 +142,7 @@ class InboundReceiptCompletionServiceTest {
 
         completer.complete(List.of(first, second), batch, now);
 
-        // 各開一列的話兩列的五維完全相同，接著撞 uq_stock_pools_batch——而那是在寫入時才炸，
+        // 各開一列的話兩列的五維完全相同，接著撞 uq_stock_quants_batch——而那是在寫入時才炸，
         // 訊息會進 DLT 而不是留下一個看得懂的錯。
         assertThat(savedPools()).hasSize(1);
         assertThat(savedPools().getFirst().getOnHandQuantity()).isEqualTo(15);

@@ -1,5 +1,5 @@
 import type { Catalog, CatalogSku } from './catalog';
-import type { StockBatchView, StockPoolView } from './types';
+import type { StockBatchView, StockQuantView } from './types';
 
 /**
  * 庫存頁的一列：一個規格在這個倉的全部庫存。
@@ -43,7 +43,7 @@ export interface StockLine {
 export function facilityStockLines(
   catalog: Catalog,
   ownerId: string,
-  stock: StockPoolView,
+  stock: StockQuantView,
 ): StockLine[] {
   const batchesBySku = new Map(stock.skus.map((entry) => [entry.sku, entry.batches]));
   const lines: StockLine[] = [];

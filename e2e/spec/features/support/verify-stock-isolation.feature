@@ -66,7 +66,7 @@ Feature: 同 SKU 的其他貨主或倉庫不得供應目標訂單
     And match response.stockOperation.moves == '#[1]'
     And match response.stockOperation.moves[0] contains { skuCode: '#(sku)', quantity: 9, state: 'DONE' }
     And match response.stockOperation.moves[0].batches == '#[1]'
-    And match response.stockOperation.moves[0].batches[0] contains { stockQuantId: '#(initialSupplyStock.skuStocks[0].batches[0].stockPoolId)', locationId: '#(supplyLocationId)', quantity: 9 }
+    And match response.stockOperation.moves[0].batches[0] contains { stockQuantId: '#(initialSupplyStock.skuStocks[0].batches[0].stockQuantId)', locationId: '#(supplyLocationId)', quantity: 9 }
     And match response.shipments == '#[1]'
     And match response.shipments[0].status == 'HANDED_OVER_TO_CARRIER'
     And match response.shipments[0].lines == '#[1]'
@@ -106,7 +106,7 @@ Feature: 同 SKU 的其他貨主或倉庫不得供應目標訂單
     And match response.stockOperation.moves == '#[1]'
     And match response.stockOperation.moves[0] contains { skuCode: '#(sku)', quantity: 4, state: 'DONE' }
     And match response.stockOperation.moves[0].batches == '#[1]'
-    And match response.stockOperation.moves[0].batches[0] contains { stockQuantId: '#(initialTargetStock.skuStocks[0].batches[0].stockPoolId)', locationId: '#(locationId)', quantity: 4 }
+    And match response.stockOperation.moves[0].batches[0] contains { stockQuantId: '#(initialTargetStock.skuStocks[0].batches[0].stockQuantId)', locationId: '#(locationId)', quantity: 4 }
     And match response.shipments == '#[1]'
     And match response.shipments[0].status == 'HANDED_OVER_TO_CARRIER'
     And match response.shipments[0].lines == '#[1]'
