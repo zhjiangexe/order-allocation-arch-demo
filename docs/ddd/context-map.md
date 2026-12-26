@@ -96,7 +96,7 @@ Shipment 或商品主檔生命週期。詳細規則見 [Inventory 架構](../arc
 | Control Tower | `Not started` | 初期為 read-only projection／工作入口 | 需要跨 context timeline、告警與人工工作清單；若開始擁有工作狀態，重開 OPEN-003 |
 | 3PL Billing | `Not started` | 獨立 bounded context；ERP 保留開票與總帳 | 第一個 billable activity／rate card 方案進入實作 |
 | Returns | `Not started` | 先為獨立 capability，必要時升格 bounded context | RMA、退款、換貨、整新、disposition 或逆向 SLA 形成獨立語言 |
-| Inbound | `Partial` | 已有規則、資料表與 API；上架後尚未增加庫存，不擁有庫存數量 | 進行中，見[入庫設計](../architecture/inbound.md) |
+| Inbound | `Partial` | 已有規則、資料表與 API；Events 模式上架後會增加庫存，Temporal 模式尚未接上；不擁有庫存數量 | 進行中，見[入庫設計](../architecture/inbound.md) |
 | Outbound | `Partial` | 由其餘 `wms` 改名；擁有 Shipment、Wave、Picking 與 Dispatch | 開始補完整出貨流程 |
 
 Inbound 與 Inventory 接通後，會新增兩個關係：

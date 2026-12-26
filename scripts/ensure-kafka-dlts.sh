@@ -8,7 +8,9 @@ kafka_topics=/opt/kafka/bin/kafka-topics.sh
 # Keep this list aligned with the destinations used by the application's Kafka consumers.
 for source in \
   ordering.order-events \
+  inbound.putaway-events \
   inventory.stock-events \
+  inventory.stock-receipt-events \
   promising.allocation-events \
   promising.fulfillment-handoffs \
   fulfillment.cancellation-requests \

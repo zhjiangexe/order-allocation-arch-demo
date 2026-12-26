@@ -1,6 +1,7 @@
 package com.flowzati.archone.inbound.entrypoint.rest;
 
 import com.flowzati.archone.foundation.access.CurrentUserAccess;
+import com.flowzati.archone.foundation.time.BusinessClock;
 import com.flowzati.archone.inbound.application.invocation.CancelInboundOrderCommand;
 import com.flowzati.archone.inbound.application.invocation.CloseReceivingCommand;
 import com.flowzati.archone.inbound.application.invocation.CreateInboundOrderCommand;
@@ -13,6 +14,7 @@ import com.flowzati.archone.inbound.application.usecase.CreateInboundOrderUsecas
 import com.flowzati.archone.inbound.application.usecase.GetInboundOrderUsecase;
 import com.flowzati.archone.inbound.application.usecase.ListRecentInboundOrdersUsecase;
 import com.flowzati.archone.inbound.application.usecase.UpdateInboundOrderNoteUsecase;
+import com.flowzati.archone.inbound.domain.aggregate.InboundOrder;
 import com.flowzati.archone.inbound.domain.valueobject.InboundOrderLine;
 import com.flowzati.archone.inbound.entrypoint.rest.request.CreateInboundOrderRequest;
 import com.flowzati.archone.inbound.entrypoint.rest.request.ReasonRequest;
@@ -45,6 +47,7 @@ public class InboundOrderRest {
     private final GetInboundOrderUsecase getInboundOrderUsecase;
     private final ListRecentInboundOrdersUsecase listRecentInboundOrdersUsecase;
     private final CurrentUserAccess currentUserAccess;
+    private final BusinessClock clock;
 
     public InboundOrderRest(
             CreateInboundOrderUsecase createInboundOrderUsecase,
@@ -53,7 +56,8 @@ public class InboundOrderRest {
             UpdateInboundOrderNoteUsecase updateInboundOrderNoteUsecase,
             GetInboundOrderUsecase getInboundOrderUsecase,
             ListRecentInboundOrdersUsecase listRecentInboundOrdersUsecase,
-            CurrentUserAccess currentUserAccess) {
+            CurrentUserAccess currentUserAccess,
+            BusinessClock clock) {
         this.createInboundOrderUsecase = createInboundOrderUsecase;
         this.cancelInboundOrderUsecase = cancelInboundOrderUsecase;
         this.closeReceivingUsecase = closeReceivingUsecase;
@@ -61,12 +65,13 @@ public class InboundOrderRest {
         this.getInboundOrderUsecase = getInboundOrderUsecase;
         this.listRecentInboundOrdersUsecase = listRecentInboundOrdersUsecase;
         this.currentUserAccess = currentUserAccess;
+        this.clock = clock;
     }
 
     @PostMapping
     public InboundOrderResponse create(@Valid @RequestBody CreateInboundOrderRequest request) {
         currentUserAccess.accessibleOwners().requireAccess(request.ownerId());
-        return InboundOrderResponse.from(createInboundOrderUsecase.create(new CreateInboundOrderCommand(
+        return respond(createInboundOrderUsecase.create(new CreateInboundOrderCommand(
                 request.inboundOrderId(),
                 request.ownerId(),
                 request.facilityId(),
@@ -94,27 +99,27 @@ public class InboundOrderRest {
                 externalOrderNo == null ? null : externalOrderNo.strip(),
                 limit);
         return listRecentInboundOrdersUsecase.list(query).stream()
-                .map(InboundOrderResponse::from)
+                .map(this::respond)
                 .toList();
     }
 
     @GetMapping("/{inboundOrderId}")
     public InboundOrderResponse get(@PathVariable(name = "inboundOrderId") UUID inboundOrderId) {
-        return InboundOrderResponse.from(getInboundOrderUsecase.get(
+        return respond(getInboundOrderUsecase.get(
                 new GetInboundOrderQuery(inboundOrderId, currentUserAccess.accessibleOwners())));
     }
 
     @PutMapping("/{inboundOrderId}/note")
     public InboundOrderResponse updateNote(
             @PathVariable(name = "inboundOrderId") UUID inboundOrderId, @Valid @RequestBody UpdateNoteRequest request) {
-        return InboundOrderResponse.from(updateInboundOrderNoteUsecase.update(new UpdateInboundOrderNoteCommand(
+        return respond(updateInboundOrderNoteUsecase.update(new UpdateInboundOrderNoteCommand(
                 inboundOrderId, currentUserAccess.accessibleOwners(), request.note())));
     }
 
     @PostMapping("/{inboundOrderId}/cancellation")
     public InboundOrderResponse cancel(
             @PathVariable(name = "inboundOrderId") UUID inboundOrderId, @Valid @RequestBody ReasonRequest request) {
-        return InboundOrderResponse.from(cancelInboundOrderUsecase.cancel(new CancelInboundOrderCommand(
+        return respond(cancelInboundOrderUsecase.cancel(new CancelInboundOrderCommand(
                 inboundOrderId,
                 currentUserAccess.accessibleOwners(),
                 currentUserAccess.userId().orElse(null),
@@ -124,10 +129,14 @@ public class InboundOrderRest {
     @PostMapping("/{inboundOrderId}/receiving-closure")
     public InboundOrderResponse closeReceiving(
             @PathVariable(name = "inboundOrderId") UUID inboundOrderId, @Valid @RequestBody ReasonRequest request) {
-        return InboundOrderResponse.from(closeReceivingUsecase.close(new CloseReceivingCommand(
+        return respond(closeReceivingUsecase.close(new CloseReceivingCommand(
                 inboundOrderId,
                 currentUserAccess.accessibleOwners(),
                 currentUserAccess.userId().orElse(null),
                 request.reason())));
+    }
+
+    private InboundOrderResponse respond(InboundOrder order) {
+        return InboundOrderResponse.from(order, clock.today());
     }
 }

@@ -3,8 +3,10 @@ package com.flowzati.archone.inbound.infrastructure.persistence.jpa.store;
 import com.flowzati.archone.foundation.access.AccessibleOwners;
 import com.flowzati.archone.inbound.application.store.InboundOrderStore;
 import com.flowzati.archone.inbound.domain.aggregate.InboundOrder;
+import com.flowzati.archone.inbound.domain.enums.PutawayStatus;
 import com.flowzati.archone.inbound.infrastructure.persistence.jpa.mapper.InboundOrderMapper;
 import com.flowzati.archone.inbound.infrastructure.persistence.jpa.repository.JpaInboundOrderRepository;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -46,6 +48,16 @@ public class InboundOrderStoreAdapter implements InboundOrderStore {
     @Override
     public boolean existsPutaway(UUID putawayId) {
         return repository.existsPutaway(putawayId);
+    }
+
+    @Override
+    public Optional<UUID> findIdByPutawayId(UUID putawayId) {
+        return repository.findIdByPutawayId(putawayId);
+    }
+
+    @Override
+    public List<UUID> findPutawayIdsUpdatingStockSince(Instant startedAtOrBefore) {
+        return repository.findPutawayIds(PutawayStatus.STOCK_UPDATING, startedAtOrBefore);
     }
 
     @Override

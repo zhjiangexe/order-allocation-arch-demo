@@ -129,7 +129,7 @@ class InboundOrderApiIntegrationTest {
         JsonNode second = saved.get("arrivals").get(1);
         assertThat(second.get("sequence").asInt()).isEqualTo(2);
         assertThat(second.get("putawayClosed").get("reason").asString()).isEqualTo("搬運破損 5 箱");
-        // 這一步只記錄上架；庫存由 inventory 在下一步增加。
+        // 上架只記錄並發布；庫存由 inventory 收到後增加。
         assertThat(count("stock_quants")).isZero();
     }
 
@@ -255,6 +255,25 @@ class InboundOrderApiIntegrationTest {
     }
 
     @Test
+    @DisplayName("過了預定到倉日標示逾期，仍可到倉；重試不存在的上架紀錄時回報找不到")
+    void reportsOverdueOrdersAndUnknownPutaways() {
+        UUID order = IdGenerator.nextId();
+        String overdue = body(order, OWNER_A, "PO-1", false).replace("2026-12-26", "2026-08-26");
+        assertThat(field(post(warehouse, "/inbound-orders", overdue), "overdue"))
+                .isEqualTo("true");
+
+        UUID truck = IdGenerator.nextId();
+        assertThat(field(arrive(order, truck), "overdue")).isEqualTo("false");
+
+        ResponseEntity<String> unknown = post(
+                warehouse,
+                arrivals(order) + "/" + truck + "/putaways/" + IdGenerator.nextId() + "/stock-update-retry",
+                null);
+        assertThat(status(unknown)).isEqualTo(404);
+        assertThat(field(unknown, "code")).isEqualTo("INBOUND_PUTAWAY_NOT_FOUND");
+    }
+
+    @Test
     @DisplayName("沒填必要欄位時指出是哪個欄位")
     void reportsInvalidFields() {
         UUID order = create(warehouse, OWNER_A, "PO-1");
@@ -326,7 +345,8 @@ class InboundOrderApiIntegrationTest {
                 arrival + "/inspection",
                 arrival + "/quantity-adjustments",
                 arrival + "/putaways",
-                arrival + "/putaway-closure")) {
+                arrival + "/putaway-closure",
+                arrival + "/putaways/" + IdGenerator.nextId() + "/stock-update-retry")) {
             statuses.add(status(post(accessToken, path, "{}")));
         }
         statuses.add(status(exchange(HttpMethod.PUT, accessToken, "/inbound-orders/" + order + "/note", "{}")));

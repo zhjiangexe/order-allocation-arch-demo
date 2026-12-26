@@ -21,6 +21,7 @@ function fn() {
     orderingUrl: System.getenv('E2E_ORDERING_URL') || baseUrl,
     inventoryUrl: System.getenv('E2E_INVENTORY_URL') || baseUrl,
     fulfillmentUrl: System.getenv('E2E_FULFILLMENT_URL') || baseUrl,
+    inboundUrl: System.getenv('E2E_INBOUND_URL') || baseUrl,
     logisticsDataUrl: System.getenv('E2E_LOGISTICS_DATA_URL') || baseUrl,
     connectUrl: connectUrl,
     connectorName: connectorName,

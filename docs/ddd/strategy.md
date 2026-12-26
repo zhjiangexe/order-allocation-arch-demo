@@ -17,7 +17,7 @@ Archone 現階段不是 OMS／DOM（B）。它不主動選倉、跨倉拆單、�
 
 - Ordering：訂單建立、配貨結果、履約完成與取消生命週期。
 - Inventory：owner 隔離的 stock position、movement、allocation、reservation 與 location。
-- Inbound：入庫單、分車到倉、驗收與分批上架的規則與 API；上架後尚未增加庫存，也沒有畫面。
+- Inbound：入庫單、分車到倉、驗收與分批上架的規則與 API；Events 模式上架後會增加庫存，Temporal 模式尚未接上，也沒有畫面。
 - WMS：Shipment、Wave、Picking 與 Dispatch 的基礎流程。
 - Logistics Data：Owner、Product、SKU 與 Facility 等物流參考資料。
 - Fulfillment coordination：Events／Temporal 兩種互斥 driver，共用相同 bounded-context use case。
@@ -30,7 +30,7 @@ Archone 現階段不是 OMS／DOM（B）。它不主動選倉、跨倉拆單、�
 | 順序 | 能力 | 狀態 |
 | --- | --- | --- |
 | 1 | 登入與貨主權限 | Monolith 已完成 |
-| 2 | 入庫：預告、到倉、驗收、上架 | 規則與 API 已完成，尚未增加庫存；見[設計](../architecture/inbound.md) |
+| 2 | 入庫：預告、到倉、驗收、上架 | Events 模式已完成，尚缺 Temporal 模式與畫面；見[設計](../architecture/inbound.md) |
 | 3 | 出貨：合批、揀貨、包裝、交運 | 已有基礎流程，待補完整；配貨拆成兩步：收單時只保留數量，準備揀貨時才指定批次與儲位 |
 | 4 | 計費 | 尚未開始 |
 | 之後 | 盤點、移庫、退貨、時效、通知中心 | 尚未開始 |

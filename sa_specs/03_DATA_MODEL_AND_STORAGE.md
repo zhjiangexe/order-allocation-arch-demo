@@ -119,7 +119,7 @@ erDiagram
 | --- | --- |
 | 實體外鍵 | assignments、works、tasks、dispatches 有 WMS 內部 FK；`wms_shipments.wave_id` 本身未定義 FK |
 | WMS 與 Inventory | Shipment 保存 move／order line correlation，實際庫存餘額由 Inventory 管理 |
-| Inbound 模型 | `inbound_*` 由 `inbound` 模組負責，記錄到倉、驗收與上架，尚未增加庫存；`POST /stock-receipts` 仍是直接增加庫存的收貨流程 |
+| Inbound 模型 | `inbound_*` 由 `inbound` 模組負責，記錄到倉、驗收與上架；Events 模式在上架後由 Inventory 增加庫存，Temporal 模式尚未接上；`POST /stock-receipts` 仍是直接增加庫存的收貨流程 |
 
 ## 2 資料責任與命名對照
 
@@ -193,6 +193,7 @@ View 的逐欄型別與來源見 [資料字典：stock_order_movement_sources](0
 | `CREATE INDEX idx_inbound_orders_recent ON inbound_orders (created_at DESC, id DESC);` | `inbound_orders` |
 | `CREATE INDEX idx_inbound_orders_external_order_no ON inbound_orders (owner_id, external_order_no);` | `inbound_orders` |
 | `CREATE INDEX idx_inbound_putaways_arrival ON inbound_putaways (arrival_id, sku_code);` | `inbound_putaways` |
+| `CREATE INDEX idx_inbound_putaways_stock_updating ON inbound_putaways (stock_update_started_at, id) WHERE status = 'STOCK_UPDATING';` | `inbound_putaways` |
 | `CREATE INDEX idx_inbound_quantity_adjustments_arrival ON inbound_quantity_adjustments (arrival_id, sku_code);` | `inbound_quantity_adjustments` |
 | `CREATE UNIQUE INDEX ux_cancellation_process_active_order ON cancellation_processes (order_id) WHERE state IN ('WAITING_WMS', 'WAITING_ORDERING');` | `cancellation_processes` |
 

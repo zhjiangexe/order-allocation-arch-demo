@@ -15,6 +15,7 @@ import com.flowzati.archone.inbound.domain.valueobject.InboundOrderLine;
 import com.flowzati.archone.inbound.domain.valueobject.ReasonedAction;
 import com.flowzati.archone.inbound.domain.valueobject.ReceivingClosure;
 import com.flowzati.archone.inbound.domain.valueobject.SkuProgress;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -266,11 +267,22 @@ public class InboundOrder {
     }
 
     public void confirmStocked(UUID putawayId) {
-        arrivals.stream()
-                .filter(arrival -> arrival.putaway(putawayId).isPresent())
-                .findFirst()
-                .orElseThrow(() -> new IllegalArgumentException("Putaway is not in this order: " + putawayId))
-                .confirmStocked(putawayId);
+        requireArrivalOfPutaway(putawayId).confirmStocked(putawayId);
+    }
+
+    /** 等到期限仍未加進庫存時標示需要處理；已完成，或期間又重新起算的不受影響。 */
+    public void markNeedsAttention(UUID putawayId, Instant startedAtOrBefore) {
+        requireArrivalOfPutaway(putawayId).markNeedsAttention(putawayId, startedAtOrBefore);
+    }
+
+    /** @return 是否重新開始；仍在更新中或已入庫存時不重複執行，回傳 {@code false} */
+    public boolean retryStockUpdate(UUID putawayId, Instant at) {
+        return requireArrivalOfPutaway(putawayId).retryStockUpdate(putawayId, at);
+    }
+
+    /** 過了預定到倉日還沒有車到倉；逾期仍可到倉。 */
+    public boolean isOverdue(LocalDate today) {
+        return status() == InboundOrderStatus.AWAITING_ARRIVAL && expectedArrivalDate.isBefore(today);
     }
 
     /**
@@ -331,8 +343,17 @@ public class InboundOrder {
                 .findFirst();
     }
 
-    public boolean hasPutaway(UUID putawayId) {
-        return arrivals.stream().anyMatch(arrival -> arrival.putaway(putawayId).isPresent());
+    public Optional<Putaway> putaway(UUID putawayId) {
+        return arrivals.stream()
+                .flatMap(arrival -> arrival.putaway(putawayId).stream())
+                .findFirst();
+    }
+
+    private Arrival requireArrivalOfPutaway(UUID putawayId) {
+        return arrivals.stream()
+                .filter(arrival -> arrival.putaway(putawayId).isPresent())
+                .findFirst()
+                .orElseThrow(() -> new IllegalArgumentException("Putaway is not in this order: " + putawayId));
     }
 
     private Arrival requireArrival(UUID arrivalId) {

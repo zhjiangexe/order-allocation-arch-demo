@@ -17,6 +17,7 @@ public record InboundOrderResponse(
         LocalDate expectedArrivalDate,
         String note,
         InboundOrderStatus status,
+        boolean overdue,
         ActionResponse created,
         ActionResponse cancelled,
         ReceivingClosureResponse receivingClosed,
@@ -46,7 +47,7 @@ public record InboundOrderResponse(
         }
     }
 
-    public static InboundOrderResponse from(InboundOrder order) {
+    public static InboundOrderResponse from(InboundOrder order, LocalDate today) {
         return new InboundOrderResponse(
                 order.id(),
                 order.ownerId(),
@@ -55,6 +56,7 @@ public record InboundOrderResponse(
                 order.expectedArrivalDate(),
                 order.note(),
                 order.status(),
+                order.isOverdue(today),
                 ActionResponse.from(order.created()),
                 ActionResponse.from(order.cancellation()),
                 ReceivingClosureResponse.from(order.receivingClosure()),

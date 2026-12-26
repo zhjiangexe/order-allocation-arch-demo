@@ -7,8 +7,9 @@
 | `ordering.order-events` | `OrderPlacedIntegrationEvent` | Ordering | Inventory（events）；Fulfillment／Temporal（temporal） | 訂單已收到，啟動配貨或 workflow。 |
 | `ordering.order-events` | `OrderCancelledIntegrationEvent` | Ordering | Inventory（events） | 訂單取消後處理配貨／庫存側狀態。 |
 | `promising.allocation-events` | `OrderAllocationCommittedIntegrationEvent` | Inventory | Ordering、WMS（events）；Fulfillment／Temporal（temporal） | 配貨結果與出貨交接所需資料。 |
+| `inbound.putaway-events` | `PutawayConfirmedIntegrationEvent` | Inbound | Inventory（events） | 貨已上架，請 Inventory 增加庫存；庫存尚未增加時會再發布一次。 |
 | `inventory.stock-events` | `StockAvailabilityIncreasedIntegrationEvent` | Inventory | Inventory Allocation | 庫存增加後重新評估配貨。 |
-| `inventory.stock-receipt-events` | `StockReceiptConfirmedIntegrationEvent` | Inventory | 無本專案訂閱者（預計由 Inbound 訂閱） | 收貨已加入庫存；重送相同收貨時會再發布一次。 |
+| `inventory.stock-receipt-events` | `StockReceiptConfirmedIntegrationEvent` | Inventory | Inbound（events） | 收貨已加入庫存；重送相同收貨時會再發布一次。 |
 | `inventory.stock-operation-events` | `StockOperationLifecycleIntegrationEvent` | Inventory | 無本專案訂閱者 | 庫存操作生命週期稽核事實。 |
 | `promising.fulfillment-handoffs` | `ShipmentHandedOverIntegrationEvent` | WMS | Inventory（events）；Fulfillment／Temporal（temporal） | 出貨已交接給承運商。 |
 | `promising.fulfillment-handoffs` | `OutboundMovementsCompletedIntegrationEvent` | Inventory | Ordering（events） | 出庫搬運完成，推進訂單履約。 |

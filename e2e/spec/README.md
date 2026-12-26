@@ -36,7 +36,7 @@ E2E_DEPLOYMENT=microservice make e2e
 2. 依 `E2E_DEPLOYMENT` 建立 monolith jar 或五個版本為 `e2e` 的 service jars。
 3. 以獨立 Compose project 啟動 PostgreSQL、Kafka、Debezium Connect；需要時才啟動 Temporal。
 4. 執行 migration／check，載入共用主檔／SKU／庫存 fixture，建立 topics／DLT 與 Outbox connector，再啟動所有 JVM 並等待 health。測試使用 `e2e` profile 與明確的連線參數，不依賴 monolith 的 dev seed。Monolith 需要登入，執行器用 fixture 內的測試帳號取得通行證。
-5. 先以 Events mode 驗證配貨、補貨、FIFO、取消、完整履約及 Debezium pause/resume 追趕。
+5. 先以 Events mode 驗證配貨、補貨、FIFO、取消、完整履約、入庫及 Debezium pause/resume 追趕。
 6. 以 30 秒 WMS simulation delay 重啟 Events mode，穩定驗證 Shipment 建立後、作業前的取消窗口。
 7. Monolith 的 all／temporal mode 另驗證成功、等待補貨與取消 workflow；取消 Shipment 的案例同樣使用 30 秒窗口。
 8. 測試成功或失敗後關閉本次所有 JVM，移除這次 E2E 的 containers 與 volumes。任何 feature 失敗都回傳非零 exit code。
@@ -69,9 +69,10 @@ runner 將位址傳給 Karate，並設定 Fulfillment 查詢其他服務的 HTTP
 | `orderingUrl`／`E2E_ORDERING_URL` | 訂單建立與查詢 |
 | `inventoryUrl`／`E2E_INVENTORY_URL` | 收貨、庫存與庫位 |
 | `fulfillmentUrl`／`E2E_FULFILLMENT_URL` | 履約聚合查詢、取消請求與 process 查詢 |
+| `inboundUrl`／`E2E_INBOUND_URL` | 入庫單、到倉、驗收與上架（microservice 由 WMS 服務提供） |
 | `logisticsDataUrl`／`E2E_LOGISTICS_DATA_URL` | 貨主、商品、SKU 與可用倉 |
 
-Monolith 的四個 URL 都指向同一服務；直接執行 Karate 時，未提供具名 URL 會退回 `E2E_BASE_URL`。
+Monolith 的五個 URL 都指向同一服務；直接執行 Karate 時，未提供具名 URL 會退回 `E2E_BASE_URL`。
 WMS 由事件推進，再由 Fulfillment 經 HTTP 查詢結果，沿用原本的業務案例。
 調整 runner 的服務連接埠請用 `E2E_APP_PORT`，基礎設施可用 `ARCHONE_POSTGRES_PORT`、
 `ARCHONE_KAFKA_PORT`、`ARCHONE_CONNECT_PORT` 等既有變數覆寫。
@@ -94,7 +95,8 @@ Karate 只從 HTTP 與 Connect 管理契約觀察系統，涵蓋下列使用者�
 | 命令安全 | 重複上游單號拒絕、收貨 retry 冪等、同 receiptId 不同內容拒絕 |
 | Events 配貨 | 立即配貨、缺貨等待與補貨喚醒、ship-complete、同 SKU 多行加總、嚴格 FIFO |
 | Events 取消 | 待配貨取消、取消後不再被喚醒、Shipment 建立後取消、交運後拒絕取消 |
-| Messaging | Connect 暫停時提交 outbox，恢復後從 WAL 追趕 |
+| Events 入庫 | 分批上架、超量確認與重複送出、逾期、分兩車與提前結束 |
+| Messaging | Connect 暫停時提交 outbox，恢復後從 WAL 追趕；上架後遲遲無法增加庫存時標示需要處理，重試後補上 |
 | Temporal | 成功履約、缺貨等待後恢復、無 Shipment 取消、Shipment 建立後取消、取消請求內容衝突回 409 與原請求冪等重送、交運後拒絕取消 |
 
 庫存隔離在 Events／Temporal 各有兩個案例：同倉不同貨主、同貨主不同倉，兩邊都使用相同 SKU。

@@ -10,6 +10,7 @@ import com.flowzati.archone.contracts.cancel.v1.WmsCancellationRequestResolvedIn
 import com.flowzati.archone.contracts.cancel.v1.WmsCancellationRequestedIntegrationEvent;
 import com.flowzati.archone.contracts.fulfillment.v1.OutboundMovementsCompletedIntegrationEvent;
 import com.flowzati.archone.contracts.fulfillment.v1.ShipmentHandedOverIntegrationEvent;
+import com.flowzati.archone.contracts.inbound.v1.PutawayConfirmedIntegrationEvent;
 import com.flowzati.archone.contracts.inventory.v1.StockAvailabilityIncreasedIntegrationEvent;
 import com.flowzati.archone.contracts.inventory.v1.StockOperationLifecycleIntegrationEvent;
 import com.flowzati.archone.contracts.inventory.v1.StockReceiptConfirmedIntegrationEvent;
@@ -138,7 +139,8 @@ class IntegrationEventContractTest {
                 OrderingCancellationRequestedIntegrationEvent.EVENT_TYPE,
                 OrderingCancellationRequestResolvedIntegrationEvent.EVENT_TYPE,
                 ShipmentHandedOverIntegrationEvent.EVENT_TYPE,
-                OutboundMovementsCompletedIntegrationEvent.EVENT_TYPE);
+                OutboundMovementsCompletedIntegrationEvent.EVENT_TYPE,
+                PutawayConfirmedIntegrationEvent.EVENT_TYPE);
 
         assertThat(eventTypes)
                 .containsExactly(
@@ -154,7 +156,8 @@ class IntegrationEventContractTest {
                         "OrderingCancellationRequestedIntegrationEvent",
                         "OrderingCancellationRequestResolvedIntegrationEvent",
                         "ShipmentHandedOverIntegrationEvent",
-                        "OutboundMovementsCompletedIntegrationEvent");
+                        "OutboundMovementsCompletedIntegrationEvent",
+                        "PutawayConfirmedIntegrationEvent");
         assertThat(eventTypes).doesNotHaveDuplicates();
         assertThat(List.of(
                         OrderPlacedIntegrationEvent.CONTRACT_VERSION,
@@ -169,7 +172,8 @@ class IntegrationEventContractTest {
                         OrderingCancellationRequestedIntegrationEvent.CONTRACT_VERSION,
                         OrderingCancellationRequestResolvedIntegrationEvent.CONTRACT_VERSION,
                         ShipmentHandedOverIntegrationEvent.CONTRACT_VERSION,
-                        OutboundMovementsCompletedIntegrationEvent.CONTRACT_VERSION))
+                        OutboundMovementsCompletedIntegrationEvent.CONTRACT_VERSION,
+                        PutawayConfirmedIntegrationEvent.CONTRACT_VERSION))
                 .containsOnly(1);
     }
 }

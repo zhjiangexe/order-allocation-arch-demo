@@ -174,6 +174,7 @@ flowchart LR
 | Topic | 已定義 contract（v1） |
 | --- | --- |
 | `ordering.order-events` | `OrderPlacedIntegrationEvent`、`OrderCancelledIntegrationEvent` |
+| `inbound.putaway-events` | `PutawayConfirmedIntegrationEvent` |
 | `inventory.stock-events` | `StockAvailabilityIncreasedIntegrationEvent` |
 | `inventory.stock-receipt-events` | `StockReceiptConfirmedIntegrationEvent` |
 | `inventory.stock-operation-events` | `StockOperationLifecycleIntegrationEvent` |

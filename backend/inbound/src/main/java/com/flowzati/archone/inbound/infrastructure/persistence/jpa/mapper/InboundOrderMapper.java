@@ -95,7 +95,8 @@ public final class InboundOrderMapper {
                                 putaway.quantity(),
                                 putaway.status(),
                                 putaway.putAway().at(),
-                                putaway.putAway().userId()))
+                                putaway.putAway().userId(),
+                                putaway.stockUpdateStartedAt()))
                         .toList(),
                 arrival.adjustments().stream()
                         .map(adjustment -> new QuantityAdjustmentEntity(
@@ -151,7 +152,8 @@ public final class InboundOrderMapper {
                                 putaway.getExpiryDate(),
                                 putaway.getQuantity(),
                                 putaway.getStatus(),
-                                new ActionStamp(putaway.getPutAwayAt(), putaway.getPutAwayBy())))
+                                new ActionStamp(putaway.getPutAwayAt(), putaway.getPutAwayBy()),
+                                putaway.getStockUpdateStartedAt()))
                         .toList(),
                 entity.getAdjustments().stream()
                         .map(adjustment -> new AcceptedQuantityAdjustment(

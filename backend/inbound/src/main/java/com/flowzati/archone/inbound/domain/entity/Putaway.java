@@ -2,10 +2,15 @@ package com.flowzati.archone.inbound.domain.entity;
 
 import com.flowzati.archone.inbound.domain.enums.PutawayStatus;
 import com.flowzati.archone.inbound.domain.valueobject.ActionStamp;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.UUID;
 
-/** 同一個商品、儲位、入庫日與效期的一次上架；{@code id} 也用來避免重複增加庫存。 */
+/**
+ * 同一個商品、儲位、入庫日與效期的一次上架；{@code id} 也用來避免重複增加庫存。
+ *
+ * @param stockUpdateStartedAt 從何時開始等庫存增加；人員要求重試時重新起算
+ */
 public record Putaway(
         UUID id,
         String skuCode,
@@ -14,11 +19,13 @@ public record Putaway(
         LocalDate expiryDate,
         int quantity,
         PutawayStatus status,
-        ActionStamp putAway) {
+        ActionStamp putAway,
+        Instant stockUpdateStartedAt) {
 
     public Putaway {
-        if (id == null || locationId == null || status == null || putAway == null) {
-            throw new IllegalArgumentException("Putaway requires an ID, a location, a status and an action stamp");
+        if (id == null || locationId == null || status == null || putAway == null || stockUpdateStartedAt == null) {
+            throw new IllegalArgumentException(
+                    "Putaway requires an ID, a location, a status, an action stamp and a stock update start");
         }
         if (skuCode == null || skuCode.isBlank()) {
             throw new IllegalArgumentException("Putaway SKU is required");
@@ -40,11 +47,31 @@ public record Putaway(
             int quantity,
             ActionStamp putAway) {
         return new Putaway(
-                id, skuCode, locationId, inDate, expiryDate, quantity, PutawayStatus.STOCK_UPDATING, putAway);
+                id,
+                skuCode,
+                locationId,
+                inDate,
+                expiryDate,
+                quantity,
+                PutawayStatus.STOCK_UPDATING,
+                putAway,
+                putAway.at());
     }
 
     Putaway stocked() {
-        return new Putaway(id, skuCode, locationId, inDate, expiryDate, quantity, PutawayStatus.STOCKED, putAway);
+        return withStockUpdate(PutawayStatus.STOCKED, stockUpdateStartedAt);
+    }
+
+    Putaway needingAttention() {
+        return withStockUpdate(PutawayStatus.NEEDS_ATTENTION, stockUpdateStartedAt);
+    }
+
+    Putaway stockUpdateRestarted(Instant at) {
+        return withStockUpdate(PutawayStatus.STOCK_UPDATING, at);
+    }
+
+    private Putaway withStockUpdate(PutawayStatus newStatus, Instant startedAt) {
+        return new Putaway(id, skuCode, locationId, inDate, expiryDate, quantity, newStatus, putAway, startedAt);
     }
 
     /** 同一次上架重送時內容必須相同；操作時間與人員不列入比較。 */

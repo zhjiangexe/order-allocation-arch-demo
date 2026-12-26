@@ -773,15 +773,16 @@ View 篩選條件、用途與跨表一致性規則見 [資料模型與儲存](03
 | `in_date` | 入庫日。 | `DATE` | — | 否 | `無` | — |
 | `expiry_date` | 效期。 | `DATE` | — | 否 | `無` | — |
 | `quantity` | 本次上架數量。 | `INTEGER` | — | 否 | `無` | `ck_inbound_putaways_quantity` |
-| `status` | 庫存更新中 STOCK_UPDATING 或已加進庫存 STOCKED。 | `VARCHAR(32)` | — | 否 | `無` | `ck_inbound_putaways_status` |
+| `status` | 庫存更新中 STOCK_UPDATING、需要處理 NEEDS_ATTENTION 或已加進庫存 STOCKED。 | `VARCHAR(32)` | — | 否 | `無` | `ck_inbound_putaways_status` |
 | `put_away_at` | 上架時間。 | `TIMESTAMPTZ` | — | 否 | `無` | — |
 | `put_away_by` | 上架的使用者。 | `UUID` | — | 是 | `無` | — |
+| `stock_update_started_at` | 從何時開始等待庫存增加；重試時重新起算。 | `TIMESTAMPTZ` | — | 否 | `無` | — |
 
 | 約束 | 精確定義 |
 | --- | --- |
 | `inbound_putaways_pkey` | `PRIMARY KEY (id)` |
 | `ck_inbound_putaways_quantity` | `CHECK (quantity > 0)` |
-| `ck_inbound_putaways_status` | `CHECK (status IN ('STOCK_UPDATING', 'STOCKED'))` |
+| `ck_inbound_putaways_status` | `CHECK (status IN ('STOCK_UPDATING', 'NEEDS_ATTENTION', 'STOCKED'))` |
 | `fk_inbound_putaways_arrival_line` | `FOREIGN KEY (arrival_id, sku_code) REFERENCES inbound_arrival_lines(arrival_id, sku_code)` |
 | `fk_inbound_putaways_location` | `FOREIGN KEY (location_id, facility_id) REFERENCES stock_locations(id, facility_id)` |
 

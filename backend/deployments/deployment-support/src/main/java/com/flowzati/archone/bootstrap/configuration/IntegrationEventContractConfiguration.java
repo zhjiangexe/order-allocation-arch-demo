@@ -7,6 +7,7 @@ import com.flowzati.archone.contracts.cancel.v1.WmsCancellationRequestResolvedIn
 import com.flowzati.archone.contracts.cancel.v1.WmsCancellationRequestedIntegrationEvent;
 import com.flowzati.archone.contracts.fulfillment.v1.OutboundMovementsCompletedIntegrationEvent;
 import com.flowzati.archone.contracts.fulfillment.v1.ShipmentHandedOverIntegrationEvent;
+import com.flowzati.archone.contracts.inbound.v1.PutawayConfirmedIntegrationEvent;
 import com.flowzati.archone.contracts.inventory.v1.StockAvailabilityIncreasedIntegrationEvent;
 import com.flowzati.archone.contracts.inventory.v1.StockOperationLifecycleIntegrationEvent;
 import com.flowzati.archone.contracts.inventory.v1.StockReceiptConfirmedIntegrationEvent;
@@ -77,6 +78,10 @@ public class IntegrationEventContractConfiguration {
                         OutboundMovementsCompletedIntegrationEvent.class,
                         OutboundMovementsCompletedIntegrationEvent.EVENT_TYPE,
                         OutboundMovementsCompletedIntegrationEvent.CONTRACT_VERSION)
+                .map(
+                        PutawayConfirmedIntegrationEvent.class,
+                        PutawayConfirmedIntegrationEvent.EVENT_TYPE,
+                        PutawayConfirmedIntegrationEvent.CONTRACT_VERSION)
                 .build();
     }
 }

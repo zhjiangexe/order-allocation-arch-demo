@@ -46,6 +46,9 @@ public class PutawayEntity {
     @Column(name = "put_away_by")
     private UUID putAwayBy;
 
+    @Column(name = "stock_update_started_at", nullable = false)
+    private Instant stockUpdateStartedAt;
+
     protected PutawayEntity() {}
 
     public PutawayEntity(
@@ -58,7 +61,8 @@ public class PutawayEntity {
             int quantity,
             PutawayStatus status,
             Instant putAwayAt,
-            UUID putAwayBy) {
+            UUID putAwayBy,
+            Instant stockUpdateStartedAt) {
         this.id = id;
         this.skuCode = skuCode;
         this.facilityId = facilityId;
@@ -69,6 +73,7 @@ public class PutawayEntity {
         this.status = status;
         this.putAwayAt = putAwayAt;
         this.putAwayBy = putAwayBy;
+        this.stockUpdateStartedAt = stockUpdateStartedAt;
     }
 
     public UUID getId() {
@@ -109,5 +114,9 @@ public class PutawayEntity {
 
     public UUID getPutAwayBy() {
         return putAwayBy;
+    }
+
+    public Instant getStockUpdateStartedAt() {
+        return stockUpdateStartedAt;
     }
 }

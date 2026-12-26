@@ -11,6 +11,7 @@ import com.flowzati.archone.inbound.domain.entity.Putaway;
 import com.flowzati.archone.inbound.domain.enums.ArrivalStatus;
 import com.flowzati.archone.inbound.domain.enums.InboundErrorCode;
 import com.flowzati.archone.inbound.domain.enums.InboundOrderStatus;
+import com.flowzati.archone.inbound.domain.enums.PutawayStatus;
 import com.flowzati.archone.inbound.domain.enums.ReceivingClosureType;
 import com.flowzati.archone.inbound.domain.valueobject.ActionStamp;
 import com.flowzati.archone.inbound.domain.valueobject.ArrivalLine;
@@ -284,6 +285,44 @@ class InboundOrderTest {
     }
 
     @Test
+    @DisplayName("等到期限仍未入庫存才標示需要處理；重試會重新起算，已入庫存的不受影響")
+    void marksOverdueStockUpdatesAndAllowsRetry() {
+        InboundOrder order = inspectedOrder(100);
+        Putaway putaway = putaway("A", 100);
+        order.confirmPutaway(TRUCK_1, putaway, null, IdGenerator.nextId());
+        Instant started = STAMP.at();
+
+        assertThat(order.retryStockUpdate(putaway.id(), started)).isFalse();
+        order.markNeedsAttention(putaway.id(), started.minusSeconds(1));
+        assertThat(putawayStatus(order, putaway)).isEqualTo(PutawayStatus.STOCK_UPDATING);
+        order.markNeedsAttention(putaway.id(), started);
+        assertThat(putawayStatus(order, putaway)).isEqualTo(PutawayStatus.NEEDS_ATTENTION);
+        assertThat(order.status()).isEqualTo(InboundOrderStatus.RECEIVING);
+
+        Instant retried = started.plusSeconds(3600);
+        assertThat(order.retryStockUpdate(putaway.id(), retried)).isTrue();
+        order.markNeedsAttention(putaway.id(), started);
+        assertThat(putawayStatus(order, putaway)).isEqualTo(PutawayStatus.STOCK_UPDATING);
+
+        order.confirmStocked(putaway.id());
+        order.markNeedsAttention(putaway.id(), retried);
+        assertThat(order.retryStockUpdate(putaway.id(), retried)).isFalse();
+        assertThat(order.status()).isEqualTo(InboundOrderStatus.COMPLETED);
+    }
+
+    @Test
+    @DisplayName("過了預定到倉日還沒有車到倉才算逾期；逾期仍可到倉")
+    void isOverdueOnlyWhileAwaitingTheFirstTruck() {
+        InboundOrder order = order(line("A", 100));
+        assertThat(order.isOverdue(order.expectedArrivalDate())).isFalse();
+        LocalDate nextDay = order.expectedArrivalDate().plusDays(1);
+        assertThat(order.isOverdue(nextDay)).isTrue();
+
+        order.confirmArrival(TRUCK_1, STAMP);
+        assertThat(order.isOverdue(nextDay)).isFalse();
+    }
+
+    @Test
     @DisplayName("沒有商品、商品重複或驗收數量都是 0 時拒絕")
     void rejectsIncompleteInput() {
         assertThatIllegalArgumentException().isThrownBy(InboundOrderTest::order);
@@ -292,6 +331,10 @@ class InboundOrderTest {
         order.confirmArrival(TRUCK_1, STAMP);
         assertThatIllegalArgumentException()
                 .isThrownBy(() -> order.completeInspection(TRUCK_1, List.of(inspected("A", 0, 0)), true, STAMP));
+    }
+
+    private static PutawayStatus putawayStatus(InboundOrder order, Putaway putaway) {
+        return order.putaway(putaway.id()).orElseThrow().status();
     }
 
     private static InboundOrder inspectedOrder(int acceptedQuantity) {

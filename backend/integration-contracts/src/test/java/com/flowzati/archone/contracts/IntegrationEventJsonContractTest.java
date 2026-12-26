@@ -9,6 +9,7 @@ import com.flowzati.archone.contracts.cancel.v1.WmsCancellationRequestResolvedIn
 import com.flowzati.archone.contracts.cancel.v1.WmsCancellationRequestedIntegrationEvent;
 import com.flowzati.archone.contracts.fulfillment.v1.OutboundMovementsCompletedIntegrationEvent;
 import com.flowzati.archone.contracts.fulfillment.v1.ShipmentHandedOverIntegrationEvent;
+import com.flowzati.archone.contracts.inbound.v1.PutawayConfirmedIntegrationEvent;
 import com.flowzati.archone.contracts.inventory.v1.StockAvailabilityIncreasedIntegrationEvent;
 import com.flowzati.archone.contracts.inventory.v1.StockOperationLifecycleIntegrationEvent;
 import com.flowzati.archone.contracts.inventory.v1.StockReceiptConfirmedIntegrationEvent;
@@ -19,6 +20,7 @@ import com.flowzati.archone.contracts.promising.v1.OrderAllocationCommittedInteg
 import com.flowzati.archone.messaging.events.IntegrationEvent;
 import java.io.InputStream;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.UUID;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
@@ -113,6 +115,20 @@ class IntegrationEventJsonContractTest {
                         new StockReceiptConfirmedIntegrationEvent(
                                 EVENT_ID, new UUID(0, 16), OWNER_ID, FACILITY_ID, LOCATION_ID, "SKU-1", 3),
                         StockReceiptConfirmedIntegrationEvent.class),
+                Arguments.of(
+                        "putaway-confirmed-v1.json",
+                        new PutawayConfirmedIntegrationEvent(
+                                EVENT_ID,
+                                new UUID(0, 16),
+                                new UUID(0, 17),
+                                OWNER_ID,
+                                FACILITY_ID,
+                                LOCATION_ID,
+                                "SKU-1",
+                                LocalDate.of(2026, 12, 26),
+                                LocalDate.of(2027, 12, 26),
+                                60),
+                        PutawayConfirmedIntegrationEvent.class),
                 Arguments.of(
                         "stock-operation-lifecycle-v1.json",
                         new StockOperationLifecycleIntegrationEvent(

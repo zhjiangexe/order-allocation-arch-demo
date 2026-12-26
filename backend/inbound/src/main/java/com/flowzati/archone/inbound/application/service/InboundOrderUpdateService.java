@@ -32,6 +32,14 @@ public class InboundOrderUpdateService {
         return order;
     }
 
+    /** 由系統更新含有這筆上架紀錄的入庫單；沒有任何入庫單使用這個編號時不做事。 */
+    @Transactional
+    public void updateOrderOfPutaway(UUID putawayId, Consumer<InboundOrder> action) {
+        inboundOrderStore
+                .findIdByPutawayId(putawayId)
+                .ifPresent(inboundOrderId -> update(inboundOrderId, AccessibleOwners.all(), action));
+    }
+
     @Transactional
     public InboundOrder updateArrival(
             UUID inboundOrderId, UUID arrivalId, AccessibleOwners owners, Consumer<InboundOrder> action) {

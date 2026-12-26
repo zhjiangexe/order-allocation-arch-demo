@@ -1,18 +1,22 @@
 package com.flowzati.archone.inbound.entrypoint.rest;
 
 import com.flowzati.archone.foundation.access.CurrentUserAccess;
+import com.flowzati.archone.foundation.time.BusinessClock;
 import com.flowzati.archone.inbound.application.invocation.AdjustAcceptedQuantityCommand;
 import com.flowzati.archone.inbound.application.invocation.ClosePutawayCommand;
 import com.flowzati.archone.inbound.application.invocation.CompleteInspectionCommand;
 import com.flowzati.archone.inbound.application.invocation.ConfirmArrivalCommand;
 import com.flowzati.archone.inbound.application.invocation.ConfirmPutawayCommand;
+import com.flowzati.archone.inbound.application.invocation.RetryStockUpdateCommand;
 import com.flowzati.archone.inbound.application.invocation.WithdrawArrivalCommand;
 import com.flowzati.archone.inbound.application.usecase.AdjustAcceptedQuantityUsecase;
 import com.flowzati.archone.inbound.application.usecase.ClosePutawayUsecase;
 import com.flowzati.archone.inbound.application.usecase.CompleteInspectionUsecase;
 import com.flowzati.archone.inbound.application.usecase.ConfirmArrivalUsecase;
 import com.flowzati.archone.inbound.application.usecase.ConfirmPutawayUsecase;
+import com.flowzati.archone.inbound.application.usecase.RetryStockUpdateUsecase;
 import com.flowzati.archone.inbound.application.usecase.WithdrawArrivalUsecase;
+import com.flowzati.archone.inbound.domain.aggregate.InboundOrder;
 import com.flowzati.archone.inbound.domain.valueobject.ArrivalLine;
 import com.flowzati.archone.inbound.entrypoint.rest.request.AdjustAcceptedQuantityRequest;
 import com.flowzati.archone.inbound.entrypoint.rest.request.CompleteInspectionRequest;
@@ -39,7 +43,9 @@ public class InboundArrivalRest {
     private final AdjustAcceptedQuantityUsecase adjustAcceptedQuantityUsecase;
     private final ConfirmPutawayUsecase confirmPutawayUsecase;
     private final ClosePutawayUsecase closePutawayUsecase;
+    private final RetryStockUpdateUsecase retryStockUpdateUsecase;
     private final CurrentUserAccess currentUserAccess;
+    private final BusinessClock clock;
 
     public InboundArrivalRest(
             ConfirmArrivalUsecase confirmArrivalUsecase,
@@ -48,21 +54,25 @@ public class InboundArrivalRest {
             AdjustAcceptedQuantityUsecase adjustAcceptedQuantityUsecase,
             ConfirmPutawayUsecase confirmPutawayUsecase,
             ClosePutawayUsecase closePutawayUsecase,
-            CurrentUserAccess currentUserAccess) {
+            RetryStockUpdateUsecase retryStockUpdateUsecase,
+            CurrentUserAccess currentUserAccess,
+            BusinessClock clock) {
         this.confirmArrivalUsecase = confirmArrivalUsecase;
         this.withdrawArrivalUsecase = withdrawArrivalUsecase;
         this.completeInspectionUsecase = completeInspectionUsecase;
         this.adjustAcceptedQuantityUsecase = adjustAcceptedQuantityUsecase;
         this.confirmPutawayUsecase = confirmPutawayUsecase;
         this.closePutawayUsecase = closePutawayUsecase;
+        this.retryStockUpdateUsecase = retryStockUpdateUsecase;
         this.currentUserAccess = currentUserAccess;
+        this.clock = clock;
     }
 
     @PostMapping
     public InboundOrderResponse confirmArrival(
             @PathVariable(name = "inboundOrderId") UUID inboundOrderId,
             @Valid @RequestBody ConfirmArrivalRequest request) {
-        return InboundOrderResponse.from(confirmArrivalUsecase.confirm(new ConfirmArrivalCommand(
+        return respond(confirmArrivalUsecase.confirm(new ConfirmArrivalCommand(
                 inboundOrderId,
                 request.arrivalId(),
                 currentUserAccess.accessibleOwners(),
@@ -73,7 +83,7 @@ public class InboundArrivalRest {
     public InboundOrderResponse withdrawArrival(
             @PathVariable(name = "inboundOrderId") UUID inboundOrderId,
             @PathVariable(name = "arrivalId") UUID arrivalId) {
-        return InboundOrderResponse.from(withdrawArrivalUsecase.withdraw(new WithdrawArrivalCommand(
+        return respond(withdrawArrivalUsecase.withdraw(new WithdrawArrivalCommand(
                 inboundOrderId,
                 arrivalId,
                 currentUserAccess.accessibleOwners(),
@@ -85,7 +95,7 @@ public class InboundArrivalRest {
             @PathVariable(name = "inboundOrderId") UUID inboundOrderId,
             @PathVariable(name = "arrivalId") UUID arrivalId,
             @Valid @RequestBody CompleteInspectionRequest request) {
-        return InboundOrderResponse.from(completeInspectionUsecase.complete(new CompleteInspectionCommand(
+        return respond(completeInspectionUsecase.complete(new CompleteInspectionCommand(
                 inboundOrderId,
                 arrivalId,
                 currentUserAccess.accessibleOwners(),
@@ -101,7 +111,7 @@ public class InboundArrivalRest {
             @PathVariable(name = "inboundOrderId") UUID inboundOrderId,
             @PathVariable(name = "arrivalId") UUID arrivalId,
             @Valid @RequestBody AdjustAcceptedQuantityRequest request) {
-        return InboundOrderResponse.from(adjustAcceptedQuantityUsecase.adjust(new AdjustAcceptedQuantityCommand(
+        return respond(adjustAcceptedQuantityUsecase.adjust(new AdjustAcceptedQuantityCommand(
                 inboundOrderId,
                 arrivalId,
                 currentUserAccess.accessibleOwners(),
@@ -117,7 +127,7 @@ public class InboundArrivalRest {
             @PathVariable(name = "inboundOrderId") UUID inboundOrderId,
             @PathVariable(name = "arrivalId") UUID arrivalId,
             @Valid @RequestBody ConfirmPutawayRequest request) {
-        return InboundOrderResponse.from(confirmPutawayUsecase.confirm(new ConfirmPutawayCommand(
+        return respond(confirmPutawayUsecase.confirm(new ConfirmPutawayCommand(
                 inboundOrderId,
                 arrivalId,
                 currentUserAccess.accessibleOwners(),
@@ -136,11 +146,25 @@ public class InboundArrivalRest {
             @PathVariable(name = "inboundOrderId") UUID inboundOrderId,
             @PathVariable(name = "arrivalId") UUID arrivalId,
             @Valid @RequestBody ReasonRequest request) {
-        return InboundOrderResponse.from(closePutawayUsecase.close(new ClosePutawayCommand(
+        return respond(closePutawayUsecase.close(new ClosePutawayCommand(
                 inboundOrderId,
                 arrivalId,
                 currentUserAccess.accessibleOwners(),
                 currentUserAccess.userId().orElse(null),
                 request.reason())));
+    }
+
+    /** 需要處理的上架紀錄排除問題後，再試一次增加庫存。 */
+    @PostMapping("/{arrivalId}/putaways/{putawayId}/stock-update-retry")
+    public InboundOrderResponse retryStockUpdate(
+            @PathVariable(name = "inboundOrderId") UUID inboundOrderId,
+            @PathVariable(name = "arrivalId") UUID arrivalId,
+            @PathVariable(name = "putawayId") UUID putawayId) {
+        return respond(retryStockUpdateUsecase.retry(new RetryStockUpdateCommand(
+                inboundOrderId, arrivalId, currentUserAccess.accessibleOwners(), putawayId)));
+    }
+
+    private InboundOrderResponse respond(InboundOrder order) {
+        return InboundOrderResponse.from(order, clock.today());
     }
 }

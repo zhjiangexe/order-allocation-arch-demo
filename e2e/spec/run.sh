@@ -66,8 +66,10 @@ export E2E_ORDERING_URL="http://localhost:${E2E_APP_PORT}"
 export E2E_INVENTORY_URL="${E2E_ORDERING_URL}"
 export E2E_FULFILLMENT_URL="${E2E_ORDERING_URL}"
 export E2E_LOGISTICS_DATA_URL="${E2E_ORDERING_URL}"
+export E2E_INBOUND_URL="${E2E_ORDERING_URL}"
 if [ "${E2E_DEPLOYMENT}" = microservice ]; then
   E2E_INVENTORY_URL="http://localhost:$((E2E_APP_PORT + 1))"
+  E2E_INBOUND_URL="http://localhost:$((E2E_APP_PORT + 2))"
   E2E_FULFILLMENT_URL="http://localhost:$((E2E_APP_PORT + 3))"
   E2E_LOGISTICS_DATA_URL="http://localhost:$((E2E_APP_PORT + 4))"
 fi
@@ -196,6 +198,8 @@ start_app() {
       --archone.wms.simulation.enabled=true \
       --archone.wms.simulation.processing-delay="${processing_delay}" \
       --archone.allocation.reconciliation-scheduler-delay-ms="${reconciliation_delay}" \
+      --archone.inbound.stock-update.attention-after=20s \
+      --archone.inbound.stock-update.attention-check-interval=1s \
       --archone.services.ordering="${E2E_ORDERING_URL}" \
       --archone.services.inventory="${E2E_INVENTORY_URL}" \
       --archone.services.wms="http://localhost:$((E2E_APP_PORT + 2))" \
@@ -314,6 +318,7 @@ if [ "${E2E_MODE}" != "temporal" ]; then
   # 一般流程使用零延遲；Shipment 取消需要重啟為 30 秒延遲以保留操作窗口。
   run_feature "events-fulfillment.feature" "events"
   run_feature "events-cancellation.feature" "events-cancellation"
+  run_feature "events-inbound.feature" "events-inbound"
   run_feature "connector-catch-up.feature" "connector-catch-up"
   stop_app
   start_app events 30s events-cancellation-window

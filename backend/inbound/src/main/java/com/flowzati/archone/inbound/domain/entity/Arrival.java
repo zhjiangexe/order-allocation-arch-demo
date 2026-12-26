@@ -9,6 +9,7 @@ import com.flowzati.archone.inbound.domain.enums.PutawayStatus;
 import com.flowzati.archone.inbound.domain.valueobject.ActionStamp;
 import com.flowzati.archone.inbound.domain.valueobject.ArrivalLine;
 import com.flowzati.archone.inbound.domain.valueobject.ReasonedAction;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -185,9 +186,32 @@ public class Arrival {
     }
 
     public void confirmStocked(UUID putawayId) {
-        Putaway putaway = putaway(putawayId)
-                .orElseThrow(() -> new IllegalArgumentException("Putaway is not in this arrival: " + putawayId));
+        Putaway putaway = requirePutaway(putawayId);
         putaways.set(putaways.indexOf(putaway), putaway.stocked());
+    }
+
+    /** 等到期限仍未加進庫存時標示需要處理；已完成，或期間又重新起算的不受影響。 */
+    public void markNeedsAttention(UUID putawayId, Instant startedAtOrBefore) {
+        Putaway putaway = requirePutaway(putawayId);
+        if (putaway.status() == PutawayStatus.STOCK_UPDATING
+                && !putaway.stockUpdateStartedAt().isAfter(startedAtOrBefore)) {
+            putaways.set(putaways.indexOf(putaway), putaway.needingAttention());
+        }
+    }
+
+    /** @return 是否重新開始；仍在更新中或已入庫存時不重複執行，回傳 {@code false} */
+    public boolean retryStockUpdate(UUID putawayId, Instant at) {
+        Putaway putaway = requirePutaway(putawayId);
+        if (putaway.status() != PutawayStatus.NEEDS_ATTENTION) {
+            return false;
+        }
+        putaways.set(putaways.indexOf(putaway), putaway.stockUpdateRestarted(at));
+        return true;
+    }
+
+    private Putaway requirePutaway(UUID putawayId) {
+        return putaway(putawayId)
+                .orElseThrow(() -> new IllegalArgumentException("Putaway is not in this arrival: " + putawayId));
     }
 
     public Optional<Putaway> putaway(UUID putawayId) {
