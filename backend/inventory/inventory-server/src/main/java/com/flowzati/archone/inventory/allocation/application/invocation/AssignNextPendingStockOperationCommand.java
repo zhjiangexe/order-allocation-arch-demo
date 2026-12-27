@@ -11,7 +11,7 @@ public record AssignNextPendingStockOperationCommand(AssignmentQueueKey queueKey
         Objects.requireNonNull(queueKey, "Assignment queue key is required");
     }
 
-    public static AssignNextPendingStockOperationCommand forQueue(UUID ownerId, UUID fromLocationId, String skuCode) {
-        return new AssignNextPendingStockOperationCommand(new AssignmentQueueKey(ownerId, fromLocationId, skuCode));
+    public static AssignNextPendingStockOperationCommand forQueue(UUID ownerId, UUID facilityId, String skuCode) {
+        return new AssignNextPendingStockOperationCommand(new AssignmentQueueKey(ownerId, facilityId, skuCode));
     }
 }

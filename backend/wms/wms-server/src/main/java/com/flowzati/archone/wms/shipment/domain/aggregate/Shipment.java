@@ -53,9 +53,10 @@ public class Shipment {
         if (lines == null || lines.isEmpty()) {
             throw new IllegalArgumentException("Shipment requires assigned movement lines");
         }
-        Set<UUID> moveIds = new HashSet<>();
-        if (lines.stream().anyMatch(line -> line == null || !moveIds.add(line.moveId()))) {
-            throw new IllegalArgumentException("Shipment requires unique non-null movement lines");
+        Set<List<UUID>> picks = new HashSet<>();
+        if (lines.stream()
+                .anyMatch(line -> line == null || !picks.add(List.of(line.moveId(), line.sourceLocationId())))) {
+            throw new IllegalArgumentException("Shipment requires one non-null line per move and location");
         }
         if (createdAt == null || dispatchBy == null) {
             throw new IllegalArgumentException("Shipment requires creation time and dispatch deadline");

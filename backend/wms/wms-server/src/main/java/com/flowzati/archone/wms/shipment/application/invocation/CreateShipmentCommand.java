@@ -49,9 +49,10 @@ public record CreateShipmentCommand(
             throw new IllegalArgumentException("Create shipment requires assigned moves");
         }
         lines = List.copyOf(lines);
-        Set<UUID> moveIds = new HashSet<>();
-        if (lines.stream().anyMatch(line -> line == null || !moveIds.add(line.moveId()))) {
-            throw new IllegalArgumentException("Create shipment requires unique non-null moves");
+        Set<List<UUID>> picks = new HashSet<>();
+        if (lines.stream()
+                .anyMatch(line -> line == null || !picks.add(List.of(line.moveId(), line.sourceLocationId())))) {
+            throw new IllegalArgumentException("Create shipment requires one non-null line per move and location");
         }
         if (createdAt == null || dispatchBy == null) {
             throw new IllegalArgumentException("Create shipment requires creation time and dispatch deadline");

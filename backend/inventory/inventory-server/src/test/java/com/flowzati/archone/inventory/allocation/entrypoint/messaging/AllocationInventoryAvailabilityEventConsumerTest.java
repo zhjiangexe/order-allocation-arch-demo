@@ -24,6 +24,6 @@ class AllocationInventoryAvailabilityEventConsumerTest {
                 UUID.randomUUID(), ownerId, facilityId, locationId, "SKU-1", 5));
 
         verify(assignNextStockOperationUsecase)
-                .execute(AssignNextPendingStockOperationCommand.forQueue(ownerId, locationId, "SKU-1"));
+                .execute(AssignNextPendingStockOperationCommand.forQueue(ownerId, facilityId, "SKU-1"));
     }
 }

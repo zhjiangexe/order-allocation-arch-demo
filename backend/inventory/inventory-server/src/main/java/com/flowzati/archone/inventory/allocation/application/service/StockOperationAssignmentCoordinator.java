@@ -66,7 +66,7 @@ public class StockOperationAssignmentCoordinator {
     }
 
     /**
-     * 從指定「貨主＋來源位置＋SKU」佇列選一張需求；是否繼續下一張由呼叫端決定。
+     * 從指定「貨主＋倉庫＋SKU」佇列選一張需求；是否繼續下一張由呼叫端決定。
      */
     public Optional<StockOperationAssignmentResult> tryAssignNext(AssignmentQueueKey queueKey) {
         // 先選隊首，再依同一策略檢查前序需求；沒有候選時，不查前序需求或進入規劃。
@@ -96,8 +96,8 @@ public class StockOperationAssignmentCoordinator {
 
         // 一次讀取整張需求涉及的 SKU 供給，不在這裡鎖庫存或預留數量。
         // Planner 依 FEFO 計算分配；這份供給可能在提交前被其他交易改變。
-        StockAllocationSupply supply = stockAllocationSupplyStore.findBySku(
-                demand.ownerId(), demand.fromLocationId(), demand.skuCodes(), today);
+        StockAllocationSupply supply =
+                stockAllocationSupplyStore.findBySku(demand.ownerId(), demand.facilityId(), demand.skuCodes(), today);
         StockAllocationProposal proposal = planner.plan(demand, supply);
         if (!proposal.isReady()) {
             log.atDebug()

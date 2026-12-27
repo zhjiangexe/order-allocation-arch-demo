@@ -253,9 +253,9 @@ class StockOperationAssignmentConcurrencyIntegrationTest {
     private StockAllocationProposal proposalFor(UUID stockOperationId) {
         var operation = stockOperationStore.findById(stockOperationId).orElseThrow();
         var moves = stockMoveStore.findOrderedByStockOperationId(stockOperationId);
-        var demand = StockOperationDemandFactory.from(operation, moves);
+        var demand = StockOperationDemandFactory.from(OrderFixtures.FACILITY_ID, operation, moves);
         var supply = stockAllocationSupplyStore.findBySku(
-                OrderFixtures.OWNER_ID, OrderFixtures.LOCATION_ID, demand.skuCodes(), TODAY);
+                OrderFixtures.OWNER_ID, OrderFixtures.FACILITY_ID, demand.skuCodes(), TODAY);
         return new ShipCompleteFefoStockAllocationPlanner().plan(demand, supply);
     }
 

@@ -31,6 +31,10 @@ allocation → movement → balance → location
 - `balance` 不認識搬運。增加庫存時收 `StockIncrease`，只保留搬運明細的識別碼供追溯。
 - `movement` 不認識配貨提案。提案是否完整覆蓋需求，由 `allocation` 在提交前檢查。
 
+配貨範圍是貨主＋倉庫＋SKU：同一座倉庫各儲位的庫存一起依效期取用，不限於作業類型的預設來源儲位。
+`StockOperation`／`StockMove` 上的來源位置只是該倉庫的預設值，實際從哪個儲位取貨以 `StockMoveLine` 指向的 quant
+為準，並隨 `OrderAllocationCommitted` 事件傳給出貨端；同一筆 move 分散在多個儲位時，每個儲位各一個揀貨任務。
+
 `Reservation` 與 `Position` 是有用的概念分類，但現行 production package 分別使用 `allocation` 與 `balance`；文件
 不宣稱尚未存在的 package migration。
 

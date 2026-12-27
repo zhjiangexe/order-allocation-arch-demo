@@ -86,7 +86,6 @@ public final class MoveQuantAllocationSet {
             StockMove move = operationComposite.move(allocation.moveId());
             StockQuant stockQuant = stockQuantsById.get(allocation.stockQuantId());
             if (!operationComposite.operation().ownerId().equals(stockQuant.getOwnerId())
-                    || !operationComposite.operation().fromLocationId().equals(stockQuant.getLocationId())
                     || !move.getSkuCode().equals(stockQuant.getSkuCode())) {
                 throw new IllegalStateException("Move-to-quant allocation scopes do not match");
             }

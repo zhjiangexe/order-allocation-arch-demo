@@ -112,7 +112,11 @@ public class StockAllocationCommitService {
 
         // 7. 在同一交易內組裝結果並同步寫入 Outbox，確保庫存與事件原子一致。
         StockOperationAssignmentResult result = createAssignmentResult(
-                operationComposite.operation(), operationComposite.moves(), committedMoveLines, occurredAt);
+                operationComposite.operation(),
+                operationComposite.moves(),
+                committedMoveLines,
+                lockedStockQuants,
+                occurredAt);
         assignmentPublisher.publish(StockOperationAssigned.from(result));
         return result;
     }
@@ -234,11 +238,20 @@ public class StockAllocationCommitService {
                 operationComposite.operation(),
                 operationComposite.moves(),
                 operationComposite.lines(),
+                stockQuantStore.findByIds(operationComposite.lines().stream()
+                        .map(StockMoveLine::stockQuantId)
+                        .toList()),
                 assignedTimes.iterator().next());
     }
 
     private StockOperationAssignmentResult createAssignmentResult(
-            StockOperation operation, List<StockMove> moves, List<StockMoveLine> moveLines, Instant assignedAt) {
+            StockOperation operation,
+            List<StockMove> moves,
+            List<StockMoveLine> moveLines,
+            List<StockQuant> stockQuants,
+            Instant assignedAt) {
+        Map<UUID, UUID> locationsByStockQuant =
+                stockQuants.stream().collect(Collectors.toMap(StockQuant::getId, StockQuant::getLocationId));
         Map<UUID, List<StockMoveLine>> moveLinesByMove = moveLines.stream()
                 .collect(Collectors.groupingBy(StockMoveLine::moveId, LinkedHashMap::new, Collectors.toList()));
         List<AssignedMove> assignedMoves = moves.stream()
@@ -251,7 +264,10 @@ public class StockAllocationCommitService {
                         move.getDemandQuantity(),
                         moveLinesByMove.getOrDefault(move.getId(), List.of()).stream()
                                 .sorted(Comparator.comparing(StockMoveLine::stockQuantId))
-                                .map(moveLine -> new AssignedMoveLine(moveLine.stockQuantId(), moveLine.quantity()))
+                                .map(moveLine -> new AssignedMoveLine(
+                                        moveLine.stockQuantId(),
+                                        locationsByStockQuant.get(moveLine.stockQuantId()),
+                                        moveLine.quantity()))
                                 .toList()))
                 .toList();
         if (moveLinesByMove.keySet().stream()

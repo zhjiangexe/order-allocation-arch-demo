@@ -65,7 +65,8 @@ public record StockOperationAssigned(
                                 move.skuCode(),
                                 move.quantity(),
                                 move.moveLines().stream()
-                                        .map(line -> new MoveLine(line.stockQuantId(), line.quantity()))
+                                        .map(line ->
+                                                new MoveLine(line.stockQuantId(), line.locationId(), line.quantity()))
                                         .toList()))
                         .toList());
     }
@@ -99,11 +100,12 @@ public record StockOperationAssigned(
     }
 
     /** One committed Stock Move-to-Quant quantity carried by the assignment event. */
-    public record MoveLine(UUID stockQuantId, int quantity) {
+    public record MoveLine(UUID stockQuantId, UUID locationId, int quantity) {
 
         public MoveLine {
-            if (stockQuantId == null || quantity <= 0) {
-                throw new IllegalArgumentException("Assigned move line requires stock quant and positive quantity");
+            if (stockQuantId == null || locationId == null || quantity <= 0) {
+                throw new IllegalArgumentException(
+                        "Assigned move line requires stock quant, location and positive quantity");
             }
         }
     }

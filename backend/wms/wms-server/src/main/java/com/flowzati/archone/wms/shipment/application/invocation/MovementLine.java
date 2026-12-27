@@ -2,7 +2,7 @@ package com.flowzati.archone.wms.shipment.application.invocation;
 
 import java.util.UUID;
 
-/** {@link CreateShipmentCommand} 的一行：已指派的一筆 move。 */
+/** {@link CreateShipmentCommand} 的一行：已指派的一筆 move 在一個儲位要取走的數量。 */
 public record MovementLine(
         UUID orderLineId,
         UUID moveId,

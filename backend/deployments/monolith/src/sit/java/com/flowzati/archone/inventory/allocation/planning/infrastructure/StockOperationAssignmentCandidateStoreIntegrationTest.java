@@ -92,7 +92,7 @@ class StockOperationAssignmentCandidateStoreIntegrationTest {
     void appliesTheExactSharedSkuPredecessorRelation() {
         var queueHead = jdbcStockOperationAssignmentCandidateStoreAdapter
                 .findNext(
-                        new AssignmentQueueKey(OrderFixtures.OWNER_ID, OrderFixtures.LOCATION_ID, "SKU-A"),
+                        new AssignmentQueueKey(OrderFixtures.OWNER_ID, OrderFixtures.FACILITY_ID, "SKU-A"),
                         ownerAllocationPolicyStore.find(OrderFixtures.OWNER_ID))
                 .orElseThrow();
 
@@ -118,7 +118,7 @@ class StockOperationAssignmentCandidateStoreIntegrationTest {
     @Test
     void emptyQueueHasNoCandidate() {
         assertThat(jdbcStockOperationAssignmentCandidateStoreAdapter.findNext(
-                        new AssignmentQueueKey(OrderFixtures.OWNER_ID, OrderFixtures.LOCATION_ID, "MISSING"),
+                        new AssignmentQueueKey(OrderFixtures.OWNER_ID, OrderFixtures.FACILITY_ID, "MISSING"),
                         AllocationSequencePolicy.DISPATCH_DATE_FIRST))
                 .isEmpty();
     }
@@ -134,6 +134,22 @@ class StockOperationAssignmentCandidateStoreIntegrationTest {
                         LocalDate.parse("2026-08-27"), 2, null))
                 .extracting(AssignmentQueueKey::skuCode)
                 .containsExactly("SKU-A", "SKU-B");
+    }
+
+    @Test
+    @DisplayName("貨在同一座倉庫的其他儲位時應喚醒等貨的訂單，在別的倉庫時不喚醒")
+    void discoversStockInAnyLocationOfTheSameFacility() {
+        UUID secondLocation = uuid(200);
+        jdbcTemplate.update(
+                "INSERT INTO stock_locations (id, facility_id, code, name, usage) VALUES (?, ?, 'B-02', 'B-02', 'INTERNAL')",
+                secondLocation,
+                OrderFixtures.FACILITY_ID);
+        insertQuant(100, "SKU-A", secondLocation);
+        insertQuant(101, "SKU-B", OrderFixtures.OTHER_LOCATION_ID);
+
+        assertThat(jdbcStockOperationAssignmentBacklogStoreAdapter.findQueueKeysWithAvailableStock(
+                        LocalDate.parse("2026-08-27"), 10, null))
+                .containsExactly(new AssignmentQueueKey(OrderFixtures.OWNER_ID, OrderFixtures.FACILITY_ID, "SKU-A"));
     }
 
     @Test
@@ -153,7 +169,7 @@ class StockOperationAssignmentCandidateStoreIntegrationTest {
 
     @Test
     void cancelledCandidateIsAbsentRatherThanExceptional() {
-        var key = new AssignmentQueueKey(OrderFixtures.OWNER_ID, OrderFixtures.LOCATION_ID, "SKU-A");
+        var key = new AssignmentQueueKey(OrderFixtures.OWNER_ID, OrderFixtures.FACILITY_ID, "SKU-A");
         var id = jdbcStockOperationAssignmentCandidateStoreAdapter
                 .findNext(key, ownerAllocationPolicyStore.find(OrderFixtures.OWNER_ID))
                 .orElseThrow()
@@ -167,7 +183,7 @@ class StockOperationAssignmentCandidateStoreIntegrationTest {
     @Test
     void ownerPolicyChangesBothQueueHeadAndSharedSkuPredecessor() {
         ownerAllocationPolicyStore.save(OrderFixtures.OWNER_ID, AllocationSequencePolicy.FIFO);
-        var key = new AssignmentQueueKey(OrderFixtures.OWNER_ID, OrderFixtures.LOCATION_ID, "SKU-B");
+        var key = new AssignmentQueueKey(OrderFixtures.OWNER_ID, OrderFixtures.FACILITY_ID, "SKU-B");
         jdbcTemplate.update(
                 "UPDATE stock_operations SET dispatch_by = ? WHERE id = ?",
                 Timestamp.from(DISJOINT_TIME),
@@ -216,7 +232,7 @@ class StockOperationAssignmentCandidateStoreIntegrationTest {
                 .isEqualTo(AllocationSequencePolicy.DISPATCH_DATE_FIRST);
         jdbcTemplate.update(
                 "UPDATE stock_operations SET dispatch_by = ?", Timestamp.from(CANDIDATE_TIME.plusSeconds(7200)));
-        var key = new AssignmentQueueKey(OrderFixtures.OWNER_ID, OrderFixtures.LOCATION_ID, "SKU-B");
+        var key = new AssignmentQueueKey(OrderFixtures.OWNER_ID, OrderFixtures.FACILITY_ID, "SKU-B");
         assertThat(jdbcStockOperationAssignmentCandidateStoreAdapter
                         .findNext(key, ownerAllocationPolicyStore.find(OrderFixtures.OWNER_ID))
                         .orElseThrow()
@@ -272,6 +288,10 @@ class StockOperationAssignmentCandidateStoreIntegrationTest {
     }
 
     private void insertQuant(int seed, String skuCode) {
+        insertQuant(seed, skuCode, OrderFixtures.LOCATION_ID);
+    }
+
+    private void insertQuant(int seed, String skuCode, UUID locationId) {
         jdbcTemplate.update(
                 """
         INSERT INTO stock_quants
@@ -281,7 +301,7 @@ class StockOperationAssignmentCandidateStoreIntegrationTest {
         """,
                 uuid(seed),
                 OrderFixtures.OWNER_ID,
-                OrderFixtures.LOCATION_ID,
+                locationId,
                 skuCode,
                 Date.valueOf("2026-08-01"),
                 Date.valueOf("2026-12-31"));

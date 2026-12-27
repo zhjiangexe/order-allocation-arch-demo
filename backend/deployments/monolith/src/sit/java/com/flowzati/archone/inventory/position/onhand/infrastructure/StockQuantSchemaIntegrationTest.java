@@ -114,14 +114,12 @@ class StockQuantSchemaIntegrationTest {
     class Fefo {
 
         @Test
-        @DisplayName("index 的第二欄應是位置，其餘結構不動")
-        void keepsTheFefoIndexShapeWithLocationInPlaceOfWarehouse() {
-            // 等值篩選在前、排序鍵其次、id 作為最後的 tie-breaker——這個結構的理由與位置無關，
-            // 因此只有第二欄換名字。三層排序鍵不是裝飾：同效期不同日到貨很常見，少了 in_date
+        @DisplayName("index 不含儲位，配貨比對整座倉庫時才能依效期直接取批")
+        void ordersBatchesByExpiryAcrossLocations() {
+            // 等值篩選在前、排序鍵其次、id 作為最後的 tie-breaker。三層排序鍵不是裝飾：同效期不同日到貨很常見，少了 in_date
             // 與 id，配貨結果不可重現，防死鎖的寫入排序也失去依據。
             assertThat(indexDefinitionOf("idx_stock_quants_fefo"))
-                    .contains("owner_id", "location_id", "sku_code", "expiry_date", "in_date", "id")
-                    .doesNotContain("facility_id");
+                    .contains("(owner_id, sku_code, expiry_date, in_date, id)");
         }
     }
 

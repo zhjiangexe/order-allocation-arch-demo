@@ -12,7 +12,7 @@ public record StockOperationDemand(
         UUID stockOperationId,
         Long stockOperationVersion,
         UUID ownerId,
-        UUID fromLocationId,
+        UUID facilityId,
         MovementAssignmentPolicy policy,
         List<StockMoveDemand> moves) {
 
@@ -20,7 +20,7 @@ public record StockOperationDemand(
         if (stockOperationId == null
                 || stockOperationVersion == null
                 || ownerId == null
-                || fromLocationId == null
+                || facilityId == null
                 || policy == null
                 || moves == null
                 || moves.isEmpty()) {

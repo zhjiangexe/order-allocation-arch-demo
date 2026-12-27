@@ -32,7 +32,7 @@ public record ShipmentHandedOver(
                 shipment.id(),
                 shipment.stockOperationId(),
                 shipment.orderId(),
-                shipment.lines().stream().map(ShipmentLine::moveId).toList(),
+                shipment.lines().stream().map(ShipmentLine::moveId).distinct().toList(),
                 handedOverAt);
     }
 }

@@ -10,17 +10,17 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 
-/** Immutable owner/location-scoped FEFO supply offered to one stock allocation planning attempt. */
+/** Immutable owner/facility-scoped FEFO supply offered to one stock allocation planning attempt. */
 public final class StockAllocationSupply {
 
     private final UUID ownerId;
-    private final UUID locationId;
+    private final UUID facilityId;
     private final Map<String, List<StockQuantSupply>> suppliesBySku;
 
     private StockAllocationSupply(
-            UUID ownerId, UUID locationId, Map<String, ? extends Collection<StockQuantSupply>> suppliesBySku) {
+            UUID ownerId, UUID facilityId, Map<String, ? extends Collection<StockQuantSupply>> suppliesBySku) {
         this.ownerId = Objects.requireNonNull(ownerId, "ownerId must not be null");
-        this.locationId = Objects.requireNonNull(locationId, "locationId must not be null");
+        this.facilityId = Objects.requireNonNull(facilityId, "facilityId must not be null");
         Objects.requireNonNull(suppliesBySku, "suppliesBySku must not be null");
 
         Map<String, List<StockQuantSupply>> copied = new LinkedHashMap<>();
@@ -37,16 +37,16 @@ public final class StockAllocationSupply {
     }
 
     public static StockAllocationSupply of(
-            UUID ownerId, UUID locationId, Map<String, ? extends Collection<StockQuantSupply>> suppliesBySku) {
-        return new StockAllocationSupply(ownerId, locationId, suppliesBySku);
+            UUID ownerId, UUID facilityId, Map<String, ? extends Collection<StockQuantSupply>> suppliesBySku) {
+        return new StockAllocationSupply(ownerId, facilityId, suppliesBySku);
     }
 
     public UUID ownerId() {
         return ownerId;
     }
 
-    public UUID locationId() {
-        return locationId;
+    public UUID facilityId() {
+        return facilityId;
     }
 
     public Set<String> skuCodes() {
@@ -76,25 +76,25 @@ public final class StockAllocationSupply {
     public boolean equals(Object other) {
         return other instanceof StockAllocationSupply that
                 && ownerId.equals(that.ownerId)
-                && locationId.equals(that.locationId)
+                && facilityId.equals(that.facilityId)
                 && suppliesBySku.equals(that.suppliesBySku);
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(ownerId, locationId, suppliesBySku);
+        return Objects.hash(ownerId, facilityId, suppliesBySku);
     }
 
-    /** Verifies that this projection completely covers the demand's owner, location and requested SKU groups. */
-    public void requireCovers(UUID requiredOwnerId, UUID requiredLocationId, Collection<String> requiredSkuCodes) {
+    /** Verifies that this projection completely covers the demand's owner, facility and requested SKU groups. */
+    public void requireCovers(UUID requiredOwnerId, UUID requiredFacilityId, Collection<String> requiredSkuCodes) {
         Objects.requireNonNull(requiredOwnerId, "requiredOwnerId must not be null");
-        Objects.requireNonNull(requiredLocationId, "requiredLocationId must not be null");
+        Objects.requireNonNull(requiredFacilityId, "requiredFacilityId must not be null");
         Objects.requireNonNull(requiredSkuCodes, "requiredSkuCodes must not be null");
         if (!ownerId.equals(requiredOwnerId)) {
             throw new IllegalArgumentException("Demand and supply must belong to the same owner");
         }
-        if (!locationId.equals(requiredLocationId)) {
-            throw new IllegalArgumentException("Demand and supply must belong to the same location");
+        if (!facilityId.equals(requiredFacilityId)) {
+            throw new IllegalArgumentException("Demand and supply must belong to the same facility");
         }
         if (!suppliesBySku.keySet().containsAll(requiredSkuCodes)) {
             Set<String> missing = new LinkedHashSet<>(requiredSkuCodes);
@@ -110,9 +110,6 @@ public final class StockAllocationSupply {
         }
         if (!supply.ownerId().equals(ownerId)) {
             throw new IllegalArgumentException("Demand and supply must belong to the same owner");
-        }
-        if (!supply.locationId().equals(locationId)) {
-            throw new IllegalArgumentException("Demand and supply must belong to the same location");
         }
     }
 }

@@ -8,6 +8,7 @@ import com.flowzati.archone.wms.shipment.application.store.ShipmentStore;
 import com.flowzati.archone.wms.shipment.domain.aggregate.Shipment;
 import com.flowzati.archone.wms.shipment.domain.valueobject.ShipmentLine;
 import java.util.List;
+import java.util.Set;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -39,7 +40,7 @@ public class CreateShipmentUsecase {
         boolean same = existing.orderId().equals(command.orderId())
                 && existing.ownerId().equals(command.ownerId())
                 && existing.facilityId().equals(command.facilityId())
-                && existing.lines().equals(expectedLines)
+                && Set.copyOf(existing.lines()).equals(Set.copyOf(expectedLines))
                 && existing.dispatchBy().equals(command.dispatchBy())
                 && existing.releasePriority() == command.releasePriority()
                 && existing.createdAt().equals(command.createdAt());

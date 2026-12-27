@@ -220,6 +220,25 @@ class StockQuantPersistenceIntegrationTest {
     }
 
     @Test
+    @DisplayName("配貨應依效期取同一座倉庫各儲位的批次，不取其他倉庫的")
+    void offersEveryLocationOfTheFacilityInFefoOrder() {
+        UUID secondLocation = uuid(70);
+        jdbcTemplate.update(
+                "INSERT INTO stock_locations (id, facility_id, code, name, usage) VALUES (?, ?, 'B-02', 'B-02', 'INTERNAL')",
+                secondLocation,
+                OrderFixtures.FACILITY_ID);
+        persistBatch(uuid(2), TODAY.plusMonths(2), 10, 0);
+        persistBatchAtNode(secondLocation, uuid(3), TODAY.plusMonths(1), StockFixtures.ARRIVED_ON, 4, 0);
+        persistBatchAtNode(OrderFixtures.OTHER_LOCATION_ID, uuid(4), TODAY.plusDays(1), StockFixtures.ARRIVED_ON, 9, 0);
+
+        assertThat(allocatable())
+                .extracting(StockQuantSupply::stockQuantId, StockQuantSupply::locationId)
+                .containsExactly(
+                        org.assertj.core.groups.Tuple.tuple(uuid(3), secondLocation),
+                        org.assertj.core.groups.Tuple.tuple(uuid(2), OrderFixtures.LOCATION_ID));
+    }
+
+    @Test
     @DisplayName("一批都沒有的倉應回空分組，不是例外——那是新倉上線時的正常狀態")
     void answersAnEmptyWarehouseWithAnEmptyGrouping() {
         insertNode(SECOND_FACILITY_ID, "WH-TEST-2", "第二測試倉");
@@ -237,19 +256,12 @@ class StockQuantPersistenceIntegrationTest {
         // PostgreSQL 一定選 seq scan，那樣這個問題根本沒被問到。
         jdbcTemplate.execute("SET LOCAL enable_seqscan = off");
         String plan = String.join(
-                "\n",
-                jdbcTemplate.queryForList(
-                        """
+                "\n", jdbcTemplate.queryForList("""
         EXPLAIN SELECT * FROM stock_quants
-        WHERE owner_id = ? AND location_id = ? AND sku_code = ? AND expiry_date >= ?
+        WHERE owner_id = ? AND sku_code = ? AND expiry_date >= ?
           AND on_hand_quantity > reserved_quantity
         ORDER BY expiry_date, in_date, id
-        """,
-                        String.class,
-                        OrderFixtures.OWNER_ID,
-                        OrderFixtures.LOCATION_ID,
-                        SKU,
-                        Date.valueOf(TODAY)));
+        """, String.class, OrderFixtures.OWNER_ID, SKU, Date.valueOf(TODAY)));
 
         assertThat(plan).contains("idx_stock_quants_fefo");
         // 出現 Sort 就代表索引的欄位順序與 ORDER BY 不一致，資料庫得把結果再排一次。
@@ -397,7 +409,7 @@ class StockQuantPersistenceIntegrationTest {
 
     private List<StockQuantSupply> allocatable() {
         return stockAllocationSupplyStore
-                .findBySku(OrderFixtures.OWNER_ID, OrderFixtures.LOCATION_ID, List.of(SKU), TODAY)
+                .findBySku(OrderFixtures.OWNER_ID, OrderFixtures.FACILITY_ID, List.of(SKU), TODAY)
                 .forSku(SKU);
     }
 

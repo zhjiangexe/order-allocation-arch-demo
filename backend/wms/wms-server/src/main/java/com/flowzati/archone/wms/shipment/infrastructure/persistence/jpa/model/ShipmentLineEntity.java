@@ -1,8 +1,8 @@
 package com.flowzati.archone.wms.shipment.infrastructure.persistence.jpa.model;
 
 import jakarta.persistence.Column;
+import jakarta.persistence.EmbeddedId;
 import jakarta.persistence.Entity;
-import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.util.UUID;
 
@@ -10,18 +10,14 @@ import java.util.UUID;
 @Table(name = "wms_shipment_lines")
 public class ShipmentLineEntity {
 
+    @EmbeddedId
+    private ShipmentLinePrimaryKey id;
+
     @Column(name = "order_line_id", nullable = false)
     private UUID orderLineId;
 
-    @Id
-    @Column(name = "move_id")
-    private UUID moveId;
-
     @Column(name = "sku_code", nullable = false)
     private String skuCode;
-
-    @Column(name = "source_location_id", nullable = false)
-    private UUID sourceLocationId;
 
     @Column(nullable = false)
     private int quantity;
@@ -30,9 +26,8 @@ public class ShipmentLineEntity {
 
     public ShipmentLineEntity(UUID orderLineId, UUID moveId, String skuCode, UUID sourceLocationId, int quantity) {
         this.orderLineId = orderLineId;
-        this.moveId = moveId;
+        this.id = new ShipmentLinePrimaryKey(moveId, sourceLocationId);
         this.skuCode = skuCode;
-        this.sourceLocationId = sourceLocationId;
         this.quantity = quantity;
     }
 
@@ -41,7 +36,7 @@ public class ShipmentLineEntity {
     }
 
     public UUID getMoveId() {
-        return moveId;
+        return id.getMoveId();
     }
 
     public String getSkuCode() {
@@ -49,7 +44,7 @@ public class ShipmentLineEntity {
     }
 
     public UUID getSourceLocationId() {
-        return sourceLocationId;
+        return id.getSourceLocationId();
     }
 
     public int getQuantity() {

@@ -25,7 +25,7 @@ public class ShipCompleteFefoStockAllocationPlanner implements StockAllocationPl
             throw new IllegalArgumentException(
                     "Planner supports a SHIP_COMPLETE operation demand and allocation supply");
         }
-        supply.requireCovers(demand.ownerId(), demand.fromLocationId(), demand.skuCodes());
+        supply.requireCovers(demand.ownerId(), demand.facilityId(), demand.skuCodes());
 
         // 先檢查整組 SKU 是否足夠，避免產生任何部分預留。
         SkuQuantities available = availableQuantities(demand, supply);

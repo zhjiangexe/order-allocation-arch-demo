@@ -56,6 +56,7 @@ class StockOperationAssignmentCoordinatorTest {
     private static final UUID STOCK_OPERATION_ID = uuid(1);
     private static final UUID OWNER_ID = uuid(2);
     private static final UUID LOCATION_ID = uuid(3);
+    private static final UUID FACILITY_ID = uuid(70);
     private static final UUID DESTINATION_ID = uuid(4);
     private static final UUID MOVE_ID = uuid(5);
     private static final UUID QUANT_ID = uuid(6);
@@ -87,7 +88,7 @@ class StockOperationAssignmentCoordinatorTest {
         when(ownerAllocationPolicyStore.find(OWNER_ID)).thenReturn(AllocationSequencePolicy.FIFO);
         demand = demand();
         supply =
-                StockAllocationSupply.of(OWNER_ID, LOCATION_ID, Map.of("SKU-A", List.of(supply(QUANT_ID, "SKU-A", 3))));
+                StockAllocationSupply.of(OWNER_ID, FACILITY_ID, Map.of("SKU-A", List.of(supply(QUANT_ID, "SKU-A", 3))));
     }
 
     @Test
@@ -98,7 +99,7 @@ class StockOperationAssignmentCoordinatorTest {
         StockOperationAssignmentResult result = assignmentResult();
         when(stockOperationAssignmentCandidateStore.findDemand(STOCK_OPERATION_ID))
                 .thenReturn(Optional.of(demand));
-        when(stockAllocationSupplyStore.findBySku(OWNER_ID, LOCATION_ID, Set.of("SKU-A"), TODAY))
+        when(stockAllocationSupplyStore.findBySku(OWNER_ID, FACILITY_ID, Set.of("SKU-A"), TODAY))
                 .thenReturn(supply);
         when(planner.plan(demand, supply)).thenReturn(proposal);
         when(allocationCommitter.commit(proposal, TODAY, NOW)).thenReturn(result);
@@ -114,7 +115,7 @@ class StockOperationAssignmentCoordinatorTest {
         order.verify(stockOperationAssignmentCandidateStore).findDemand(STOCK_OPERATION_ID);
         order.verify(ownerAllocationPolicyStore).find(OWNER_ID);
         order.verify(stockOperationAssignmentCandidateStore).findPredecessor(demand, AllocationSequencePolicy.FIFO);
-        order.verify(stockAllocationSupplyStore).findBySku(OWNER_ID, LOCATION_ID, Set.of("SKU-A"), TODAY);
+        order.verify(stockAllocationSupplyStore).findBySku(OWNER_ID, FACILITY_ID, Set.of("SKU-A"), TODAY);
         order.verify(planner).plan(demand, supply);
         order.verify(allocationCommitter).commit(proposal, TODAY, NOW);
     }
@@ -122,13 +123,13 @@ class StockOperationAssignmentCoordinatorTest {
     @Test
     @DisplayName("wake assignment uses the same planning and atomic assignment boundary")
     void assignsQueueHeadThroughTheSamePipeline() {
-        AssignmentQueueKey queueKey = new AssignmentQueueKey(OWNER_ID, LOCATION_ID, "SKU-A");
+        AssignmentQueueKey queueKey = new AssignmentQueueKey(OWNER_ID, FACILITY_ID, "SKU-A");
         StockAllocationProposal proposal =
                 StockAllocationProposal.ready(demand, List.of(new ProposedMoveLine(MOVE_ID, QUANT_ID, 2)));
         StockOperationAssignmentResult result = assignmentResult();
         when(stockOperationAssignmentCandidateStore.findNext(queueKey, AllocationSequencePolicy.FIFO))
                 .thenReturn(Optional.of(demand));
-        when(stockAllocationSupplyStore.findBySku(OWNER_ID, LOCATION_ID, Set.of("SKU-A"), TODAY))
+        when(stockAllocationSupplyStore.findBySku(OWNER_ID, FACILITY_ID, Set.of("SKU-A"), TODAY))
                 .thenReturn(supply);
         when(planner.plan(demand, supply)).thenReturn(proposal);
         when(allocationCommitter.commit(proposal, TODAY, NOW)).thenReturn(result);
@@ -154,7 +155,7 @@ class StockOperationAssignmentCoordinatorTest {
 
     @Test
     void stopsQueueHeadAtPredecessorBeforeReadingSupply() {
-        var queue = new AssignmentQueueKey(OWNER_ID, LOCATION_ID, "SKU-A");
+        var queue = new AssignmentQueueKey(OWNER_ID, FACILITY_ID, "SKU-A");
         var predecessor = new StockOperationPredecessor(uuid(99), NOW.minusSeconds(1), Set.of("SKU-B"));
         when(stockOperationAssignmentCandidateStore.findNext(queue, AllocationSequencePolicy.FIFO))
                 .thenReturn(Optional.of(demand));
@@ -168,7 +169,7 @@ class StockOperationAssignmentCoordinatorTest {
 
     @Test
     void emptyQueueSkipsPredecessorAndPlanning() {
-        var queue = new AssignmentQueueKey(OWNER_ID, LOCATION_ID, "SKU-A");
+        var queue = new AssignmentQueueKey(OWNER_ID, FACILITY_ID, "SKU-A");
 
         assertThat(coordinator.tryAssignNext(queue)).isEmpty();
 
@@ -184,7 +185,7 @@ class StockOperationAssignmentCoordinatorTest {
                 StockAllocationProposal.insufficient(demand, SkuQuantities.of(Map.of("SKU-A", 1)));
         when(stockOperationAssignmentCandidateStore.findDemand(STOCK_OPERATION_ID))
                 .thenReturn(Optional.of(demand));
-        when(stockAllocationSupplyStore.findBySku(OWNER_ID, LOCATION_ID, Set.of("SKU-A"), TODAY))
+        when(stockAllocationSupplyStore.findBySku(OWNER_ID, FACILITY_ID, Set.of("SKU-A"), TODAY))
                 .thenReturn(supply);
         when(planner.plan(demand, supply)).thenReturn(insufficient);
 
@@ -211,7 +212,7 @@ class StockOperationAssignmentCoordinatorTest {
 
     @Test
     void queueHeadThatDisappearedBeforeProjectionIsNotAnError() {
-        assertThat(coordinator.tryAssignNext(new AssignmentQueueKey(OWNER_ID, LOCATION_ID, "SKU-A")))
+        assertThat(coordinator.tryAssignNext(new AssignmentQueueKey(OWNER_ID, FACILITY_ID, "SKU-A")))
                 .isEmpty();
         verifyNoInteractions(stockAllocationSupplyStore, planner, allocationCommitter);
     }
@@ -230,7 +231,7 @@ class StockOperationAssignmentCoordinatorTest {
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> proxy.tryAssign(STOCK_OPERATION_ID))
                 .isInstanceOf(org.springframework.dao.OptimisticLockingFailureException.class)
                 .hasCause(stale);
-        var queue = new AssignmentQueueKey(OWNER_ID, LOCATION_ID, "SKU-A");
+        var queue = new AssignmentQueueKey(OWNER_ID, FACILITY_ID, "SKU-A");
         when(stockOperationAssignmentCandidateStore.findNext(queue, AllocationSequencePolicy.FIFO))
                 .thenThrow(stale);
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> proxy.tryAssignNext(queue))
@@ -274,7 +275,7 @@ class StockOperationAssignmentCoordinatorTest {
                 NOW,
                 null,
                 0L);
-        return StockOperationDemandFactory.from(operation, List.of(move));
+        return StockOperationDemandFactory.from(FACILITY_ID, operation, List.of(move));
     }
 
     private static StockQuantSupply supply(UUID id, String skuCode, int availableToPromise) {
@@ -296,7 +297,7 @@ class StockOperationAssignmentCoordinatorTest {
                 50,
                 NOW,
                 List.of(new AssignedMove(
-                        MOVE_ID, "LINE-1", 1, "SKU-A", 2, List.of(new AssignedMoveLine(QUANT_ID, 2)))));
+                        MOVE_ID, "LINE-1", 1, "SKU-A", 2, List.of(new AssignedMoveLine(QUANT_ID, LOCATION_ID, 2)))));
     }
 
     private static UUID uuid(long value) {

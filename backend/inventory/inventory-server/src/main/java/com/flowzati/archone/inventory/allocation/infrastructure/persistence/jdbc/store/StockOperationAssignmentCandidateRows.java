@@ -16,7 +16,7 @@ final class StockOperationAssignmentCandidateRows {
     private UUID operationId;
     private Long operationVersion;
     private UUID ownerId;
-    private UUID fromLocationId;
+    private UUID facilityId;
     private MovementAssignmentPolicy policy;
     private final List<StockMoveDemand> moves = new ArrayList<>();
 
@@ -26,7 +26,7 @@ final class StockOperationAssignmentCandidateRows {
             operationId = rowOperationId;
             operationVersion = row.getLong("operation_version");
             ownerId = row.getObject("owner_id", UUID.class);
-            fromLocationId = row.getObject("from_location_id", UUID.class);
+            facilityId = row.getObject("facility_id", UUID.class);
             policy = MovementAssignmentPolicy.valueOf(row.getString("assignment_policy"));
         } else if (!operationId.equals(rowOperationId)) {
             throw new IllegalStateException("Candidate query returned more than one operation");
@@ -48,6 +48,6 @@ final class StockOperationAssignmentCandidateRows {
         if (operationId == null || moves.isEmpty()) {
             throw new NoSuchElementException("Confirmed stock operation not found: " + operationId);
         }
-        return new StockOperationDemand(operationId, operationVersion, ownerId, fromLocationId, policy, moves);
+        return new StockOperationDemand(operationId, operationVersion, ownerId, facilityId, policy, moves);
     }
 }

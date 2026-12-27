@@ -48,13 +48,9 @@ public class WmsFulfillmentHandoffEventConsumer {
                 event.getOrderId(),
                 event.getOwnerId(),
                 event.getFacilityId(),
-                event.getMoves().stream()
+                event.picksByLocation().stream()
                         .map(line -> new AssignedMovement(
-                                line.orderLineId(),
-                                line.moveId(),
-                                line.skuCode(),
-                                event.getSourceLocationId(),
-                                line.quantity()))
+                                line.orderLineId(), line.moveId(), line.skuCode(), line.locationId(), line.quantity()))
                         .toList(),
                 event.getDispatchBy(),
                 event.getReleasePriority(),

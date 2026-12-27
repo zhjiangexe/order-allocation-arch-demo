@@ -35,7 +35,7 @@ public class StockOperationAssignmentCandidateStoreAdapter implements StockOpera
                 SELECT operation.id AS operation_id,
                        operation.version AS operation_version,
                        operation.owner_id,
-                       operation.from_location_id,
+                       operation_type.facility_id,
                        operation.policy_code AS assignment_policy,
                        move.id AS move_id,
                        move.version AS move_version,
@@ -44,6 +44,7 @@ public class StockOperationAssignmentCandidateStoreAdapter implements StockOpera
                        move.sku_code,
                        move.demand_quantity
                   FROM stock_operations operation
+                  JOIN stock_operation_types operation_type ON operation_type.id = operation.stock_operation_type_id
                   JOIN stock_moves move ON move.stock_operation_id = operation.id
                  WHERE operation.id = ?
                    AND operation.state = 'CONFIRMED'
@@ -74,7 +75,10 @@ public class StockOperationAssignmentCandidateStoreAdapter implements StockOpera
                      WHERE operation.state = 'CONFIRMED'
                        AND operation.direction = 'OUTBOUND'
                        AND operation.owner_id = ?
-                       AND operation.from_location_id = ?
+                       -- 一座倉庫只有一種出貨作業；用單一值比對才能沿用佇列索引的順序。
+                       AND operation.stock_operation_type_id = (
+                             SELECT id FROM stock_operation_types WHERE facility_id = ? AND code = 'OUTBOUND'
+                           )
                        -- queue 的 SKU 只用來選單，不限制後續取回的需求明細。
                        AND EXISTS (
                              SELECT 1
@@ -90,7 +94,7 @@ public class StockOperationAssignmentCandidateStoreAdapter implements StockOpera
                 SELECT operation.id AS operation_id,
                        operation.version AS operation_version,
                        operation.owner_id,
-                       operation.from_location_id,
+                       operation_type.facility_id,
                        operation.policy_code AS assignment_policy,
                        move.id AS move_id,
                        move.version AS move_version,
@@ -100,6 +104,7 @@ public class StockOperationAssignmentCandidateStoreAdapter implements StockOpera
                        move.demand_quantity
                   FROM selected_operation selected
                   JOIN stock_operations operation ON operation.id = selected.id
+                  JOIN stock_operation_types operation_type ON operation_type.id = operation.stock_operation_type_id
                   JOIN stock_moves move ON move.stock_operation_id = operation.id
                  WHERE operation.state = 'CONFIRMED'
                    AND operation.direction <> 'INBOUND'
@@ -110,7 +115,7 @@ public class StockOperationAssignmentCandidateStoreAdapter implements StockOpera
         jdbcClient
                 .sql(sql)
                 .param(queueKey.ownerId())
-                .param(queueKey.fromLocationId())
+                .param(queueKey.facilityId())
                 .param(queueKey.skuCode())
                 .query(rows::add);
         if (rows.isEmpty()) {
@@ -123,14 +128,16 @@ public class StockOperationAssignmentCandidateStoreAdapter implements StockOpera
     public Optional<StockOperationPredecessor> findPredecessor(
             StockOperationDemand demand, AllocationSequencePolicy policy) {
         String sql = """
-                -- 同貨主、來源位置且共享 SKU 的需求，才會互相阻擋。
+                -- 同貨主、同倉庫且共享 SKU 的需求，才會互相阻擋。
                 SELECT predecessor.id, predecessor.enqueued_at
                   FROM stock_operations predecessor
                   JOIN stock_operations candidate ON candidate.id = ?
                  WHERE predecessor.state = 'CONFIRMED'
                    AND predecessor.direction = 'OUTBOUND'
                    AND predecessor.owner_id = ?
-                   AND predecessor.from_location_id = ?
+                   AND predecessor.stock_operation_type_id = (
+                         SELECT id FROM stock_operation_types WHERE facility_id = ? AND code = 'OUTBOUND'
+                       )
                    -- 依傳入策略逐欄比較順位，與選取候選時使用相同排序。
                    AND (%s) < (%s)
                    AND EXISTS (
@@ -153,7 +160,7 @@ public class StockOperationAssignmentCandidateStoreAdapter implements StockOpera
                 .sql(sql)
                 .param(demand.stockOperationId())
                 .param(demand.ownerId())
-                .param(demand.fromLocationId())
+                .param(demand.facilityId())
                 .param(demand.stockOperationId())
                 .query((row, ignored) -> new PredecessorRow(
                         row.getObject("id", UUID.class),

@@ -93,7 +93,7 @@ class StockAllocationCommitServiceTest {
     void assignsExistingMovesAtomically() {
         StockOperation operation = confirmedOperation();
         List<StockMove> moves = confirmedMoves();
-        StockOperationDemand demand = StockOperationDemandFactory.from(operation, moves);
+        StockOperationDemand demand = StockOperationDemandFactory.from(FACILITY_ID, operation, moves);
         StockAllocationProposal proposal = StockAllocationProposal.ready(
                 demand,
                 List.of(
@@ -158,7 +158,7 @@ class StockAllocationCommitServiceTest {
     @DisplayName("an assigned retry reconstructs the committed result without reserving or publishing twice")
     void reconstructsAnIdempotentCommittedRetry() {
         StockAllocationProposal proposal = StockAllocationProposal.ready(
-                StockOperationDemandFactory.from(confirmedOperation(), confirmedMoves()),
+                StockOperationDemandFactory.from(FACILITY_ID, confirmedOperation(), confirmedMoves()),
                 List.of(new ProposedMoveLine(MOVE_1, QUANT_1, 2), new ProposedMoveLine(MOVE_2, QUANT_2, 4)));
         StockOperation assignedOperation = assignedOperation();
         List<StockMove> assignedMoves = assignedMoves();
@@ -168,6 +168,8 @@ class StockAllocationCommitServiceTest {
                 .thenReturn(List.of(
                         new StockMoveLine(uuid(201), MOVE_1, QUANT_1, 2),
                         new StockMoveLine(uuid(202), MOVE_2, QUANT_2, 4)));
+        List<StockQuant> reservedQuants = List.of(quant(QUANT_1, 3), quant(QUANT_2, 5));
+        when(stockQuantStore.findByIds(List.of(QUANT_1, QUANT_2))).thenReturn(reservedQuants);
 
         var result = committer().commit(proposal, TODAY, ASSIGNED_AT.plusSeconds(30));
 
@@ -182,7 +184,7 @@ class StockAllocationCommitServiceTest {
     @Test
     void completionAfterPlanningInvalidatesProposalWithoutTouchingStock() {
         var proposal = StockAllocationProposal.ready(
-                StockOperationDemandFactory.from(confirmedOperation(), confirmedMoves()),
+                StockOperationDemandFactory.from(FACILITY_ID, confirmedOperation(), confirmedMoves()),
                 List.of(new ProposedMoveLine(MOVE_1, QUANT_1, 2), new ProposedMoveLine(MOVE_2, QUANT_2, 4)));
         var moves = assignedMoves();
         moves.forEach(move -> move.complete(ASSIGNED_AT.plusSeconds(1)));
@@ -201,7 +203,7 @@ class StockAllocationCommitServiceTest {
     @Test
     void cancellationAfterPlanningInvalidatesProposalWithoutTouchingStock() {
         var proposal = StockAllocationProposal.ready(
-                StockOperationDemandFactory.from(confirmedOperation(), confirmedMoves()),
+                StockOperationDemandFactory.from(FACILITY_ID, confirmedOperation(), confirmedMoves()),
                 List.of(new ProposedMoveLine(MOVE_1, QUANT_1, 2), new ProposedMoveLine(MOVE_2, QUANT_2, 4)));
         var moves = confirmedMoves();
         moves.forEach(StockMove::cancel);

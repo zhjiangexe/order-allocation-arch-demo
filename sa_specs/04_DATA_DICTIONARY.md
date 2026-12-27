@@ -535,13 +535,13 @@ flowchart TD
 | `shipment_id` | 出貨單識別碼。 | `UUID` | FK | 否 | `無` | `fk_wms_shipment_lines_shipment` |
 | `order_line_id` | 來源訂單明細識別碼。 | `UUID` | — | 否 | `無` | — |
 | `sku_code` | 貨主範圍內的商品規格代碼，用於配貨與庫存識別。 | `VARCHAR(64)` | — | 否 | `無` | — |
-| `source_location_id` | 揀貨或移動的來源庫位。 | `UUID` | — | 否 | `無` | — |
+| `source_location_id` | 要去揀貨的庫位；同一筆移動分散在多個庫位時各一列。 | `UUID` | PK | 否 | `無` | `wms_shipment_lines_pkey` |
 | `quantity` | 此出貨明細的商品數量。 | `INTEGER` | — | 否 | `無` | `ck_wms_shipment_lines_quantity` |
 
 | 約束 | 精確定義 |
 | --- | --- |
 | `ck_wms_shipment_lines_quantity` | `CHECK (quantity > 0)` |
-| `wms_shipment_lines_pkey` | `PRIMARY KEY (move_id)` |
+| `wms_shipment_lines_pkey` | `PRIMARY KEY (move_id, source_location_id)` |
 | `fk_wms_shipment_lines_shipment` | `FOREIGN KEY (shipment_id) REFERENCES wms_shipments(id) ON DELETE CASCADE` |
 
 <a id="wms_waves"></a>
@@ -619,9 +619,9 @@ flowchart TD
 | --- | --- | --- | --- | --- | --- | --- |
 | `id` | 揀貨任務的唯一識別碼。 | `UUID` | PK | 否 | `無` | `wms_pick_tasks_pkey` |
 | `order_line_id` | 來源訂單明細識別碼。 | `UUID` | — | 否 | `無` | — |
-| `move_id` | 庫存移動需求識別碼。 | `UUID` | — | 否 | `無` | `uq_wms_pick_tasks_move` |
+| `move_id` | 庫存移動需求識別碼。 | `UUID` | — | 否 | `無` | `uq_wms_pick_tasks_move_location` |
 | `sku_code` | 貨主範圍內的商品規格代碼，用於配貨與庫存識別。 | `VARCHAR(64)` | — | 否 | `無` | — |
-| `source_location_id` | 揀貨或移動的來源庫位。 | `UUID` | — | 否 | `無` | — |
+| `source_location_id` | 要去揀貨的庫位；同一筆移動分散在多個庫位時各一列。 | `UUID` | — | 否 | `無` | `uq_wms_pick_tasks_move_location` |
 | `requested_quantity` | 揀貨任務要求的數量。 | `INTEGER` | — | 否 | `無` | `ck_wms_pick_tasks_quantities` |
 | `picked_quantity` | 已確認揀取的數量。 | `INTEGER` | — | 否 | `0` | `ck_wms_pick_tasks_quantities` |
 | `status` | 揀貨任務狀態。 | `VARCHAR(32)` | — | 否 | `無` | `ck_wms_pick_tasks_confirmation`<br>`ck_wms_pick_tasks_status` |
@@ -633,7 +633,7 @@ flowchart TD
 | `ck_wms_pick_tasks_confirmation` | `CHECK ( (status IN ('PICKED', 'SHORT_PICKED') AND confirmed_at IS NOT NULL) OR (status IN ('PENDING', 'CANCELLED') AND confirmed_at IS NULL))` |
 | `ck_wms_pick_tasks_quantities` | `CHECK ( requested_quantity > 0 AND picked_quantity BETWEEN 0 AND requested_quantity)` |
 | `ck_wms_pick_tasks_status` | `CHECK (status IN ('PENDING', 'PICKED', 'SHORT_PICKED', 'CANCELLED'))` |
-| `uq_wms_pick_tasks_move` | `UNIQUE (move_id)` |
+| `uq_wms_pick_tasks_move_location` | `UNIQUE (move_id, source_location_id)` |
 | `wms_pick_tasks_pkey` | `PRIMARY KEY (id)` |
 | `fk_wms_pick_tasks_work` | `FOREIGN KEY (work_id) REFERENCES wms_picking_works(id) ON DELETE CASCADE` |
 

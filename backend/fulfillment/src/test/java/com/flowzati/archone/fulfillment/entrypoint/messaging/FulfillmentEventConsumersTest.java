@@ -121,7 +121,8 @@ class FulfillmentEventConsumersTest {
                         moveId,
                         "SKU-1",
                         3,
-                        List.of(new OrderAllocationCommittedIntegrationEvent.BatchPick(UUID.randomUUID(), 3)))),
+                        List.of(new OrderAllocationCommittedIntegrationEvent.BatchPick(
+                                UUID.randomUUID(), sourceLocationId, 3)))),
                 AT.plusSeconds(3600),
                 80,
                 AT);

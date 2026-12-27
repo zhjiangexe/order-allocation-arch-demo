@@ -116,6 +116,40 @@ class WmsFulfillmentHandoffTransactionIntegrationTest {
     }
 
     @Test
+    void createsOneLinePerPickLocationAndAcceptsTheSameHandoffAgain() {
+        UUID stockOperationId = UUID.randomUUID();
+        UUID orderId = UUID.randomUUID();
+        UUID firstLocation = UUID.randomUUID();
+        UUID secondLocation = UUID.randomUUID();
+        var event = event(
+                UUID.randomUUID(),
+                stockOperationId,
+                orderId,
+                List.of(
+                        new OrderAllocationCommittedIntegrationEvent.BatchPick(UUID.randomUUID(), firstLocation, 2),
+                        new OrderAllocationCommittedIntegrationEvent.BatchPick(UUID.randomUUID(), secondLocation, 4),
+                        new OrderAllocationCommittedIntegrationEvent.BatchPick(UUID.randomUUID(), firstLocation, 1)));
+        UUID moveId = event.getMoves().getFirst().moveId();
+
+        emit(event);
+        emit(copyWithEventId(event, UUID.randomUUID()));
+
+        assertThat(count("wms_shipments")).isOne();
+        assertThat(shipmentStore.findByStockOperationId(stockOperationId)).hasValueSatisfying(shipment -> {
+            assertThat(shipment.lines())
+                    .extracting(line -> line.moveId(), line -> line.sourceLocationId(), line -> line.quantity())
+                    .containsExactlyInAnyOrder(
+                            org.assertj.core.groups.Tuple.tuple(moveId, firstLocation, 3),
+                            org.assertj.core.groups.Tuple.tuple(moveId, secondLocation, 4));
+            // 交運時庫存只認搬運編號，同一筆搬運不能重複出現。
+            assertThat(com.flowzati.archone.wms.dispatch.application.event.ShipmentHandedOver.from(
+                                    shipment, event.getAssignedAt())
+                            .movementIds())
+                    .containsExactly(moveId);
+        });
+    }
+
+    @Test
     void keepsBusinessIdempotencyWhenTheSamePickingIsRepublishedWithANewEventId() {
         UUID stockOperationId = UUID.randomUUID();
         UUID orderId = UUID.randomUUID();
@@ -340,6 +374,19 @@ class WmsFulfillmentHandoffTransactionIntegrationTest {
 
     private OrderAllocationCommittedIntegrationEvent event(UUID eventId, UUID stockOperationId, UUID orderId) {
         UUID sourceLocationId = UUID.randomUUID();
+        return event(
+                eventId,
+                stockOperationId,
+                orderId,
+                List.of(new OrderAllocationCommittedIntegrationEvent.BatchPick(
+                        UUID.randomUUID(), sourceLocationId, 3)));
+    }
+
+    private OrderAllocationCommittedIntegrationEvent event(
+            UUID eventId,
+            UUID stockOperationId,
+            UUID orderId,
+            List<OrderAllocationCommittedIntegrationEvent.BatchPick> batchPicks) {
         return new OrderAllocationCommittedIntegrationEvent(
                 eventId,
                 stockOperationId,
@@ -347,14 +394,16 @@ class WmsFulfillmentHandoffTransactionIntegrationTest {
                 UUID.randomUUID(),
                 UUID.randomUUID(),
                 UUID.randomUUID(),
-                sourceLocationId,
+                UUID.randomUUID(),
                 UUID.randomUUID(),
                 List.of(new OrderAllocationCommittedIntegrationEvent.AssignedMove(
                         UUID.randomUUID(),
                         UUID.randomUUID(),
                         "SKU-1",
-                        3,
-                        List.of(new OrderAllocationCommittedIntegrationEvent.BatchPick(UUID.randomUUID(), 3)))),
+                        batchPicks.stream()
+                                .mapToInt(OrderAllocationCommittedIntegrationEvent.BatchPick::quantity)
+                                .sum(),
+                        batchPicks)),
                 Instant.parse("2026-08-12T08:00:00Z"),
                 80,
                 Instant.parse("2026-08-11T01:00:00Z"));

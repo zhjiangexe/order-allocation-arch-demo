@@ -15,7 +15,7 @@ import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
-/** Focused multi-SKU FEFO supply Store, isolated from mutable quant persistence. */
+/** Focused multi-SKU FEFO supply Store covering every location of one facility, isolated from mutable quant persistence. */
 @Repository
 public class StockAllocationSupplyStoreAdapter implements StockAllocationSupplyStore {
 
@@ -24,7 +24,7 @@ public class StockAllocationSupplyStoreAdapter implements StockAllocationSupplyS
              on_hand_quantity, reserved_quantity
         FROM stock_quants
        WHERE owner_id = :ownerId
-         AND location_id = :locationId
+         AND location_id IN (SELECT id FROM stock_locations WHERE facility_id = :facilityId)
          AND sku_code IN (:skuCodes)
          AND (expiry_date IS NULL OR expiry_date >= :today)
          AND on_hand_quantity > reserved_quantity
@@ -39,8 +39,8 @@ public class StockAllocationSupplyStoreAdapter implements StockAllocationSupplyS
 
     @Override
     public StockAllocationSupply findBySku(
-            UUID ownerId, UUID locationId, Collection<String> skuCodes, LocalDate today) {
-        if (ownerId == null || locationId == null || skuCodes == null || today == null) {
+            UUID ownerId, UUID facilityId, Collection<String> skuCodes, LocalDate today) {
+        if (ownerId == null || facilityId == null || skuCodes == null || today == null) {
             throw new IllegalArgumentException("Stock allocation supply scope is required");
         }
         // 先保留所有需求 SKU 的空集合，讓「查無供給」仍是完整且可驗證的 projection。
@@ -50,7 +50,7 @@ public class StockAllocationSupplyStoreAdapter implements StockAllocationSupplyS
             jdbcClient
                     .sql(SQL)
                     .param("ownerId", ownerId)
-                    .param("locationId", locationId)
+                    .param("facilityId", facilityId)
                     .param("skuCodes", grouped.keySet())
                     .param("today", today)
                     .query(StockAllocationSupplyStoreAdapter::mapSupply)
@@ -58,7 +58,7 @@ public class StockAllocationSupplyStoreAdapter implements StockAllocationSupplyS
                     // SQL 已依 SKU、效期、入庫日與 ID 排成穩定 FEFO 順序。
                     .forEach(supply -> grouped.get(supply.skuCode()).add(supply));
         }
-        return StockAllocationSupply.of(ownerId, locationId, grouped);
+        return StockAllocationSupply.of(ownerId, facilityId, grouped);
     }
 
     private static StockQuantSupply mapSupply(ResultSet row, int rowNumber) throws SQLException {

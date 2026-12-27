@@ -192,7 +192,7 @@ class InboundStockUpdateIntegrationTest {
 
         assertThat(orderStatus()).isEqualTo(InboundOrderStatus.COMPLETED);
         assertThat(stockAllocationSupplyStore
-                        .findBySku(OrderFixtures.OWNER_ID, OrderFixtures.LOCATION_ID, List.of("SKU-1"), IN_DATE)
+                        .findBySku(OrderFixtures.OWNER_ID, OrderFixtures.FACILITY_ID, List.of("SKU-1"), IN_DATE)
                         .forSku("SKU-1"))
                 .singleElement()
                 .satisfies(supply -> {

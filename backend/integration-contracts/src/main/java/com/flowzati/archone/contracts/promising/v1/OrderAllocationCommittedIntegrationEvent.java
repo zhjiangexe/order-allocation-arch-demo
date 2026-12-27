@@ -5,7 +5,9 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.flowzati.archone.messaging.events.IntegrationEvent;
 import java.time.Instant;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /** Stock-operation-centric order assignment fact. */
@@ -119,6 +121,27 @@ public final class OrderAllocationCommittedIntegrationEvent extends IntegrationE
         return assignedAt;
     }
 
+    /** 揀貨要去的儲位與數量；同一筆搬運分散在多個儲位時各一筆。 */
+    public List<LocationPick> picksByLocation() {
+        return moves.stream()
+                .flatMap(move -> {
+                    Map<UUID, Integer> quantities = new LinkedHashMap<>();
+                    move.batchPicks()
+                            .forEach(pick -> quantities.merge(
+                                    pick.locationId() == null ? sourceLocationId : pick.locationId(),
+                                    pick.quantity(),
+                                    Math::addExact));
+                    return quantities.entrySet().stream()
+                            .map(entry -> new LocationPick(
+                                    move.orderLineId(),
+                                    move.moveId(),
+                                    move.skuCode(),
+                                    entry.getKey(),
+                                    entry.getValue()));
+                })
+                .toList();
+    }
+
     @Override
     public String eventType() {
         return EVENT_TYPE;
@@ -161,14 +184,26 @@ public final class OrderAllocationCommittedIntegrationEvent extends IntegrationE
         }
     }
 
-    public record BatchPick(UUID stockQuantId, int quantity) {
+    public record LocationPick(UUID orderLineId, UUID moveId, String skuCode, UUID locationId, int quantity) {}
+
+    /**
+     * 從一批庫存取走的數量。
+     *
+     * @param locationId 該批所在的儲位；配貨還只看單一儲位時發布的事件沒有這個欄位，讀到 {@code null} 時改用
+     *     事件的 {@code sourceLocationId}
+     */
+    public record BatchPick(UUID stockQuantId, UUID locationId, int quantity) {
 
         @JsonCreator
-        public BatchPick(@JsonProperty("stockQuantId") UUID stockQuantId, @JsonProperty("quantity") int quantity) {
+        public BatchPick(
+                @JsonProperty("stockQuantId") UUID stockQuantId,
+                @JsonProperty("locationId") UUID locationId,
+                @JsonProperty("quantity") int quantity) {
             if (stockQuantId == null || quantity <= 0) {
                 throw new IllegalArgumentException("Batch pick requires stock quant and positive quantity");
             }
             this.stockQuantId = stockQuantId;
+            this.locationId = locationId;
             this.quantity = quantity;
         }
     }

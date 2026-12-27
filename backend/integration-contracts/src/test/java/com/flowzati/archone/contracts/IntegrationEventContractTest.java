@@ -98,7 +98,7 @@ class IntegrationEventContractTest {
                         MOVE_ID,
                         "SKU-1",
                         3,
-                        List.of(new OrderAllocationCommittedIntegrationEvent.BatchPick(STOCK_QUANT_ID, 3)))),
+                        List.of(new OrderAllocationCommittedIntegrationEvent.BatchPick(STOCK_QUANT_ID, null, 3)))),
                 dispatchBy,
                 80,
                 OCCURRED_AT);
@@ -106,6 +106,10 @@ class IntegrationEventContractTest {
         assertThat(event.getStockOperationId()).isEqualTo(ALLOCATION_ID);
         assertThat(event.getOrderId()).isEqualTo(ORDER_ID);
         assertThat(event.getMoves()).hasSize(1);
+        // 舊事件的批次沒有儲位，改用事件的來源儲位。
+        assertThat(event.picksByLocation())
+                .containsExactly(new OrderAllocationCommittedIntegrationEvent.LocationPick(
+                        ORDER_LINE_ID, MOVE_ID, "SKU-1", SOURCE_LOCATION_ID, 3));
         assertThat(event.getDispatchBy()).isEqualTo(dispatchBy);
         assertThat(event.getReleasePriority()).isEqualTo(80);
         assertThatThrownBy(() -> new OrderAllocationCommittedIntegrationEvent(

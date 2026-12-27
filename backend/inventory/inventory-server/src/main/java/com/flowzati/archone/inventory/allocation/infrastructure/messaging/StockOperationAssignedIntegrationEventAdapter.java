@@ -60,7 +60,7 @@ public class StockOperationAssignedIntegrationEventAdapter implements StockOpera
                                 move.quantity(),
                                 move.moveLines().stream()
                                         .map(line -> new OrderAllocationCommittedIntegrationEvent.BatchPick(
-                                                line.stockQuantId(), line.quantity()))
+                                                line.stockQuantId(), line.locationId(), line.quantity()))
                                         .toList()))
                         .toList(),
                 event.dispatchBy(),

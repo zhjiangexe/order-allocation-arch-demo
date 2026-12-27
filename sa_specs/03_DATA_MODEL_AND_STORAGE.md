@@ -113,7 +113,7 @@ erDiagram
     wms_pick_tasks {
         uuid id PK
         uuid work_id FK
-        uuid move_id UK
+        uuid move_id
         integer requested_quantity
         integer picked_quantity
     }
@@ -178,12 +178,11 @@ View 的逐欄型別與來源見 [資料字典：stock_order_movement_sources](0
 | `CREATE UNIQUE INDEX uq_orders_cancellation_request ON orders (cancellation_request_id) WHERE (cancellation_request_id IS NOT NULL);` | `orders` |
 | `CREATE UNIQUE INDEX uq_orders_fulfilled_shipment ON orders (fulfilled_by_shipment_id) WHERE (fulfilled_by_shipment_id IS NOT NULL);` | `orders` |
 | `CREATE INDEX idx_order_lines_demand_fifo ON order_lines (owner_id, sku_code, order_id);` | `order_lines` |
-| `CREATE INDEX idx_stock_quants_fefo ON stock_quants (owner_id, location_id, sku_code, expiry_date, in_date, id);` | `stock_quants` |
-| `CREATE INDEX idx_stock_operations_confirmed_scope_queue ON stock_operations (owner_id, from_location_id, enqueued_at, id) WHERE (((state)::TEXT = 'CONFIRMED'::TEXT) AND ((direction)::TEXT = 'OUTBOUND'::TEXT));` | `stock_operations` |
-| `CREATE INDEX idx_stock_operations_dispatch_sequence ON stock_operations (owner_id, from_location_id, dispatch_by, enqueued_at, id) WHERE (((state)::TEXT = 'CONFIRMED'::TEXT) AND ((direction)::TEXT = 'OUTBOUND'::TEXT));` | `stock_operations` |
+| `CREATE INDEX idx_stock_quants_fefo ON stock_quants (owner_id, sku_code, expiry_date, in_date, id);` | `stock_quants` |
+| `CREATE INDEX idx_stock_operations_confirmed_scope_queue ON stock_operations (owner_id, stock_operation_type_id, enqueued_at, id) WHERE state = 'CONFIRMED' AND direction = 'OUTBOUND';` | `stock_operations` |
+| `CREATE INDEX idx_stock_operations_dispatch_sequence ON stock_operations (owner_id, stock_operation_type_id, dispatch_by, enqueued_at, id) WHERE state = 'CONFIRMED' AND direction = 'OUTBOUND';` | `stock_operations` |
 | `CREATE UNIQUE INDEX uq_stock_operations_source_unit ON stock_operations (source_type, source_id, allocation_unit_key) WHERE (source_type IS NOT NULL);` | `stock_operations` |
 | `CREATE INDEX idx_stock_moves_confirmed_operation_sku ON stock_moves (stock_operation_id, sku_code) WHERE ((state)::TEXT = 'CONFIRMED'::TEXT);` | `stock_moves` |
-| `CREATE INDEX idx_stock_moves_confirmed_scope_sku ON stock_moves (owner_id, from_location_id, sku_code, stock_operation_id) WHERE ((state)::TEXT = 'CONFIRMED'::TEXT);` | `stock_moves` |
 | `CREATE INDEX idx_stock_moves_operation_ordered ON stock_moves (stock_operation_id, line_sequence, id);` | `stock_moves` |
 | `CREATE UNIQUE INDEX uq_stock_moves_operation_line_sequence ON stock_moves (stock_operation_id, line_sequence) WHERE (line_sequence IS NOT NULL);` | `stock_moves` |
 | `CREATE UNIQUE INDEX uq_stock_moves_operation_source_line ON stock_moves (stock_operation_id, source_line_id) WHERE (source_line_id IS NOT NULL);` | `stock_moves` |
@@ -213,9 +212,9 @@ View 的逐欄型別與來源見 [資料字典：stock_order_movement_sources](0
 
 | 高頻查詢／用途 | 已有支援與分析 | 規劃狀態 |
 | --- | --- | --- |
-| owner + location + sku 的有效批 FEFO | `idx_stock_quants_fefo` 支援 scope 與 expiry_date／in_date／id；供給 SQL 另濾 `expiry_date IS NULL OR expiry_date >= today` 與可用數量 | 已存在 |
+| 一座倉庫內 owner + sku 的有效批 FEFO | `idx_stock_quants_fefo` 支援 owner／sku 與 expiry_date／in_date／id；供給 SQL 另濾 `expiry_date IS NULL OR expiry_date >= today` 與可用數量 | 已存在 |
 | 待配貨 FIFO／dispatch deadline queue | `idx_stock_operations_confirmed_scope_queue` 與 `idx_stock_operations_dispatch_sequence`；partial predicate 限 CONFIRMED OUTBOUND | 已存在 |
-| 候選單是否包含 SKU、同 operation 行序 | `idx_stock_moves_confirmed_scope_sku`、`idx_stock_moves_operation_ordered` | 已存在 |
+| 候選單是否包含 SKU、同 operation 行序 | `idx_stock_moves_confirmed_operation_sku`、`idx_stock_moves_operation_ordered` | 已存在 |
 | WMS 波次候選 | `idx_wms_shipments_wave_candidates` 的 facility、priority DESC、dispatch_by、created_at、id | 已存在 |
 | 最近訂單的 owner 篩選 | 現有 `idx_orders_recent(received_at DESC,id DESC)` 未以 owner 開頭 | 建議先 EXPLAIN ANALYZE；必要時新增 `(owner_id, received_at DESC, id DESC)`，尚未實作 |
 | Inbox 保留清理 | 現有 PK 與 event_id index，沒有 processed_at index | 若啟用大量時間窗清理，再評估 `(processed_at)`；不是現有自動清理功能 |

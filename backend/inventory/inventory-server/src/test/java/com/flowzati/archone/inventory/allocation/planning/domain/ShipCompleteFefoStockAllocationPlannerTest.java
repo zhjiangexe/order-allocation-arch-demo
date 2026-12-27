@@ -29,6 +29,7 @@ class ShipCompleteFefoStockAllocationPlannerTest {
     private static final UUID STOCK_OPERATION_ID = uuid(1);
     private static final UUID OWNER_ID = uuid(2);
     private static final UUID LOCATION_ID = uuid(3);
+    private static final UUID FACILITY_ID = uuid(70);
     private static final UUID DESTINATION_ID = uuid(4);
     private static final UUID MOVE_1 = uuid(11);
     private static final UUID MOVE_2 = uuid(12);
@@ -46,7 +47,7 @@ class ShipCompleteFefoStockAllocationPlannerTest {
         StockOperationDemand demand =
                 snapshot(List.of(move(MOVE_2, "LINE-2", 2, "SKU-A", 4), move(MOVE_1, "LINE-1", 1, "SKU-A", 2)));
         StockAllocationSupply supplies =
-                StockAllocationSupply.of(OWNER_ID, LOCATION_ID, Map.of("SKU-A", List.of(first, second)));
+                StockAllocationSupply.of(OWNER_ID, FACILITY_ID, Map.of("SKU-A", List.of(first, second)));
 
         var proposal = planner.plan(demand, supplies);
         var replay = planner.plan(demand, supplies);
@@ -72,7 +73,7 @@ class ShipCompleteFefoStockAllocationPlannerTest {
                 snapshot(List.of(move(MOVE_1, "LINE-1", 1, "SKU-A", 3), move(MOVE_2, "LINE-2", 2, "SKU-B", 4)));
         StockAllocationSupply supplies = StockAllocationSupply.of(
                 OWNER_ID,
-                LOCATION_ID,
+                FACILITY_ID,
                 Map.of(
                         "SKU-A", List.of(supply(QUANT_1, "SKU-A", LocalDate.parse("2026-09-01"), 1)),
                         "SKU-B", List.of(supply(QUANT_2, "SKU-B", LocalDate.parse("2026-09-01"), 1))));
@@ -88,7 +89,7 @@ class ShipCompleteFefoStockAllocationPlannerTest {
     @DisplayName("an explicit empty SKU supply group reports the complete shortage")
     void reportsShortageFromAnExplicitEmptySupplyGroup() {
         StockOperationDemand demand = snapshot(List.of(move(MOVE_1, "LINE-1", 1, "SKU-A", 3)));
-        StockAllocationSupply supplies = StockAllocationSupply.of(OWNER_ID, LOCATION_ID, Map.of("SKU-A", List.of()));
+        StockAllocationSupply supplies = StockAllocationSupply.of(OWNER_ID, FACILITY_ID, Map.of("SKU-A", List.of()));
 
         var proposal = planner.plan(demand, supplies);
 
@@ -112,7 +113,7 @@ class ShipCompleteFefoStockAllocationPlannerTest {
                 50,
                 StockOperationState.CONFIRMED,
                 0L);
-        return StockOperationDemandFactory.from(operation, moves);
+        return StockOperationDemandFactory.from(FACILITY_ID, operation, moves);
     }
 
     private static StockMove move(UUID moveId, String sourceLineId, int lineSequence, String skuCode, int quantity) {

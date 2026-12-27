@@ -30,9 +30,9 @@ public record StockOperationAssignedInput(
         if (moves.isEmpty()) {
             throw new IllegalArgumentException("Stock operation assignment requires non-empty moves");
         }
-        Set<UUID> moveIds = new HashSet<>();
-        if (moves.stream().anyMatch(move -> !moveIds.add(move.moveId()))) {
-            throw new IllegalArgumentException("Stock operation assignment requires unique move IDs");
+        Set<List<UUID>> picks = new HashSet<>();
+        if (moves.stream().anyMatch(move -> !picks.add(List.of(move.moveId(), move.sourceLocationId())))) {
+            throw new IllegalArgumentException("Stock operation assignment requires one entry per move and location");
         }
         if (releasePriority < 0 || releasePriority > 100) {
             throw new IllegalArgumentException("Release priority must be between 0 and 100");

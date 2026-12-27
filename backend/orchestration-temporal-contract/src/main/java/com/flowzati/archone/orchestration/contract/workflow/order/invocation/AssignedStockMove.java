@@ -3,7 +3,7 @@ package com.flowzati.archone.orchestration.contract.workflow.order.invocation;
 import java.util.Objects;
 import java.util.UUID;
 
-/** One assigned Inventory movement needed by WMS execution. */
+/** The quantity one assigned Inventory movement takes from one location, needed by WMS execution. */
 public record AssignedStockMove(UUID orderLineId, UUID moveId, String skuCode, UUID sourceLocationId, int quantity) {
 
     public AssignedStockMove {

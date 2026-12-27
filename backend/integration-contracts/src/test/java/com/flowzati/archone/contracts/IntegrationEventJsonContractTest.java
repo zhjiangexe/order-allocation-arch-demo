@@ -166,7 +166,7 @@ class IntegrationEventJsonContractTest {
                                         "SKU-1",
                                         3,
                                         java.util.List.of(new OrderAllocationCommittedIntegrationEvent.BatchPick(
-                                                STOCK_QUANT_ID, 3)))),
+                                                STOCK_QUANT_ID, LOCATION_ID, 3)))),
                                 OCCURRED_AT.plusSeconds(3600),
                                 80,
                                 OCCURRED_AT),

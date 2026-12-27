@@ -18,13 +18,14 @@ class StockAllocationSupplyTest {
 
     private static final UUID OWNER_ID = uuid(1);
     private static final UUID LOCATION_ID = uuid(2);
+    private static final UUID FACILITY_ID = uuid(70);
 
     @Test
     @DisplayName("copies its FEFO rows and keeps an explicit empty demanded SKU group")
     void copiesSupplyRowsAndKeepsEmptyGroups() {
         var mutable = new ArrayList<>(List.of(supply(uuid(3), "SKU-A", 2)));
         StockAllocationSupply supplies =
-                StockAllocationSupply.of(OWNER_ID, LOCATION_ID, Map.of("SKU-A", mutable, "SKU-B", List.of()));
+                StockAllocationSupply.of(OWNER_ID, FACILITY_ID, Map.of("SKU-A", mutable, "SKU-B", List.of()));
 
         mutable.clear();
 
@@ -34,7 +35,7 @@ class StockAllocationSupplyTest {
     }
 
     @Test
-    @DisplayName("rejects a quant supply outside its owner, location or SKU group")
+    @DisplayName("rejects a quant supply outside its owner or SKU group")
     void rejectsSupplyOutsideItsScope() {
         StockQuantSupply foreignOwner = new StockQuantSupply(
                 uuid(3),
@@ -46,7 +47,7 @@ class StockAllocationSupplyTest {
                 2);
 
         assertThatThrownBy(
-                        () -> StockAllocationSupply.of(OWNER_ID, LOCATION_ID, Map.of("SKU-A", List.of(foreignOwner))))
+                        () -> StockAllocationSupply.of(OWNER_ID, FACILITY_ID, Map.of("SKU-A", List.of(foreignOwner))))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("same owner");
     }
@@ -54,9 +55,9 @@ class StockAllocationSupplyTest {
     @Test
     @DisplayName("distinguishes a missing demanded SKU group from a valid empty group")
     void rejectsIncompleteDemandCoverage() {
-        StockAllocationSupply supplies = StockAllocationSupply.of(OWNER_ID, LOCATION_ID, Map.of("SKU-A", List.of()));
+        StockAllocationSupply supplies = StockAllocationSupply.of(OWNER_ID, FACILITY_ID, Map.of("SKU-A", List.of()));
 
-        assertThatThrownBy(() -> supplies.requireCovers(OWNER_ID, LOCATION_ID, List.of("SKU-A", "SKU-B")))
+        assertThatThrownBy(() -> supplies.requireCovers(OWNER_ID, FACILITY_ID, List.of("SKU-A", "SKU-B")))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("SKU-B");
     }

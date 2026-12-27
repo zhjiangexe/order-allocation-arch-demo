@@ -8,11 +8,12 @@ import com.flowzati.archone.inventory.movement.domain.enums.MoveState;
 import com.flowzati.archone.inventory.movement.domain.enums.StockOperationState;
 import java.util.Collection;
 import java.util.List;
+import java.util.UUID;
 
 /** Copies canonical confirmed movement aggregates into the immutable allocation demand boundary. */
 public final class StockOperationDemandFactory {
 
-    public static StockOperationDemand from(StockOperation operation, Collection<StockMove> moves) {
+    public static StockOperationDemand from(UUID facilityId, StockOperation operation, Collection<StockMove> moves) {
         if (operation == null || moves == null || operation.state() != StockOperationState.CONFIRMED) {
             throw new IllegalArgumentException("Planning requires one confirmed operation and its moves");
         }
@@ -22,7 +23,7 @@ public final class StockOperationDemandFactory {
                 operation.id(),
                 operation.version(),
                 operation.ownerId(),
-                operation.fromLocationId(),
+                facilityId,
                 operation.assignmentPolicy(),
                 moveDemands);
     }

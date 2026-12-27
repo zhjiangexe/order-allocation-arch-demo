@@ -84,7 +84,12 @@ class StockOperationAssignedIntegrationEventAdapterTest {
                 50,
                 ASSIGNED_AT,
                 List.of(new AssignedMove(
-                        uuid(8), uuid(10).toString(), 1, "SKU-A", 3, List.of(new AssignedMoveLine(uuid(20), 3)))));
+                        uuid(8),
+                        uuid(10).toString(),
+                        1,
+                        "SKU-A",
+                        3,
+                        List.of(new AssignedMoveLine(uuid(20), uuid(21), 3)))));
     }
 
     private static UUID uuid(long value) {

@@ -2,7 +2,7 @@ package com.flowzati.archone.wms.shipment.domain.valueobject;
 
 import java.util.UUID;
 
-/** Shipment 對一筆已指派 Inventory movement 的不可變快照。 */
+/** 一筆已指派的 Inventory movement 要從一個儲位取走的數量；分散在多個儲位時各一行。 */
 public record ShipmentLine(UUID orderLineId, UUID moveId, String skuCode, UUID sourceLocationId, int quantity) {
 
     public ShipmentLine {

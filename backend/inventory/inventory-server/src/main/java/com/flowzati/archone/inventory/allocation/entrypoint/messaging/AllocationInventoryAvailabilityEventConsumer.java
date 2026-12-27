@@ -35,7 +35,7 @@ public class AllocationInventoryAvailabilityEventConsumer {
         IntegrationEventHandlers handlers = IntegrationEventHandlersBuilder
                 // STOCK_EVENTS 是 Inventory／StockQuant 發布實際庫存增加事實的 destination。
                 .forDestination(InventoryEventDestinations.STOCK_EVENTS)
-                // 入庫完成後只對同一個 owner、facility、location、SKU 重新掃描等待中的 StockMove。
+                // 入庫完成後只對同一個 owner、facility、SKU 重新掃描等待中的 StockMove。
                 // envelope 在這裡被拆開，usecase 只收到 transport-neutral 的 integration event 欄位。
                 .onEvent(
                         StockAvailabilityIncreasedIntegrationEvent.class,
@@ -51,6 +51,6 @@ public class AllocationInventoryAvailabilityEventConsumer {
         // Availability event 是低延遲觸發來源；定期 reconciliation scheduler 也會呼叫同一個
         // AssignNextStockOperationUsecase，兩者因此共用 FIFO、FEFO 與 ship-complete 規則。
         assignNextStockOperationUsecase.execute(AssignNextPendingStockOperationCommand.forQueue(
-                event.getOwnerId(), event.getLocationId(), event.getSku()));
+                event.getOwnerId(), event.getFacilityId(), event.getSku()));
     }
 }

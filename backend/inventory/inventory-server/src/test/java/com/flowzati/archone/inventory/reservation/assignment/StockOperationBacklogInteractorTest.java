@@ -30,7 +30,7 @@ import org.junit.jupiter.api.Test;
 class StockOperationBacklogInteractorTest {
     private static final LocalDate TODAY = LocalDate.of(2026, 8, 27);
     private static final UUID OWNER_ID = uuid(1);
-    private static final UUID LOCATION_ID = uuid(2);
+    private static final UUID FACILITY_ID = uuid(2);
     private final StockOperationAssignmentBacklogStore backlog = mock(StockOperationAssignmentBacklogStore.class);
     private final AssignNextStockOperationUsecase assignNextStockOperationUsecase =
             mock(AssignNextStockOperationUsecase.class);
@@ -104,7 +104,7 @@ class StockOperationBacklogInteractorTest {
     }
 
     private static AssignmentQueueKey queueKey(String skuCode) {
-        return new AssignmentQueueKey(OWNER_ID, LOCATION_ID, skuCode);
+        return new AssignmentQueueKey(OWNER_ID, FACILITY_ID, skuCode);
     }
 
     private static AssignNextPendingStockOperationCommand command(AssignmentQueueKey queueKey) {

@@ -185,7 +185,7 @@ class StockOperationAssignmentRollbackIntegrationTest {
 
         Throwable thrown =
                 catchThrowable(() -> assignNextStockOperationUsecase.execute(new AssignNextPendingStockOperationCommand(
-                        new AssignmentQueueKey(OrderFixtures.OWNER_ID, OrderFixtures.LOCATION_ID, "SKU-A"))));
+                        new AssignmentQueueKey(OrderFixtures.OWNER_ID, OrderFixtures.FACILITY_ID, "SKU-A"))));
 
         assertThat(thrown).isNotNull();
         assertThat(rootCause(thrown).getMessage()).contains(failure.constraintName());

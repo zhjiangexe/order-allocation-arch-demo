@@ -156,13 +156,43 @@ class StockOperationAssignmentPersistenceIntegrationTest {
     }
 
     @Test
+    @DisplayName("貨分散在兩個儲位時應合併配給同一張訂單，結果與重送都帶出每批的儲位")
+    void assignsFromSeveralLocationsAndReportsEachPickLocation() {
+        UUID secondLocation = uuid(70);
+        jdbcTemplate.update(
+                "INSERT INTO stock_locations (id, facility_id, code, name, usage) VALUES (?, ?, 'B-02', 'B-02', 'INTERNAL')",
+                secondLocation,
+                OrderFixtures.FACILITY_ID);
+        jdbcTemplate.update("UPDATE stock_quants SET location_id = ? WHERE id = ?", secondLocation, QUANT_2);
+        entityManager.clear();
+        var operation = stockOperationStore.findById(STOCK_OPERATION_ID).orElseThrow();
+        var demand = StockOperationDemandFactory.from(
+                OrderFixtures.FACILITY_ID, operation, stockMoveStore.findOrderedByStockOperationId(STOCK_OPERATION_ID));
+        var supply = stockAllocationSupplyStore.findBySku(
+                OrderFixtures.OWNER_ID, OrderFixtures.FACILITY_ID, demand.skuCodes(), TODAY);
+        var proposal = new ShipCompleteFefoStockAllocationPlanner().plan(demand, supply);
+
+        var committed = allocationCommitter.commit(proposal, TODAY, ASSIGNED_AT);
+        entityManager.flush();
+        jdbcTemplate.execute("SET CONSTRAINTS ALL IMMEDIATE");
+
+        assertThat(committed.moves().stream().flatMap(move -> move.moveLines().stream()))
+                .extracting(line -> line.stockQuantId(), line -> line.locationId(), line -> line.quantity())
+                .containsExactlyInAnyOrder(
+                        org.assertj.core.groups.Tuple.tuple(QUANT_1, OrderFixtures.LOCATION_ID, 2),
+                        org.assertj.core.groups.Tuple.tuple(QUANT_1, OrderFixtures.LOCATION_ID, 1),
+                        org.assertj.core.groups.Tuple.tuple(QUANT_2, secondLocation, 3));
+        assertThat(allocationCommitter.commit(proposal, TODAY, ASSIGNED_AT)).isEqualTo(committed);
+    }
+
+    @Test
     @DisplayName("assigns the existing group once and reconstructs a retry from retained move lines")
     void assignsAndReconstructsWithoutDoubleReservation() {
         var operation = stockOperationStore.findById(STOCK_OPERATION_ID).orElseThrow();
         var moves = stockMoveStore.findOrderedByStockOperationId(STOCK_OPERATION_ID);
-        var demand = StockOperationDemandFactory.from(operation, moves);
+        var demand = StockOperationDemandFactory.from(OrderFixtures.FACILITY_ID, operation, moves);
         var supply = stockAllocationSupplyStore.findBySku(
-                OrderFixtures.OWNER_ID, OrderFixtures.LOCATION_ID, demand.skuCodes(), TODAY);
+                OrderFixtures.OWNER_ID, OrderFixtures.FACILITY_ID, demand.skuCodes(), TODAY);
         var proposal = new ShipCompleteFefoStockAllocationPlanner().plan(demand, supply);
 
         var committed = allocationCommitter.commit(proposal, TODAY, ASSIGNED_AT);
@@ -209,9 +239,9 @@ class StockOperationAssignmentPersistenceIntegrationTest {
     void releasesTheAssignedGroupWithoutReplacingMovementIdentity() {
         var operation = stockOperationStore.findById(STOCK_OPERATION_ID).orElseThrow();
         var moves = stockMoveStore.findOrderedByStockOperationId(STOCK_OPERATION_ID);
-        var demand = StockOperationDemandFactory.from(operation, moves);
+        var demand = StockOperationDemandFactory.from(OrderFixtures.FACILITY_ID, operation, moves);
         var supply = stockAllocationSupplyStore.findBySku(
-                OrderFixtures.OWNER_ID, OrderFixtures.LOCATION_ID, demand.skuCodes(), TODAY);
+                OrderFixtures.OWNER_ID, OrderFixtures.FACILITY_ID, demand.skuCodes(), TODAY);
         var proposal = new ShipCompleteFefoStockAllocationPlanner().plan(demand, supply);
         allocationCommitter.commit(proposal, TODAY, ASSIGNED_AT);
         entityManager.flush();
@@ -256,9 +286,9 @@ class StockOperationAssignmentPersistenceIntegrationTest {
     void completesTheAssignedGroupAndRetainsMoveLines() {
         var operation = stockOperationStore.findById(STOCK_OPERATION_ID).orElseThrow();
         var moves = stockMoveStore.findOrderedByStockOperationId(STOCK_OPERATION_ID);
-        var demand = StockOperationDemandFactory.from(operation, moves);
+        var demand = StockOperationDemandFactory.from(OrderFixtures.FACILITY_ID, operation, moves);
         var supply = stockAllocationSupplyStore.findBySku(
-                OrderFixtures.OWNER_ID, OrderFixtures.LOCATION_ID, demand.skuCodes(), TODAY);
+                OrderFixtures.OWNER_ID, OrderFixtures.FACILITY_ID, demand.skuCodes(), TODAY);
         var proposal = new ShipCompleteFefoStockAllocationPlanner().plan(demand, supply);
         allocationCommitter.commit(proposal, TODAY, ASSIGNED_AT);
         entityManager.flush();

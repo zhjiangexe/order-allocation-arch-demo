@@ -77,7 +77,8 @@ class IntegrationEventContractTest {
                         UUID.randomUUID(),
                         "SKU-1",
                         1,
-                        List.of(new OrderAllocationCommittedIntegrationEvent.BatchPick(UUID.randomUUID(), 1)))),
+                        List.of(new OrderAllocationCommittedIntegrationEvent.BatchPick(
+                                UUID.randomUUID(), UUID.randomUUID(), 1)))),
                 occurredAt.plusSeconds(3600),
                 50,
                 committedAt);

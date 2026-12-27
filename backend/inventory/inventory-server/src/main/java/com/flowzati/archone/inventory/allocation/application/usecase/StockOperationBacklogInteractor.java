@@ -66,7 +66,7 @@ public class StockOperationBacklogInteractor {
         } catch (RuntimeException exception) {
             log.atError()
                     .addKeyValue("ownerId", queueKey.ownerId())
-                    .addKeyValue("fromLocationId", queueKey.fromLocationId())
+                    .addKeyValue("facilityId", queueKey.facilityId())
                     .addKeyValue("sku", queueKey.skuCode())
                     .setCause(exception)
                     .log("Pending operation assignment failed; deferred until the next run");

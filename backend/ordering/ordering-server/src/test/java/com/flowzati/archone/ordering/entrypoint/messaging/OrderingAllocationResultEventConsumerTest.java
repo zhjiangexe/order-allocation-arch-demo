@@ -34,7 +34,8 @@ class OrderingAllocationResultEventConsumerTest {
                         UUID.randomUUID(),
                         "SKU-1",
                         1,
-                        List.of(new OrderAllocationCommittedIntegrationEvent.BatchPick(UUID.randomUUID(), 1)))),
+                        List.of(new OrderAllocationCommittedIntegrationEvent.BatchPick(
+                                UUID.randomUUID(), UUID.randomUUID(), 1)))),
                 assignedAt.plusSeconds(3600),
                 50,
                 assignedAt));
