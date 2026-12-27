@@ -262,6 +262,7 @@ class StockOperationAssignmentCoordinatorTest {
         StockMove move = new StockMove(
                 MOVE_ID,
                 STOCK_OPERATION_ID,
+                null,
                 OWNER_ID,
                 "SKU-A",
                 LOCATION_ID,

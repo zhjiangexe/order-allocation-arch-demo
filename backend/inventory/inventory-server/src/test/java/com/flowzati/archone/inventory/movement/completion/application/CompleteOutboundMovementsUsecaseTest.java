@@ -10,7 +10,10 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.flowzati.archone.inventory.balance.application.store.StockQuantStore;
+import com.flowzati.archone.inventory.balance.application.store.StockRecordStore;
 import com.flowzati.archone.inventory.balance.domain.aggregate.StockQuant;
+import com.flowzati.archone.inventory.balance.domain.valueobject.StockRecord;
+import com.flowzati.archone.inventory.balance.domain.valueobject.StockRecordChange;
 import com.flowzati.archone.inventory.movement.application.event.StockOperationCompleted;
 import com.flowzati.archone.inventory.movement.application.invocation.CompleteOutboundMovementsCommand;
 import com.flowzati.archone.inventory.movement.application.port.StockOperationCompletedPublisher;
@@ -57,6 +60,7 @@ class CompleteOutboundMovementsUsecaseTest {
     private StockMoveStore stockMoveStore;
     private StockMoveLineStore stockMoveLineStore;
     private StockQuantStore stockQuantStore;
+    private StockRecordStore stockRecordStore;
     private StockOperationCompletedPublisher stockOperationCompletedPublisher;
     private CompleteOutboundMovementsUsecase usecase;
 
@@ -66,12 +70,14 @@ class CompleteOutboundMovementsUsecaseTest {
         stockMoveStore = mock(StockMoveStore.class);
         stockMoveLineStore = mock(StockMoveLineStore.class);
         stockQuantStore = mock(StockQuantStore.class);
+        stockRecordStore = mock(StockRecordStore.class);
         stockOperationCompletedPublisher = mock(StockOperationCompletedPublisher.class);
         usecase = new CompleteOutboundMovementsUsecase(
                 stockOperationStore,
                 stockMoveStore,
                 stockMoveLineStore,
                 stockQuantStore,
+                stockRecordStore,
                 stockOperationCompletedPublisher);
     }
 
@@ -92,6 +98,13 @@ class CompleteOutboundMovementsUsecaseTest {
         assertThat(quant.getOnHandQuantity()).isEqualTo(7);
         assertThat(quant.getReservedQuantity()).isZero();
         verify(stockMoveStore).saveAll(List.of(move));
+        verify(stockRecordStore)
+                .save(StockRecord.shipped(
+                        STOCK_OPERATION_ID,
+                        OWNER_ID,
+                        List.of(new StockRecordChange(
+                                QUANT_ID, LOCATION_ID, "SKU-A", quant.getInDate(), quant.getExpiryDate(), 10, 7)),
+                        COMPLETED_AT));
         verify(stockOperationStore).save(operation);
 
         ArgumentCaptor<StockOperationCompleted> completedEvent = ArgumentCaptor.forClass(StockOperationCompleted.class);
@@ -134,6 +147,7 @@ class CompleteOutboundMovementsUsecaseTest {
                 .isFalse();
 
         verify(stockQuantStore, never()).lockByIds(any());
+        verify(stockRecordStore, never()).save(any());
         verify(stockOperationCompletedPublisher, never()).publish(any());
     }
 
@@ -231,6 +245,7 @@ class CompleteOutboundMovementsUsecaseTest {
         return new StockMove(
                 moveId,
                 STOCK_OPERATION_ID,
+                null,
                 OWNER_ID,
                 "SKU-A",
                 LOCATION_ID,

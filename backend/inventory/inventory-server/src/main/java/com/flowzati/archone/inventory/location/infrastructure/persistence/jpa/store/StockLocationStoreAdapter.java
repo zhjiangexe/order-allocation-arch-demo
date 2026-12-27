@@ -2,6 +2,7 @@ package com.flowzati.archone.inventory.location.infrastructure.persistence.jpa.s
 
 import com.flowzati.archone.inventory.location.application.store.StockLocationStore;
 import com.flowzati.archone.inventory.location.domain.entity.StockLocation;
+import com.flowzati.archone.inventory.location.domain.enums.LocationUsageType;
 import com.flowzati.archone.inventory.location.infrastructure.persistence.jpa.mapper.StockLocationMapper;
 import com.flowzati.archone.inventory.location.infrastructure.persistence.jpa.repository.JpaStockLocationRepository;
 import java.util.Optional;
@@ -28,5 +29,12 @@ public class StockLocationStoreAdapter implements StockLocationStore {
             return Optional.empty();
         }
         return jpaStockLocationRepository.findById(locationId).map(StockLocationMapper::toDomain);
+    }
+
+    @Override
+    public Optional<StockLocation> findInventoryAdjustment() {
+        return jpaStockLocationRepository
+                .findFirstByUsageOrderByCode(LocationUsageType.INVENTORY)
+                .map(StockLocationMapper::toDomain);
     }
 }

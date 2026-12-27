@@ -11,6 +11,9 @@ import static org.mockito.Mockito.when;
 
 import com.flowzati.archone.inventory.balance.application.event.StockAvailabilityIncreased;
 import com.flowzati.archone.inventory.balance.application.port.StockAvailabilityIncreasedPublisher;
+import com.flowzati.archone.inventory.balance.application.store.StockRecordStore;
+import com.flowzati.archone.inventory.balance.domain.valueobject.StockRecord;
+import com.flowzati.archone.inventory.balance.domain.valueobject.StockRecordChange;
 import com.flowzati.archone.inventory.movement.application.event.StockReceiptConfirmed;
 import com.flowzati.archone.inventory.movement.application.invocation.ConfirmStockReceiptCommand;
 import com.flowzati.archone.inventory.movement.application.port.StockReceiptConfirmedPublisher;
@@ -44,6 +47,7 @@ class ConfirmStockReceiptUsecaseTest {
     private InboundReceiptCompletionService inboundReceiptCompletionService;
     private StockAvailabilityIncreasedPublisher availabilityPublisher;
     private StockReceiptConfirmedPublisher receiptConfirmedPublisher;
+    private StockRecordStore stockRecordStore;
     private ConfirmStockReceiptUsecase usecase;
 
     @BeforeEach
@@ -54,8 +58,10 @@ class ConfirmStockReceiptUsecaseTest {
         inboundReceiptCompletionService = mock(InboundReceiptCompletionService.class);
         availabilityPublisher = mock(StockAvailabilityIncreasedPublisher.class);
         receiptConfirmedPublisher = mock(StockReceiptConfirmedPublisher.class);
+        stockRecordStore = mock(StockRecordStore.class);
         usecase = new ConfirmStockReceiptUsecase(
                 stockReceiptRequestStore,
+                stockRecordStore,
                 InventoryFixtures.businessClock(Clock.fixed(NOW, ZoneId.of("UTC")), "Asia/Taipei"),
                 inboundReceiptRegistrationService,
                 inboundReceiptCompletionService,
@@ -76,8 +82,26 @@ class ConfirmStockReceiptUsecaseTest {
                         command.quantity(),
                         NOW))
                 .thenReturn(List.of(move));
+        List<StockRecordChange> changes = List.of(new StockRecordChange(
+                UUID.randomUUID(),
+                command.locationId(),
+                SKU,
+                command.inDate(),
+                command.expiryDate(),
+                0,
+                command.quantity()));
+        when(inboundReceiptCompletionService.complete(any(), any(), any())).thenReturn(changes);
 
         usecase.execute(command);
+
+        verify(stockRecordStore)
+                .save(StockRecord.received(
+                        command.receiptId(),
+                        command.ownerId(),
+                        command.inboundOrderId(),
+                        changes,
+                        NOW,
+                        command.userId()));
 
         InOrder order =
                 inOrder(inboundReceiptRegistrationService, inboundReceiptCompletionService, availabilityPublisher);
@@ -133,7 +157,11 @@ class ConfirmStockReceiptUsecaseTest {
 
         usecase.execute(command);
 
-        verifyNoInteractions(inboundReceiptRegistrationService, inboundReceiptCompletionService, availabilityPublisher);
+        verifyNoInteractions(
+                inboundReceiptRegistrationService,
+                inboundReceiptCompletionService,
+                stockRecordStore,
+                availabilityPublisher);
         verify(receiptConfirmedPublisher).publish(confirmed(command));
     }
 
@@ -157,7 +185,9 @@ class ConfirmStockReceiptUsecaseTest {
                 SKU,
                 StockFixtures.ARRIVED_ON,
                 StockFixtures.EXPIRES_ON,
-                10);
+                10,
+                UUID.randomUUID(),
+                UUID.randomUUID());
     }
 
     private StockMove inboundMove(int quantity) {

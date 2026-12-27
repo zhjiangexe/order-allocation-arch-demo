@@ -63,7 +63,10 @@ public class StockReceiptRequestStoreAdapter implements StockReceiptRequestStore
                         resultSet.getString("sku_code"),
                         resultSet.getObject("in_date", java.time.LocalDate.class),
                         resultSet.getObject("expiry_date", java.time.LocalDate.class),
-                        resultSet.getInt("quantity")),
+                        resultSet.getInt("quantity"),
+                        // 紀錄用的欄位不參與比對。
+                        command.inboundOrderId(),
+                        command.userId()),
                 command.receiptId());
         if (!command.equals(existing)) {
             throw new ApplicationConflictException(

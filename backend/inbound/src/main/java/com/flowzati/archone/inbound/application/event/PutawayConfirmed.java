@@ -17,7 +17,8 @@ public record PutawayConfirmed(
         LocalDate inDate,
         LocalDate expiryDate,
         int quantity,
-        Instant putAwayAt) {
+        Instant putAwayAt,
+        UUID putAwayBy) {
 
     public static PutawayConfirmed of(InboundOrder order, Putaway putaway) {
         return new PutawayConfirmed(
@@ -30,6 +31,7 @@ public record PutawayConfirmed(
                 putaway.inDate(),
                 putaway.expiryDate(),
                 putaway.quantity(),
-                putaway.putAway().at());
+                putaway.putAway().at(),
+                putaway.putAway().userId());
     }
 }

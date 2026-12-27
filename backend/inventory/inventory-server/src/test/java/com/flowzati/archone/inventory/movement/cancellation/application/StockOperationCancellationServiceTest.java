@@ -195,6 +195,7 @@ class StockOperationCancellationServiceTest {
         return new StockMove(
                 MOVE_ID,
                 STOCK_OPERATION_ID,
+                null,
                 new UUID(0, 7),
                 "SKU-A",
                 new UUID(0, 8),

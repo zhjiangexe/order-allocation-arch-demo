@@ -8,5 +8,6 @@
   "sku": "SKU-1",
   "inDate": "2026-12-26",
   "expiryDate": "2027-12-26",
-  "quantity": 60
+  "quantity": 60,
+  "putAwayBy": "00000000-0000-0000-0000-000000000012"
 }

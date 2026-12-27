@@ -1,6 +1,6 @@
 # Inventory current architecture
 
-更新日期：2026-12-26
+更新日期：2026-12-27
 
 本文件記錄現行 Inventory 的權威模型與不能被 package refactor 改變的業務不變條件。實際類別、SQL 與 caller
 以 `backend/inventory`、database migrations 與 automated tests 為準。
@@ -50,6 +50,7 @@ source allocation unit
 | `StockMove` | 一個 SKU 的需求量、起訖位置、source-line trace 與 movement state | 具體批次、Order domain model |
 | `StockMoveLine` | move 從哪個 quant 承諾多少數量 | 獨立 lifecycle；釋放時刪除 active row |
 | `StockQuant` | `(owner, location, SKU, in-date, expiry-date)` 下的 on-hand、reserved 與 version | movement history、持久化 ATP |
+| `StockRecord` | on-hand 每次改變時的操作人、時間、改前與改後、原因 | 保留與釋放（on-hand 沒有改變） |
 
 `StockOperation.state` 是底下 moves 的物化摘要，目的是支援排程與查詢，不是與 moves 平行演進的第二套生命週期。
 
@@ -92,6 +93,34 @@ CONFIRMED --complete assignment--> ASSIGNED --warehouse handover--> DONE
 - 已 assignment 的 operation 必須先取得 WMS execution 可逆的持久確認；無法確認時不得釋放 reservation 或改變
   movement state。
 - 取消／完成／重送必須冪等。相同 correlation 搭配不同 business content 是衝突，不可靜默接受。
+
+## 庫存更正
+
+貨已經入庫後，才發現數量、儲位或效期記錯時使用。兩種模式共用同一份程式。
+
+| 更正 | 做法 | 對應的搬運 |
+| --- | --- | --- |
+| 數量 | 填實際點到的總數 | 多出來：盤點調整 → 儲位；少掉：儲位 → 盤點調整 |
+| 儲位 | 填要更正幾件、實際在哪個儲位；必須是同一座倉庫 | 原儲位 → 實際儲位 |
+| 效期 | 填要更正幾件、正確的效期 | 先移到盤點調整，再以正確效期移回 |
+
+- 已保留給訂單的數量不能更正，要先取消或完成那張訂單。
+- 儲位與效期可以只更正一部分。目的地已有相同貨主、商品、入庫日與效期的庫存就併入，否則新增一批。
+- 更正數量時要一併送出畫面上看到的數量；實際已改變就拒絕，避免蓋掉剛發生的收貨或出貨。
+- 更正編號由呼叫端產生。重送相同內容只更正一次，相同編號但內容不同會被拒絕。
+- 更正的搬運沒有 `StockOperation`，改記更正編號，建立時就是 `DONE`。
+- 可以配給訂單的數量真的變多時，發布 `StockAvailabilityIncreased`，讓等貨的訂單重新配貨。
+- 兩個人同時更正同一批貨時，只有一個會成功，另一個收到 409 後重新查看。
+
+每次改變現有數量（收貨、出貨、更正）都在同一個交易內新增一筆庫存異動紀錄。紀錄只能新增，資料庫會擋下修改與刪除；
+這個功能上線前的異動沒有補紀錄。由系統執行的出貨沒有操作人。
+
+| API | 用途 | 權限 |
+| --- | --- | --- |
+| `POST /stock-quants/{id}/quantity-correction` | 更正數量 | 倉庫人員 |
+| `POST /stock-quants/{id}/location-correction` | 更正儲位 | 倉庫人員 |
+| `POST /stock-quants/{id}/expiry-correction` | 更正效期 | 倉庫人員 |
+| `GET /stock-records?facilityId=` | 某座倉庫的庫存異動紀錄，由新到舊；可用 `ownerId` 篩選 | 所有登入的人；貨主人員只看得到自己的貨主 |
 
 ## Transaction and publication rules
 

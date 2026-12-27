@@ -1,6 +1,6 @@
 # Ubiquitous Language
 
-更新日期：2026-12-26
+更新日期：2026-12-27
 
 同一個字在不同 context 可以有不同意思；跨 boundary 時必須使用 published contract 的語言，不直接傳遞內部
 aggregate 或 persistence model。
@@ -21,6 +21,8 @@ aggregate 或 persistence model。
 | Stock Move Line | Inventory Movement | Move 對特定 Quant／批次的承諾與執行明細 | Order Line |
 | Stock Quant | Inventory Balance | owner、location、SKU、入庫日與效期下的物化庫存餘額 | movement history、SKU 總池 |
 | On hand | Inventory | Quant 目前實際在庫數量 | ATP |
+| Stock Correction／庫存更正 | Inventory Movement | 現有數量、儲位或效期記錯時，改成實際情況並記錄原因 | 盤點（有計畫地清點一個範圍）、搬貨（貨真的移動了） |
+| Stock Record／庫存異動紀錄 | Inventory Balance | 現有數量每次改變時的操作人、時間、改前與改後；只能新增 | Stock Move（貨從哪裡到哪裡） |
 | Reserved | Inventory | 已被 Move Line 承諾、不可再次配置的數量 | 已揀貨 |
 | Available／ATP | Inventory | `onHand - reserved`，再套用效期等 allocation 條件後的可承諾量 | 另一個持久化餘額 |
 | Shipment | WMS | 將已承諾需求帶入倉內出庫執行的工作單元 | 運送中的 parcel |

@@ -16,6 +16,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.MessageSourceResolvable;
 import org.springframework.context.annotation.Import;
+import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -165,6 +166,22 @@ public class GlobalRestExceptionHandler extends ResponseEntityExceptionHandler {
         problem.setInstance(URI.create(request.getRequestURI()));
         problem.setProperty("code", conflict ? DATA_CONFLICT_CODE : DATA_INTEGRITY_CODE);
         return ResponseEntity.status(status).body(problem);
+    }
+
+    /** 同一筆資料剛被別人改過；重新讀取後可以再試。 */
+    @ExceptionHandler(ConcurrencyFailureException.class)
+    public ResponseEntity<ProblemDetail> handleConcurrencyFailure(
+            ConcurrencyFailureException exception, HttpServletRequest request) {
+        LOGGER.warn(
+                "Concurrent update rejected: exceptionType={}",
+                exception.getClass().getName());
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(
+                HttpStatus.CONFLICT, "The data was changed by another request; reload and try again");
+        problem.setType(DATA_CONFLICT_TYPE);
+        problem.setTitle("Data conflict");
+        problem.setInstance(URI.create(request.getRequestURI()));
+        problem.setProperty("code", DATA_CONFLICT_CODE);
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(problem);
     }
 
     @ExceptionHandler(RestClientResponseException.class)

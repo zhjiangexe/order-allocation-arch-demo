@@ -21,6 +21,8 @@ erDiagram
     stock_moves ||--o{ stock_move_lines : assigned_batches
     stock_quants ||--o{ stock_move_lines : references
     stock_operations ||--o{ stock_operation_cancellations : cancellation_history
+    stock_records ||--|{ stock_record_changes : changed
+    stock_quants ||--o{ stock_record_changes : on_hand_history
     orders {
         uuid id PK
         uuid owner_id FK
@@ -73,7 +75,7 @@ erDiagram
 | 關聯讀法 | 意義 |
 | --- | --- |
 | 圖中實線 | 已存在 DB FK；此圖選取核心關聯，完整 FK 見 [資料字典](04_DATA_DICTIONARY.md) 各表約束 |
-| `stock_moves.stock_operation_id` | SQL 允許 NULL，圖中標 optional parent；不能因現行流程通常有值而改為 NOT NULL |
+| `stock_moves.stock_operation_id` | 更正庫存的移動沒有作業，改記 `correction_id`；兩者恰好有一個 |
 | 跨 context correlation | `stock_operations.source_id`、`wms_shipments.order_id`、`wms_shipments.stock_operation_id`、`orders.fulfilled_by_shipment_id`、`cancellation_processes.order_id` 沒有相應跨 context DB FK；不能在 ERD 冒稱有實體 FK |
 | 批次唯一身分 | owner + location + SKU + in_date + expiry_date；相同 SKU 在不同貨主或庫位完全分開 |
 | 可承諾量 | Domain／API 的 `availableToPromise` 為 `on_hand_quantity - reserved_quantity`，過期批也保留此差額；配貨 SQL 另以 `expiry_date >= today` 排除過期批。讀取端須同看 `expired`，不存第三個可變餘額 |
@@ -132,6 +134,7 @@ erDiagram
 | orders、order_lines | Ordering | externalOrderNo、shipTo、promisedDeliveryDate、dispatchBy、releasePriority、placedAt 由上游提供；receivedAt 由系統產生 |
 | stock_quants、stock_operations、stock_moves、stock_move_lines | Inventory | 訂單需求由 `stock_order_movement_sources` view 讀取；收貨由 receipt command 提供 |
 | owner_allocation_policies | Inventory 配貨設定 | 缺省使用 `DISPATCH_DATE_FIRST` |
+| stock_records、stock_record_changes | Inventory 庫存異動紀錄，只能新增 | 收貨帶入入庫單與上架的人；更正由倉庫人員提出 |
 | stock_receipt_requests、stock_operation_cancellations | Inventory 冪等與取消協調紀錄 | receiptId／取消 correlation 由呼叫端或流程傳入 |
 | wms_* | WMS 倉內執行 | 已配貨事實建立 Shipment；simulation driver 現行自動推進 |
 | cancellation_processes | Fulfillment（Events 模式） | 外部不可變 request、WMS 與 Ordering outcome |
@@ -183,6 +186,10 @@ View 的逐欄型別與來源見 [資料字典：stock_order_movement_sources](0
 | `CREATE INDEX idx_stock_moves_operation_ordered ON stock_moves (stock_operation_id, line_sequence, id);` | `stock_moves` |
 | `CREATE UNIQUE INDEX uq_stock_moves_operation_line_sequence ON stock_moves (stock_operation_id, line_sequence) WHERE (line_sequence IS NOT NULL);` | `stock_moves` |
 | `CREATE UNIQUE INDEX uq_stock_moves_operation_source_line ON stock_moves (stock_operation_id, source_line_id) WHERE (source_line_id IS NOT NULL);` | `stock_moves` |
+| `CREATE INDEX idx_stock_moves_correction ON stock_moves (correction_id) WHERE correction_id IS NOT NULL;` | `stock_moves` |
+| `CREATE INDEX idx_stock_records_facility ON stock_records (facility_id, id);` | `stock_records` |
+| `CREATE INDEX idx_stock_record_changes_record ON stock_record_changes (record_id, id);` | `stock_record_changes` |
+| `CREATE INDEX idx_stock_record_changes_quant ON stock_record_changes (stock_quant_id);` | `stock_record_changes` |
 | `CREATE INDEX idx_stock_move_lines_stock_quant ON stock_move_lines (stock_quant_id);` | `stock_move_lines` |
 | `CREATE INDEX idx_event_inbox_event_id ON event_inbox (event_id);` | `event_inbox` |
 | `CREATE INDEX idx_event_outbox_timestamp ON event_outbox ("timestamp");` | `event_outbox` |

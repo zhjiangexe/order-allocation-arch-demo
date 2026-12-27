@@ -46,7 +46,9 @@ class PutawayStockUpdateWorkflowTest {
             "SKU-1",
             LocalDate.of(2026, 12, 26),
             LocalDate.of(2027, 12, 26),
-            60);
+            60,
+            UUID.randomUUID(),
+            UUID.randomUUID());
     private final RecordingInventory inventory = new RecordingInventory();
     private final RecordingInbound inbound = new RecordingInbound();
     private TestWorkflowEnvironment environment;
@@ -84,7 +86,9 @@ class PutawayStockUpdateWorkflowTest {
                         input.sku(),
                         input.inDate(),
                         input.expiryDate(),
-                        input.quantity()));
+                        input.quantity(),
+                        input.inboundOrderId(),
+                        input.putAwayBy()));
         assertThat(inbound.stocked).containsExactly(input.putawayId());
         assertThat(inbound.needsAttention).isEmpty();
     }

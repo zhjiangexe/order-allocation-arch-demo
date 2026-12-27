@@ -363,7 +363,9 @@ class InboundEntrypointTransactionIntegrationTest {
                 "SKU-1",
                 StockFixtures.ARRIVED_ON,
                 StockFixtures.EXPIRES_ON,
-                quantity);
+                quantity,
+                null,
+                null);
     }
 
     private int countReceiptRequests(UUID receiptId) {

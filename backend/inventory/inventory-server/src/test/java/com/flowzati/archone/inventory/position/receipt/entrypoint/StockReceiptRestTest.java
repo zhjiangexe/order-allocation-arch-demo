@@ -6,6 +6,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
+import com.flowzati.archone.foundation.access.CurrentUserAccess;
 import com.flowzati.archone.foundation.error.ApplicationConflictException;
 import com.flowzati.archone.inventory.movement.application.enums.StockMovementErrorCode;
 import com.flowzati.archone.inventory.movement.application.invocation.ConfirmStockReceiptCommand;
@@ -53,6 +54,9 @@ class StockReceiptRestTest {
 
     @MockitoBean
     private ConfirmStockReceiptUsecase confirmStockReceiptUsecase;
+
+    @MockitoBean
+    private CurrentUserAccess currentUserAccess;
 
     @Test
     @DisplayName("同步收貨只映射 request，並直接呼叫 transactional use case")

@@ -4,6 +4,7 @@ import static com.flowzati.archone.contract.Contract.ensure;
 import static com.flowzati.archone.contract.Contract.invariant;
 
 import com.flowzati.archone.inventory.balance.domain.valueobject.StockIncrease;
+import com.flowzati.archone.inventory.balance.domain.valueobject.StockRecordChange;
 import java.time.LocalDate;
 import java.util.UUID;
 
@@ -135,33 +136,55 @@ public class StockQuant {
      * <p><b>至今沒有任何生產者</b>——出貨屬 R7。它沒有跟著 {@link #receive} 改成收明細，是因為
      * 它的憑證應該是**出貨**的明細，而那一半還沒有呼叫端。
      */
-    public void consume(int quantity) {
+    public StockRecordChange consume(int quantity) {
         requirePositive(quantity, "Quantity to consume must be positive");
         if (quantity > reservedQuantity) {
             throw new IllegalArgumentException("Quantity to consume cannot exceed reserved quantity");
         }
+        int onHandBefore = onHandQuantity;
         reservedQuantity -= quantity;
         onHandQuantity -= quantity;
+        return changedFrom(onHandBefore);
     }
 
     /**
-     * 依已完成 inbound movement 的憑證增加實體在手量。
+     * 更正時減少現有數量；已保留給訂單的數量不能動。
      *
-     * <p>不接受裸數字，讓每次實體增加都能回溯到 move line、move 與 operation。憑證是否真的屬於
-     * incoming move 由完成搬運的 application component 驗證；aggregate 負責數量安全。
+     * <p>與 {@link #consume} 相反：consume 扣的是已保留的數量，這裡只能扣沒有保留的。
      */
-    public void receive(StockIncrease increase) {
+    public StockRecordChange withdraw(int quantity) {
+        if (!canReserve(quantity)) {
+            throw new IllegalArgumentException("Quantity to withdraw cannot exceed unreserved quantity");
+        }
+        int onHandBefore = onHandQuantity;
+        onHandQuantity -= quantity;
+        return changedFrom(onHandBefore);
+    }
+
+    /**
+     * 依已完成搬運的憑證增加實體在手量。
+     *
+     * <p>不接受裸數字，讓每次實體增加都能回溯到 move line 與 move。憑證是否真的屬於移入的 move
+     * 由完成搬運的 application component 驗證；aggregate 負責數量安全。
+     */
+    public StockRecordChange receive(StockIncrease increase) {
         if (increase == null) {
             throw new IllegalArgumentException("Stock increase is required");
         }
         if (!id.equals(increase.stockQuantId())) {
             throw new IllegalArgumentException("Stock increase belongs to another stock quant");
         }
+        int onHandBefore = onHandQuantity;
         try {
             onHandQuantity = Math.addExact(onHandQuantity, increase.quantity());
         } catch (ArithmeticException exception) {
             throw new IllegalArgumentException("On-hand quantity exceeds supported range", exception);
         }
+        return changedFrom(onHandBefore);
+    }
+
+    private StockRecordChange changedFrom(int onHandBefore) {
+        return new StockRecordChange(id, locationId, skuCode, inDate, expiryDate, onHandBefore, onHandQuantity);
     }
 
     public UUID getId() {

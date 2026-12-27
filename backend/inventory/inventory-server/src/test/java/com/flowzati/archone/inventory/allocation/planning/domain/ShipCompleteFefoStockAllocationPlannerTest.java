@@ -119,6 +119,7 @@ class ShipCompleteFefoStockAllocationPlannerTest {
         return new StockMove(
                 moveId,
                 STOCK_OPERATION_ID,
+                null,
                 OWNER_ID,
                 skuCode,
                 LOCATION_ID,

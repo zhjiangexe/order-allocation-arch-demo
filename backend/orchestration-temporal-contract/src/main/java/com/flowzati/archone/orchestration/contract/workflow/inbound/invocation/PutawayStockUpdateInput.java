@@ -4,7 +4,12 @@ import java.time.LocalDate;
 import java.util.Objects;
 import java.util.UUID;
 
-/** 已放進儲位、等待加進庫存的一批貨。 */
+/**
+ * 已放進儲位、等待加進庫存的一批貨。
+ *
+ * @param inboundOrderId 由哪張入庫單上架，供庫存異動紀錄使用
+ * @param putAwayBy 上架的人；沒有登入功能的部署為 {@code null}
+ */
 public record PutawayStockUpdateInput(
         UUID putawayId,
         UUID ownerId,
@@ -13,7 +18,9 @@ public record PutawayStockUpdateInput(
         String sku,
         LocalDate inDate,
         LocalDate expiryDate,
-        int quantity) {
+        int quantity,
+        UUID inboundOrderId,
+        UUID putAwayBy) {
 
     public PutawayStockUpdateInput {
         Objects.requireNonNull(putawayId, "Putaway ID is required");

@@ -19,6 +19,7 @@ class StockMoveMapperTest {
         StockMove inbound = new StockMove(
                 IdGenerator.nextId(),
                 IdGenerator.nextId(),
+                null,
                 IdGenerator.nextId(),
                 "SKU-1",
                 IdGenerator.nextId(),
@@ -41,5 +42,25 @@ class StockMoveMapperTest {
         assertThat(restored.getSkuCode()).isEqualTo("SKU-1");
         assertThat(restored.getDemandQuantity()).isEqualTo(7);
         assertThat(restored.getCreatedAt()).isEqualTo(inbound.getCreatedAt());
+    }
+
+    @Test
+    @DisplayName("更正庫存的搬運沒有作業單，存回來仍記得是哪一次更正")
+    void shouldRoundTripACorrectionMove() {
+        StockMove correction = StockMove.completedCorrection(
+                IdGenerator.nextId(),
+                IdGenerator.nextId(),
+                IdGenerator.nextId(),
+                "SKU-1",
+                IdGenerator.nextId(),
+                IdGenerator.nextId(),
+                4,
+                Instant.parse("2026-08-03T01:00:00Z"));
+
+        StockMove restored = StockMoveMapper.toDomain(StockMoveMapper.toEntity(correction));
+
+        assertThat(restored.getStockOperationId()).isNull();
+        assertThat(restored.getCorrectionId()).isEqualTo(correction.getCorrectionId());
+        assertThat(restored.getState()).isEqualTo(MoveState.DONE);
     }
 }

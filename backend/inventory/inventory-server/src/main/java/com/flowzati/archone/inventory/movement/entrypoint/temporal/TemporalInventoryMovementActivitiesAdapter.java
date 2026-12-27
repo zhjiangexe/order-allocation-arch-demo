@@ -64,6 +64,8 @@ public final class TemporalInventoryMovementActivitiesAdapter implements Invento
                 input.sku(),
                 input.inDate(),
                 input.expiryDate(),
-                input.quantity()));
+                input.quantity(),
+                input.inboundOrderId(),
+                input.putAwayBy()));
     }
 }

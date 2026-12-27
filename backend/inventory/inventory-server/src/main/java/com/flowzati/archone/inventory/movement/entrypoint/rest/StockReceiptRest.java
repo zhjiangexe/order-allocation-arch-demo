@@ -1,5 +1,6 @@
 package com.flowzati.archone.inventory.movement.entrypoint.rest;
 
+import com.flowzati.archone.foundation.access.CurrentUserAccess;
 import com.flowzati.archone.inventory.movement.application.invocation.ConfirmStockReceiptCommand;
 import com.flowzati.archone.inventory.movement.application.usecase.ConfirmStockReceiptUsecase;
 import com.flowzati.archone.inventory.movement.entrypoint.rest.request.ConfirmStockReceiptRequest;
@@ -21,9 +22,12 @@ import org.springframework.web.bind.annotation.RestController;
 public class StockReceiptRest {
 
     private final ConfirmStockReceiptUsecase confirmStockReceiptUsecase;
+    private final CurrentUserAccess currentUserAccess;
 
-    public StockReceiptRest(ConfirmStockReceiptUsecase confirmStockReceiptUsecase) {
+    public StockReceiptRest(
+            ConfirmStockReceiptUsecase confirmStockReceiptUsecase, CurrentUserAccess currentUserAccess) {
         this.confirmStockReceiptUsecase = confirmStockReceiptUsecase;
+        this.currentUserAccess = currentUserAccess;
     }
 
     @PostMapping
@@ -36,7 +40,9 @@ public class StockReceiptRest {
                 request.sku(),
                 request.inDate(),
                 request.expiryDate(),
-                request.quantity());
+                request.quantity(),
+                null,
+                currentUserAccess.userId().orElse(null));
         confirmStockReceiptUsecase.execute(command);
         return new StockReceiptConfirmedResponse(request.receiptId(), request.sku(), request.quantity());
     }

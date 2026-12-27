@@ -46,14 +46,25 @@ class TemporalInventoryMovementActivitiesAdapterTest {
         UUID ownerId = UUID.randomUUID();
         UUID facilityId = UUID.randomUUID();
         UUID locationId = UUID.randomUUID();
+        UUID inboundOrderId = UUID.randomUUID();
+        UUID userId = UUID.randomUUID();
         LocalDate inDate = LocalDate.of(2026, 12, 26);
         LocalDate expiryDate = LocalDate.of(2027, 12, 26);
 
         activities.confirmStockReceipt(new ConfirmStockReceiptActivityInput(
-                receiptId, ownerId, facilityId, locationId, "SKU-1", inDate, expiryDate, 60));
+                receiptId, ownerId, facilityId, locationId, "SKU-1", inDate, expiryDate, 60, inboundOrderId, userId));
 
         verify(confirmStockReceiptUsecase)
                 .execute(new ConfirmStockReceiptCommand(
-                        receiptId, ownerId, facilityId, locationId, "SKU-1", inDate, expiryDate, 60));
+                        receiptId,
+                        ownerId,
+                        facilityId,
+                        locationId,
+                        "SKU-1",
+                        inDate,
+                        expiryDate,
+                        60,
+                        inboundOrderId,
+                        userId));
     }
 }

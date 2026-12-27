@@ -19,6 +19,8 @@ public final class StockReceiptFixture {
                 sku,
                 StockFixtures.ARRIVED_ON,
                 StockFixtures.EXPIRES_ON,
-                quantity));
+                quantity,
+                null,
+                null));
     }
 }

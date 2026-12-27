@@ -1,7 +1,10 @@
 package com.flowzati.archone.inventory.movement.application.usecase;
 
 import com.flowzati.archone.inventory.balance.application.store.StockQuantStore;
+import com.flowzati.archone.inventory.balance.application.store.StockRecordStore;
 import com.flowzati.archone.inventory.balance.domain.aggregate.StockQuant;
+import com.flowzati.archone.inventory.balance.domain.valueobject.StockRecord;
+import com.flowzati.archone.inventory.balance.domain.valueobject.StockRecordChange;
 import com.flowzati.archone.inventory.movement.application.event.StockOperationCompleted;
 import com.flowzati.archone.inventory.movement.application.event.StockOperationLifecycleSnapshot;
 import com.flowzati.archone.inventory.movement.application.invocation.CompleteOutboundMovementsCommand;
@@ -16,6 +19,7 @@ import com.flowzati.archone.inventory.movement.domain.aggregate.StockOperation;
 import com.flowzati.archone.inventory.movement.domain.enums.MoveState;
 import com.flowzati.archone.inventory.movement.domain.enums.StockOperationState;
 import com.flowzati.archone.inventory.movement.domain.valueobject.StockOperationSource;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -31,6 +35,7 @@ public class CompleteOutboundMovementsUsecase {
     private final StockMoveStore stockMoveStore;
     private final StockMoveLineStore stockMoveLineStore;
     private final StockQuantStore stockQuantStore;
+    private final StockRecordStore stockRecordStore;
     private final StockOperationCompletedPublisher stockOperationCompletedPublisher;
 
     public CompleteOutboundMovementsUsecase(
@@ -38,11 +43,13 @@ public class CompleteOutboundMovementsUsecase {
             StockMoveStore stockMoveStore,
             StockMoveLineStore stockMoveLineStore,
             StockQuantStore stockQuantStore,
+            StockRecordStore stockRecordStore,
             StockOperationCompletedPublisher stockOperationCompletedPublisher) {
         this.stockOperationStore = stockOperationStore;
         this.stockMoveStore = stockMoveStore;
         this.stockMoveLineStore = stockMoveLineStore;
         this.stockQuantStore = stockQuantStore;
+        this.stockRecordStore = stockRecordStore;
         this.stockOperationCompletedPublisher = stockOperationCompletedPublisher;
     }
 
@@ -73,7 +80,9 @@ public class CompleteOutboundMovementsUsecase {
                 "Only a consistently assigned stock operation can be completed");
 
         StockOperationLifecycleSnapshot snapshot = operationComposite.lifecycleSnapshot(command.completedAt());
-        consumeReservedStock(operationComposite);
+        List<StockRecordChange> changes = consumeReservedStock(operationComposite);
+        stockRecordStore.save(
+                StockRecord.shipped(stockOperationId, operation.ownerId(), changes, command.completedAt()));
         operationComposite.moves().forEach(move -> move.complete(command.completedAt()));
         stockMoveStore.saveAll(operationComposite.moves());
         operation.complete();
@@ -122,13 +131,15 @@ public class CompleteOutboundMovementsUsecase {
         }
     }
 
-    private void consumeReservedStock(StockOperationComposite operationComposite) {
+    private List<StockRecordChange> consumeReservedStock(StockOperationComposite operationComposite) {
         MoveQuantAllocationSet allocationSet = MoveQuantAllocationSet.fromMoveLines(operationComposite.lines());
         List<StockQuant> stockQuants = allocationSet.validateAndOrder(
                 stockQuantStore.lockByIds(allocationSet.stockQuantIds()), operationComposite, null, false);
+        List<StockRecordChange> changes = new ArrayList<>();
         stockQuants.forEach(stockQuant -> {
-            stockQuant.consume(allocationSet.quantityForStockQuant(stockQuant.getId()));
+            changes.add(stockQuant.consume(allocationSet.quantityForStockQuant(stockQuant.getId())));
             stockQuantStore.save(stockQuant);
         });
+        return changes;
     }
 }

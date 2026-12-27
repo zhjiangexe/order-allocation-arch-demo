@@ -14,6 +14,9 @@ import java.util.UUID;
  * <p>{@code receiptId} 是呼叫端擁有的收貨識別，用於冪等：相同 ID＋相同內容重送不重複入庫，相同 ID＋不同內容
  * 視為衝突。
  *
+ * <p>{@code inboundOrderId} 與 {@code userId} 只供庫存異動紀錄使用，不影響是否為同一筆收貨；直接收貨沒有入庫單，
+ * 沒有登入功能的部署沒有使用者，因此都可以是 {@code null}。
+ *
  * <p>目前是一段式簡化流程：確認時同交易建立 operation、move、move line 並完成，不表達預約到貨、
  * 卸貨、驗收或上架等待。未來拆成多階段時，這個 command 應改為完成既有 receipt，而不是繼續
  * 擴張成一張多行收貨單。
@@ -26,7 +29,9 @@ public record ConfirmStockReceiptCommand(
         String sku,
         LocalDate inDate,
         LocalDate expiryDate,
-        int quantity) {
+        int quantity,
+        UUID inboundOrderId,
+        UUID userId) {
     public ConfirmStockReceiptCommand {
         if (receiptId == null) {
             throw new IllegalArgumentException("Receipt ID is required");

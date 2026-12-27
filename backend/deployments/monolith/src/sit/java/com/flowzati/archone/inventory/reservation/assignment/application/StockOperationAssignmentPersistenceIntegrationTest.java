@@ -14,6 +14,7 @@ import com.flowzati.archone.inventory.allocation.infrastructure.persistence.jdbc
 import com.flowzati.archone.inventory.allocation.infrastructure.persistence.jdbc.store.StockAllocationSupplyStoreAdapter;
 import com.flowzati.archone.inventory.allocation.infrastructure.persistence.jdbc.store.StockOperationAssignmentCandidateStoreAdapter;
 import com.flowzati.archone.inventory.allocation.planning.testsupport.StockOperationDemandFactory;
+import com.flowzati.archone.inventory.balance.infrastructure.persistence.jdbc.store.StockRecordStoreAdapter;
 import com.flowzati.archone.inventory.balance.infrastructure.persistence.jpa.repository.JpaStockQuantRepository;
 import com.flowzati.archone.inventory.balance.infrastructure.persistence.jpa.store.StockQuantStoreAdapter;
 import com.flowzati.archone.inventory.movement.application.invocation.CompleteOutboundMovementsCommand;
@@ -69,6 +70,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
     StockMoveStoreAdapter.class,
     StockMoveLineStoreAdapter.class,
     StockQuantStoreAdapter.class,
+    StockRecordStoreAdapter.class,
     StockAllocationSupplyStoreAdapter.class,
     StockOperationTypeStoreAdapter.class,
     StockOperationAssignmentCandidateStoreAdapter.class,

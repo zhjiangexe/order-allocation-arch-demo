@@ -43,7 +43,9 @@ public class TemporalStockUpdateWorkflowAdapter implements StockUpdateWorkflowPo
                         putaway.skuCode(),
                         putaway.inDate(),
                         putaway.expiryDate(),
-                        putaway.quantity()));
+                        putaway.quantity(),
+                        order.id(),
+                        putaway.putAway().userId()));
         request.add(workflow::stockUpdateRequested, new StockUpdateRequestedInput(putaway.stockUpdateStartedAt()));
         try {
             workflowClient.signalWithStart(request);

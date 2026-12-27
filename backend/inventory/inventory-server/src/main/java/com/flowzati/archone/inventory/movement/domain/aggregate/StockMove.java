@@ -16,13 +16,17 @@ import java.util.UUID;
  * and changes the existing move to {@link com.flowzati.archone.inventory.movement.domain.enums.MoveState#ASSIGNED}.
  *
  * <p>來源文件的行只留下 source-neutral {@code sourceLineId + lineSequence} trace；Inventory core
- * 不知道 order line。Inbound move 沒有 source line，但所有 moves 都屬於一張 operation，讓群組狀態與
- * move-line coverage 能由資料庫完整約束。
+ * 不知道 order line。Inbound move 沒有 source line，但收貨與出貨的 moves 都屬於一張 operation，讓群組狀態與
+ * move-line coverage 能由資料庫完整約束。更正庫存的 move 沒有 operation，改記更正編號。
  */
 public class StockMove {
 
     private final UUID id;
+    /** 更正庫存的搬運為 {@code null}。 */
     private final UUID stockOperationId;
+    /** 更正庫存的搬運才有；與 {@code stockOperationId} 恰好有一個。 */
+    private final UUID correctionId;
+
     private final UUID ownerId;
     private final String skuCode;
     private final UUID fromLocationId;
@@ -41,6 +45,7 @@ public class StockMove {
     public StockMove(
             UUID id,
             UUID stockOperationId,
+            UUID correctionId,
             UUID ownerId,
             String skuCode,
             UUID fromLocationId,
@@ -58,10 +63,11 @@ public class StockMove {
         if (sourceLineId != null && (sourceLineId.isBlank() || lineSequence <= 0)) {
             throw new IllegalArgumentException("Source line must be non-blank and line sequence must be positive");
         }
-        validateCanonicalIdentity(stockOperationId);
+        validateOrigin(stockOperationId, correctionId, state);
         validateCore(id, ownerId, skuCode, fromLocationId, toLocationId, demandQuantity, state, createdAt, assignedAt);
         this.id = id;
         this.stockOperationId = stockOperationId;
+        this.correctionId = correctionId;
         this.ownerId = ownerId;
         this.skuCode = skuCode;
         this.fromLocationId = fromLocationId;
@@ -75,9 +81,12 @@ public class StockMove {
         this.version = version;
     }
 
-    private static void validateCanonicalIdentity(UUID stockOperationId) {
-        if (stockOperationId == null) {
-            throw new IllegalArgumentException("Canonical movement requires a stock operation ID");
+    private static void validateOrigin(UUID stockOperationId, UUID correctionId, MoveState state) {
+        if ((stockOperationId == null) == (correctionId == null)) {
+            throw new IllegalArgumentException("A movement requires either a stock operation ID or a correction ID");
+        }
+        if (correctionId != null && state != MoveState.DONE) {
+            throw new IllegalArgumentException("A correction movement must already be done");
         }
     }
 
@@ -135,6 +144,7 @@ public class StockMove {
         return new StockMove(
                 id,
                 stockOperationId,
+                null,
                 ownerId,
                 skuCode,
                 fromLocationId,
@@ -162,6 +172,7 @@ public class StockMove {
         return new StockMove(
                 id,
                 stockOperationId,
+                null,
                 ownerId,
                 skuCode,
                 fromLocationId,
@@ -172,6 +183,33 @@ public class StockMove {
                 MoveState.CONFIRMED,
                 createdAt,
                 null,
+                null);
+    }
+
+    /** 更正庫存的搬運：貨早已在那裡，只是紀錄補上，因此建立時就已完成。 */
+    public static StockMove completedCorrection(
+            UUID id,
+            UUID correctionId,
+            UUID ownerId,
+            String skuCode,
+            UUID fromLocationId,
+            UUID toLocationId,
+            int quantity,
+            Instant completedAt) {
+        return new StockMove(
+                id,
+                null,
+                correctionId,
+                ownerId,
+                skuCode,
+                fromLocationId,
+                toLocationId,
+                null,
+                null,
+                quantity,
+                MoveState.DONE,
+                completedAt,
+                completedAt,
                 null);
     }
 
@@ -277,6 +315,10 @@ public class StockMove {
 
     public UUID getStockOperationId() {
         return stockOperationId;
+    }
+
+    public UUID getCorrectionId() {
+        return correctionId;
     }
 
     public UUID getOwnerId() {

@@ -9,5 +9,8 @@ public interface StockLocationStore {
 
     Optional<StockLocation> findById(UUID locationId);
 
+    /** 更正與盤點時，多出或少掉的數量的另一端。 */
+    Optional<StockLocation> findInventoryAdjustment();
+
     void save(StockLocation location);
 }

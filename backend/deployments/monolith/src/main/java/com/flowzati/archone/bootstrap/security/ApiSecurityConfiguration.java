@@ -38,6 +38,9 @@ public class ApiSecurityConfiguration {
                         .requestMatchers(
                                 HttpMethod.POST,
                                 "/stock-receipts",
+                                "/stock-quants/*/quantity-correction",
+                                "/stock-quants/*/location-correction",
+                                "/stock-quants/*/expiry-correction",
                                 "/inbound-orders/*/receiving-closure",
                                 "/inbound-orders/*/arrivals/**")
                         .hasRole(Role.WAREHOUSE_STAFF.name())
@@ -60,6 +63,7 @@ public class ApiSecurityConfiguration {
                                 "/demo/orders/*/fulfillment",
                                 "/stock-operations",
                                 "/stock-quants",
+                                "/stock-records",
                                 "/owners/**",
                                 "/facilities/*/locations")
                         .authenticated()

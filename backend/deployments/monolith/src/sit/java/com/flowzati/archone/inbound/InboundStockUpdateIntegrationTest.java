@@ -27,6 +27,9 @@ import com.flowzati.archone.inbound.domain.enums.PutawayStatus;
 import com.flowzati.archone.inbound.domain.valueobject.ArrivalLine;
 import com.flowzati.archone.inbound.domain.valueobject.InboundOrderLine;
 import com.flowzati.archone.inbound.entrypoint.messaging.InboundEventSubscriptions;
+import com.flowzati.archone.inventory.balance.application.store.StockRecordStore;
+import com.flowzati.archone.inventory.balance.domain.enums.StockRecordType;
+import com.flowzati.archone.inventory.balance.domain.valueobject.StockRecord;
 import com.flowzati.archone.inventory.movement.application.usecase.ConfirmStockReceiptUsecase;
 import com.flowzati.archone.inventory.movement.entrypoint.messaging.MovementEventSubscriptions;
 import com.flowzati.archone.messaging.kafka.KafkaMessageMapper;
@@ -69,6 +72,7 @@ import org.springframework.test.context.ActiveProfiles;
 class InboundStockUpdateIntegrationTest {
 
     private static final AccessibleOwners ALL = AccessibleOwners.all();
+    private static final UUID OPERATOR = UUID.fromString("00000000-0000-0000-0000-0000000000f7");
     private static final LocalDate IN_DATE = LocalDate.of(2026, 8, 27);
     private static final LocalDate EXPIRY_DATE = LocalDate.of(2027, 8, 27);
 
@@ -98,6 +102,9 @@ class InboundStockUpdateIntegrationTest {
 
     @Autowired
     private ConfirmStockReceiptUsecase confirmStockReceiptUsecase;
+
+    @Autowired
+    private StockRecordStore stockRecordStore;
 
     @Autowired
     private InboundOrderStore inboundOrderStore;
@@ -157,6 +164,29 @@ class InboundStockUpdateIntegrationTest {
 
         assertThat(onHand()).isEqualTo(98);
         assertThat(orderStatus()).isEqualTo(InboundOrderStatus.COMPLETED);
+    }
+
+    @Test
+    @DisplayName("庫存異動紀錄記得是哪張入庫單、誰上架、改前與改後；重複送達只記一次")
+    void recordsWhoIncreasedStock() {
+        UUID first = putAway(60);
+        UUID second = putAway(38);
+        waited(first, Duration.ofMinutes(10));
+        resendPendingPutawaysInteractor.execute();
+        deliverPutaways();
+
+        List<StockRecord> stockRecords = stockRecordStore.findRecent(ALL, OrderFixtures.FACILITY_ID, 10);
+
+        assertThat(stockRecords).extracting(StockRecord::referenceId).containsExactly(second, first);
+        assertThat(stockRecords).allSatisfy(stockRecord -> {
+            assertThat(stockRecord.type()).isEqualTo(StockRecordType.RECEIVED);
+            assertThat(stockRecord.inboundOrderId()).isEqualTo(order);
+            assertThat(stockRecord.userId()).isEqualTo(OPERATOR);
+        });
+        assertThat(stockRecords.getFirst().changes()).singleElement().satisfies(change -> {
+            assertThat(change.onHandBefore()).isEqualTo(60);
+            assertThat(change.onHandAfter()).isEqualTo(98);
+        });
     }
 
     @Test
@@ -264,7 +294,7 @@ class InboundStockUpdateIntegrationTest {
                 order,
                 truck,
                 ALL,
-                null,
+                OPERATOR,
                 putaway,
                 "SKU-1",
                 OrderFixtures.LOCATION_ID,

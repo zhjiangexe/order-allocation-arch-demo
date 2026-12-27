@@ -12,6 +12,7 @@ public final class StockMoveMapper {
         return new StockMoveEntity(
                 move.getId(),
                 move.getStockOperationId(),
+                move.getCorrectionId(),
                 move.getOwnerId(),
                 move.getSkuCode(),
                 move.getFromLocationId(),
@@ -29,6 +30,7 @@ public final class StockMoveMapper {
         return new StockMove(
                 entity.getId(),
                 entity.getStockOperationId(),
+                entity.getCorrectionId(),
                 entity.getOwnerId(),
                 entity.getSkuCode(),
                 entity.getFromLocationId(),

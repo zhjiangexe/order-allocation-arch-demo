@@ -43,6 +43,8 @@ public class PutawayConfirmedEventConsumer {
                 event.getSku(),
                 event.getInDate(),
                 event.getExpiryDate(),
-                event.getQuantity()));
+                event.getQuantity(),
+                event.getInboundOrderId(),
+                event.getPutAwayBy()));
     }
 }

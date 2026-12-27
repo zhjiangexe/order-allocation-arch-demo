@@ -59,7 +59,9 @@ public final class PutawayStockUpdateWorkflowImpl implements PutawayStockUpdateW
                     input.sku(),
                     input.inDate(),
                     input.expiryDate(),
-                    input.quantity()));
+                    input.quantity(),
+                    input.inboundOrderId(),
+                    input.putAwayBy()));
             return true;
         } catch (ActivityFailure failure) {
             putawayActivities.markNeedsAttention(

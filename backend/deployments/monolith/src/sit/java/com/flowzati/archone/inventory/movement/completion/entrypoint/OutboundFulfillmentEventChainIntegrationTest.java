@@ -115,6 +115,15 @@ class OutboundFulfillmentEventChainIntegrationTest {
             assertThat(stockQuant.getReservedQuantity()).isZero();
         });
         assertThat(MovementFixtures.moveStatesOf(jdbcTemplate, orderId)).containsExactly("DONE");
+        assertThat(jdbcTemplate.queryForMap("""
+                        SELECT record.type, record.reference_id, change.on_hand_before, change.on_hand_after
+                          FROM stock_records record
+                          JOIN stock_record_changes change ON change.record_id = record.id
+                        """))
+                .containsEntry("type", "SHIPPED")
+                .containsEntry("reference_id", scenario.stockOperationId())
+                .containsEntry("on_hand_before", 10)
+                .containsEntry("on_hand_after", 7);
         assertThat(jdbcTemplate.queryForObject(
                         "SELECT COUNT(*) FROM stock_operations WHERE source_type = 'ORDER' AND source_id = ?",
                         Integer.class,

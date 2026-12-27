@@ -136,3 +136,70 @@ Feature: 兩種模式的入庫流程
     Then status 200
     And match $[*].type contains ['STOCK_UPDATE_OVERDUE', 'STOCK_UPDATE_RETRIED', 'STOCK_UPDATED']
     And match response == '#[8]'
+
+  # case-id: INB-005
+  Scenario: 上架後才發現數量與效期記錯，更正後留下完整紀錄；重送只更正一次
+    * def sku = skuPrefix + 'CORRECT'
+    * def created = call read('support/create-inbound-order.feature') { sku: '#(sku)', expectedArrivalDate: '2099-01-01' }
+    * def inboundOrderId = created.inboundOrderId
+    * def truck = call read('support/receive-truck.feature') { inboundOrderId: '#(inboundOrderId)', sku: '#(sku)', accepted: 100, damaged: 0, moreExpected: null }
+    * def arrivalId = truck.arrivalId
+    * def putawayId = newId()
+    * call read('support/put-away.feature') { quantity: 100, overageReason: null, expectedStatus: 200 }
+    * call read('support/await-inbound-order.feature') { expected: 'COMPLETED' }
+    * def stock = call read('support/assert-stock-balance.feature') { onHand: 100, reserved: 0, available: 100 }
+    * def stockQuantId = stock.skuStocks[0].batches[0].stockQuantId
+
+    * def quantityCorrection = { correctionId: '#(newId())', expectedOnHandQuantity: 100, actualOnHandQuantity: 98, reason: '重新點數' }
+    Given url inventoryUrl
+    And path 'stock-quants', stockQuantId, 'quantity-correction'
+    And request quantityCorrection
+    When method post
+    Then status 200
+    And match response.changes == '#[1]'
+    And match response.changes[0] contains { onHandBefore: 100, onHandAfter: 98 }
+
+    Given url inventoryUrl
+    And path 'stock-quants', stockQuantId, 'quantity-correction'
+    And request quantityCorrection
+    When method post
+    Then status 200
+    * call read('support/assert-stock-balance.feature') { onHand: 98, reserved: 0, available: 98 }
+
+    # 畫面上看到的還是 100，實際已經是 98。
+    Given url inventoryUrl
+    And path 'stock-quants', stockQuantId, 'quantity-correction'
+    And request { correctionId: '#(newId())', expectedOnHandQuantity: 100, actualOnHandQuantity: 97, reason: '重新點數' }
+    When method post
+    Then status 409
+    And match response.code == 'INVENTORY_STOCK_CHANGED'
+
+    * def expiryCorrectionId = newId()
+    Given url inventoryUrl
+    And path 'stock-quants', stockQuantId, 'expiry-correction'
+    And request { correctionId: '#(expiryCorrectionId)', quantity: 8, actualExpiryDate: '2098-12-31', reason: '效期看錯' }
+    When method post
+    Then status 200
+
+    Given url inventoryUrl
+    And path 'stock-quants'
+    And param ownerId = ownerId
+    And param locationId = locationId
+    When method get
+    Then status 200
+    * def batches = karate.filter(response.skus, x => x.sku == sku)[0].batches
+    And match batches == '#[2]'
+    And match batches[0] contains { expiryDate: '2098-12-31', onHandQuantity: 8 }
+    And match batches[1] contains { expiryDate: '2099-12-31', onHandQuantity: 90 }
+
+    Given url inventoryUrl
+    And path 'stock-records'
+    And param facilityId = facilityId
+    And param limit = 200
+    When method get
+    Then status 200
+    * def stockRecords = karate.filter(response, x => x.changes[0].sku == sku)
+    And match stockRecords[*].type == ['EXPIRY_CORRECTED', 'QUANTITY_CORRECTED', 'RECEIVED']
+    And match stockRecords[0] contains { referenceId: '#(expiryCorrectionId)', reason: '效期看錯' }
+    And match stockRecords[0].changes[*].onHandAfter == [90, 8]
+    And match stockRecords[2] contains { referenceId: '#(putawayId)', inboundOrderId: '#(inboundOrderId)' }

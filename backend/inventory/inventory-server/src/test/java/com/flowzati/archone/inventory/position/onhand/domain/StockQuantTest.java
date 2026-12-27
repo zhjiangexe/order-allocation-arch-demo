@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.flowzati.archone.foundation.identity.IdGenerator;
 import com.flowzati.archone.inventory.balance.domain.aggregate.StockQuant;
 import com.flowzati.archone.inventory.balance.domain.valueobject.StockIncrease;
+import com.flowzati.archone.inventory.balance.domain.valueobject.StockRecordChange;
 import com.flowzati.archone.inventory.position.onhand.testsupport.StockFixtures;
 import java.time.LocalDate;
 import java.util.stream.Stream;
@@ -157,6 +158,24 @@ class StockQuantTest {
                 .isFalse();
         assertThat(StockFixtures.batchExpiringOn("SKU-1", expiry, 10, 0).isExpired(expiry.plusDays(1)))
                 .isTrue();
+    }
+
+    @Test
+    @DisplayName("更正只能減少沒有保留給訂單的數量，並回報改前與改後")
+    void withdrawsOnlyUnreservedStock() {
+        StockQuant stockQuant = StockFixtures.unexpiredBatch("SKU-1", 10, 6);
+
+        assertThatThrownBy(() -> stockQuant.withdraw(5))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Quantity to withdraw cannot exceed unreserved quantity");
+        assertThat(stockQuant.getOnHandQuantity()).isEqualTo(10);
+
+        StockRecordChange change = stockQuant.withdraw(4);
+
+        assertThat(change.onHandBefore()).isEqualTo(10);
+        assertThat(change.onHandAfter()).isEqualTo(6);
+        assertThat(stockQuant.getReservedQuantity()).isEqualTo(6);
+        assertThat(stockQuant.availableToPromise()).isZero();
     }
 
     @Test

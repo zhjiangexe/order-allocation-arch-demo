@@ -27,6 +27,7 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.context.support.StaticMessageSource;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
@@ -117,6 +118,21 @@ class GlobalRestExceptionHandlerTest {
         assertThat(problem.getDetail()).isEqualTo("Order not found");
         assertThat(problem.getInstance()).isEqualTo(URI.create("/orders/order-1"));
         assertThat(problem.getProperties()).hasSize(1).containsEntry("code", "RESOURCE_NOT_FOUND");
+    }
+
+    @Test
+    void mapsConcurrentUpdatesToDataConflicts() {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setRequestURI("/stock-quants/1/location-correction");
+
+        ResponseEntity<ProblemDetail> response =
+                handler.handleConcurrencyFailure(new OptimisticLockingFailureException("row was updated"), request);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(response.getBody()).isNotNull();
+        assertThat(response.getBody().getDetail())
+                .isEqualTo("The data was changed by another request; reload and try again");
+        assertThat(response.getBody().getProperties()).hasSize(1).containsEntry("code", "DATA_CONFLICT");
     }
 
     @Test

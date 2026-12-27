@@ -139,6 +139,7 @@ class StockOperationAllocationWorkingModelsTest {
         return new StockMove(
                 id,
                 OPERATION_ID,
+                null,
                 OWNER_ID,
                 skuCode,
                 LOCATION_ID,

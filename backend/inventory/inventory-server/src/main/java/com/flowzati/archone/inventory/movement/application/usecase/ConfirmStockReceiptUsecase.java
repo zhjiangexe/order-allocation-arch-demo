@@ -3,6 +3,9 @@ package com.flowzati.archone.inventory.movement.application.usecase;
 import com.flowzati.archone.foundation.time.BusinessClock;
 import com.flowzati.archone.inventory.balance.application.event.StockAvailabilityIncreased;
 import com.flowzati.archone.inventory.balance.application.port.StockAvailabilityIncreasedPublisher;
+import com.flowzati.archone.inventory.balance.application.store.StockRecordStore;
+import com.flowzati.archone.inventory.balance.domain.valueobject.StockRecord;
+import com.flowzati.archone.inventory.balance.domain.valueobject.StockRecordChange;
 import com.flowzati.archone.inventory.movement.application.event.StockReceiptConfirmed;
 import com.flowzati.archone.inventory.movement.application.invocation.ConfirmStockReceiptCommand;
 import com.flowzati.archone.inventory.movement.application.port.StockReceiptConfirmedPublisher;
@@ -30,6 +33,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class ConfirmStockReceiptUsecase {
 
     private final StockReceiptRequestStore stockReceiptRequestStore;
+    private final StockRecordStore stockRecordStore;
     private final BusinessClock appClock;
     private final InboundReceiptRegistrationService inboundReceiptRegistrationService;
     private final InboundReceiptCompletionService inboundReceiptCompletionService;
@@ -38,12 +42,14 @@ public class ConfirmStockReceiptUsecase {
 
     public ConfirmStockReceiptUsecase(
             StockReceiptRequestStore stockReceiptRequestStore,
+            StockRecordStore stockRecordStore,
             BusinessClock appClock,
             InboundReceiptRegistrationService inboundReceiptRegistrationService,
             InboundReceiptCompletionService inboundReceiptCompletionService,
             StockAvailabilityIncreasedPublisher availabilityPublisher,
             StockReceiptConfirmedPublisher receiptConfirmedPublisher) {
         this.stockReceiptRequestStore = stockReceiptRequestStore;
+        this.stockRecordStore = stockRecordStore;
         this.appClock = appClock;
         this.inboundReceiptRegistrationService = inboundReceiptRegistrationService;
         this.inboundReceiptCompletionService = inboundReceiptCompletionService;
@@ -75,8 +81,11 @@ public class ConfirmStockReceiptUsecase {
         List<StockMove> incoming = inboundReceiptRegistrationService.register(
                 command.facilityId(), command.ownerId(), command.locationId(), command.sku(), command.quantity(), now);
 
-        inboundReceiptCompletionService.complete(
+        List<StockRecordChange> changes = inboundReceiptCompletionService.complete(
                 incoming, new ReceivingBatchIdentity(command.inDate(), command.expiryDate()), now);
+
+        stockRecordStore.save(StockRecord.received(
+                command.receiptId(), command.ownerId(), command.inboundOrderId(), changes, now, command.userId()));
 
         availabilityPublisher.publish(new StockAvailabilityIncreased(
                 command.ownerId(), command.facilityId(), command.locationId(), command.sku(), command.quantity(), now));

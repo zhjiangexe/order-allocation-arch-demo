@@ -4,7 +4,12 @@ import java.time.LocalDate;
 import java.util.Objects;
 import java.util.UUID;
 
-/** 要求 Inventory 增加庫存；{@code receiptId} 相同時只增加一次。 */
+/**
+ * 要求 Inventory 增加庫存；{@code receiptId} 相同時只增加一次。
+ *
+ * @param inboundOrderId 由哪張入庫單上架，供庫存異動紀錄使用
+ * @param putAwayBy 上架的人；沒有登入功能的部署為 {@code null}
+ */
 public record ConfirmStockReceiptActivityInput(
         UUID receiptId,
         UUID ownerId,
@@ -13,7 +18,9 @@ public record ConfirmStockReceiptActivityInput(
         String sku,
         LocalDate inDate,
         LocalDate expiryDate,
-        int quantity) {
+        int quantity,
+        UUID inboundOrderId,
+        UUID putAwayBy) {
 
     public ConfirmStockReceiptActivityInput {
         Objects.requireNonNull(receiptId, "Receipt ID is required");

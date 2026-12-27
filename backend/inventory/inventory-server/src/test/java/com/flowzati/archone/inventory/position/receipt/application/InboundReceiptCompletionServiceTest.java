@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 import com.flowzati.archone.foundation.identity.IdGenerator;
 import com.flowzati.archone.inventory.balance.application.store.StockQuantStore;
 import com.flowzati.archone.inventory.balance.domain.aggregate.StockQuant;
+import com.flowzati.archone.inventory.balance.domain.valueobject.StockRecordChange;
 import com.flowzati.archone.inventory.location.application.store.StockLocationStore;
 import com.flowzati.archone.inventory.movement.application.service.InboundReceiptCompletionService;
 import com.flowzati.archone.inventory.movement.application.store.StockMoveLineStore;
@@ -70,8 +71,13 @@ class InboundReceiptCompletionServiceTest {
         givenIdentityMatches(existing);
         StockMove incoming = inboundMove(10);
 
-        completer.complete(List.of(incoming), batch, now);
+        List<StockRecordChange> changes = completer.complete(List.of(incoming), batch, now);
 
+        assertThat(changes).singleElement().satisfies(change -> {
+            assertThat(change.stockQuantId()).isEqualTo(existing.getId());
+            assertThat(change.onHandBefore()).isEqualTo(4);
+            assertThat(change.onHandAfter()).isEqualTo(14);
+        });
         // 沒有「差不多就併進去」的規則，因為根本沒有規則要定——五個維度全等才是同一批。
         assertThat(existing.getOnHandQuantity()).isEqualTo(14);
         assertThat(savedPools()).containsExactly(existing);

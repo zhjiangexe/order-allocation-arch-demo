@@ -89,6 +89,7 @@ application rollback 不等於 schema rollback；本入口不自動回退 SQL。
 | V12 | `stock_pools` 改名為 `stock_quants`，`stock_pool_id` 改名為 `stock_quant_id`；資料不變 |
 | V13 | 上架紀錄記錄從何時開始等待庫存增加，並可標示「需要處理」 |
 | V14 | 入庫單的操作紀錄（只能新增），以及供清單篩選的狀態 |
+| V15 | 庫存異動紀錄（只能新增）；更正庫存的搬運沒有作業單，改記更正編號 |
 
 欄位、PRIMARY KEY、UNIQUE、CHECK 與 FOREIGN KEY 都在各自的 CREATE TABLE 內定義。
 索引緊接其表格；跨表的 deferred guards 在所有表建立後定義，保留交易結束時的完整性檢查。

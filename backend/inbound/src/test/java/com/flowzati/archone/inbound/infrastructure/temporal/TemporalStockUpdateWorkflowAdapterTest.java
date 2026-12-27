@@ -91,7 +91,9 @@ class TemporalStockUpdateWorkflowAdapterTest {
                         "SKU-1",
                         putaway.inDate(),
                         putaway.expiryDate(),
-                        100));
+                        100,
+                        order.id(),
+                        putaway.putAway().userId()));
     }
 
     @Test

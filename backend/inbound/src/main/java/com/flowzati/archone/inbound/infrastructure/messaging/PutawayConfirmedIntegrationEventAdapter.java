@@ -35,7 +35,8 @@ public class PutawayConfirmedIntegrationEventAdapter implements PutawayConfirmed
                         event.skuCode(),
                         event.inDate(),
                         event.expiryDate(),
-                        event.quantity()),
+                        event.quantity(),
+                        event.putAwayBy()),
                 new AggregateReference(
                         InboundAggregateTypes.PUTAWAY, event.putawayId().toString()),
                 new PublicationTarget(

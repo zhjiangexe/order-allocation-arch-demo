@@ -16,7 +16,7 @@ flowchart TD
 | --- | --- |
 | [Logistics Data｜主檔](#logistics-data) | [owners](#owners)、[products](#products)、[skus](#skus)、[facilities](#facilities)、[owner_facilities](#owner_facilities) |
 | [Ordering｜訂單](#ordering) | [orders](#orders)、[order_lines](#order_lines) |
-| [Inventory｜庫位、庫存與移動](#inventory) | [stock_locations](#stock_locations)、[stock_quants](#stock_quants)、[owner_allocation_policies](#owner_allocation_policies)、[stock_operation_types](#stock_operation_types)、[stock_operations](#stock_operations)、[stock_moves](#stock_moves)、[stock_move_lines](#stock_move_lines)、[stock_operation_cancellations](#stock_operation_cancellations)、[stock_receipt_requests](#stock_receipt_requests) |
+| [Inventory｜庫位、庫存與移動](#inventory) | [stock_locations](#stock_locations)、[stock_quants](#stock_quants)、[owner_allocation_policies](#owner_allocation_policies)、[stock_operation_types](#stock_operation_types)、[stock_operations](#stock_operations)、[stock_moves](#stock_moves)、[stock_move_lines](#stock_move_lines)、[stock_operation_cancellations](#stock_operation_cancellations)、[stock_receipt_requests](#stock_receipt_requests)、[stock_records](#stock_records)、[stock_record_changes](#stock_record_changes) |
 | [WMS｜倉內作業](#wms) | [wms_shipments](#wms_shipments)、[wms_shipment_lines](#wms_shipment_lines)、[wms_waves](#wms_waves)、[wms_wave_assignments](#wms_wave_assignments)、[wms_picking_works](#wms_picking_works)、[wms_pick_tasks](#wms_pick_tasks)、[wms_dispatches](#wms_dispatches) |
 | [Inbound｜入庫](#inbound) | [inbound_orders](#inbound_orders)、[inbound_order_lines](#inbound_order_lines)、[inbound_arrivals](#inbound_arrivals)、[inbound_arrival_lines](#inbound_arrival_lines)、[inbound_putaways](#inbound_putaways)、[inbound_quantity_adjustments](#inbound_quantity_adjustments)、[inbound_order_records](#inbound_order_records)、[inbound_order_record_changes](#inbound_order_record_changes) |
 | [Fulfillment｜取消協調](#fulfillment) | [cancellation_processes](#cancellation_processes) |
@@ -309,7 +309,8 @@ flowchart TD
 | 欄位 | 中文說明 | PostgreSQL 型別 | PK／FK | 允許 NULL | DEFAULT | Unique／Check／FK 約束 |
 | --- | --- | --- | --- | --- | --- | --- |
 | `id` | 庫存移動需求的唯一識別碼。 | `UUID` | PK | 否 | `無` | `stock_moves_pkey` |
-| `stock_operation_id` | 所屬或關聯的庫存作業識別碼。 | `UUID` | FK | 是 | `無` | `fk_stock_moves_stock_operation`<br>`uq_stock_moves_operation_line_sequence`<br>`uq_stock_moves_operation_source_line` |
+| `correction_id` | 更正庫存的編號；與 `stock_operation_id` 恰好有一個。 | `UUID` | — | 是 | `無` | `ck_stock_moves_origin`<br>`ck_stock_moves_correction_done` |
+| `stock_operation_id` | 所屬的庫存作業識別碼；更正庫存時為空。 | `UUID` | FK | 是 | `無` | `ck_stock_moves_origin`<br>`fk_stock_moves_stock_operation`<br>`uq_stock_moves_operation_line_sequence`<br>`uq_stock_moves_operation_source_line` |
 | `owner_id` | 貨主識別碼，用於區分資料與庫存歸屬。 | `UUID` | FK（複合） | 否 | `無` | `fk_stock_moves_sku` |
 | `sku_code` | 貨主範圍內的商品規格代碼，用於配貨與庫存識別。 | `VARCHAR(64)` | FK（複合） | 否 | `無` | `fk_stock_moves_sku` |
 | `from_location_id` | 庫存移動的來源庫位。 | `UUID` | FK | 否 | `無` | `fk_stock_moves_from_location` |
@@ -326,6 +327,8 @@ flowchart TD
 | --- | --- |
 | `ck_stock_moves_assigned_at` | `CHECK ( (state = 'CONFIRMED' AND assigned_at IS NULL) OR (state <> 'CONFIRMED' AND (state = 'CANCELLED' OR assigned_at IS NOT NULL)) )` |
 | `ck_stock_moves_demand_quantity_positive` | `CHECK (demand_quantity > 0)` |
+| `ck_stock_moves_origin` | `CHECK (num_nonnulls(stock_operation_id, correction_id) = 1)` |
+| `ck_stock_moves_correction_done` | `CHECK (correction_id IS NULL OR state = 'DONE')` |
 | `ck_stock_moves_source_line_identity` | `CHECK ( (source_line_id IS NULL AND line_sequence IS NULL) OR (btrim(source_line_id) <> '' AND line_sequence > 0) )` |
 | `ck_stock_moves_state` | `CHECK (state IN ('CONFIRMED', 'ASSIGNED', 'DONE', 'CANCELLED'))` |
 | `stock_moves_pkey` | `PRIMARY KEY (id)` |
@@ -392,6 +395,54 @@ flowchart TD
 | --- | --- |
 | `ck_stock_receipt_requests_quantity_positive` | `CHECK (quantity > 0)` |
 | `stock_receipt_requests_pkey` | `PRIMARY KEY (receipt_id)` |
+
+<a id="stock_records"></a>
+
+### 3-10 庫存異動紀錄 `stock_records`
+
+只能新增；`trg_stock_records_append_only` 會擋下修改與刪除。
+
+| 欄位 | 中文說明 | PostgreSQL 型別 | PK／FK | 允許 NULL | DEFAULT | Unique／Check／FK 約束 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `id` | 遞增編號，同一時間的多筆仍分得出先後。 | `BIGINT` | PK | 否 | `GENERATED ALWAYS AS IDENTITY` | `stock_records_pkey` |
+| `type` | 收貨 RECEIVED、出貨 SHIPPED、更正數量 QUANTITY_CORRECTED、更正儲位 LOCATION_CORRECTED、更正效期 EXPIRY_CORRECTED。 | `VARCHAR(32)` | — | 否 | `無` | `ck_stock_records_type`<br>`ck_stock_records_correction_reason` |
+| `reference_id` | 收貨、出貨作業或更正的編號。 | `UUID` | — | 否 | `無` | `uq_stock_records_reference` |
+| `owner_id` | 貨主識別碼。 | `UUID` | FK | 否 | `無` | `fk_stock_records_owner` |
+| `facility_id` | 設施識別碼。 | `UUID` | FK | 否 | `無` | `fk_stock_records_facility` |
+| `inbound_order_id` | 由哪張入庫單上架；其他動作為空。跨模組參照，沒有外鍵。 | `UUID` | — | 是 | `無` | — |
+| `reason` | 更正的原因；收貨與出貨為空。 | `VARCHAR(512)` | — | 是 | `無` | `ck_stock_records_correction_reason` |
+| `recorded_at` | 發生時間。 | `TIMESTAMPTZ` | — | 否 | `無` | — |
+| `recorded_by` | 操作的使用者；系統執行時為空。 | `UUID` | — | 是 | `無` | — |
+
+| 約束 | 精確定義 |
+| --- | --- |
+| `stock_records_pkey` | `PRIMARY KEY (id)` |
+| `uq_stock_records_reference` | `UNIQUE (reference_id)` |
+| `ck_stock_records_type` | `CHECK (type IN ('RECEIVED', 'SHIPPED', 'QUANTITY_CORRECTED', 'LOCATION_CORRECTED', 'EXPIRY_CORRECTED'))` |
+| `ck_stock_records_correction_reason` | `CHECK (type IN ('RECEIVED', 'SHIPPED') OR COALESCE(btrim(reason), '') <> '')` |
+| `fk_stock_records_owner` | `FOREIGN KEY (owner_id) REFERENCES owners(id)` |
+| `fk_stock_records_facility` | `FOREIGN KEY (facility_id) REFERENCES facilities(id)` |
+
+<a id="stock_record_changes"></a>
+
+### 3-11 庫存異動的改前與改後 `stock_record_changes`
+
+只能新增；`trg_stock_record_changes_append_only` 會擋下修改與刪除。
+
+| 欄位 | 中文說明 | PostgreSQL 型別 | PK／FK | 允許 NULL | DEFAULT | Unique／Check／FK 約束 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `id` | 遞增編號，也是顯示順序。 | `BIGINT` | PK | 否 | `GENERATED ALWAYS AS IDENTITY` | `stock_record_changes_pkey` |
+| `record_id` | 所屬庫存異動紀錄。 | `BIGINT` | FK | 否 | `無` | `fk_stock_record_changes_record` |
+| `stock_quant_id` | 改到哪一列庫存。 | `UUID` | FK | 否 | `無` | `fk_stock_record_changes_quant` |
+| `on_hand_before` | 改前的現有數量。 | `INTEGER` | — | 否 | `無` | `ck_stock_record_changes_quantities` |
+| `on_hand_after` | 改後的現有數量。 | `INTEGER` | — | 否 | `無` | `ck_stock_record_changes_quantities` |
+
+| 約束 | 精確定義 |
+| --- | --- |
+| `stock_record_changes_pkey` | `PRIMARY KEY (id)` |
+| `ck_stock_record_changes_quantities` | `CHECK (on_hand_before >= 0 AND on_hand_after >= 0 AND on_hand_before <> on_hand_after)` |
+| `fk_stock_record_changes_record` | `FOREIGN KEY (record_id) REFERENCES stock_records(id)` |
+| `fk_stock_record_changes_quant` | `FOREIGN KEY (stock_quant_id) REFERENCES stock_quants(id) DEFERRABLE INITIALLY DEFERRED` |
 
 <a id="wms"></a>
 

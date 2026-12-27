@@ -25,6 +25,8 @@ public final class PutawayConfirmedIntegrationEvent extends IntegrationEvent {
     private final LocalDate inDate;
     private final LocalDate expiryDate;
     private final int quantity;
+    /** 沒有登入功能的部署為 {@code null}。 */
+    private final UUID putAwayBy;
 
     @JsonCreator
     public PutawayConfirmedIntegrationEvent(
@@ -37,7 +39,8 @@ public final class PutawayConfirmedIntegrationEvent extends IntegrationEvent {
             @JsonProperty("sku") String sku,
             @JsonProperty("inDate") LocalDate inDate,
             @JsonProperty("expiryDate") LocalDate expiryDate,
-            @JsonProperty("quantity") int quantity) {
+            @JsonProperty("quantity") int quantity,
+            @JsonProperty("putAwayBy") UUID putAwayBy) {
         super(eventId);
         if (putawayId == null
                 || inboundOrderId == null
@@ -64,6 +67,7 @@ public final class PutawayConfirmedIntegrationEvent extends IntegrationEvent {
         this.inDate = inDate;
         this.expiryDate = expiryDate;
         this.quantity = quantity;
+        this.putAwayBy = putAwayBy;
     }
 
     public UUID getPutawayId() {
@@ -100,6 +104,10 @@ public final class PutawayConfirmedIntegrationEvent extends IntegrationEvent {
 
     public int getQuantity() {
         return quantity;
+    }
+
+    public UUID getPutAwayBy() {
+        return putAwayBy;
     }
 
     @Override

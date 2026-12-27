@@ -5,6 +5,7 @@ import com.flowzati.archone.inventory.balance.application.policy.StockWriteOrder
 import com.flowzati.archone.inventory.balance.application.store.StockQuantStore;
 import com.flowzati.archone.inventory.balance.domain.aggregate.StockQuant;
 import com.flowzati.archone.inventory.balance.domain.valueobject.StockIncrease;
+import com.flowzati.archone.inventory.balance.domain.valueobject.StockRecordChange;
 import com.flowzati.archone.inventory.location.application.store.StockLocationStore;
 import com.flowzati.archone.inventory.location.domain.entity.StockLocation;
 import com.flowzati.archone.inventory.location.domain.enums.LocationUsageType;
@@ -56,7 +57,8 @@ public class InboundReceiptCompletionService {
         this.stockLocationStore = stockLocationStore;
     }
 
-    public void complete(List<StockMove> moves, ReceivingBatchIdentity batchIdentity, Instant now) {
+    /** @return 每一列庫存改前與改後的數量 */
+    public List<StockRecordChange> complete(List<StockMove> moves, ReceivingBatchIdentity batchIdentity, Instant now) {
         if (moves == null || moves.isEmpty()) {
             throw new IllegalArgumentException("At least one stock move is required");
         }
@@ -66,9 +68,11 @@ public class InboundReceiptCompletionService {
         List<StockOperation> operations = loadRequiredOperations(moves);
         Map<ReceivingBatchKey, StockQuant> receivingQuants = resolveReceivingQuants(moves, batchIdentity);
 
-        List<StockMoveLine> lines = completeMovements(moves, receivingQuants, batchIdentity, now);
+        List<StockRecordChange> changes = new ArrayList<>();
+        List<StockMoveLine> lines = completeMovements(moves, receivingQuants, batchIdentity, now, changes);
         completeOperations(operations);
         persistCompletion(receivingQuants.values(), moves, lines, operations);
+        return List.copyOf(changes);
     }
 
     private Map<UUID, LocationUsageType> loadRequiredLocationUsages(List<StockMove> moves) {
@@ -141,7 +145,8 @@ public class InboundReceiptCompletionService {
             List<StockMove> moves,
             Map<ReceivingBatchKey, StockQuant> receivingQuants,
             ReceivingBatchIdentity batchIdentity,
-            Instant now) {
+            Instant now,
+            List<StockRecordChange> changes) {
         List<StockMoveLine> lines = new ArrayList<>();
         for (StockMove move : moves) {
             ReceivingBatchKey key = ReceivingBatchKey.from(move, batchIdentity);
@@ -152,7 +157,7 @@ public class InboundReceiptCompletionService {
 
             move.assign(now);
             move.complete(now);
-            quant.receive(new StockIncrease(line.id(), line.stockQuantId(), line.quantity()));
+            changes.add(quant.receive(new StockIncrease(line.id(), line.stockQuantId(), line.quantity())));
         }
         return List.copyOf(lines);
     }

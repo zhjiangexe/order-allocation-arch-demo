@@ -127,7 +127,8 @@ class IntegrationEventJsonContractTest {
                                 "SKU-1",
                                 LocalDate.of(2026, 12, 26),
                                 LocalDate.of(2027, 12, 26),
-                                60),
+                                60,
+                                new UUID(0, 18)),
                         PutawayConfirmedIntegrationEvent.class),
                 Arguments.of(
                         "stock-operation-lifecycle-v1.json",
