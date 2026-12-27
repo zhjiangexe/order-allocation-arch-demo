@@ -19,7 +19,7 @@ function savedOwner() {
   try { return sessionStorage.getItem(STORAGE_KEY); } catch { return null; }
 }
 
-/** 目前操作的貨主；切換透過 router 完成，尊重收貨頁的離頁阻擋。 */
+/** 目前操作的貨主；切換透過 router 完成，頁面若設了離頁確認才攔得到。 */
 export function OwnerSessionProvider({ children }: { children: ReactNode }) {
   const location = useLocation();
   const [remembered, setRemembered] = useState(savedOwner);

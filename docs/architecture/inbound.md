@@ -252,13 +252,7 @@ Temporal 模式每一筆上架紀錄各有一條 Workflow，加進庫存後就�
 | Workflow 與 Activity 的介面 | `orchestration-temporal-contract` |
 | Workflow 實作 | `orchestration-temporal-runtime` |
 
-## 還沒改的地方
-
-| 地方 | 現在 | 改成 | 順序 |
-| --- | --- | --- | --- |
-| 操作台「收貨」按鈕 | 直接增加庫存 | 改走入庫單 | 9 |
-
-`POST /stock-receipts` 先保留，因為現有 E2E 情境用它準備庫存。
+操作台增加庫存一律走入庫單。`POST /stock-receipts` 先保留，因為現有 E2E 情境用它準備庫存。
 
 ## 第一版不做
 

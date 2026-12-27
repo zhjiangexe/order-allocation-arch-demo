@@ -36,7 +36,7 @@ function Workspace() {
     <p>使用者：{user.displayName}</p>
     <input aria-label="草稿" value={draft} onChange={event => setDraft(event.target.value)} />
     <button onClick={() => void authorizedFetch('/api/orders')}>呼叫 API</button>
-    <button onClick={() => setUnconfirmed(true)}>有未確認的收貨</button>
+    <button onClick={() => setUnconfirmed(true)}>有未確認的操作</button>
     <button onClick={() => void navigate(LOGOUT_PATH)}>登出</button>
     {blocker.state === 'blocked' ? <button onClick={() => blocker.proceed()}>仍要離開</button> : null}
   </>;
@@ -143,11 +143,11 @@ it('登出會清除通行證與畫面內容，並回到登入頁', async () => {
   await waitFor(() => expect(router.state.location.pathname).toBe('/orders'));
 });
 
-it('有未確認的收貨時，登出要先確認', async () => {
+it('有未確認的操作時，登出要先確認', async () => {
   const user = userEvent.setup();
   mount();
   await logIn(user, 'warehouse');
-  await user.click(await screen.findByRole('button', { name: '有未確認的收貨' }));
+  await user.click(await screen.findByRole('button', { name: '有未確認的操作' }));
   await user.click(screen.getByRole('button', { name: '登出' }));
   expect(getAccessToken()).not.toBeNull();
   await user.click(await screen.findByRole('button', { name: '仍要離開' }));

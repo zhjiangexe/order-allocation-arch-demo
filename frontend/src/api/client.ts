@@ -12,10 +12,7 @@ import type {
   OwnerView,
   PlaceOrderCommand,
   ProductView,
-  ConfirmStockReceiptRequest,
-  StockReceiptConfirmed,
   SkuView,
-  StockQuantView,
   StockLocationView,
 } from './types';
 
@@ -36,7 +33,7 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
+export async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await authorizedFetch(`${BASE_PATH}${path}`, {
     ...init,
     headers: { 'Content-Type': 'application/json', ...init?.headers },
@@ -125,30 +122,7 @@ export function listProductRecords(
   return request<ProductRecordView[]>(`${productPath(ownerId, productCode)}/records`, signal ? { signal } : {});
 }
 
-/**
- * 某貨主在某倉手上的全部批，依 SKU 分組。
- *
- * 兩個參數都是必要的，都不是選用篩選（缺任一個後端回 `400`）。少了 `ownerId`，回應會把兩個
- * 貨主的貨混在一起——SKU 代碼由貨主自訂、跨貨主撞號。少了 `facilityId`，回的是一個沒有任何一次
- * 配貨取用得了的池：配貨從不跨倉。
- *
- * 這個倉什麼都沒放時回 200 與空清單，不是 404。
- */
-export function getStockInLocation(ownerId: string, locationId: string, signal?: AbortSignal): Promise<StockQuantView> {
-  return request<StockQuantView>(
-    `/stock-quants?ownerId=${encodeURIComponent(ownerId)}&locationId=${encodeURIComponent(locationId)}`,
-    signal ? { signal } : {},
-  );
-}
-
-export function confirmStockReceipt(command: ConfirmStockReceiptRequest): Promise<StockReceiptConfirmed> {
-  return request<StockReceiptConfirmed>('/stock-receipts', {
-    method: 'POST',
-    body: JSON.stringify(command),
-  });
-}
-
-/** 僅查詢目前打開的詳情；AbortSignal 不用於建單／收貨命令。 */
+/** 僅查詢目前打開的詳情；AbortSignal 不用於建單命令。 */
 export async function getOrderFulfillment(orderId: string, signal?: AbortSignal): Promise<OrderFulfillmentView> {
   const view = await request<Omit<OrderFulfillmentView, 'orchestrationMode'> & { orchestrationMode?: string }>(
     `/demo/orders/${encodeURIComponent(orderId)}/fulfillment`, signal ? { signal } : {},

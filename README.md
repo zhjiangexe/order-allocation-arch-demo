@@ -26,7 +26,7 @@ make demo-up MODE=temporal     # 另一組環境：http://localhost:28795
 ## 操作畫面
 
 以下為本機 Events demo 的實際畫面。
-操作台有五個頁面：訂單、配貨佇列、庫存、商品與倉庫，以及 DLT 訊息。
+操作台有六個頁面：入庫管理、訂單、配貨佇列、庫存、商品與倉庫，以及 DLT 訊息。
 
 ### 訂單與履約
 
@@ -36,7 +36,7 @@ make demo-up MODE=temporal     # 另一組環境：http://localhost:28795
 
 ### 庫存與批次
 
-依貨主、倉別與庫位查詢庫存，查看各批次數量並進行收貨。
+依貨主與倉別查看各儲位的批次數量，記錯時可以更正並留下紀錄；增加庫存從入庫單進行。
 
 ![庫存查詢與批次明細](docs/images/stock-overview.jpg)
 

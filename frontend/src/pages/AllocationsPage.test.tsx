@@ -41,7 +41,7 @@ it('loads the supported queue with a 200 limit, shows fields and expands demand 
   expect(screen.getByText('庫存')).toBeVisible();
   fireEvent.click(screen.getByText('SKU 需求明細（1 行）'));
   expect(screen.getByText(order.lines[0]!.skuCode)).toBeVisible();
-  expect(screen.getByRole('link', { name: '前往庫存補貨' })).toHaveAttribute('href', expect.stringContaining('returnPage=%2Fallocations'));
+  expect(screen.getByRole('link', { name: '建立入庫單補貨' })).toHaveAttribute('href', '/inbound');
 });
 it('filters loaded rows locally and preserves filters when closing detail', async () => {
   mount('/allocations?source=ORDER');
@@ -72,7 +72,7 @@ it.each(['TRANSFER', 'MANUAL', 'ORDER_INVALID', 'ORDER_SECONDARY'])(
     await screen.findByText('已載入 1 筆，符合篩選 1 筆。');
     expect(screen.queryByRole('button', { name: '查看履約' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByText('SKU 需求明細（1 行）'));
-    expect(screen.queryByRole('link', { name: '前往庫存補貨' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: '建立入庫單補貨' })).not.toBeInTheDocument();
     expect(screen.getByText(/主檔尚未解析/)).toBeVisible();
   },
 );
@@ -108,7 +108,7 @@ it('unknown catalog still shows IDs and disables only replenishment navigation',
   expect(within(screen.getByRole('article')).getByText(data.operation.ownerId)).toBeVisible();
   expect(screen.getByRole('button', { name: '查看履約' })).toBeEnabled();
   fireEvent.click(screen.getByText('SKU 需求明細（1 行）'));
-  expect(screen.queryByRole('link', { name: '前往庫存補貨' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('link', { name: '建立入庫單補貨' })).not.toBeInTheDocument();
 });
 it('aborts on unmount and ignores the late response', async () => {
   let resolve!: (rows: StockOperationView[]) => void;

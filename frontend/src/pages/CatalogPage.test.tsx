@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import * as client from '../api/client';
+import * as inbound from '../api/inbound';
 import { AsWarehouseStaff } from '../test/asWarehouseStaff';
 import { CatalogPage } from './CatalogPage';
 
@@ -62,7 +63,7 @@ describe('CatalogPage', () => {
     vi.restoreAllMocks();
   });
 
-  it('依貨主顯示其倉庫、庫位、商品與 SKU；沒有維護權限時不顯示新增與修改', async () => {
+  it('依貨主顯示其倉庫、儲位、商品與 SKU；沒有維護權限時不顯示新增與修改', async () => {
     render(<CatalogPage />);
 
     expect(await screen.findByRole('heading', { name: '甲貨主' })).toBeInTheDocument();
@@ -152,6 +153,7 @@ describe('CatalogPage', () => {
   });
 
   it('異動紀錄列出誰、改前、改後與原因', async () => {
+    vi.spyOn(inbound, 'listUserNames').mockResolvedValue([{ userId: 'user', displayName: '倉庫人員' }]);
     vi.spyOn(client, 'listProductRecords').mockResolvedValue([{
       type: 'SKU_UPDATED', at: '2026-12-27T02:00:00Z', userId: 'user', skuCode: 'TEA-500', reason: '重新秤重',
       changes: [{ field: 'WEIGHT_GRAM', before: '3120', after: '3150' }],
@@ -164,7 +166,7 @@ describe('CatalogPage', () => {
 
     const records = await screen.findByRole('list', { name: '異動紀錄' });
     expect(records).toHaveTextContent('修改規格 TEA-500');
-    expect(records).toHaveTextContent('倉庫人員');
+    await waitFor(() => expect(records).toHaveTextContent('倉庫人員'));
     expect(records).toHaveTextContent('重量：3,120 g → 3,150 g');
     expect(records).toHaveTextContent('原因：重新秤重');
   });

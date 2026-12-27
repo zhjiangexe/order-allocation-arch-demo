@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { useOwnerSession } from '../owner/OwnerSession';
 import { Catalog, type CatalogEntry } from '../api/catalog';
+import type { OwnerView } from '../api/types';
 import {
   listFacilities,
   listOwners,
@@ -11,13 +12,13 @@ import {
 } from '../api/client';
 
 /**
- * 載入目前貨主的倉別、庫位、商品與 SKU；貨主清單由頁首 session 共用。
+ * 載入一個貨主（沒有指定時是頁首選的貨主）的倉別、儲位、商品與 SKU；貨主清單由頁首 session 共用。
  * 同一層查詢並行，切換貨主或離頁後不採用舊回應。
  * 元件獨立使用、沒有 session 時，仍可載入完整 Catalog。
  */
-export function useCatalogState() {
+export function useCatalogState(owner?: OwnerView) {
   const session = useOwnerSession();
-  const selectedOwner = session?.owner;
+  const selectedOwner = owner ?? session?.owner;
   const [catalog, setCatalog] = useState(() => new Catalog([]));
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);

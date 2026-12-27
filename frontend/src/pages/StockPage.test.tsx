@@ -1,281 +1,131 @@
-import { selectOption } from '../test/selectOption';
-import { transferableAbortController } from 'node:util';
-import { render, screen, waitFor } from '@testing-library/react';
-import { createMemoryRouter, RouterProvider } from 'react-router';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { MemoryRouter } from 'react-router';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { ApiError } from '../api/client';
 import * as client from '../api/client';
+import * as inbound from '../api/inbound';
+import * as stock from '../api/stock';
+import type { StockBatchView } from '../api/types';
+import { OwnerSessionContext } from '../owner/OwnerSession';
 import { AsWarehouseStaff } from '../test/asWarehouseStaff';
+import { supportDialogs } from '../test/dialogs';
 import { StockPage } from './StockPage';
 
-// React Router 的 Node Request 必須搭配同一 realm 的 AbortSignal。
-beforeEach(() => vi.stubGlobal('AbortController', class {
-  constructor() { return transferableAbortController(); }
-}));
-afterEach(() => vi.unstubAllGlobals());
+const OWNER = { ownerId: 'owner-1', code: 'OWNER-A', name: '甲貨主' };
 
-const OWNER = {
-  ownerId: '00000000-0000-0000-0000-000000000001',
-  code: 'OWNER-A',
-  name: '甲貨主',
-};
-const FACILITY = { facilityId: '00000000-0000-0000-0000-000000000011', code: 'WH-NORTH', name: '北部倉' };
-const LOCATION = {
-  locationId: '00000000-0000-0000-0000-000000000021',
-  facilityId: FACILITY.facilityId,
-  code: 'WH-NORTH/Stock-A',
-  name: '北部倉／A 區',
-};
-
-function renderPage(url = '/stock') {
-  const router = createMemoryRouter([
-    { path: '/stock', element: <StockPage /> },
-    { path: '/orders', element: <p>訂單目的頁</p> },
-    { path: '/allocations', element: <p>佇列目的頁</p> },
-  ], { initialEntries: [url] });
-  render(<RouterProvider router={router} />, { wrapper: AsWarehouseStaff });
-  return router;
+function batch(overrides: Partial<StockBatchView> = {}): StockBatchView {
+  return { stockQuantId: 'quant-1', locationId: 'location-1', inDate: '2026-12-01', expiryDate: '2027-06-30',
+    onHandQuantity: 10, reservedQuantity: 3, availableToPromise: 7, expired: false, ...overrides };
 }
 
-/**
- * 守著「確認收貨之後不自動覆寫查詢快照」。
- *
- * <p>這條規則的實際風險在這一層而不在元件裡：`StockPage` 只要在 `onConfirmReceipt` 之後順手接一句
- * `lines.run(...)`，畫面就會多發一次查詢——而那正是最容易「順手」加上去的一行。元件測試看不
- * 到它，因為元件根本不知道查詢怎麼發。
- *
- * <p>收貨同步完成，但同一交易可能立刻把新量配置給缺貨訂單。刷新仍由使用者明確觸發。
- */
-describe('StockPage 的請求時機', () => {
-  beforeEach(() => {
-    vi.spyOn(client, 'listOwners').mockResolvedValue([OWNER]);
-    vi.spyOn(client, 'listFacilities').mockResolvedValue([FACILITY]);
-    vi.spyOn(client, 'listStockLocations').mockResolvedValue([LOCATION]);
-    vi.spyOn(client, 'listProducts').mockResolvedValue([
-      {
-        productId: 'p-tea',
-        ownerId: OWNER.ownerId,
-        productCode: 'P-TEA',
-        name: '烏龍茶',
-        temperatureZone: 'AMBIENT', hasExpiryDate: true,
-      },
-    ]);
-    vi.spyOn(client, 'listSkus').mockResolvedValue([
-      {
-        skuId: 's-tea',
-        ownerId: OWNER.ownerId,
-        skuCode: 'SKU-TEA',
-        productCode: 'P-TEA',
-        specName: '500ml',
-        weightGram: 520,
-      },
-    ]);
-    vi.spyOn(client, 'getStockInLocation').mockResolvedValue({ skus: [] });
-    vi.spyOn(client, 'confirmStockReceipt').mockResolvedValue({
-      receiptId: 'receipt-1',
-      sku: 'SKU-1',
-      quantity: 500,
-    });
-  });
-
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
-
-  it('進場不查庫存——查詢是使用者按出來的', async () => {
-    renderPage();
-    await screen.findByLabelText('貨主');
-
-    expect(client.getStockInLocation).not.toHaveBeenCalled();
-  });
-
-  it('按查詢才發一次，且帶著貨主與設施', async () => {
-    renderPage();
-    const user = userEvent.setup();
-    await screen.findByLabelText('貨主');
-
-    await selectOption(user, screen.getByLabelText('貨主'), OWNER.ownerId);
-    await selectOption(user, screen.getByLabelText('設施'), FACILITY.facilityId);
-    await selectOption(user, screen.getByLabelText('庫位'), LOCATION.locationId);
-    await user.click(screen.getByRole('button', { name: '查詢庫存' }));
-
-    expect(client.getStockInLocation).toHaveBeenCalledExactlyOnceWith(
-      OWNER.ownerId,
-      LOCATION.locationId,
-    );
-  });
-
-  it('確認收貨後不自動重查，重查鍵按了才發第二次', async () => {
-    renderPage();
-    const user = userEvent.setup();
-    await screen.findByLabelText('貨主');
-
-    await selectOption(user, screen.getByLabelText('貨主'), OWNER.ownerId);
-    await selectOption(user, screen.getByLabelText('設施'), FACILITY.facilityId);
-    await selectOption(user, screen.getByLabelText('庫位'), LOCATION.locationId);
-    await user.click(screen.getByRole('button', { name: '查詢庫存' }));
-    await screen.findByRole('button', { name: '收貨' });
-    expect(client.getStockInLocation).toHaveBeenCalledTimes(1);
-
-    // 這個倉沒有這個規格，所以兩個日期是空的——要自己填，而那正是「開一批新的」。
-    await user.click(screen.getByRole('button', { name: '收貨' }));
-    await user.type(screen.getByLabelText('收貨日'), '2026-07-01');
-    await user.type(screen.getByLabelText('效期'), '2027-07-01');
-    await user.click(screen.getByRole('button', { name: '確認收貨' }));
-    await screen.findByRole('button', { name: '重新查詢' });
-
-    // **送出之後庫存查詢的次數不變。** 這一行是這支測試的全部——`onConfirmReceipt` 後面順手接
-    // 一句 `lines.run(...)` 就會讓它變成 2，而那一行看起來完全合理。
-    expect(client.confirmStockReceipt).toHaveBeenCalledTimes(1);
-    expect(client.getStockInLocation).toHaveBeenCalledTimes(1);
-
-    await user.click(screen.getByRole('button', { name: '重新查詢' }));
-    expect(client.getStockInLocation).toHaveBeenCalledTimes(2);
-  });
+beforeEach(() => {
+  vi.restoreAllMocks();
+  supportDialogs();
+  vi.spyOn(client, 'listFacilities').mockResolvedValue([{ facilityId: 'facility-1', code: 'WH-NORTH', name: '北部倉' }]);
+  vi.spyOn(client, 'listStockLocations').mockResolvedValue([
+    { locationId: 'location-1', facilityId: 'facility-1', code: 'A-01', name: '一號儲位' },
+    { locationId: 'location-2', facilityId: 'facility-1', code: 'A-02', name: '二號儲位' },
+  ]);
+  vi.spyOn(client, 'listProducts').mockResolvedValue([
+    { productId: 'p1', ownerId: OWNER.ownerId, productCode: 'P-TEA', name: '烏龍茶', temperatureZone: 'AMBIENT', hasExpiryDate: true }]);
+  vi.spyOn(client, 'listSkus').mockResolvedValue([
+    { skuId: 's1', ownerId: OWNER.ownerId, productCode: 'P-TEA', skuCode: 'TEA-500', specName: '六入', weightGram: 3120 },
+    { skuId: 's2', ownerId: OWNER.ownerId, productCode: 'P-TEA', skuCode: 'TEA-900', specName: '十二入', weightGram: 6240 }]);
+  vi.spyOn(inbound, 'listUserNames').mockResolvedValue([{ userId: 'user', displayName: '王小明' }]);
+  vi.spyOn(stock, 'listStockRecords').mockResolvedValue([]);
+  vi.spyOn(stock, 'getStockInFacility').mockResolvedValue({ skus: [{ sku: 'TEA-500', batches: [batch(),
+    batch({ stockQuantId: 'quant-2', locationId: 'location-2', expiryDate: '2026-01-31', onHandQuantity: 4, reservedQuantity: 0, availableToPromise: 4, expired: true })] }] });
 });
 
-const ORDER_ID = '00000000-0000-0000-0000-000000000099';
-function receiptPath(overrides: Record<string, string> = {}) {
-  return '/stock?' + new URLSearchParams({
-    ownerId: OWNER.ownerId, facilityId: FACILITY.facilityId, locationId: LOCATION.locationId,
-    sku: 'SKU-TEA', returnOrderId: ORDER_ID, returnPage: '/allocations', return_sku: 'SKU', ...overrides,
-  });
+function open(staff = true) {
+  const page = <MemoryRouter><OwnerSessionContext.Provider value={{ owners: [OWNER], owner: OWNER, loading: false, error: null, retry: () => undefined }}>
+    <StockPage /></OwnerSessionContext.Provider></MemoryRouter>;
+  render(staff ? <AsWarehouseStaff>{page}</AsWarehouseStaff> : page);
 }
 
-async function submitReceipt(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(await screen.findByRole('button', { name: '收貨' }));
-  await user.type(screen.getByLabelText('收貨日'), '2026-07-01');
-  await user.type(screen.getByLabelText('效期'), '2027-07-01');
-  await user.clear(screen.getByLabelText('實收數量'));
-  await user.type(screen.getByLabelText('實收數量'), '12');
-  await user.click(screen.getByRole('button', { name: '確認收貨' }));
+async function openCorrection(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(await screen.findByRole('button', { name: /TEA-500/ }));
+  await user.click(screen.getAllByRole('button', { name: '更正' })[0]!);
+  return screen.getByRole('dialog');
 }
 
-describe('T6 補貨定位與重試', () => {
-  beforeEach(() => {
-    vi.spyOn(client, 'listOwners').mockResolvedValue([OWNER]);
-    vi.spyOn(client, 'listFacilities').mockResolvedValue([FACILITY]);
-    vi.spyOn(client, 'listStockLocations').mockResolvedValue([LOCATION]);
-    vi.spyOn(client, 'listProducts').mockResolvedValue([{
-      productId: 'p', ownerId: OWNER.ownerId, productCode: 'P-TEA', name: '茶', temperatureZone: 'AMBIENT', hasExpiryDate: true,
-    }]);
-    vi.spyOn(client, 'listSkus').mockResolvedValue([{
-      skuId: 's', ownerId: OWNER.ownerId, skuCode: 'SKU-TEA', productCode: 'P-TEA', specName: '茶', weightGram: 1,
-    }]);
-    vi.spyOn(client, 'getStockInLocation').mockResolvedValue({ skus: [] });
-    vi.spyOn(client, 'confirmStockReceipt').mockImplementation(async request => ({
-      receiptId: request.receiptId, sku: request.sku, quantity: request.quantity,
-    }));
-  });
-  afterEach(() => vi.restoreAllMocks());
+describe('StockPage', () => {
+  it('只有一個倉庫時直接列出全部儲位；過期的算在手、不算可承諾，沒有庫存的商品也列出', async () => {
+    open();
+    const summary = (await screen.findByRole('button', { name: /TEA-500/ })).closest('tr')!;
+    expect(within(summary).getAllByRole('cell').slice(1, 5).map(cell => cell.textContent)).toEqual(['14', '3', '7', '4']);
+    expect(screen.getByRole('button', { name: /TEA-900/ })).toBeInTheDocument();
+    expect(stock.getStockInFacility).toHaveBeenCalledWith('owner-1', 'facility-1', expect.anything());
 
-  it('延遲主檔載入完成才定位正確庫位，沒有自動收貨', async () => {
-    let resolve!: (value: typeof OWNER[]) => void;
-    vi.mocked(client.listOwners).mockReturnValue(new Promise(done => { resolve = done; }));
-    renderPage(receiptPath());
-    expect(screen.getByText('載入主檔中…')).toBeInTheDocument();
-    expect(client.getStockInLocation).not.toHaveBeenCalled();
-    resolve([OWNER]);
-    await screen.findByRole('button', { name: '收貨' });
-    expect(screen.getByLabelText('庫位')).toHaveValue(LOCATION.locationId);
-    expect(client.getStockInLocation).toHaveBeenCalledExactlyOnceWith(OWNER.ownerId, LOCATION.locationId);
-    expect(client.confirmStockReceipt).not.toHaveBeenCalled();
-    expect(screen.getByText('本次補貨品項')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: /TEA-500/ }));
+    expect(screen.getByRole('cell', { name: '一號儲位' })).toBeInTheDocument();
+    expect(screen.getByRole('cell', { name: '二號儲位' }).closest('tr')).toHaveTextContent('已過期');
   });
 
-  it.each([
-    { locationId: 'invalid' }, { locationId: ORDER_ID }, { ownerId: ORDER_ID },
-    { facilityId: ORDER_ID }, { sku: 'NOT-OWNED' }, { returnOrderId: 'invalid' }, { returnPage: '//evil.test' },
-  ])('無效定位 %j 不查錯誤庫位也不建立返回訂單', async overrides => {
-    renderPage(receiptPath(overrides));
-    await screen.findByText(/補貨定位參數無效/);
-    await waitFor(() => expect(screen.getByLabelText('貨主')).toHaveValue(OWNER.ownerId));
-    expect(client.getStockInLocation).not.toHaveBeenCalled();
-    expect(screen.queryByRole('link', { name: '返回履約' })).not.toBeInTheDocument();
-  });
-
-  it('主檔失敗顯示錯誤，不一直等待或猜測庫位', async () => {
-    vi.mocked(client.listSkus).mockRejectedValue(new Error('catalog unavailable'));
-    renderPage(receiptPath());
-    expect(await screen.findByRole('alert')).toHaveTextContent('catalog unavailable');
-    expect(client.getStockInLocation).not.toHaveBeenCalled();
-  });
-
-  it('直接進場沒有虛構返回履約連結', async () => {
-    renderPage();
-    await screen.findByLabelText('貨主');
-    expect(screen.queryByRole('link')).not.toBeInTheDocument();
-  });
-
-  it('成功收貨保留實收結果，返回原履約並恢復篩選', async () => {
-    const router = renderPage(receiptPath());
+  it('更正數量：不能少於已保留的；失敗後重送用同一個編號', async () => {
+    const correct = vi.spyOn(stock, 'correctStock').mockRejectedValueOnce(new Error('連線中斷')).mockResolvedValue({} as never);
+    open();
     const user = userEvent.setup();
-    await submitReceipt(user);
-    await screen.findByText(/已完成收貨/);
-    expect(client.confirmStockReceipt).toHaveBeenCalledWith(expect.objectContaining({
-      ownerId: OWNER.ownerId, facilityId: FACILITY.facilityId, locationId: LOCATION.locationId,
-      sku: 'SKU-TEA', quantity: 12,
-    }));
-    expect(screen.getByText(/不代表原訂單已完成配貨/)).toBeInTheDocument();
-    expect(client.getStockInLocation).toHaveBeenCalledTimes(1);
-    await user.click(screen.getByRole('link', { name: '返回履約' }));
-    expect(router.state.location.pathname).toBe('/allocations');
-    expect(new URLSearchParams(router.state.location.search).get('orderId')).toBe(ORDER_ID);
-    expect(new URLSearchParams(router.state.location.search).get('sku')).toBe('SKU');
+    const dialog = await openCorrection(user);
+    await user.type(within(dialog).getByLabelText('原因'), '盤點');
+    await user.type(within(dialog).getByLabelText('實際總共幾件'), '2');
+    await user.click(within(dialog).getByRole('button', { name: '更正' }));
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('有 3 件已保留給訂單');
+    expect(correct).not.toHaveBeenCalled();
+
+    await user.clear(within(dialog).getByLabelText('實際總共幾件'));
+    await user.type(within(dialog).getByLabelText('實際總共幾件'), '8');
+    await user.click(within(dialog).getByRole('button', { name: '更正' }));
+    await waitFor(() => expect(within(dialog).getByRole('alert')).toHaveTextContent('連線中斷'));
+    await user.click(within(dialog).getByRole('button', { name: '更正' }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(correct.mock.calls[0]).toEqual(['quant-1', { type: 'quantity', correctionId: expect.any(String), reason: '盤點', expectedOnHandQuantity: 10, actualOnHandQuantity: 8 }]);
+    expect(correct.mock.calls[1]).toEqual(correct.mock.calls[0]);
+    await waitFor(() => expect(stock.getStockInFacility).toHaveBeenCalledTimes(2));
   });
 
-  it('結果不明使用相同 ID 與 payload 重試，送出期間不可重複收貨', async () => {
-    vi.mocked(client.confirmStockReceipt).mockRejectedValueOnce(new Error('connection lost'));
+  it('更正儲位：預填沒有保留的數量，只能選同倉庫的其他儲位', async () => {
+    const correct = vi.spyOn(stock, 'correctStock').mockRejectedValue(new ApiError(409, JSON.stringify({ code: 'INVENTORY_STOCK_CHANGED' })));
+    open();
     const user = userEvent.setup();
-    renderPage(receiptPath());
-    await submitReceipt(user);
-    await screen.findByRole('button', { name: '重試原收貨' });
-    const first = vi.mocked(client.confirmStockReceipt).mock.calls[0]![0];
-    expect(screen.getByRole('button', { name: '收貨' })).toBeDisabled();
-    expect(screen.getByLabelText('庫位')).toBeDisabled();
-    let resolve!: (result: clientResult) => void;
-    type clientResult = Awaited<ReturnType<typeof client.confirmStockReceipt>>;
-    vi.mocked(client.confirmStockReceipt).mockReturnValueOnce(new Promise(done => { resolve = done; }));
-    await user.dblClick(screen.getByRole('button', { name: '重試原收貨' }));
-    expect(client.confirmStockReceipt).toHaveBeenCalledTimes(2);
-    expect(vi.mocked(client.confirmStockReceipt).mock.calls[1]![0]).toEqual(first);
-    const unload = new Event('beforeunload', { cancelable: true });
-    window.dispatchEvent(unload);
-    expect(unload.defaultPrevented).toBe(true);
-    resolve({ receiptId: first.receiptId, sku: first.sku, quantity: first.quantity });
-    await screen.findByText(/已完成收貨/);
-    const after = new Event('beforeunload', { cancelable: true });
-    window.dispatchEvent(after);
-    expect(after.defaultPrevented).toBe(false);
+    const dialog = await openCorrection(user);
+    await user.click(within(dialog).getByRole('radio', { name: '放在別的儲位' }));
+    expect(within(dialog).getByLabelText('幾件要更正')).toHaveValue('7');
+    await user.click(within(dialog).getByRole('combobox', { name: '實際的儲位' }));
+    expect(screen.queryByRole('option', { name: /一號儲位/ })).not.toBeInTheDocument();
+    await user.click(await screen.findByRole('option', { name: /二號儲位/ }));
+    await user.type(within(dialog).getByLabelText('原因'), '放錯');
+    await user.click(within(dialog).getByRole('button', { name: '更正' }));
+
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('庫存數量剛改變');
+    expect(correct.mock.calls[0]![1]).toMatchObject({ type: 'location', quantity: 7, actualLocationId: 'location-2' });
   });
 
-  it('未確認離頁可以留在此頁，明確離開才放行，返回原佇列不開詳情', async () => {
-    vi.mocked(client.confirmStockReceipt).mockRejectedValue(new Error('timeout'));
-    const router = renderPage(receiptPath());
-    const user = userEvent.setup();
-    await submitReceipt(user);
-    await user.click(screen.getByRole('link', { name: '返回原佇列' }));
-    expect(router.state.location.pathname).toBe('/stock');
-    await user.click(screen.getByRole('button', { name: '留在此頁' }));
-    expect(screen.getByRole('button', { name: '重試原收貨' })).toBeInTheDocument();
-    await user.click(screen.getByRole('link', { name: '返回原佇列' }));
-    await user.click(screen.getByRole('button', { name: '仍要離開' }));
-    expect(router.state.location.pathname).toBe('/allocations');
-    expect(router.state.location.search).toBe('?sku=SKU');
+  it('異動紀錄列出誰、改前改後與原因；入庫的可以連回入庫單', async () => {
+    const change = { stockQuantId: 'quant-1', locationId: 'location-1', sku: 'TEA-500', inDate: '2026-12-01', expiryDate: '2027-06-30' };
+    vi.mocked(stock.listStockRecords).mockResolvedValue([
+      { type: 'QUANTITY_CORRECTED', referenceId: 'r2', at: '2026-12-27T03:00:00Z', userId: 'user', ownerId: 'owner-1', inboundOrderId: null,
+        changes: [{ ...change, onHandBefore: 10, onHandAfter: 8 }], reason: '盤點' },
+      { type: 'RECEIVED', referenceId: 'r1', at: '2026-12-27T02:00:00Z', userId: 'user', ownerId: 'owner-1', inboundOrderId: 'order-1',
+        changes: [{ ...change, onHandBefore: 0, onHandAfter: 10 }], reason: null },
+    ]);
+    open();
+    const history = await screen.findByRole('table', { name: '庫存異動紀錄' });
+    await waitFor(() => expect(history).toHaveTextContent('王小明'));
+    const rows = within(history).getAllByRole('row');
+    expect(rows[1]).toHaveTextContent('更正數量');
+    expect(rows[1]).toHaveTextContent('10 → 8 件');
+    expect(rows[1]).toHaveTextContent('盤點');
+    expect(within(rows[2]!).getByRole('link', { name: '查看入庫單' })).toHaveAttribute('href', '/inbound/order-1');
   });
 
-  it('另起操作需明確確認，修改數量使用新 ID', async () => {
-    vi.mocked(client.confirmStockReceipt).mockRejectedValueOnce(new Error('timeout'));
-    renderPage(receiptPath());
-    const user = userEvent.setup();
-    await submitReceipt(user);
-    const first = vi.mocked(client.confirmStockReceipt).mock.calls[0]![0];
-    await user.click(screen.getByRole('button', { name: '另起收貨操作' }));
-    expect(screen.getByText(/可能重複增加庫存/)).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: '已確認，另起操作' }));
-    await submitReceipt(user);
-    const second = vi.mocked(client.confirmStockReceipt).mock.calls[1]![0];
-    expect(second.receiptId).not.toBe(first.receiptId);
+  it('沒有登入倉庫人員時看得到庫存，不能更正也不能補貨', async () => {
+    open(false);
+    await userEvent.click(await screen.findByRole('button', { name: /TEA-500/ }));
+    expect(screen.queryByRole('button', { name: '更正' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: '建立入庫單補貨' })).not.toBeInTheDocument();
   });
 });

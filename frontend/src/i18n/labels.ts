@@ -115,14 +115,102 @@ export function recordedValueLabel(field: string, value: string): string {
   return value;
 }
 
-const productErrorLabels: Record<string, string> = {
+const inboundOrderStatusLabels: Record<string, string> = {
+  AWAITING_ARRIVAL: '待到倉',
+  RECEIVING: '收貨中',
+  PARTIALLY_ARRIVED: '部分到倉',
+  COMPLETED: '已入庫',
+  CLOSED_WITHOUT_STOCK: '已結束，未入庫',
+  CANCELLED: '已取消',
+};
+
+const arrivalStatusLabels: Record<string, string> = {
+  AWAITING_INSPECTION: '待驗收',
+  AWAITING_PUTAWAY: '待上架',
+  PUTTING_AWAY: '上架中',
+  STOCK_UPDATING: '入庫處理中',
+  STOCKED: '已入庫',
+  CLOSED_WITHOUT_STOCK: '已結束，未入庫',
+  WITHDRAWN: '已撤回',
+};
+
+const putawayStatusLabels: Record<string, string> = {
+  STOCK_UPDATING: '庫存更新中…',
+  NEEDS_ATTENTION: '需要處理',
+  STOCKED: '已入庫存',
+};
+
+const inboundRecordTypeLabels: Record<string, string> = {
+  ORDER_CREATED: '建立入庫單',
+  NOTE_CHANGED: '修改備註',
+  ORDER_CANCELLED: '取消入庫單',
+  ARRIVAL_CONFIRMED: '到倉',
+  ARRIVAL_WITHDRAWN: '撤回到倉',
+  INSPECTED: '完成驗收',
+  REINSPECTED: '重新驗收',
+  ACCEPTED_QUANTITY_ADJUSTED: '更正良品數量',
+  PUTAWAY_CONFIRMED: '上架',
+  PUTAWAY_CLOSED: '剩下的不上架',
+  RECEIVING_CLOSED: '不再等下一車',
+  RECEIVING_REOPENED: '繼續等下一車',
+  STOCK_UPDATED: '庫存已增加',
+  STOCK_UPDATE_OVERDUE: '標示需要處理',
+  STOCK_UPDATE_RETRIED: '再試一次',
+};
+
+const receivingClosureLabels: Record<string, string> = {
+  ALL_RECEIVED: '全部到齊',
+  CONFIRMED_NO_MORE: '就這些了',
+  CLOSED_WITH_REASON: '不會再送',
+};
+
+export const inboundOrderStatusLabel = (value: string) => labelOf(inboundOrderStatusLabels, value);
+export const arrivalStatusLabel = (value: string) => labelOf(arrivalStatusLabels, value);
+export const putawayStatusLabel = (value: string) => labelOf(putawayStatusLabels, value);
+export const inboundRecordTypeLabel = (value: string) => labelOf(inboundRecordTypeLabels, value);
+export const receivingClosureLabel = (value: string | null) => (value === null ? '還會再送' : labelOf(receivingClosureLabels, value));
+
+const stockRecordTypeLabels: Record<string, string> = {
+  RECEIVED: '入庫',
+  SHIPPED: '出貨',
+  QUANTITY_CORRECTED: '更正數量',
+  LOCATION_CORRECTED: '更正儲位',
+  EXPIRY_CORRECTED: '更正效期',
+};
+
+export const stockRecordTypeLabel = (value: string) => labelOf(stockRecordTypeLabels, value);
+
+const errorLabels: Record<string, string> = {
   CATALOG_PRODUCT_CODE_EXISTS: '這個商品編碼已經有人用了，請換一個，或在原商品下新增規格。',
   CATALOG_SKU_CODE_EXISTS: '這個規格編碼已經有人用了，請換一個。',
   CATALOG_EXPIRY_SETTING_IN_USE: '這個商品已經上架過，不能再改是否有效期。',
+  INBOUND_ORDER_NOT_CANCELLABLE: '已經有車到倉，不能取消。請關閉視窗後查看最新狀態。',
+  INBOUND_RECEIVING_CLOSED: '這張單已不再收貨，請另外開一張入庫單。',
+  INBOUND_RECEIVING_NOT_CLOSABLE: '這張單現在不能結束，可能還有車等待驗收。請關閉視窗後查看最新狀態。',
+  INBOUND_ARRIVAL_STATE_INVALID: '這一車的狀態已經改變，可能有人剛處理過。請關閉視窗後查看最新狀態。',
+  INBOUND_REMAINING_DECISION_REQUIRED: '數量還沒到齊，請選擇會不會再送。請關閉視窗後重新填寫。',
+  INBOUND_PUTAWAY_EXCEEDS_ACCEPTED: '上架數量超過剩下的良品，可能有人剛上架過。請關閉視窗後查看最新數量。',
+  INBOUND_ACCEPTED_BELOW_PUTAWAY: '良品數量不能少於已經上架的數量。',
+  INBOUND_EXPIRY_DATE_MISMATCH: '效期和商品的設定不符：有效期的商品必填，沒有效期的不能填。',
+  INBOUND_REQUEST_CONFLICT: '這筆操作已經送出過，但內容不同。請關閉視窗後查看最新狀態，再重新操作。',
+  INVENTORY_STOCK_RESERVED: '一部分數量已經保留給訂單，不能更正。請關閉視窗後查看最新數量。',
+  INVENTORY_STOCK_CHANGED: '庫存數量剛改變，請關閉視窗後看最新數量，重新點數。',
+  INVENTORY_STOCK_CORRECTION_CONFLICT: '這筆更正已經送出過，但內容不同。請關閉視窗後查看最新數量，再重新操作。',
+  DATA_CONFLICT: '資料剛被別人改過，請再試一次；仍然失敗時，關閉視窗後查看最新狀態。',
 };
 
-/** 後端的錯誤內容帶有代碼；不認得時照原文顯示。 */
-export function productErrorLabel(message: string): string {
-  const code = Object.keys(productErrorLabels).find(candidate => message.includes(`"${candidate}"`));
-  return code === undefined ? message : productErrorLabels[code]!;
+/** 後端的錯誤內容帶有代碼；不認得時顯示原文。 */
+export function errorLabel(message: string): string {
+  const code = errorCode(message);
+  return (code === null ? undefined : errorLabels[code]) ?? message;
+}
+
+export function errorCode(message: string): string | null {
+  try {
+    const problem: unknown = JSON.parse(message);
+    return typeof problem === 'object' && problem !== null && 'code' in problem && typeof problem.code === 'string'
+      ? problem.code : null;
+  } catch {
+    return null;
+  }
 }

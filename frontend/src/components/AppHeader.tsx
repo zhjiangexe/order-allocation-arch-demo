@@ -1,3 +1,6 @@
+import { useEffect } from 'react';
+
+import { refreshInboundCounts, useInboundCounts } from '../inbound/counts';
 import { Select, SelectOption } from './Select';
 import { useOwnerSession } from '../owner/OwnerSession';
 import { LOGOUT_PATH, useCurrentUser, usePermissions } from '../auth/AuthGate';
@@ -11,10 +14,17 @@ export function AppHeader() {
   const { viewDeadLetters } = usePermissions();
   const location = useLocation();
   const navigate = useNavigate();
+  const needsAttention = useInboundCounts()?.needsAttention ?? 0;
+  // 這兩頁不只看一個貨主，選了也沒有作用。
+  const showsOwner = location.pathname !== '/dead-letters' && !location.pathname.startsWith('/inbound');
+  useEffect(() => { void refreshInboundCounts(); }, [location.pathname]);
   return (
     <header className={styles.header}>
       <h1 className={styles.title}>ALLOCATION!</h1>
       <nav className={styles.nav}>
+        <NavLink to="/inbound" className={linkClass}>
+          入庫管理{needsAttention ? <span className={styles.badge} title="需要處理" aria-label={`${needsAttention} 筆需要處理`}>{needsAttention}</span> : null}
+        </NavLink>
         <NavLink to="/orders" className={linkClass}>
           訂單
         </NavLink>
@@ -32,7 +42,7 @@ export function AppHeader() {
         </NavLink> : null}
       </nav>
       <div className={styles.session}>
-      {location.pathname !== '/dead-letters' ? <label className={styles.owner}>貨主
+      {showsOwner ? <label className={styles.owner}>貨主
         <Select aria-label="目前貨主" value={session?.owner?.ownerId ?? ''}
           disabled={!session?.owners.length || session.loading}
           onValueChange={ownerId => {

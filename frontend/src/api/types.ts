@@ -39,7 +39,7 @@ export interface FacilityView {
   name: string;
 }
 
-/** Facility 內可保存庫存、可作為收貨目的地的實際庫位。 */
+/** Facility 內可保存庫存、可作為收貨目的地的實際儲位。 */
 export interface StockLocationView {
   locationId: string;
   facilityId: string;
@@ -156,6 +156,7 @@ export interface PlaceOrderCommand {
  */
 export interface StockBatchView {
   stockQuantId: string;
+  locationId: string;
   /** ISO 日期（`2026-01-05`）。同效期時它決定 FEFO 的先後。 */
   inDate: string;
   expiryDate: string | null;
@@ -184,35 +185,6 @@ export interface SkuStockView {
  */
 export interface StockQuantView {
   skus: SkuStockView[];
-}
-
-/**
- * 本地 stock context 的一段式收貨確認。receiptId 是呼叫方產生的冪等鍵；重試同一次
- * 收貨時必須重用。
- *
- * 缺任一個維度就得定義合併規則，而任何一條規則都會在某些情況下把不可互換的貨併在一起。
- * 庫存批的五個身分維度（貨主、庫位、SKU、入庫日、效期）都是必填；facilityId 另負責作業
- * 類型與庫位歸屬驗證。後端缺任一個回 `400`。
- *
- * 庫存查詢**現在也需要貨主**——`stock_quants` 已按貨主分開，兩個貨主的同碼 SKU 是不同的貨。
- */
-export interface ConfirmStockReceiptRequest {
-  receiptId: string;
-  ownerId: string;
-  facilityId: string;
-  locationId: string;
-  sku: string;
-  /** ISO 日期（`2026-01-05`）。 */
-  inDate: string;
-  expiryDate: string | null;
-  quantity: number;
-}
-
-/** HTTP 成功時，收貨 movement 與 StockQuant 已在同一交易完成。 */
-export interface StockReceiptConfirmed {
-  receiptId: string;
-  sku: string;
-  quantity: number;
 }
 
 /** 履約端點的訂單行沒有列表端點的 status，另有 orderLineId。 */
@@ -323,4 +295,145 @@ export interface OrderFulfillmentView {
   temporalWorkflow: TemporalWorkflowSnapshot | null;
   orchestrationMode: string;
   workflowQueryStatus: string;
+}
+
+export interface UserNameView {
+  userId: string;
+  displayName: string;
+}
+
+/** 誰在何時做的；`reason` 只有必須說明原因的動作才有值，沒有登入功能的部署 `userId` 為 `null`。 */
+export interface ActionView {
+  at: string;
+  userId: string | null;
+  reason: string | null;
+}
+
+export type InboundOrderStatus =
+  | 'AWAITING_ARRIVAL' | 'RECEIVING' | 'PARTIALLY_ARRIVED' | 'COMPLETED' | 'CLOSED_WITHOUT_STOCK' | 'CANCELLED';
+export type ArrivalStatus =
+  | 'AWAITING_INSPECTION' | 'AWAITING_PUTAWAY' | 'PUTTING_AWAY' | 'STOCK_UPDATING' | 'STOCKED' | 'CLOSED_WITHOUT_STOCK' | 'WITHDRAWN';
+export type PutawayStatus = 'STOCK_UPDATING' | 'NEEDS_ATTENTION' | 'STOCKED';
+export type InboundOrderFilter =
+  | 'UNFINISHED' | 'DUE' | 'AWAITING_INSPECTION' | 'AWAITING_PUTAWAY' | 'NEEDS_ATTENTION' | 'FINISHED';
+
+/** 每個商品的累計進度；尚欠與超出只看良品。 */
+export interface InboundOrderLineView {
+  skuCode: string;
+  expectedQuantity: number;
+  acceptedQuantity: number;
+  damagedQuantity: number;
+  putawayQuantity: number;
+  outstandingQuantity: number;
+  excessQuantity: number;
+}
+
+export interface PutawayView {
+  putawayId: string;
+  skuCode: string;
+  locationId: string;
+  inDate: string;
+  expiryDate: string | null;
+  quantity: number;
+  status: PutawayStatus;
+  putAway: ActionView;
+}
+
+/** 一車的到倉紀錄。 */
+export interface ArrivalView {
+  arrivalId: string;
+  sequence: number;
+  status: ArrivalStatus;
+  arrived: ActionView;
+  withdrawn: ActionView | null;
+  inspected: ActionView | null;
+  putawayClosed: ActionView | null;
+  lines: Array<{ skuCode: string; acceptedQuantity: number; damagedQuantity: number; putawayQuantity: number }>;
+  putaways: PutawayView[];
+}
+
+export interface InboundOrderView {
+  inboundOrderId: string;
+  ownerId: string;
+  facilityId: string;
+  externalOrderNo: string;
+  expectedArrivalDate: string;
+  note: string | null;
+  status: InboundOrderStatus;
+  overdue: boolean;
+  created: ActionView;
+  cancelled: ActionView | null;
+  /** 有值代表不再等下一車。 */
+  receivingClosed: { type: 'ALL_RECEIVED' | 'CONFIRMED_NO_MORE' | 'CLOSED_WITH_REASON'; reason: string | null; at: string; userId: string | null } | null;
+  lines: InboundOrderLineView[];
+  arrivals: ArrivalView[];
+}
+
+export interface InboundOrderCounts {
+  unfinished: number;
+  due: number;
+  awaitingInspection: number;
+  awaitingPutaway: number;
+  needsAttention: number;
+  finished: number;
+}
+
+export interface InboundOrderRecordView {
+  type: string;
+  at: string;
+  /** 由系統記錄的為 `null`。 */
+  userId: string | null;
+  arrivalId: string | null;
+  putawayId: string | null;
+  changes: Array<{ field: string; skuCode: string | null; before: string | null; after: string | null }>;
+  reason: string | null;
+}
+
+export interface CreateInboundOrderRequest {
+  inboundOrderId: string;
+  ownerId: string;
+  facilityId: string;
+  externalOrderNo: string;
+  expectedArrivalDate: string;
+  note: string | null;
+  duplicateOrderNoConfirmed: boolean;
+  lines: Array<{ skuCode: string; expectedQuantity: number }>;
+}
+
+export interface InspectionLine {
+  skuCode: string;
+  acceptedQuantity: number;
+  damagedQuantity: number;
+}
+
+export interface ConfirmPutawayRequest {
+  putawayId: string;
+  skuCode: string;
+  locationId: string;
+  inDate: string;
+  expiryDate: string | null;
+  quantity: number;
+  /** 只有超過剩餘良品時才填。 */
+  overageReason: string | null;
+}
+
+export interface StockRecordView {
+  type: string;
+  referenceId: string;
+  at: string;
+  /** 由系統記錄的為 `null`。 */
+  userId: string | null;
+  ownerId: string;
+  /** 上架而來的才有值。 */
+  inboundOrderId: string | null;
+  changes: Array<{
+    stockQuantId: string;
+    locationId: string;
+    sku: string;
+    inDate: string;
+    expiryDate: string | null;
+    onHandBefore: number;
+    onHandAfter: number;
+  }>;
+  reason: string | null;
 }

@@ -1,0 +1,5 @@
+.field { display: flex; flex-direction: column; gap: 0.25rem; min-width: 12rem; font-size: var(--font-body); }
+.field > span:first-child, .field small { color: var(--muted); }
+.field small { max-width: 14rem; }
+.field input { padding: var(--control-padding); border: 1px solid var(--control-border); border-radius: 4px; font: inherit; background: var(--surface); color: inherit; }
+.wide { flex-basis: 100%; }

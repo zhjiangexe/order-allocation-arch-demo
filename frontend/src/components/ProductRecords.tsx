@@ -1,16 +1,16 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 import { listProductRecords } from '../api/client';
 import type { ProductRecordView } from '../api/types';
-import { useCurrentUser } from '../auth/AuthGate';
+import { useUserNames } from '../hooks/useUserNames';
 import { productRecordTypeLabel, recordedFieldLabel, recordedValueLabel } from '../i18n/labels';
 import styles from './ProductRecords.module.css';
 
 /** 一款商品的新增與修改紀錄，由新到舊；`version` 改變時重新讀取。 */
 export function ProductRecords({ ownerId, productCode, version }: { ownerId: string; productCode: string; version: number }) {
-  const user = useCurrentUser();
   const [records, setRecords] = useState<ProductRecordView[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const nameOf = useUserNames(useMemo(() => (records ?? []).map(entry => entry.userId), [records]));
 
   useEffect(() => {
     const controller = new AbortController();
@@ -29,7 +29,7 @@ export function ProductRecords({ ownerId, productCode, version }: { ownerId: str
       <p>
         <time dateTime={entry.at}>{new Date(entry.at).toLocaleString('zh-TW', { hour12: false })}</time>{' '}
         <strong>{productRecordTypeLabel(entry.type)}{entry.skuCode ? ` ${entry.skuCode}` : ''}</strong>{' '}
-        <span className={styles.muted}>{entry.userId === null ? '未登入' : entry.userId === user?.userId ? user.displayName : entry.userId}</span>
+        <span className={styles.muted}>{nameOf(entry.userId)}</span>
       </p>
       <ul>
         {entry.changes.map(change => <li key={change.field}>

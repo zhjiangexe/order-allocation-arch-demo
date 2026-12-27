@@ -27,7 +27,7 @@ beforeEach(() => {
   vi.spyOn(authSession, 'getCurrentUser').mockResolvedValue({ userId: 'user', displayName: '倉庫人員', role: 'WAREHOUSE_STAFF' });
   vi.spyOn(client, 'listOwners').mockResolvedValue([ownerA, ownerB]);
   vi.spyOn(client, 'listFacilities').mockResolvedValue([{ facilityId: order.facilityId, name: '北倉', code: 'N' }]);
-  vi.spyOn(client, 'listStockLocations').mockResolvedValue([{ facilityId: order.facilityId, locationId: samples.events.stockOperation.operation.fromLocationId, name: '庫位', code: 'L' }]);
+  vi.spyOn(client, 'listStockLocations').mockResolvedValue([{ facilityId: order.facilityId, locationId: samples.events.stockOperation.operation.fromLocationId, name: '儲位', code: 'L' }]);
   vi.spyOn(client, 'listProducts').mockResolvedValue([]);
   vi.spyOn(client, 'listRecentOrders').mockResolvedValue([order, { ...order, orderId: 'other', ownerId: ownerB.ownerId, externalOrderNo: 'OWNER-B-ORDER' }]);
   vi.spyOn(client, 'listConfirmedStockOperations').mockResolvedValue([]);
@@ -63,18 +63,8 @@ it('new-order form and stock page use header owner without another owner selecto
   expect(within(dialog).getByRole('combobox', { name: '履約設施' })).toBeEnabled();
   await user.click(within(dialog).getByRole('button', { name: '取消' }));
   await user.click(screen.getByRole('link', { name: '庫存' }));
-  await screen.findByRole('button', { name: '查詢庫存' });
+  await waitFor(() => expect(screen.getByRole('combobox', { name: '倉庫' })).toBeEnabled());
   expect(within(screen.getByRole('main')).queryByLabelText('貨主')).not.toBeInTheDocument();
-  expect(screen.getByRole('combobox', { name: '設施' })).toBeEnabled();
-});
-it('a foreign receipt link cannot preselect or query another owner', async () => {
-  sessionStorage.setItem('allocation.ownerId', ownerB.ownerId);
-  const stock = vi.spyOn(client, 'getStockInLocation');
-  mount(`/stock?ownerId=${ownerA.ownerId}&facilityId=${order.facilityId}&locationId=${samples.events.stockOperation.operation.fromLocationId}&sku=${order.lines[0]!.skuCode}&returnOrderId=${order.orderId}&returnPage=/orders`);
-  expect(await screen.findByRole('alert')).toHaveTextContent('補貨定位參數無效');
-  expect(stock).not.toHaveBeenCalled();
-  await waitFor(() => expect(screen.getByRole('combobox', { name: '設施' })).toHaveValue(order.facilityId));
-  expect(stock).not.toHaveBeenCalled();
 });
 it('a foreign fulfillment link shows no order data', async () => {
   sessionStorage.setItem('allocation.ownerId', ownerB.ownerId);

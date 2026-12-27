@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter, useLocation } from 'react-router';
+import { MemoryRouter, useLocation, Route, Routes } from 'react-router';
 import { beforeEach, afterEach, expect, it, vi } from 'vitest';
 import { Catalog } from '../api/catalog';
 import * as client from '../api/client';
@@ -8,7 +8,6 @@ import samples from '../test/fixtures/fulfillment.json';
 import { FulfillmentDetails, FulfillmentDrawerRoute } from './FulfillmentDrawer';
 
 const catalog = new Catalog([]);
-const list = { page: '/orders' as const, filters: {} };
 beforeEach(() => {
   Object.defineProperty(HTMLDialogElement.prototype, 'showModal', { configurable: true, value: function (this: HTMLDialogElement) {
     this.setAttribute('open', '');
@@ -19,7 +18,7 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks());
 
 it.each(['events', 'temporal'] as const)('renders %s evidence without polling', mode => {
-  render(<MemoryRouter><FulfillmentDetails data={samples[mode]} catalog={catalog} list={list} /></MemoryRouter>, { wrapper: AsWarehouseStaff });
+  render(<MemoryRouter><FulfillmentDetails data={samples[mode]} catalog={catalog} /></MemoryRouter>, { wrapper: AsWarehouseStaff });
   expect(screen.getByText(mode === 'events' ? '事件驅動' : 'Temporal')).toBeVisible();
   expect(screen.getByText('庫存作業與分配批次')).toBeVisible();
   expect(screen.getByText(samples[mode].stockOperation.moves[0]!.batches[0]!.stockQuantId)).toBeVisible();
@@ -33,12 +32,12 @@ it.each(['events', 'temporal'] as const)('renders %s evidence without polling', 
 });
 it('renders empty allocation and NOT_FOUND without calling it Events', () => {
   render(<MemoryRouter><FulfillmentDetails data={{ ...samples.temporal, stockOperation: null,
-    shipments: [], temporalWorkflow: null, workflowQueryStatus: 'NOT_FOUND' }} catalog={catalog} list={list} /></MemoryRouter>, { wrapper: AsWarehouseStaff });
+    shipments: [], temporalWorkflow: null, workflowQueryStatus: 'NOT_FOUND' }} catalog={catalog} /></MemoryRouter>, { wrapper: AsWarehouseStaff });
   expect(screen.getByText('尚無庫存作業或分配資料。')).toBeVisible();
   expect(screen.getByText('尚未建立出貨作業。')).toBeVisible();
   fireEvent.click(screen.getByText('流程協調技術資訊'));
   expect(screen.getByText(/查無工作流程，可能尚未建立/)).toBeVisible();
-  expect(screen.queryByRole('link', { name: '前往庫存補貨' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('link', { name: '建立入庫單補貨' })).not.toBeInTheDocument();
 });
 function LocationProbe() { const location = useLocation(); return <output data-testid="url">{location.pathname}{location.search}</output>; }
 it.each(['/orders', '/allocations'])('deep link on %s closes with filters and restores focus', async page => {
@@ -97,33 +96,35 @@ it('copies correlation IDs and reports clipboard failure', async () => {
   await act(async () => fireEvent.click(screen.getByRole('button', { name: '複製 IDs' })));
   expect(screen.getByText('無法複製，請從下方技術資訊手動選取')).toBeVisible();
 });
-it('each line builds a safe stock navigation context only with matching catalog and source', () => {
+it('only a pending order offers an inbound order prefilled with each line', async () => {
   const order = samples.events.order;
   const stockCatalog = new Catalog([{ owner: { ownerId: order.ownerId, code: 'O', name: 'Owner' },
-    facilities: [{ facilityId: order.facilityId, code: 'F', name: 'Facility' }], products: [],
-    locations: [{ facilityId: order.facilityId, locationId: samples.events.stockOperation.operation.fromLocationId, code: 'L', name: 'Location' }],
+    facilities: [{ facilityId: order.facilityId, code: 'F', name: 'Facility' }], products: [], locations: [],
     skus: [{ skuId: 'sku', ownerId: order.ownerId, skuCode: order.lines[0]!.skuCode, productCode: 'P', productName: 'Product', hasExpiryDate: true, specName: 'Spec', weightGram: 1 }],
   }]);
-  const { rerender } = render(<MemoryRouter><FulfillmentDetails data={samples.events} catalog={stockCatalog} list={list} /></MemoryRouter>, { wrapper: AsWarehouseStaff });
-  const link = screen.getByRole('link', { name: '前往庫存補貨' });
-  expect(link).toHaveAttribute('href', expect.stringContaining(`returnOrderId=${order.orderId}`));
-  const wrong = structuredClone(samples.events);
-  wrong.stockOperation.source.operationUnitKey = 'SECONDARY';
-  rerender(<MemoryRouter><FulfillmentDetails data={wrong} catalog={stockCatalog} list={list} /></MemoryRouter>);
-  expect(screen.queryByRole('link', { name: '前往庫存補貨' })).not.toBeInTheDocument();
+  const details = (status: string) => <MemoryRouter><FulfillmentDetails data={{ ...samples.events, order: { ...order, status } }} catalog={stockCatalog} />
+    <Routes><Route path="/inbound" element={<StateProbe />} /><Route path="*" element={null} /></Routes></MemoryRouter>;
+  const { unmount } = render(details('ALLOCATED'), { wrapper: AsWarehouseStaff });
+  expect(screen.queryByRole('link', { name: '建立入庫單補貨' })).not.toBeInTheDocument();
+  unmount();
+  render(details('PENDING'), { wrapper: AsWarehouseStaff });
+  fireEvent.click(screen.getByRole('link', { name: '建立入庫單補貨' }));
+  expect(JSON.parse(screen.getByTestId('state').textContent!)).toEqual({ newOrder: {
+    ownerId: order.ownerId, facilityId: order.facilityId, quantities: { [order.lines[0]!.skuCode]: String(order.lines[0]!.quantity) } } });
 });
+function StateProbe() { return <output data-testid="state">{JSON.stringify(useLocation().state)}</output>; }
 
 it('links Temporal workflows using configured UI and namespace even when query is unavailable', () => {
   vi.stubEnv('VITE_TEMPORAL_UI_URL', 'https://temporal.example.test/ui/');
   vi.stubEnv('VITE_TEMPORAL_NAMESPACE', 'allocation-dev');
   try {
     const { rerender } = render(<MemoryRouter><FulfillmentDetails data={{ ...samples.temporal,
-      temporalWorkflow: null, workflowQueryStatus: 'UNAVAILABLE' }} catalog={catalog} list={list} /></MemoryRouter>, { wrapper: AsWarehouseStaff });
+      temporalWorkflow: null, workflowQueryStatus: 'UNAVAILABLE' }} catalog={catalog} /></MemoryRouter>, { wrapper: AsWarehouseStaff });
   const link = screen.getByRole('link', { name: '在 Temporal UI 查看工作流程（新分頁）' });
     expect(link).toHaveAttribute('href', `https://temporal.example.test/ui/namespaces/allocation-dev/workflows/${encodeURIComponent(`order-fulfillment/${samples.temporal.order.orderId}`)}`);
     expect(link).toHaveAttribute('target', '_blank');
     expect(link).toHaveAttribute('rel', 'noopener noreferrer');
-    rerender(<MemoryRouter><FulfillmentDetails data={samples.events} catalog={catalog} list={list} /></MemoryRouter>);
+    rerender(<MemoryRouter><FulfillmentDetails data={samples.events} catalog={catalog} /></MemoryRouter>);
     expect(screen.queryByRole('link', { name: /在 Temporal UI/ })).not.toBeInTheDocument();
   } finally {
     vi.unstubAllEnvs();

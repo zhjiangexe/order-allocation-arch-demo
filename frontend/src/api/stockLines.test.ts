@@ -68,6 +68,7 @@ let nextId = 0;
 function batch(overrides: Partial<StockBatchView>): StockBatchView {
   nextId += 1;
   return {
+    locationId: 'location-1',
     stockQuantId: `pool-${nextId}`,
     inDate: '2026-01-05',
     expiryDate: '2026-12-31',

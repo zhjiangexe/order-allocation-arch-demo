@@ -1,0 +1,2 @@
+.form { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 1rem; min-width: 0; margin: 0; padding: 0; border: 0; }
+.error { flex-basis: 100%; margin: 0; padding: 0.5rem 0.65rem; border-left: 3px solid var(--danger); background: var(--danger-surface); color: var(--danger); }

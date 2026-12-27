@@ -1,12 +1,11 @@
-import { useId, useState } from 'react';
-import type { FormEvent, ReactNode } from 'react';
+import { useState } from 'react';
 
 import { addSku, createProduct, updateProduct, updateSku } from '../api/client';
 import type { ProductDetails, ProductView, SkuView, TemperatureZone } from '../api/types';
-import { useAsyncAction } from '../hooks/useAsyncAction';
-import { productErrorLabel, temperatureZoneLabel } from '../i18n/labels';
-import { FormDialog } from './FormDialog';
+import { temperatureZoneLabel } from '../i18n/labels';
+import { Field, ReasonField, TextField } from './Field';
 import styles from './ProductDialogs.module.css';
+import { SaveDialog } from './SaveDialog';
 import { Select, SelectOption } from './Select';
 
 const TEMPERATURE_ZONES: readonly TemperatureZone[] = ['AMBIENT', 'CHILLED', 'FROZEN'];
@@ -70,7 +69,7 @@ function EditProductDialog({ ownerId, product, onSaved, onClose }: DialogProps &
   return <SaveDialog title={`修改商品 ${product.productCode}`} blocked={details === null} onSaved={onSaved} onClose={onClose}
     save={() => updateProduct(ownerId, product.productCode, { ...details!, reason: reason.trim() })}>
     <ProductFieldInputs fields={fields} onChange={setFields} />
-    <TextField label="修改原因" value={reason} onChange={setReason} maxLength={512} wide />
+    <ReasonField label="修改原因" value={reason} onChange={setReason} />
   </SaveDialog>;
 }
 
@@ -84,49 +83,26 @@ function SkuDialog({ ownerId, product, sku, onSaved, onClose }: DialogProps & { 
       ? updateSku(ownerId, product.productCode, sku.skuCode, { ...skuDetails(fields), reason: reason.trim() })
       : addSku(ownerId, product.productCode, { skuCode: fields.skuCode.trim(), ...skuDetails(fields) }))}>
     <SkuFieldInputs fields={fields} onChange={setFields} codeFixed={sku !== undefined} />
-    {sku ? <TextField label="修改原因" value={reason} onChange={setReason} maxLength={512} wide /> : null}
+    {sku ? <ReasonField label="修改原因" value={reason} onChange={setReason} /> : null}
   </SaveDialog>;
-}
-
-function SaveDialog({ title, blocked = false, save, onSaved, onClose, children }: {
-  title: string; blocked?: boolean; save: () => Promise<unknown>; onSaved: () => void; onClose: () => void; children: ReactNode;
-}) {
-  const formId = useId();
-  // 包一層物件：成功時一定不是 null，才能和失敗區分。
-  const { state, run } = useAsyncAction(async (action: () => Promise<unknown>) => ({ saved: await action() }));
-
-  async function submit(event: FormEvent) {
-    event.preventDefault();
-    if (state.status !== 'pending' && !blocked && await run(save)) onSaved();
-  }
-
-  return <FormDialog title={title} open pending={state.status === 'pending'} blocked={blocked} formId={formId} onClose={onClose}>
-    <form id={formId} className={styles.form} onSubmit={event => void submit(event)}>
-      {children}
-      {state.status === 'failure' ? <p role="alert" className={styles.error}>{productErrorLabel(state.message)}</p> : null}
-    </form>
-  </FormDialog>;
 }
 
 function ProductFieldInputs({ fields, onChange }: { fields: ProductFields; onChange: (fields: ProductFields) => void }) {
   return <>
     <TextField label="品名" value={fields.name} onChange={name => onChange({ ...fields, name })} />
-    <div className={styles.field}>
-      <span>溫層</span>
+    <Field label="溫層">
       <Select aria-label="溫層" value={fields.temperatureZone}
         onValueChange={value => onChange({ ...fields, temperatureZone: value as TemperatureZone })}>
         {TEMPERATURE_ZONES.map(zone => <SelectOption key={zone} value={zone}>{temperatureZoneLabel(zone)}</SelectOption>)}
       </Select>
-    </div>
-    <div className={styles.field}>
-      <span>是否有效期</span>
+    </Field>
+    <Field label="是否有效期" hint="商品上架過之後不能再改">
       <Select aria-label="是否有效期" value={fields.hasExpiryDate === null ? '' : String(fields.hasExpiryDate)}
         onValueChange={value => onChange({ ...fields, hasExpiryDate: value === 'true' })}>
         <SelectOption value="true">有，上架時要填日期</SelectOption>
         <SelectOption value="false">沒有，不用填日期</SelectOption>
       </Select>
-      <small>商品上架過之後不能再改</small>
-    </div>
+    </Field>
   </>;
 }
 
@@ -137,24 +113,11 @@ function SkuFieldInputs({ fields, onChange, codeFixed = false }: {
     {codeFixed ? null : <TextField label="規格編碼" value={fields.skuCode} pattern={CODE_PATTERN} hint={CODE_HINT}
       onChange={skuCode => onChange({ ...fields, skuCode })} />}
     <TextField label="規格名稱" value={fields.specName} onChange={specName => onChange({ ...fields, specName })} />
-    <label className={styles.field}>
-      <span>重量（公克）</span>
+    <Field label="重量（公克）">
       <input type="number" required min={1} max={2147483647} step={1} value={fields.weightGram}
         onChange={event => onChange({ ...fields, weightGram: event.target.value })} />
-    </label>
+    </Field>
   </>;
-}
-
-function TextField({ label, value, onChange, pattern = '.*\\S.*', maxLength = 255, hint, wide = false }: {
-  label: string; value: string; onChange: (value: string) => void;
-  pattern?: string; maxLength?: number; hint?: string; wide?: boolean;
-}) {
-  return <label className={wide ? `${styles.field} ${styles.wide}` : styles.field}>
-    <span>{label}</span>
-    <input required pattern={pattern} maxLength={maxLength} title={hint} value={value}
-      onChange={event => onChange(event.target.value)} />
-    {hint ? <small>{hint}</small> : null}
-  </label>;
 }
 
 /** 溫層與是否有效期還沒選時為 `null`；不替使用者預選，因為上架後就不能改。 */

@@ -1,11 +1,11 @@
 import { temporalWorkflowUrl } from '../fulfillment/temporalWorkflowUrl';
 import { useEffect, useId, useRef, useState } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router';
+import { useLocation, useNavigate } from 'react-router';
 import { usePermissions } from '../auth/AuthGate';
 import type { Catalog } from '../api/catalog';
 import type { OrderFulfillmentView } from '../api/types';
-import { detailUrl, isUuid, parseDetail, receiptUrl } from '../fulfillment/navigation';
-import type { ListContext } from '../fulfillment/navigation';
+import { detailUrl, parseDetail } from '../fulfillment/navigation';
+import { NewOrderLink } from '../inbound/NewOrderLink';
 import { useFulfillmentTracking } from '../hooks/useFulfillmentTracking';
 import {
   operationStateLabel,
@@ -36,12 +36,11 @@ export function FulfillmentDrawerRoute({ catalog }: { catalog: Catalog }) {
   const detail = parseDetail(location.pathname, location.search);
   const close = () => void navigate(detailUrl(detail.list.page, location.search, null), { replace: true });
   if (detail.invalidOrderId) return <p role="alert">訂單 ID 格式無效。<button onClick={close}>關閉詳情</button></p>;
-  return detail.orderId ? <FulfillmentDrawer key={detail.orderId} orderId={detail.orderId}
-    list={detail.list} catalog={catalog} onClose={close} /> : null;
+  return detail.orderId ? <FulfillmentDrawer key={detail.orderId} orderId={detail.orderId} catalog={catalog} onClose={close} /> : null;
 }
 
-export function FulfillmentDrawer({ orderId, list, catalog, onClose }: {
-  orderId: string; list: ListContext; catalog: Catalog; onClose: () => void;
+export function FulfillmentDrawer({ orderId, catalog, onClose }: {
+  orderId: string; catalog: Catalog; onClose: () => void;
 }) {
   const tracking = useFulfillmentTracking(orderId);
   const workflowUrl = tracking.data?.orchestrationMode === 'temporal'
@@ -120,7 +119,7 @@ export function FulfillmentDrawer({ orderId, list, catalog, onClose }: {
         {tracking.progress && tracking.progress.state !== 'completed'
           ? <p role="status" className={styles.progressNote}>{tracking.progress.message}</p> : null}
       </div> : null}
-      {tracking.data ? <FulfillmentDetails data={tracking.data} catalog={catalog} list={list} />
+      {tracking.data ? <FulfillmentDetails data={tracking.data} catalog={catalog} />
         : <p>{tracking.loading ? '正在讀取訂單與履約資料…' : '尚無可顯示的履約資料。'}</p>}
       <details><summary>技術資訊</summary><p>orderId：{orderId}</p>
         <p>stockOperationId：{tracking.data?.stockOperation?.operation.stockOperationId ?? '—'}</p>
@@ -131,19 +130,14 @@ export function FulfillmentDrawer({ orderId, list, catalog, onClose }: {
 }
 
 /** 純內容元件，fixtures 可直接驗證，不必等待輪詢。 */
-export function FulfillmentDetails({ data, catalog, list }: {
-  data: OrderFulfillmentView; catalog: Catalog; list: ListContext;
-}) {
-  const { receiveStock } = usePermissions();
+export function FulfillmentDetails({ data, catalog }: { data: OrderFulfillmentView; catalog: Catalog }) {
+  const { createInboundOrder } = usePermissions();
   const { order, stockOperation: stock, temporalWorkflow: workflow } = data;
   const workflowUrl = data.orchestrationMode === 'temporal' ? temporalWorkflowUrl(order.orderId) : null;
   const operation = stock?.operation;
   const location = catalog.locationsOf(order.facilityId).find(l => l.locationId === operation?.fromLocationId);
-  const canLocate = location && stock?.source.type === 'ORDER' && stock.source.sourceId === order.orderId
-    && stock.source.operationUnitKey === 'PRIMARY' && operation?.ownerId === order.ownerId
-    && operation.direction === 'OUTBOUND'
-    && catalog.findFacility(order.ownerId, order.facilityId)
-    && [order.orderId, order.ownerId, order.facilityId, location.locationId].every(isUuid);
+  // 已配到貨或已結束的訂單不需要補貨。
+  const canSupply = createInboundOrder && order.status === 'PENDING' && catalog.findFacility(order.ownerId, order.facilityId);
   return <>
     <section>
       <h3>{order.externalOrderNo}</h3>
@@ -159,18 +153,16 @@ export function FulfillmentDetails({ data, catalog, list }: {
       </dl>
       <ul>{order.lines.map(line => <li key={line.orderLineId}>
         第 {line.lineNo} 行 · {line.skuCode} × {line.quantity}{' '}
-        {receiveStock && canLocate && catalog.findSku(order.ownerId, line.skuCode) ? <Link to={receiptUrl({
-          ownerId: order.ownerId, facilityId: order.facilityId, locationId: location.locationId,
-          sku: line.skuCode, returnOrderId: order.orderId, list,
-        })}>前往庫存補貨</Link> : null}
+        {canSupply && catalog.findSku(order.ownerId, line.skuCode) ? <NewOrderLink draft={{
+          ownerId: order.ownerId, facilityId: order.facilityId, quantities: { [line.skuCode]: String(line.quantity) },
+        }} /> : null}
       </li>)}</ul>
-      {!receiveStock ? null : !canLocate ? <p>尚未確認來源庫位，暫不提供定位補貨。</p>
-        : <p>補貨請選擇 {location.name} 與對應 SKU；收貨不保證由本訂單優先取得。</p>}
+      {canSupply ? <p>補進來的貨不保證由本訂單優先取得。</p> : null}
     </section>
     <section><h3>庫存作業與分配批次</h3>
       {!stock ? <p>尚無庫存作業或分配資料。</p> : <>
         <p>作業狀態：{operationStateLabel(operation?.state)} · 來源：{sourceTypeLabel(stock.source.type)}／{operationUnitLabel(stock.source.operationUnitKey)}</p>
-        <p>入列時間：{time(operation?.enqueuedAt ?? null)} · 來源庫位：{location?.name ?? operation?.fromLocationId ?? '—'}</p>
+        <p>入列時間：{time(operation?.enqueuedAt ?? null)} · 來源儲位：{location?.name ?? operation?.fromLocationId ?? '—'}</p>
         {stock.moves.length === 0 ? <p>尚無庫存移動明細。</p> : stock.moves.map(move => <article className={styles.card} key={move.moveId}>
           <h4>第 {move.lineSequence ?? '—'} 行 · {move.skuCode} × {move.quantity}</h4>
           <p>{operationStateLabel(move.state)} · 分配時間：{time(move.assignedAt)}</p>

@@ -13,20 +13,23 @@ export const useCurrentUser = () => useContext(CurrentUserContext);
 export function usePermissions() {
   const role = useCurrentUser()?.role;
   return {
-    receiveStock: role === 'WAREHOUSE_STAFF',
+    correctStock: role === 'WAREHOUSE_STAFF',
     placeOrder: role === 'WAREHOUSE_STAFF' || role === 'OWNER_STAFF',
+    /** 到倉、驗收、上架等倉庫內的操作。 */
+    handleInbound: role === 'WAREHOUSE_STAFF',
+    createInboundOrder: role === 'WAREHOUSE_STAFF' || role === 'OWNER_STAFF',
     maintainProducts: role === 'WAREHOUSE_STAFF' || role === 'OWNER_STAFF',
     viewDeadLetters: role === 'SYSTEM_SUPPORT',
   };
 }
 
-/** 登出是一次頁面切換，才會經過收貨頁「結果未確認」的離頁確認。 */
+/** 登出是一次頁面切換，頁面若設了離頁確認才攔得到。 */
 export const LOGOUT_PATH = '/logout';
 
 /**
  * 登入後才顯示 children。
  *
- * 通行證過期時只蓋上登入頁、保留 children 的狀態：收貨頁的重試識別碼只存在畫面上，清掉後重做可能重複入庫。
+ * 通行證過期時只蓋上登入頁、保留 children 的狀態：上架的重試識別碼只存在畫面上，清掉後重做可能重複上架。
  * 換成另一位使用者登入時則重新建立，不會看到前一位的資料。
  */
 export function AuthGate({ children }: { children: ReactNode }) {
