@@ -7,7 +7,7 @@ import { ApiError, listRecentOrders, placeOrder } from '../api/client';
 import type { OrderView, PlaceOrderCommand } from '../api/types';
 import { ActionState } from '../components/ActionState';
 import { FulfillmentDrawerRoute } from '../components/FulfillmentDrawer';
-import { OrderDialog } from '../components/OrderDialog';
+import { FormDialog } from '../components/FormDialog';
 import { OrderTable } from '../components/OrderTable';
 import { PlaceOrderForm } from '../components/PlaceOrderForm';
 import { detailUrl } from '../fulfillment/navigation';
@@ -90,7 +90,7 @@ export function OrdersPage() {
       <button type="button" onClick={() => void loadOrders(LIST_LIMIT)}
         disabled={orders.state.status === 'pending'}>重新整理</button>
       </div>
-      <OrderDialog open={formOpen} formId={orderFormId} pending={placement.state === 'pending'}
+      <FormDialog title="新建訂單" open={formOpen} formId={orderFormId} pending={placement.state === 'pending'}
         blocked={placement.state === 'uncertain' || placement.state === 'success'} onClose={() => {
         setFormOpen(false);
         if (placement.state !== 'uncertain') {
@@ -110,7 +110,7 @@ export function OrdersPage() {
         setPlacement(initialPlacement);
         setFormKey(key => key + 1);
       }}>開始另一張訂單</button> : null}
-      </OrderDialog>
+      </FormDialog>
     </section>
     <section className={styles.section}>
       <h2 className={styles.sectionHeading} tabIndex={-1} data-fulfillment-list-heading>最近 {LIST_LIMIT} 筆訂單

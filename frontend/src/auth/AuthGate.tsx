@@ -15,6 +15,7 @@ export function usePermissions() {
   return {
     receiveStock: role === 'WAREHOUSE_STAFF',
     placeOrder: role === 'WAREHOUSE_STAFF' || role === 'OWNER_STAFF',
+    maintainProducts: role === 'WAREHOUSE_STAFF' || role === 'OWNER_STAFF',
     viewDeadLetters: role === 'SYSTEM_SUPPORT',
   };
 }

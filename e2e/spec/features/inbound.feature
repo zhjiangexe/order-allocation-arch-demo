@@ -203,3 +203,55 @@ Feature: 兩種模式的入庫流程
     And match stockRecords[0] contains { referenceId: '#(expiryCorrectionId)', reason: '效期看錯' }
     And match stockRecords[0].changes[*].onHandAfter == [90, 8]
     And match stockRecords[2] contains { referenceId: '#(putawayId)', inboundOrderId: '#(inboundOrderId)' }
+
+  # case-id: INB-006
+  Scenario: 先建立沒有效期的商品才能開入庫單；上架不用填效期，庫存合併成一批
+    # 編碼每次不同，重跑時不會和上次建立的商品重複。
+    * def sku = skuPrefix + newId().substring(0, 8)
+    * def productCode = 'P-' + sku
+
+    Given url inboundUrl
+    And path 'inbound-orders'
+    And request { inboundOrderId: '#(newId())', ownerId: '#(ownerId)', facilityId: '#(facilityId)', externalOrderNo: '#("KARATE-" + sku)', expectedArrivalDate: '2099-01-01', lines: [{ skuCode: '#(sku)', expectedQuantity: 100 }] }
+    When method post
+    Then assert responseStatus >= 400 && responseStatus < 500
+
+    Given url logisticsDataUrl
+    And path 'owners', ownerId, 'products'
+    And request { productCode: '#(productCode)', name: '馬克杯', temperatureZone: 'AMBIENT', hasExpiryDate: false, skus: [{ skuCode: '#(sku)', specName: '紅色', weightGram: 350 }] }
+    When method post
+    Then status 200
+    And match response contains { productCode: '#(productCode)', hasExpiryDate: false }
+
+    * def created = call read('support/create-inbound-order.feature') { sku: '#(sku)', expectedArrivalDate: '2099-01-01' }
+    * def inboundOrderId = created.inboundOrderId
+    * def truck = call read('support/receive-truck.feature') { inboundOrderId: '#(inboundOrderId)', sku: '#(sku)', accepted: 100, damaged: 0, moreExpected: null }
+    * def arrivalId = truck.arrivalId
+
+    * def rejected = call read('support/put-away.feature') { putawayId: '#(newId())', quantity: 60, overageReason: null, expectedStatus: 422 }
+    * match rejected.response.code == 'INBOUND_EXPIRY_DATE_MISMATCH'
+    * call read('support/put-away.feature') { putawayId: '#(newId())', quantity: 60, overageReason: null, expectedStatus: 200, noExpiryDate: true }
+    * call read('support/put-away.feature') { putawayId: '#(newId())', quantity: 40, overageReason: null, expectedStatus: 200, noExpiryDate: true }
+    * call read('support/await-inbound-order.feature') { expected: 'COMPLETED' }
+    * def stock = call read('support/assert-stock-balance.feature') { onHand: 100, reserved: 0, available: 100 }
+    * match stock.skuStocks[0].batches[0].expiryDate == null
+
+    Given url logisticsDataUrl
+    And path 'owners', ownerId, 'products', productCode
+    And request { name: '馬克杯', temperatureZone: 'AMBIENT', hasExpiryDate: true, reason: '選錯' }
+    When method put
+    Then status 422
+    And match response.code == 'CATALOG_EXPIRY_SETTING_IN_USE'
+
+    Given url logisticsDataUrl
+    And path 'owners', ownerId, 'products', productCode
+    And request { name: '陶瓷馬克杯', temperatureZone: 'AMBIENT', hasExpiryDate: false, reason: '補上材質' }
+    When method put
+    Then status 200
+
+    Given url logisticsDataUrl
+    And path 'owners', ownerId, 'products', productCode, 'records'
+    When method get
+    Then status 200
+    And match response[*].type == ['PRODUCT_UPDATED', 'SKU_ADDED', 'PRODUCT_CREATED']
+    And match response[0] contains { reason: '補上材質', changes: [{ field: 'NAME', before: '馬克杯', after: '陶瓷馬克杯' }] }

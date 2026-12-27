@@ -1,8 +1,9 @@
 import type { FacilityView, OwnerView, ProductView, SkuView, StockLocationView } from './types';
 
-/** 主檔查到的規格，附上所屬款的品名——列表要顯示「品名 · 規格」，而品名在款那一層。 */
+/** 主檔查到的規格，附上所屬款的品名與是否有效期——這兩項在款那一層。 */
 export interface CatalogSku extends SkuView {
   productName: string;
+  hasExpiryDate: boolean;
 }
 
 /** 一個貨主的整份主檔。`skus` 是該貨主全部款底下的規格，不分款攤平。 */

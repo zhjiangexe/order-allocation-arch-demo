@@ -12,6 +12,9 @@ aggregate 或 persistence model。
 | Tenant | Platform／Identity | 營運 Archone 的 3PL provider／legal organization | Owner |
 | Owner／貨主 | Logistics Data／全域 identity | tenant 內委託 3PL 保管與履約的一方；ACL 與庫存的強制隔離維度 | tenant、Facility |
 | Facility／設施 | Logistics Data | 上游指定的履約節點／倉庫 identity | 最細 Stock Location |
+| Product／商品 | Logistics Data | 貨主的一款商品；溫層與是否有效期由底下所有規格共用 | SKU（實際開單、上架與出貨的單位） |
+| SKU／規格 | Logistics Data | 商品底下可以單獨計算庫存的一種規格，例如紅色、500ml | Product |
+| Product Record／商品異動紀錄 | Logistics Data | 每次新增或修改商品與規格的操作人、時間、改前與改後、原因；只能新增 | Stock Record（現有數量的改變） |
 | Order | Ordering | 由 Ordering 管理生命週期的正式履約需求 | StockOperation、Shipment |
 | Order Line | Ordering | Order 中一個 SKU 與數量的需求明細 | StockMove |
 | Allocation／配貨 | Inventory | 將完整需求承諾到具體可用庫存的決策與提交 | Picking |

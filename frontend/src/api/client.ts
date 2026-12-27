@@ -1,5 +1,10 @@
 import { authorizedFetch } from '../auth/session';
 import type {
+  CreateProductRequest,
+  NewSkuRequest,
+  ProductDetails,
+  ProductRecordView,
+  SkuDetails,
   FacilityView,
   OrderFulfillmentView,
   StockOperationView,
@@ -52,7 +57,7 @@ export function listRecentOrders(limit: number, signal?: AbortSignal, ownerId?: 
 }
 
 /**
- * 主檔的三支唯讀查詢，逐層往下：貨主 → 款 → 規格。
+ * 主檔查詢，逐層往下：貨主 → 款 → 規格。
  *
  * 款與規格的路徑巢狀在貨主之下，是因為在 3PL 裡編碼由貨主自訂、跨貨主撞號——貨主不是可省
  * 略的篩選條件，而是這些資源存在的前提。
@@ -81,6 +86,43 @@ export function listSkus(ownerId: string, productCode: string, signal?: AbortSig
     `/owners/${encodeURIComponent(ownerId)}/products/${encodeURIComponent(productCode)}/skus`,
     signal ? { signal } : {},
   );
+}
+
+function productPath(ownerId: string, productCode: string) {
+  return `/owners/${encodeURIComponent(ownerId)}/products/${encodeURIComponent(productCode)}`;
+}
+
+export function createProduct(ownerId: string, product: CreateProductRequest): Promise<ProductView> {
+  return request<ProductView>(`/owners/${encodeURIComponent(ownerId)}/products`, {
+    method: 'POST',
+    body: JSON.stringify(product),
+  });
+}
+
+export function updateProduct(
+  ownerId: string, productCode: string, product: ProductDetails & { reason: string },
+): Promise<ProductView> {
+  return request<ProductView>(productPath(ownerId, productCode), { method: 'PUT', body: JSON.stringify(product) });
+}
+
+export function addSku(ownerId: string, productCode: string, sku: NewSkuRequest): Promise<SkuView> {
+  return request<SkuView>(`${productPath(ownerId, productCode)}/skus`, { method: 'POST', body: JSON.stringify(sku) });
+}
+
+export function updateSku(
+  ownerId: string, productCode: string, skuCode: string, sku: SkuDetails & { reason: string },
+): Promise<SkuView> {
+  return request<SkuView>(`${productPath(ownerId, productCode)}/skus/${encodeURIComponent(skuCode)}`, {
+    method: 'PUT',
+    body: JSON.stringify(sku),
+  });
+}
+
+/** 由新到舊。 */
+export function listProductRecords(
+  ownerId: string, productCode: string, signal?: AbortSignal,
+): Promise<ProductRecordView[]> {
+  return request<ProductRecordView[]>(`${productPath(ownerId, productCode)}/records`, signal ? { signal } : {});
 }
 
 /**

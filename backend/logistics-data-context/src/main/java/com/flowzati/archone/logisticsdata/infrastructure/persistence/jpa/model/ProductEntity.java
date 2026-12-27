@@ -35,14 +35,24 @@ public class ProductEntity {
     @Column(name = "temperature_zone", nullable = false)
     private TemperatureZoneType temperatureZone;
 
+    @Column(name = "has_expiry_date", nullable = false)
+    private boolean hasExpiryDate;
+
     protected ProductEntity() {}
 
-    public ProductEntity(UUID id, UUID ownerId, String productCode, String name, TemperatureZoneType temperatureZone) {
+    public ProductEntity(
+            UUID id,
+            UUID ownerId,
+            String productCode,
+            String name,
+            TemperatureZoneType temperatureZone,
+            boolean hasExpiryDate) {
         this.id = id;
         this.ownerId = ownerId;
         this.productCode = productCode;
         this.name = name;
         this.temperatureZone = temperatureZone;
+        this.hasExpiryDate = hasExpiryDate;
     }
 
     public UUID getId() {
@@ -63,5 +73,9 @@ public class ProductEntity {
 
     public TemperatureZoneType getTemperatureZone() {
         return temperatureZone;
+    }
+
+    public boolean hasExpiryDate() {
+        return hasExpiryDate;
     }
 }

@@ -14,7 +14,7 @@ flowchart TD
 
 | 分節 | 可直接查閱的表／View |
 | --- | --- |
-| [Logistics Data｜主檔](#logistics-data) | [owners](#owners)、[products](#products)、[skus](#skus)、[facilities](#facilities)、[owner_facilities](#owner_facilities) |
+| [Logistics Data｜主檔](#logistics-data) | [owners](#owners)、[products](#products)、[skus](#skus)、[product_records](#product_records)、[product_record_changes](#product_record_changes)、[facilities](#facilities)、[owner_facilities](#owner_facilities) |
 | [Ordering｜訂單](#ordering) | [orders](#orders)、[order_lines](#order_lines) |
 | [Inventory｜庫位、庫存與移動](#inventory) | [stock_locations](#stock_locations)、[stock_quants](#stock_quants)、[owner_allocation_policies](#owner_allocation_policies)、[stock_operation_types](#stock_operation_types)、[stock_operations](#stock_operations)、[stock_moves](#stock_moves)、[stock_move_lines](#stock_move_lines)、[stock_operation_cancellations](#stock_operation_cancellations)、[stock_receipt_requests](#stock_receipt_requests)、[stock_records](#stock_records)、[stock_record_changes](#stock_record_changes) |
 | [WMS｜倉內作業](#wms) | [wms_shipments](#wms_shipments)、[wms_shipment_lines](#wms_shipment_lines)、[wms_waves](#wms_waves)、[wms_wave_assignments](#wms_wave_assignments)、[wms_picking_works](#wms_picking_works)、[wms_pick_tasks](#wms_pick_tasks)、[wms_dispatches](#wms_dispatches) |
@@ -57,6 +57,7 @@ flowchart TD
 | `product_code` | 貨主範圍內的商品代碼。 | `VARCHAR(64)` | — | 否 | `無` | `uq_products_owner_code` |
 | `name` | 商品名稱。 | `VARCHAR(255)` | — | 否 | `無` | — |
 | `temperature_zone` | 商品溫層：常溫 AMBIENT、冷藏 CHILLED、冷凍 FROZEN。 | `VARCHAR(32)` | — | 否 | `無` | `ck_products_temperature_zone` |
+| `has_expiry_date` | 是否有效期；已有上架或庫存時，`ck_products_expiry_setting_unused` 會擋下修改。 | `BOOLEAN` | — | 否 | `TRUE` | — |
 
 | 約束 | 精確定義 |
 | --- | --- |
@@ -114,6 +115,49 @@ flowchart TD
 | `owner_facilities_pkey` | `PRIMARY KEY (owner_id, facility_id)` |
 | `fk_owner_facilities_facility` | `FOREIGN KEY (facility_id) REFERENCES facilities(id)` |
 | `fk_owner_facilities_owner` | `FOREIGN KEY (owner_id) REFERENCES owners(id)` |
+
+<a id="product_records"></a>
+
+### 1-6 商品異動紀錄 `product_records`
+
+只能新增；`trg_product_records_append_only` 會擋下修改與刪除。
+
+| 欄位 | 中文說明 | PostgreSQL 型別 | PK／FK | 允許 NULL | DEFAULT | Unique／Check／FK 約束 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `id` | 遞增編號，也是顯示順序。 | `BIGINT` | PK | 否 | `GENERATED ALWAYS AS IDENTITY` | `product_records_pkey` |
+| `product_id` | 所屬商品。 | `UUID` | FK | 否 | `無` | `fk_product_records_product` |
+| `type` | 新增商品 PRODUCT_CREATED、修改商品 PRODUCT_UPDATED、新增規格 SKU_ADDED、修改規格 SKU_UPDATED。 | `VARCHAR(32)` | — | 否 | `無` | `ck_product_records_type` |
+| `sku_code` | 與規格有關時的規格代碼。 | `VARCHAR(64)` | — | 是 | `無` | `ck_product_records_sku` |
+| `reason` | 修改原因；新增時為空。 | `VARCHAR(512)` | — | 是 | `無` | `ck_product_records_update_reason` |
+| `recorded_at` | 發生時間。 | `TIMESTAMPTZ` | — | 否 | `無` | — |
+| `recorded_by` | 操作的使用者；沒有登入功能的部署為空。 | `UUID` | — | 是 | `無` | — |
+
+| 約束 | 精確定義 |
+| --- | --- |
+| `product_records_pkey` | `PRIMARY KEY (id)` |
+| `ck_product_records_type` | `CHECK (type IN ('PRODUCT_CREATED', 'PRODUCT_UPDATED', 'SKU_ADDED', 'SKU_UPDATED'))` |
+| `ck_product_records_sku` | `CHECK ((type LIKE 'SKU%') = (sku_code IS NOT NULL))` |
+| `ck_product_records_update_reason` | `CHECK (type IN ('PRODUCT_CREATED', 'SKU_ADDED') OR COALESCE(btrim(reason), '') <> '')` |
+| `fk_product_records_product` | `FOREIGN KEY (product_id) REFERENCES products(id)` |
+
+<a id="product_record_changes"></a>
+
+### 1-7 商品異動的改前與改後 `product_record_changes`
+
+只能新增；`trg_product_record_changes_append_only` 會擋下修改與刪除。
+
+| 欄位 | 中文說明 | PostgreSQL 型別 | PK／FK | 允許 NULL | DEFAULT | Unique／Check／FK 約束 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `id` | 遞增編號，也是顯示順序。 | `BIGINT` | PK | 否 | `GENERATED ALWAYS AS IDENTITY` | `product_record_changes_pkey` |
+| `record_id` | 所屬商品異動紀錄。 | `BIGINT` | FK | 否 | `無` | `fk_product_record_changes_record` |
+| `field` | 改了哪一項：NAME、TEMPERATURE_ZONE、HAS_EXPIRY_DATE、SPEC_NAME、WEIGHT_GRAM。 | `VARCHAR(32)` | — | 否 | `無` | — |
+| `value_before` | 改前；新增時為空。 | `VARCHAR(255)` | — | 是 | `無` | — |
+| `value_after` | 改後。 | `VARCHAR(255)` | — | 否 | `無` | — |
+
+| 約束 | 精確定義 |
+| --- | --- |
+| `product_record_changes_pkey` | `PRIMARY KEY (id)` |
+| `fk_product_record_changes_record` | `FOREIGN KEY (record_id) REFERENCES product_records(id)` |
 
 <a id="ordering"></a>
 
@@ -212,7 +256,7 @@ flowchart TD
 | `location_id` | 庫位識別碼，指定實體庫存所在位置。 | `UUID` | FK（複合） | 否 | `無` | `uq_stock_quants_batch`<br>`fk_stock_quants_internal_location` |
 | `sku_code` | 貨主範圍內的商品規格代碼，用於配貨與庫存識別。 | `VARCHAR(64)` | FK（複合） | 否 | `無` | `uq_stock_quants_batch`<br>`fk_stock_quants_sku` |
 | `in_date` | 庫存入庫日期，參與批次識別與同效期排序。 | `DATE` | — | 否 | `無` | `uq_stock_quants_batch` |
-| `expiry_date` | 批次有效期限；配貨時排除已過期批次。 | `DATE` | — | 否 | `無` | `uq_stock_quants_batch` |
+| `expiry_date` | 批次有效期限；配貨時排除已過期批次。沒有效期的商品為空。 | `DATE` | — | 是 | `無` | `uq_stock_quants_batch` |
 | `location_usage` | 庫存批次的庫位用途，固定為 INTERNAL。 | `VARCHAR(32)` | FK（複合） | 否 | `'INTERNAL'::VARCHAR` | `ck_stock_quants_location_usage_internal`<br>`fk_stock_quants_internal_location` |
 | `on_hand_quantity` | 目前在手數量，包含已預留但尚未出庫的數量。 | `INTEGER` | — | 否 | `無` | `ck_stock_quants_on_hand_non_negative`<br>`ck_stock_quants_reserved_not_above_on_hand` |
 | `reserved_quantity` | 已配置給出庫需求、尚未實際扣帳的預留數量。 | `INTEGER` | — | 否 | `0` | `ck_stock_quants_reserved_non_negative`<br>`ck_stock_quants_reserved_not_above_on_hand` |
@@ -226,7 +270,7 @@ flowchart TD
 | `ck_stock_quants_reserved_non_negative` | `CHECK (reserved_quantity >= 0)` |
 | `ck_stock_quants_reserved_not_above_on_hand` | `CHECK (reserved_quantity <= on_hand_quantity)` |
 | `stock_quants_pkey` | `PRIMARY KEY (id)` |
-| `uq_stock_quants_batch` | `UNIQUE (owner_id, location_id, sku_code, in_date, expiry_date)` |
+| `uq_stock_quants_batch` | `UNIQUE NULLS NOT DISTINCT (owner_id, location_id, sku_code, in_date, expiry_date)` |
 | `fk_stock_quants_internal_location` | `FOREIGN KEY (location_id, location_usage) REFERENCES stock_locations(id, usage)` |
 | `fk_stock_quants_sku` | `FOREIGN KEY (owner_id, sku_code) REFERENCES skus(owner_id, sku_code)` |
 
@@ -387,7 +431,7 @@ flowchart TD
 | `location_id` | 庫位識別碼，指定實體庫存所在位置。 | `UUID` | — | 否 | `無` | — |
 | `sku_code` | 貨主範圍內的商品規格代碼，用於配貨與庫存識別。 | `VARCHAR(64)` | — | 否 | `無` | — |
 | `in_date` | 庫存入庫日期，參與批次識別與同效期排序。 | `DATE` | — | 否 | `無` | — |
-| `expiry_date` | 批次有效期限；配貨時排除已過期批次。 | `DATE` | — | 否 | `無` | — |
+| `expiry_date` | 批次有效期限；配貨時排除已過期批次。沒有效期的商品為空。 | `DATE` | — | 是 | `無` | — |
 | `quantity` | 本次收貨入帳數量。 | `INTEGER` | — | 否 | `無` | `ck_stock_receipt_requests_quantity_positive` |
 | `processed_at` | 收貨請求完成去重登記與入帳的時間。 | `TIMESTAMPTZ` | — | 否 | `無` | — |
 
@@ -826,7 +870,7 @@ View 篩選條件、用途與跨表一致性規則見 [資料模型與儲存](03
 | `facility_id` | 設施識別碼。 | `UUID` | FK | 否 | `無` | `fk_inbound_putaways_location` |
 | `location_id` | 上架儲位。 | `UUID` | FK | 否 | `無` | `fk_inbound_putaways_location` |
 | `in_date` | 入庫日。 | `DATE` | — | 否 | `無` | — |
-| `expiry_date` | 效期。 | `DATE` | — | 否 | `無` | — |
+| `expiry_date` | 效期。沒有效期的商品為空。 | `DATE` | — | 是 | `無` | — |
 | `quantity` | 本次上架數量。 | `INTEGER` | — | 否 | `無` | `ck_inbound_putaways_quantity` |
 | `status` | 庫存更新中 STOCK_UPDATING、需要處理 NEEDS_ATTENTION 或已加進庫存 STOCKED。 | `VARCHAR(32)` | — | 否 | `無` | `ck_inbound_putaways_status` |
 | `put_away_at` | 上架時間。 | `TIMESTAMPTZ` | — | 否 | `無` | — |

@@ -1,12 +1,15 @@
 package com.flowzati.archone.inbound;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.flowzati.archone.ArchoneApplication;
 import com.flowzati.archone.contracts.inbound.v1.InboundEventDestinations;
 import com.flowzati.archone.contracts.inventory.v1.InventoryEventDestinations;
 import com.flowzati.archone.foundation.access.AccessibleOwners;
+import com.flowzati.archone.foundation.error.ApplicationRuleViolationException;
 import com.flowzati.archone.foundation.identity.IdGenerator;
+import com.flowzati.archone.inbound.application.enums.InboundApplicationErrorCode;
 import com.flowzati.archone.inbound.application.invocation.CompleteInspectionCommand;
 import com.flowzati.archone.inbound.application.invocation.ConfirmArrivalCommand;
 import com.flowzati.archone.inbound.application.invocation.ConfirmPutawayCommand;
@@ -27,6 +30,7 @@ import com.flowzati.archone.inbound.domain.enums.PutawayStatus;
 import com.flowzati.archone.inbound.domain.valueobject.ArrivalLine;
 import com.flowzati.archone.inbound.domain.valueobject.InboundOrderLine;
 import com.flowzati.archone.inbound.entrypoint.messaging.InboundEventSubscriptions;
+import com.flowzati.archone.inventory.allocation.application.store.StockAllocationSupplyStore;
 import com.flowzati.archone.inventory.balance.application.store.StockRecordStore;
 import com.flowzati.archone.inventory.balance.domain.enums.StockRecordType;
 import com.flowzati.archone.inventory.balance.domain.valueobject.StockRecord;
@@ -107,6 +111,9 @@ class InboundStockUpdateIntegrationTest {
     private StockRecordStore stockRecordStore;
 
     @Autowired
+    private StockAllocationSupplyStore stockAllocationSupplyStore;
+
+    @Autowired
     private InboundOrderStore inboundOrderStore;
 
     @Autowired
@@ -164,6 +171,42 @@ class InboundStockUpdateIntegrationTest {
 
         assertThat(onHand()).isEqualTo(98);
         assertThat(orderStatus()).isEqualTo(InboundOrderStatus.COMPLETED);
+    }
+
+    @Test
+    @DisplayName("沒有效期的商品不填效期就能上架，同一天的併成一批，而且可以配給訂單")
+    void stocksProductsWithoutExpiryDate() {
+        jdbcTemplate.update("UPDATE products SET has_expiry_date = FALSE");
+
+        assertThatThrownBy(() -> putAway(IdGenerator.nextId(), 60, EXPIRY_DATE))
+                .isInstanceOfSatisfying(
+                        ApplicationRuleViolationException.class,
+                        rejected -> assertThat(rejected.errorCode())
+                                .isEqualTo(InboundApplicationErrorCode.EXPIRY_DATE_MISMATCH));
+        UUID first = IdGenerator.nextId();
+        putAway(first, 60, null);
+        putAway(first, 60, null);
+        putAway(IdGenerator.nextId(), 38, null);
+        assertThat(deliverPutaways()).isEqualTo(2);
+        deliverReceipts();
+
+        assertThat(orderStatus()).isEqualTo(InboundOrderStatus.COMPLETED);
+        assertThat(stockAllocationSupplyStore
+                        .findBySku(OrderFixtures.OWNER_ID, OrderFixtures.LOCATION_ID, List.of("SKU-1"), IN_DATE)
+                        .forSku("SKU-1"))
+                .singleElement()
+                .satisfies(supply -> {
+                    assertThat(supply.expiryDate()).isNull();
+                    assertThat(supply.availableToPromise()).isEqualTo(98);
+                });
+    }
+
+    @Test
+    @DisplayName("有效期的商品沒有填效期時不能上架")
+    void requiresExpiryDate() {
+        assertThatThrownBy(() -> putAway(IdGenerator.nextId(), 60, null))
+                .isInstanceOf(ApplicationRuleViolationException.class);
+        assertThat(published()).isZero();
     }
 
     @Test
@@ -290,6 +333,10 @@ class InboundStockUpdateIntegrationTest {
     }
 
     private void putAway(UUID putaway, int quantity) {
+        putAway(putaway, quantity, EXPIRY_DATE);
+    }
+
+    private void putAway(UUID putaway, int quantity, LocalDate expiryDate) {
         confirmPutawayUsecase.confirm(new ConfirmPutawayCommand(
                 order,
                 truck,
@@ -299,7 +346,7 @@ class InboundStockUpdateIntegrationTest {
                 "SKU-1",
                 OrderFixtures.LOCATION_ID,
                 IN_DATE,
-                EXPIRY_DATE,
+                expiryDate,
                 quantity,
                 null));
     }

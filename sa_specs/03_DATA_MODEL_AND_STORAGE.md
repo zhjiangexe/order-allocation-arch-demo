@@ -77,8 +77,8 @@ erDiagram
 | 圖中實線 | 已存在 DB FK；此圖選取核心關聯，完整 FK 見 [資料字典](04_DATA_DICTIONARY.md) 各表約束 |
 | `stock_moves.stock_operation_id` | 更正庫存的移動沒有作業，改記 `correction_id`；兩者恰好有一個 |
 | 跨 context correlation | `stock_operations.source_id`、`wms_shipments.order_id`、`wms_shipments.stock_operation_id`、`orders.fulfilled_by_shipment_id`、`cancellation_processes.order_id` 沒有相應跨 context DB FK；不能在 ERD 冒稱有實體 FK |
-| 批次唯一身分 | owner + location + SKU + in_date + expiry_date；相同 SKU 在不同貨主或庫位完全分開 |
-| 可承諾量 | Domain／API 的 `availableToPromise` 為 `on_hand_quantity - reserved_quantity`，過期批也保留此差額；配貨 SQL 另以 `expiry_date >= today` 排除過期批。讀取端須同看 `expired`，不存第三個可變餘額 |
+| 批次唯一身分 | owner + location + SKU + in_date + expiry_date；相同 SKU 在不同貨主或庫位完全分開；沒有效期的商品 expiry_date 為 NULL，同一天入庫視為同一批（`NULLS NOT DISTINCT`） |
+| 可承諾量 | Domain／API 的 `availableToPromise` 為 `on_hand_quantity - reserved_quantity`，過期批也保留此差額；配貨 SQL 另以 `expiry_date IS NULL OR expiry_date >= today` 排除過期批。讀取端須同看 `expired`，不存第三個可變餘額 |
 
 ### 1-2 倉內作業
 
@@ -129,7 +129,8 @@ erDiagram
 
 | 資料群 | 資料維護責任 | 跨系統來源 |
 | --- | --- | --- |
-| owners、products、skus、facilities、owner_facilities | Logistics Data 主檔；現有讀 API，seed／fixture 初始化 | 貨主與商品識別資料，不包含本次未實作的 ERP 同步 |
+| owners、products、skus、facilities、owner_facilities | Logistics Data 主檔；products、skus 可由 API 新增與修改，其餘由 seed／fixture 初始化 | 貨主與商品識別資料，不包含本次未實作的 ERP 同步 |
+| product_records、product_record_changes | Logistics Data 商品異動紀錄，只能新增 | 由倉庫人員或貨主人員提出 |
 | stock_locations、stock_operation_types | Inventory 庫位與作業配置 | facility 身分引用主檔 |
 | orders、order_lines | Ordering | externalOrderNo、shipTo、promisedDeliveryDate、dispatchBy、releasePriority、placedAt 由上游提供；receivedAt 由系統產生 |
 | stock_quants、stock_operations、stock_moves、stock_move_lines | Inventory | 訂單需求由 `stock_order_movement_sources` view 讀取；收貨由 receipt command 提供 |
@@ -212,7 +213,7 @@ View 的逐欄型別與來源見 [資料字典：stock_order_movement_sources](0
 
 | 高頻查詢／用途 | 已有支援與分析 | 規劃狀態 |
 | --- | --- | --- |
-| owner + location + sku 的有效批 FEFO | `idx_stock_quants_fefo` 支援 scope 與 expiry_date／in_date／id；供給 SQL 另濾 `expiry_date >= today` 與可用數量 | 已存在 |
+| owner + location + sku 的有效批 FEFO | `idx_stock_quants_fefo` 支援 scope 與 expiry_date／in_date／id；供給 SQL 另濾 `expiry_date IS NULL OR expiry_date >= today` 與可用數量 | 已存在 |
 | 待配貨 FIFO／dispatch deadline queue | `idx_stock_operations_confirmed_scope_queue` 與 `idx_stock_operations_dispatch_sequence`；partial predicate 限 CONFIRMED OUTBOUND | 已存在 |
 | 候選單是否包含 SKU、同 operation 行序 | `idx_stock_moves_confirmed_scope_sku`、`idx_stock_moves_operation_ordered` | 已存在 |
 | WMS 波次候選 | `idx_wms_shipments_wave_candidates` 的 facility、priority DESC、dispatch_by、created_at、id | 已存在 |

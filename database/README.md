@@ -90,6 +90,7 @@ application rollback 不等於 schema rollback；本入口不自動回退 SQL。
 | V13 | 上架紀錄記錄從何時開始等待庫存增加，並可標示「需要處理」 |
 | V14 | 入庫單的操作紀錄（只能新增），以及供清單篩選的狀態 |
 | V15 | 庫存異動紀錄（只能新增）；更正庫存的搬運沒有作業單，改記更正編號 |
+| V16 | 商品設定是否有效期，沒有效期時效期欄位為空；商品的操作紀錄（只能新增） |
 
 欄位、PRIMARY KEY、UNIQUE、CHECK 與 FOREIGN KEY 都在各自的 CREATE TABLE 內定義。
 索引緊接其表格；跨表的 deferred guards 在所有表建立後定義，保留交易結束時的完整性檢查。

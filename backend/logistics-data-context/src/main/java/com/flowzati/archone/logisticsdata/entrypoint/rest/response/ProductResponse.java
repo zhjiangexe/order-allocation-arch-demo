@@ -9,7 +9,12 @@ import java.util.UUID;
  * 呼叫端要用它組出後續請求時，必須同時知道它屬於誰。
  */
 public record ProductResponse(
-        UUID productId, UUID ownerId, String productCode, String name, TemperatureZoneType temperatureZone) {
+        UUID productId,
+        UUID ownerId,
+        String productCode,
+        String name,
+        TemperatureZoneType temperatureZone,
+        boolean hasExpiryDate) {
 
     public static ProductResponse from(Product product) {
         return new ProductResponse(
@@ -17,6 +22,7 @@ public record ProductResponse(
                 product.getOwnerId(),
                 product.getProductCode(),
                 product.getName(),
-                product.getTemperatureZone());
+                product.getTemperatureZone(),
+                product.hasExpiryDate());
     }
 }

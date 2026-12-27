@@ -7,9 +7,9 @@ import java.util.UUID;
  * 在本地 stock context 確認的一段式收貨。貨主、設施、庫位、SKU、收貨日、效期與
  * 實收數量足以建立並完成一張 inbound operation。
  *
- * <p>{@code inDate} 與 {@code expiryDate} 是**必填**。少了它們就得定義「這批貨算不算既有列
- * 的一部分」的合併規則，而任何一條規則都會在某些情況下合併掉不該合併的貨；讓它們參與識別，
- * 就沒有規則要定義，也就沒有規則會定錯。
+ * <p>{@code inDate} 必填；{@code expiryDate} 依商品是否有效期決定，由資料庫檢查。少了它們就得定義
+ * 「這批貨算不算既有列的一部分」的合併規則，而任何一條規則都會在某些情況下合併掉不該合併的貨；
+ * 讓它們參與識別，就沒有規則要定義，也就沒有規則會定錯。
  *
  * <p>{@code receiptId} 是呼叫端擁有的收貨識別，用於冪等：相同 ID＋相同內容重送不重複入庫，相同 ID＋不同內容
  * 視為衝突。
@@ -50,9 +50,6 @@ public record ConfirmStockReceiptCommand(
         }
         if (inDate == null) {
             throw new IllegalArgumentException("In-date is required");
-        }
-        if (expiryDate == null) {
-            throw new IllegalArgumentException("Expiry date is required");
         }
         if (quantity <= 0) {
             throw new IllegalArgumentException("Received quantity must be positive");

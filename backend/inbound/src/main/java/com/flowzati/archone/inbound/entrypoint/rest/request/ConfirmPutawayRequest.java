@@ -12,7 +12,8 @@ public record ConfirmPutawayRequest(
         @NotBlank String skuCode,
         @NotNull UUID locationId,
         @NotNull LocalDate inDate,
-        @NotNull LocalDate expiryDate,
+        /** 沒有效期的商品不填；是否要填由商品的設定決定。 */
+        LocalDate expiryDate,
         @Positive int quantity,
         /** 重新點數後確認真的多出來時才填；沒有填寫就不能超過剩餘良品。 */
         @Size(max = 512) String overageReason) {}

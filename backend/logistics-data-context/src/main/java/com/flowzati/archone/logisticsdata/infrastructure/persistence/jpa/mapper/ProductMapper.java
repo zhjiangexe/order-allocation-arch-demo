@@ -13,7 +13,8 @@ public final class ProductMapper {
                 product.getOwnerId(),
                 product.getProductCode(),
                 product.getName(),
-                product.getTemperatureZone());
+                product.getTemperatureZone(),
+                product.hasExpiryDate());
     }
 
     public static Product toDomain(ProductEntity entity) {
@@ -22,6 +23,7 @@ public final class ProductMapper {
                 entity.getOwnerId(),
                 entity.getProductCode(),
                 entity.getName(),
-                entity.getTemperatureZone());
+                entity.getTemperatureZone(),
+                entity.hasExpiryDate());
     }
 }

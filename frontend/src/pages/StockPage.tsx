@@ -121,7 +121,7 @@ function StockSession({ catalog, context, ownerId: fixedOwnerId }: { catalog: Ca
     </p> : null}
     {command.current ? <div>
       <p>收貨識別碼：<code>{command.current.receiptId}</code>；SKU：{command.current.sku}；
-        數量：{command.current.quantity}；收貨日：{command.current.inDate}；效期：{command.current.expiryDate}</p>
+        數量：{command.current.quantity}；收貨日：{command.current.inDate}；效期：{command.current.expiryDate ?? '沒有效期'}</p>
       {receipt.status === 'failure' ? <div role="alert">
         <p>本次收貨尚未確認成功。重試會使用相同識別碼與原始內容。重新載入或離開頁面後無法恢復此請求。</p>
         <button type="button" onClick={() => void send()}>重試原收貨</button>{' '}

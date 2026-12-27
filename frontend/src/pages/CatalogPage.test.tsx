@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import * as client from '../api/client';
+import { AsWarehouseStaff } from '../test/asWarehouseStaff';
 import { CatalogPage } from './CatalogPage';
 
 const OWNER_A = {
@@ -20,6 +21,8 @@ const FACILITY_ID = '00000000-0000-0000-0000-000000000011';
 
 describe('CatalogPage', () => {
   beforeEach(() => {
+    Object.defineProperty(HTMLDialogElement.prototype, 'showModal', { configurable: true, value: function (this: HTMLDialogElement) { this.setAttribute('open', ''); } });
+    Object.defineProperty(HTMLDialogElement.prototype, 'close', { configurable: true, value: function (this: HTMLDialogElement) { this.removeAttribute('open'); } });
     vi.spyOn(client, 'listOwners').mockResolvedValue([OWNER_A, OWNER_B]);
     vi.spyOn(client, 'listFacilities').mockImplementation(async (ownerId) =>
       ownerId === OWNER_A.ownerId
@@ -40,7 +43,7 @@ describe('CatalogPage', () => {
         ownerId,
         productCode: 'P-TEA',
         name: ownerId === OWNER_A.ownerId ? '烏龍茶' : '麥茶',
-        temperatureZone: 'AMBIENT',
+        temperatureZone: 'AMBIENT', hasExpiryDate: true,
       },
     ]);
     vi.spyOn(client, 'listSkus').mockImplementation(async (ownerId) => [
@@ -59,11 +62,13 @@ describe('CatalogPage', () => {
     vi.restoreAllMocks();
   });
 
-  it('依貨主顯示其倉庫、庫位、商品與 SKU，且頁面明示唯讀', async () => {
+  it('依貨主顯示其倉庫、庫位、商品與 SKU；沒有維護權限時不顯示新增與修改', async () => {
     render(<CatalogPage />);
 
     expect(await screen.findByRole('heading', { name: '甲貨主' })).toBeInTheDocument();
-    expect(screen.getByText('唯讀')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '新增商品' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /修改/ })).not.toBeInTheDocument();
+    expect(screen.getByText('要填效期')).toBeInTheDocument();
     expect(screen.getByText('北部倉')).toBeInTheDocument();
     expect(screen.getByText('WH-NORTH/STOCK')).toBeInTheDocument();
     expect(screen.getByText('烏龍茶')).toBeInTheDocument();
@@ -95,5 +100,72 @@ describe('CatalogPage', () => {
     const table = screen.getByRole('table');
     await waitFor(() => expect(within(table).getByText('TEA-500')).toBeInTheDocument());
     expect(screen.getByText('500ml 六入')).toBeInTheDocument();
+  });
+
+  it('新增沒有效期的商品：溫層與是否有效期必須自己選，送出後重新載入', async () => {
+    const create = vi.spyOn(client, 'createProduct').mockResolvedValue({
+      productId: 'p', ownerId: OWNER_A.ownerId, productCode: 'P-CUP', name: '馬克杯', temperatureZone: 'AMBIENT', hasExpiryDate: false,
+    });
+    render(<CatalogPage />, { wrapper: AsWarehouseStaff });
+    const user = userEvent.setup();
+    await screen.findByText('TEA-500');
+    const loads = vi.mocked(client.listProducts).mock.calls.length;
+
+    await user.click(screen.getByRole('button', { name: '新增商品' }));
+    const dialog = screen.getByRole('dialog', { name: '新增商品' });
+    await user.type(within(dialog).getByLabelText(/商品編碼/), 'P-CUP');
+    await user.type(within(dialog).getByLabelText('品名'), '馬克杯');
+    await user.type(within(dialog).getByLabelText(/規格編碼/), 'CUP-RED');
+    await user.type(within(dialog).getByLabelText('規格名稱'), '紅色');
+    await user.type(within(dialog).getByLabelText('重量（公克）'), '350');
+    expect(within(dialog).getByRole('button', { name: '送出' })).toBeDisabled();
+    await user.click(within(dialog).getByRole('combobox', { name: '溫層' }));
+    await user.click(within(dialog).getByRole('option', { name: '常溫' }));
+    await user.click(within(dialog).getByRole('combobox', { name: '是否有效期' }));
+    await user.click(within(dialog).getByRole('option', { name: /沒有/ }));
+    await user.click(within(dialog).getByRole('button', { name: '送出' }));
+
+    expect(create).toHaveBeenCalledWith(OWNER_A.ownerId, {
+      productCode: 'P-CUP', name: '馬克杯', temperatureZone: 'AMBIENT', hasExpiryDate: false,
+      skus: [{ skuCode: 'CUP-RED', specName: '紅色', weightGram: 350 }],
+    });
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    await waitFor(() => expect(vi.mocked(client.listProducts).mock.calls.length).toBeGreaterThan(loads));
+  });
+
+  it('修改必須填原因；被擋下時以中文說明並保留輸入', async () => {
+    const update = vi.spyOn(client, 'updateProduct')
+      .mockRejectedValue(new client.ApiError(422, '{"code":"CATALOG_EXPIRY_SETTING_IN_USE"}'));
+    render(<CatalogPage />, { wrapper: AsWarehouseStaff });
+    const user = userEvent.setup();
+    await screen.findByText('TEA-500');
+
+    await user.click(screen.getAllByRole('button', { name: '修改商品 P-TEA' })[0]!);
+    const dialog = screen.getByRole('dialog');
+    await user.click(within(dialog).getByRole('button', { name: '送出' }));
+    expect(update).not.toHaveBeenCalled();
+    await user.type(within(dialog).getByLabelText('修改原因'), '選錯');
+    await user.click(within(dialog).getByRole('button', { name: '送出' }));
+
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('已經上架過，不能再改是否有效期');
+    expect(within(dialog).getByLabelText('修改原因')).toHaveValue('選錯');
+  });
+
+  it('異動紀錄列出誰、改前、改後與原因', async () => {
+    vi.spyOn(client, 'listProductRecords').mockResolvedValue([{
+      type: 'SKU_UPDATED', at: '2026-12-27T02:00:00Z', userId: 'user', skuCode: 'TEA-500', reason: '重新秤重',
+      changes: [{ field: 'WEIGHT_GRAM', before: '3120', after: '3150' }],
+    }]);
+    render(<CatalogPage />, { wrapper: AsWarehouseStaff });
+    const user = userEvent.setup();
+    await screen.findByText('TEA-500');
+
+    await user.click(screen.getAllByRole('button', { name: 'P-TEA 的異動紀錄' })[0]!);
+
+    const records = await screen.findByRole('list', { name: '異動紀錄' });
+    expect(records).toHaveTextContent('修改規格 TEA-500');
+    expect(records).toHaveTextContent('倉庫人員');
+    expect(records).toHaveTextContent('重量：3,120 g → 3,150 g');
+    expect(records).toHaveTextContent('原因：重新秤重');
   });
 });

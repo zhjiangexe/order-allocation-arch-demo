@@ -4,11 +4,13 @@ import com.flowzati.archone.inbound.domain.enums.PutawayStatus;
 import com.flowzati.archone.inbound.domain.valueobject.ActionStamp;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.Objects;
 import java.util.UUID;
 
 /**
  * 同一個商品、儲位、入庫日與效期的一次上架；{@code id} 也用來避免重複增加庫存。
  *
+ * @param expiryDate 沒有效期的商品是 {@code null}
  * @param stockUpdateStartedAt 從何時開始等庫存增加；人員要求重試時重新起算
  */
 public record Putaway(
@@ -30,8 +32,8 @@ public record Putaway(
         if (skuCode == null || skuCode.isBlank()) {
             throw new IllegalArgumentException("Putaway SKU is required");
         }
-        if (inDate == null || expiryDate == null) {
-            throw new IllegalArgumentException("Putaway dates are required");
+        if (inDate == null) {
+            throw new IllegalArgumentException("Putaway in-date is required");
         }
         if (quantity <= 0) {
             throw new IllegalArgumentException("Putaway quantity must be positive");
@@ -79,7 +81,7 @@ public record Putaway(
         return skuCode.equals(other.skuCode)
                 && locationId.equals(other.locationId)
                 && inDate.equals(other.inDate)
-                && expiryDate.equals(other.expiryDate)
+                && Objects.equals(expiryDate, other.expiryDate)
                 && quantity == other.quantity;
     }
 }

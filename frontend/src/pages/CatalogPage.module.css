@@ -44,8 +44,7 @@
   font-weight: 700;
 }
 
-.readonly,
-.temperature,
+.tag,
 .panelHeading > span {
   padding: 0.2rem 0.55rem;
   border: 1px solid var(--border);
@@ -191,6 +190,17 @@
   display: flex;
   align-items: baseline;
   gap: 0.6rem;
+}
+
+.tags,
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.actions {
+  margin-top: 0.7rem;
 }
 
 .productCard table {

@@ -1,10 +1,13 @@
 import { useOwnerSession } from '../owner/OwnerSession';
 import { useMemo, useState } from 'react';
 
-import type { CatalogSku } from '../api/catalog';
+import type { Catalog, CatalogSku } from '../api/catalog';
 import type { ProductView } from '../api/types';
-import { useCatalog } from '../hooks/useCatalog';
-import { temperatureZoneLabel } from '../i18n/labels';
+import { usePermissions } from '../auth/AuthGate';
+import { ProductDialog, type ProductDialogTarget } from '../components/ProductDialogs';
+import { ProductRecords } from '../components/ProductRecords';
+import { useCatalogState } from '../hooks/useCatalog';
+import { expiryDateLabel, temperatureZoneLabel } from '../i18n/labels';
 import styles from './CatalogPage.module.css';
 
 interface VisibleProduct {
@@ -12,10 +15,14 @@ interface VisibleProduct {
   skus: readonly CatalogSku[];
 }
 
-/** 唯讀主檔瀏覽；主檔維護需要另一套授權與稽核，不在 DEMO 操作台提供。 */
+/** 查看貨主、倉庫與商品；倉庫人員與貨主人員可以新增與修改商品，每次都留下紀錄。 */
 export function CatalogPage() {
   const selectedOwnerId = useOwnerSession()?.owner?.ownerId;
-  const catalog = useCatalog();
+  const { catalog, error, reload } = useCatalogState();
+  const { maintainProducts } = usePermissions();
+  const [target, setTarget] = useState<ProductDialogTarget | null>(null);
+  const [recordsOf, setRecordsOf] = useState<string | null>(null);
+  const [savedCount, setSavedCount] = useState(0);
   const [keyword, setKeyword] = useState('');
 
   const owners = catalog.owners;
@@ -27,17 +34,25 @@ export function CatalogPage() {
     [catalog, ownerId, keyword],
   );
 
+  function saved() {
+    setTarget(null);
+    setSavedCount((count) => count + 1);
+    reload();
+  }
+
   return (
     <div className={styles.page}>
       <header className={styles.intro}>
         <div>
-          <p className={styles.eyebrow}>主檔資料</p>
-          <h2 className={styles.title}>主檔瀏覽</h2>
+          <p className={styles.eyebrow}>基本資料</p>
+          <h2 className={styles.title}>商品與倉庫</h2>
           <p className={styles.description}>
-            查看貨主、可出貨倉庫、商品與 SKU。此頁只有讀取能力，不提供主檔異動。
+            商品要先建立，才能開入庫單。新增與修改都會留下紀錄。
           </p>
         </div>
-        <span className={styles.readonly}>唯讀</span>
+        {maintainProducts && owner !== undefined ? (
+          <button type="button" onClick={() => setTarget({ kind: 'create-product' })}>新增商品</button>
+        ) : null}
       </header>
 
       <section className={styles.filters} aria-label="主檔篩選">
@@ -51,6 +66,11 @@ export function CatalogPage() {
           />
         </label>
       </section>
+
+      {error ? <p role="alert">資料載入失敗：{error}</p> : null}
+      {target !== null ? (
+        <ProductDialog target={target} ownerId={ownerId} onSaved={saved} onClose={() => setTarget(null)} />
+      ) : null}
 
       {owner === undefined ? (
         <p className={styles.empty}>主檔載入中，或目前沒有任何貨主。</p>
@@ -121,7 +141,10 @@ export function CatalogPage() {
                           <strong>{product.name}</strong>
                           <code>{product.productCode}</code>
                         </div>
-                        <span className={styles.temperature}>{temperatureLabel(product.temperatureZone)}</span>
+                        <div className={styles.tags}>
+                          <span className={styles.tag}>{temperatureLabel(product.temperatureZone)}</span>
+                          <span className={styles.tag}>{expiryDateLabel(product.hasExpiryDate)}</span>
+                        </div>
                       </div>
                       <p className={styles.identifier}>{product.productId}</p>
                       <table>
@@ -131,6 +154,7 @@ export function CatalogPage() {
                             <th>規格</th>
                             <th>重量</th>
                             <th>SKU 識別碼</th>
+                            {maintainProducts ? <th>操作</th> : null}
                           </tr>
                         </thead>
                         <tbody>
@@ -140,10 +164,34 @@ export function CatalogPage() {
                               <td>{sku.specName}</td>
                               <td>{sku.weightGram.toLocaleString()} g</td>
                               <td className={styles.identifier}>{sku.skuId}</td>
+                              {maintainProducts ? (
+                                <td>
+                                  <button type="button" aria-label={`修改規格 ${sku.skuCode}`}
+                                    onClick={() => setTarget({ kind: 'edit-sku', product, sku })}>修改</button>
+                                </td>
+                              ) : null}
                             </tr>
                           ))}
                         </tbody>
                       </table>
+                      <div className={styles.actions}>
+                        {maintainProducts ? (
+                          <>
+                            <button type="button" aria-label={`修改商品 ${product.productCode}`}
+                              onClick={() => setTarget({ kind: 'edit-product', product })}>修改商品</button>
+                            <button type="button" aria-label={`新增 ${product.productCode} 的規格`}
+                              onClick={() => setTarget({ kind: 'add-sku', product })}>新增規格</button>
+                          </>
+                        ) : null}
+                        <button type="button" aria-label={`${product.productCode} 的異動紀錄`}
+                          aria-expanded={recordsOf === product.productId}
+                          onClick={() => setRecordsOf(recordsOf === product.productId ? null : product.productId)}>
+                          異動紀錄
+                        </button>
+                      </div>
+                      {recordsOf === product.productId ? (
+                        <ProductRecords ownerId={ownerId} productCode={product.productCode} version={savedCount} />
+                      ) : null}
                     </article>
                   ))}
                 </div>
@@ -167,7 +215,7 @@ function Definition({ label, value, mono = false }: { label: string; value: stri
 
 function filterProducts(
   products: readonly ProductView[],
-  catalog: ReturnType<typeof useCatalog>,
+  catalog: Catalog,
   ownerId: string,
   keyword: string,
 ): VisibleProduct[] {

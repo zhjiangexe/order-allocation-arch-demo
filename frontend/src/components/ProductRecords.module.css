@@ -1,0 +1,4 @@
+.records { margin: 0.75rem 0 0; padding: 0.75rem 0 0; border-top: 1px dashed var(--border); list-style: none; display: grid; gap: 0.75rem; font-size: var(--font-body); }
+.records p { margin: 0; }
+.records ul { margin: 0.2rem 0; padding-left: 1.2rem; }
+.muted { color: var(--muted); overflow-wrap: anywhere; }

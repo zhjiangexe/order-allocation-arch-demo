@@ -26,7 +26,7 @@ public class StockAllocationSupplyStoreAdapter implements StockAllocationSupplyS
        WHERE owner_id = :ownerId
          AND location_id = :locationId
          AND sku_code IN (:skuCodes)
-         AND expiry_date >= :today
+         AND (expiry_date IS NULL OR expiry_date >= :today)
          AND on_hand_quantity > reserved_quantity
        ORDER BY sku_code, expiry_date, in_date, id
       """;

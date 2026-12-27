@@ -74,6 +74,7 @@ Access Token 只放簽發者、使用者 ID、簽發時間與到期時間，有�
 | `GET /stock-quants` | 可 | 只限有權限的 `ownerId` | 可 |
 | `GET /owners` | 可 | 只列出有權限的 Owner | 可 |
 | `GET /owners/{ownerId}/**` | 可 | 只限有權限的 `ownerId` | 可 |
+| `POST`、`PUT /owners/{ownerId}/products/**` | 可 | 只限有權限的 `ownerId` | 不可 |
 | `GET /facilities/{facilityId}/locations` | 可 | 只限有權限的 Owner 使用的 Facility | 可 |
 | `POST /inbound-orders` | 可 | 只限有權限的 `ownerId` | 不可 |
 | `GET /inbound-orders` | 可 | 只列出有權限的 Owner | 可 |

@@ -3,7 +3,11 @@ package com.flowzati.archone.inventory.allocation.domain.valueobject;
 import java.time.LocalDate;
 import java.util.UUID;
 
-/** Immutable eligible supply projected from one {@code StockQuant} row for pure allocation planning. */
+/**
+ * Immutable eligible supply projected from one {@code StockQuant} row for pure allocation planning.
+ *
+ * @param expiryDate 沒有效期的商品是 {@code null}
+ */
 public record StockQuantSupply(
         UUID stockQuantId,
         UUID ownerId,
@@ -20,7 +24,6 @@ public record StockQuantSupply(
                 || skuCode == null
                 || skuCode.isBlank()
                 || inDate == null
-                || expiryDate == null
                 || availableToPromise <= 0) {
             throw new IllegalArgumentException("Stock quant supply is invalid or not allocatable");
         }

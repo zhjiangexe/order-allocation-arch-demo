@@ -9,7 +9,8 @@ export interface ConfirmStockReceiptInput {
   locationId: string;
   sku: string;
   inDate: string;
-  expiryDate: string;
+  /** 沒有效期的商品為 `null`。 */
+  expiryDate: string | null;
   quantity: number;
 }
 
@@ -54,6 +55,7 @@ export function ConfirmStockReceiptDialog({
 
   // 批已經是 FEFO 順序，所以第一個沒過期的就是最近效期那一批。
   const target = line.batches.find((batch) => !batch.expired);
+  const hasExpiryDate = line.sku?.hasExpiryDate ?? true;
   const [inDate, setInDate] = useState(target?.inDate ?? '');
   const [expiryDate, setExpiryDate] = useState(target?.expiryDate ?? '');
   const [quantity, setQuantity] = useState('500');
@@ -62,7 +64,7 @@ export function ConfirmStockReceiptDialog({
   // 缺任一個就不送。無效的收貨不該換來一次沒有必要的往返。
   const canSubmit =
     inDate !== '' &&
-    expiryDate !== '' &&
+    (!hasExpiryDate || expiryDate !== '') &&
     Number.isInteger(parsedQuantity) &&
     parsedQuantity > 0;
 
@@ -97,7 +99,7 @@ export function ConfirmStockReceiptDialog({
 
         <p className={styles.note}>
           {target === undefined
-            ? '這個庫位還沒有這個貨品，兩個日期填什麼就開一批新的。'
+            ? '這個庫位還沒有這個貨品，日期填什麼就開一批新的。'
             : '日期預帶最近效期那一批——不改直接送就是往它加貨，改掉才是開一批新的。'}
         </p>
 
@@ -112,16 +114,16 @@ export function ConfirmStockReceiptDialog({
               onChange={(event) => setInDate(event.target.value)}
             />
           </div>
-          <div className={styles.field}>
-            <label className={styles.label} htmlFor={expiryDateId}>效期</label>
-            <input
-              id={expiryDateId}
-              className={styles.input}
-              type="date"
-              value={expiryDate}
-              onChange={(event) => setExpiryDate(event.target.value)}
-            />
-          </div>
+          {hasExpiryDate ? <div className={styles.field}>
+              <label className={styles.label} htmlFor={expiryDateId}>效期</label>
+              <input
+                id={expiryDateId}
+                className={styles.input}
+                type="date"
+                value={expiryDate}
+                onChange={(event) => setExpiryDate(event.target.value)}
+              />
+            </div> : null}
           <div className={styles.field}>
             <label className={styles.label} htmlFor={quantityId}>實收數量</label>
             <input
@@ -140,7 +142,7 @@ export function ConfirmStockReceiptDialog({
             type="button"
             disabled={!canSubmit}
             onClick={() =>
-              onSubmit({ sku: line.skuCode, inDate, expiryDate, quantity: parsedQuantity })
+              onSubmit({ sku: line.skuCode, inDate, expiryDate: hasExpiryDate ? expiryDate : null, quantity: parsedQuantity })
             }
           >
             確認收貨

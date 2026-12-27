@@ -48,14 +48,14 @@ function catalogOf(...owners: OwnerView[]) {
             ownerId: owner.ownerId,
             productCode: 'P-TEA',
             name: isOwnerA ? '烏龍茶' : '麥茶',
-            temperatureZone: 'AMBIENT' as const,
+            temperatureZone: 'AMBIENT' as const, hasExpiryDate: true,
           },
           {
             productId: `product-coffee-${owner.ownerId}`,
             ownerId: owner.ownerId,
             productCode: 'P-COFFEE',
             name: isOwnerA ? '黑咖啡' : '拿鐵',
-            temperatureZone: 'CHILLED' as const,
+            temperatureZone: 'CHILLED' as const, hasExpiryDate: true,
           },
         ],
         skus: [
@@ -66,7 +66,7 @@ function catalogOf(...owners: OwnerView[]) {
             productCode: 'P-TEA',
             specName: isOwnerA ? '500ml' : '600ml',
             weightGram: isOwnerA ? 520 : 610,
-            productName: isOwnerA ? '烏龍茶' : '麥茶',
+            productName: isOwnerA ? '烏龍茶' : '麥茶', hasExpiryDate: true,
           },
           {
             skuId: `sku-coffee-${owner.ownerId}`,
@@ -75,7 +75,7 @@ function catalogOf(...owners: OwnerView[]) {
             productCode: 'P-COFFEE',
             specName: '330ml',
             weightGram: 350,
-            productName: isOwnerA ? '黑咖啡' : '拿鐵',
+            productName: isOwnerA ? '黑咖啡' : '拿鐵', hasExpiryDate: true,
           },
         ],
       };

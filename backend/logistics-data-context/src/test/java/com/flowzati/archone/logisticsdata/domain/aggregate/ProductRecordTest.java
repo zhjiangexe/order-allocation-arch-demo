@@ -1,0 +1,53 @@
+package com.flowzati.archone.logisticsdata.domain.aggregate;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import com.flowzati.archone.logisticsdata.domain.enums.RecordedField;
+import com.flowzati.archone.logisticsdata.domain.enums.TemperatureZoneType;
+import com.flowzati.archone.logisticsdata.domain.valueobject.ProductRecord;
+import com.flowzati.archone.logisticsdata.domain.valueobject.RecordedChange;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+@DisplayName("商品的改前與改後")
+class ProductRecordTest {
+
+    private static final Instant NOW = Instant.parse("2026-12-27T00:00:00Z");
+
+    private final Product cup =
+            new Product(UUID.randomUUID(), UUID.randomUUID(), "P-CUP", "馬克杯", TemperatureZoneType.AMBIENT, false);
+    private final Sku red = new Sku(UUID.randomUUID(), cup.getOwnerId(), "CUP-RED", "P-CUP", "紅色", 350);
+
+    @Test
+    @DisplayName("只列出真的改變的內容")
+    void listsOnlyRealChanges() {
+        assertThat(cup.withDetails("馬克杯", TemperatureZoneType.AMBIENT, false).changesFrom(cup))
+                .isEmpty();
+        assertThat(cup.withDetails("陶瓷杯", TemperatureZoneType.CHILLED, true).changesFrom(cup))
+                .containsExactly(
+                        new RecordedChange(RecordedField.NAME, "馬克杯", "陶瓷杯"),
+                        new RecordedChange(RecordedField.TEMPERATURE_ZONE, "AMBIENT", "CHILLED"),
+                        new RecordedChange(RecordedField.HAS_EXPIRY_DATE, "false", "true"));
+        assertThat(red.withDetails("紅色", 350).changesFrom(red)).isEmpty();
+        assertThat(red.withDetails("深紅色", 360).changesFrom(red))
+                .containsExactly(
+                        new RecordedChange(RecordedField.SPEC_NAME, "紅色", "深紅色"),
+                        new RecordedChange(RecordedField.WEIGHT_GRAM, "350", "360"));
+    }
+
+    @Test
+    @DisplayName("修改必須有原因，而且真的有改變")
+    void updatesRequireReasonAndChange() {
+        assertThatThrownBy(() -> ProductRecord.productUpdated(cup.allContent(), " ", NOW, null))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> ProductRecord.productUpdated(List.of(), "原因", NOW, null))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThat(ProductRecord.skuAdded("CUP-RED", red.allContent(), NOW, null)
+                        .reason())
+                .isNull();
+    }
+}

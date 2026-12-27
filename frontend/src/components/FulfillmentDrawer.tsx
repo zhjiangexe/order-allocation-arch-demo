@@ -177,7 +177,7 @@ export function FulfillmentDetails({ data, catalog, list }: {
           {move.batches.length === 0 ? <p>尚未分配批次。</p> : <div className={styles.scroll}><table>
             <thead><tr><th>批次識別碼</th><th>入庫日</th><th>效期</th><th>數量</th></tr></thead>
             <tbody>{move.batches.map(batch => <tr key={`${batch.stockQuantId}:${batch.locationId}`}>
-              <td>{batch.stockQuantId}</td><td>{batch.inDate}</td><td>{batch.expiryDate}</td><td>{batch.quantity}</td>
+              <td>{batch.stockQuantId}</td><td>{batch.inDate}</td><td>{batch.expiryDate ?? '沒有效期'}</td><td>{batch.quantity}</td>
             </tr>)}</tbody>
           </table></div>}
         </article>)}

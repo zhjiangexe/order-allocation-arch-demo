@@ -42,7 +42,7 @@ public class StockOperationAssignmentBacklogStoreAdapter implements StockOperati
                           WHERE quant.owner_id = operation.owner_id
                             AND quant.location_id = operation.from_location_id
                             AND quant.sku_code = move.sku_code
-                            AND quant.expiry_date >= :today
+                            AND (quant.expiry_date IS NULL OR quant.expiry_date >= :today)
                             AND quant.on_hand_quantity > quant.reserved_quantity
                        )
                  %s

@@ -108,8 +108,8 @@ class CatalogRestTest {
     @DisplayName("應在貨主路徑之下列出款，並回報溫層")
     void listsProductsWithinTheirOwner() {
         when(listProductsUsecase.listByOwner(OWNER_A))
-                .thenReturn(
-                        List.of(new Product(UUID.randomUUID(), OWNER_A, "P-1", "冷凍水餃", TemperatureZoneType.FROZEN)));
+                .thenReturn(List.of(
+                        new Product(UUID.randomUUID(), OWNER_A, "P-1", "冷凍水餃", TemperatureZoneType.FROZEN, true)));
 
         MvcTestResultAssert response = assertThat(mvc.get().uri("/owners/{ownerId}/products", OWNER_A));
 

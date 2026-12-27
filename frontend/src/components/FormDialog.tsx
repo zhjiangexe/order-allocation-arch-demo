@@ -1,9 +1,9 @@
 import { useEffect, useId, useRef } from 'react';
 import type { ReactNode } from 'react';
-import styles from './OrderDialog.module.css';
+import styles from './FormDialog.module.css';
 
-export function OrderDialog({ open, pending, blocked, formId, onClose, children }: {
-  open: boolean; pending: boolean; blocked: boolean; formId: string; onClose: () => void; children: ReactNode;
+export function FormDialog({ title, open, pending, blocked = false, formId, onClose, children }: {
+  title: string; open: boolean; pending: boolean; blocked?: boolean; formId: string; onClose: () => void; children: ReactNode;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const titleId = useId();
@@ -22,7 +22,7 @@ export function OrderDialog({ open, pending, blocked, formId, onClose, children 
   }, [open]);
   return <dialog ref={dialog} className={styles.dialog} aria-labelledby={titleId}
     onCancel={event => { event.preventDefault(); if (!pending) onClose(); }}>
-    <header className={styles.header}><h2 id={titleId}>新建訂單</h2></header>
+    <header className={styles.header}><h2 id={titleId}>{title}</h2></header>
     <div className={styles.content}>{children}</div>
     <footer className={styles.footer}>
       <button type="button" disabled={pending} onClick={onClose}>取消</button>

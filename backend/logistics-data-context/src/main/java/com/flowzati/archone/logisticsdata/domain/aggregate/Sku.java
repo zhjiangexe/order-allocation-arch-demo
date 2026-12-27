@@ -1,5 +1,9 @@
 package com.flowzati.archone.logisticsdata.domain.aggregate;
 
+import com.flowzati.archone.logisticsdata.domain.enums.RecordedField;
+import com.flowzati.archone.logisticsdata.domain.valueobject.RecordedChange;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -46,6 +50,30 @@ public class Sku {
         this.productCode = productCode;
         this.specName = specName;
         this.weightGram = weightGram;
+    }
+
+    /** 規格編碼被庫存與訂單引用，建立後不能改。 */
+    public Sku withDetails(String newSpecName, int newWeightGram) {
+        return new Sku(id, ownerId, skuCode, productCode, newSpecName, newWeightGram);
+    }
+
+    /** 新增時記下的全部內容。 */
+    public List<RecordedChange> allContent() {
+        return List.of(
+                new RecordedChange(RecordedField.SPEC_NAME, null, specName),
+                new RecordedChange(RecordedField.WEIGHT_GRAM, null, String.valueOf(weightGram)));
+    }
+
+    public List<RecordedChange> changesFrom(Sku before) {
+        List<RecordedChange> changes = new ArrayList<>();
+        if (!specName.equals(before.specName)) {
+            changes.add(new RecordedChange(RecordedField.SPEC_NAME, before.specName, specName));
+        }
+        if (weightGram != before.weightGram) {
+            changes.add(new RecordedChange(
+                    RecordedField.WEIGHT_GRAM, String.valueOf(before.weightGram), String.valueOf(weightGram)));
+        }
+        return changes;
     }
 
     public UUID getId() {

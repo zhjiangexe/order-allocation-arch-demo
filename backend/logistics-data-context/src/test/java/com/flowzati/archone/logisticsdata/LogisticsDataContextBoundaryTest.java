@@ -32,13 +32,17 @@ class LogisticsDataContextBoundaryTest {
             List.of("import com.flowzati.archone.ordering", "import com.flowzati.archone.inventory");
 
     /**
-     * 主檔只提供查詢：`Owner`／`Product`／`Sku` 由 seed 建立，維護介面是另一件事，有自己的
-     * 授權與稽核需求。提供半套版本會招來對它的依賴。
+     * 只有商品與規格可以新增和修改，因為它們已有權限檢查與異動紀錄。貨主與倉庫由 seed 建立，
+     * 開放維護時必須同樣具備這兩項，再加進下面的允許清單。
      *
      * <p>repository 的 {@code save} 不在此列——seed 需要它，而它不是對外表面。
      */
-    private static final List<String> WRITE_VERBS =
-            List.of("Create", "Update", "Delete", "Register", "Amend", "Remove");
+    private static final List<String> ALLOWED_WRITE_USECASES = List.of(
+            "CreateProductUsecase.java", "UpdateProductUsecase.java", "AddSkuUsecase.java", "UpdateSkuUsecase.java");
+
+    private static final String ALLOWED_WRITE_REST = "ProductMaintenanceRest.java";
+
+    private static final List<String> READ_VERBS = List.of("Get", "List");
 
     private static final List<String> WRITE_MAPPINGS =
             List.of("@PostMapping", "@PutMapping", "@PatchMapping", "@DeleteMapping");
@@ -62,22 +66,23 @@ class LogisticsDataContextBoundaryTest {
     }
 
     @Test
-    @DisplayName("logistics data 不應有寫入型的 usecase——主檔由 seed 建立")
-    void exposesNoWriteUsecase() {
+    @DisplayName("寫入型的 usecase 只能維護商品與規格")
+    void onlyMaintainsProducts() {
         List<String> writeUsecases = javaSources()
                 .filter(path -> path.toString().contains("/application/usecase/"))
                 .map(path -> path.getFileName().toString())
-                .filter(name -> WRITE_VERBS.stream().anyMatch(name::startsWith))
+                .filter(name -> READ_VERBS.stream().noneMatch(name::startsWith))
                 .toList();
 
-        assertThat(writeUsecases).isEmpty();
+        assertThat(writeUsecases).containsExactlyInAnyOrderElementsOf(ALLOWED_WRITE_USECASES);
     }
 
     @Test
-    @DisplayName("logistics data 的 REST 表面不應有寫入型 mapping")
-    void exposesNoWriteEndpoint() {
+    @DisplayName("REST 的寫入型 mapping 只能放在商品維護的入口")
+    void onlyExposesProductWriteEndpoints() {
         List<String> violations = javaSources()
                 .filter(path -> path.toString().contains("/entrypoint/rest/"))
+                .filter(path -> !path.getFileName().toString().equals(ALLOWED_WRITE_REST))
                 .flatMap(source -> WRITE_MAPPINGS.stream()
                         .filter(mapping -> readSource(source).contains(mapping))
                         .map(mapping -> "%s → %s".formatted(source, mapping)))

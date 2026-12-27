@@ -21,7 +21,7 @@ tags:
   - name: Fulfillment
     description: 取消流程協調
   - name: Catalog
-    description: 唯讀主檔
+    description: 主檔；商品與規格可新增與修改
 x-security-note: 本合約未定義身份驗證；ownerId 為資料範圍，不代表使用者授權。部署環境須另行定義身份驗證與權限。
 paths:
   /orders:
@@ -322,6 +322,141 @@ paths:
                   $ref: "#/components/schemas/ProductResponse"
         "400":
           $ref: "#/components/responses/Problem"
+    post:
+      operationId: createProduct
+      summary: 新增商品與規格
+      tags:
+        - Catalog
+      parameters:
+        - name: ownerId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateProductRequest"
+      responses:
+        "200":
+          description: 成功。
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProductResponse"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+  /owners/{ownerId}/products/{productCode}:
+    put:
+      operationId: updateProduct
+      summary: 修改商品；上架過之後不能改是否有效期
+      tags:
+        - Catalog
+      parameters:
+        - name: ownerId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: productCode
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateProductRequest"
+      responses:
+        "200":
+          description: 成功。
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProductResponse"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+  /owners/{ownerId}/products/{productCode}/records:
+    get:
+      operationId: listProductRecords
+      summary: 商品異動紀錄，由新到舊
+      tags:
+        - Catalog
+      parameters:
+        - name: ownerId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: productCode
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: 成功。
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ProductRecordResponse"
+        "404":
+          $ref: "#/components/responses/Problem"
+  /owners/{ownerId}/products/{productCode}/skus/{skuCode}:
+    put:
+      operationId: updateSku
+      summary: 修改規格
+      tags:
+        - Catalog
+      parameters:
+        - name: ownerId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: productCode
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: skuCode
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateSkuRequest"
+      responses:
+        "200":
+          description: 成功。
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SkuResponse"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
   /owners/{ownerId}/facilities:
     get:
       operationId: listOwnerFacilities
@@ -375,6 +510,42 @@ paths:
                 items:
                   $ref: "#/components/schemas/SkuResponse"
         "400":
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: addSku
+      summary: 在既有商品下新增規格
+      tags:
+        - Catalog
+      parameters:
+        - name: ownerId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: productCode
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewSkuRequest"
+      responses:
+        "200":
+          description: 成功。
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SkuResponse"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
           $ref: "#/components/responses/Problem"
   /facilities/{facilityId}/locations:
     get:
@@ -590,7 +761,6 @@ components:
         - locationId
         - sku
         - inDate
-        - expiryDate
         - quantity
       properties:
         receiptId:
@@ -615,9 +785,11 @@ components:
           type: string
           format: date
         expiryDate:
-          type: string
+          type:
+            - string
+            - "null"
           format: date
-          description: 無 expiryDate >= inDate 的程式檢核；過期批可登錄但配貨供給查詢會排除。
+          description: 沒有效期的商品不填，有效期的商品必填；無 expiryDate >= inDate 的程式檢核；過期批可登錄但配貨供給查詢會排除。
         quantity:
           type: integer
           format: int32
@@ -657,7 +829,9 @@ components:
           type: string
           format: date
         expiryDate:
-          type: string
+          type:
+            - string
+            - "null"
           format: date
         onHandQuantity:
           type: integer
@@ -805,6 +979,7 @@ components:
         - productCode
         - name
         - temperatureZone
+        - hasExpiryDate
       properties:
         productId:
           type: string
@@ -822,6 +997,157 @@ components:
             - AMBIENT
             - CHILLED
             - FROZEN
+        hasExpiryDate:
+          type: boolean
+          description: 沒有效期的商品，上架時不填效期。
+    CreateProductRequest:
+      type: object
+      required:
+        - productCode
+        - name
+        - temperatureZone
+        - hasExpiryDate
+        - skus
+      properties:
+        productCode:
+          type: string
+          pattern: "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+        name:
+          type: string
+          minLength: 1
+          maxLength: 255
+          pattern: \S
+        temperatureZone:
+          type: string
+          enum:
+            - AMBIENT
+            - CHILLED
+            - FROZEN
+        hasExpiryDate:
+          type: boolean
+          description: 沒有效期的商品，上架時不填效期。
+        skus:
+          type: array
+          minItems: 1
+          items:
+            $ref: "#/components/schemas/NewSkuRequest"
+    UpdateProductRequest:
+      type: object
+      required:
+        - name
+        - temperatureZone
+        - hasExpiryDate
+        - reason
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 255
+          pattern: \S
+        temperatureZone:
+          type: string
+          enum:
+            - AMBIENT
+            - CHILLED
+            - FROZEN
+        hasExpiryDate:
+          type: boolean
+          description: 沒有效期的商品，上架時不填效期。
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 512
+          pattern: \S
+    NewSkuRequest:
+      type: object
+      required:
+        - skuCode
+        - specName
+        - weightGram
+      properties:
+        skuCode:
+          type: string
+          pattern: "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+        specName:
+          type: string
+          minLength: 1
+          maxLength: 255
+          pattern: \S
+        weightGram:
+          type: integer
+          format: int32
+          minimum: 1
+    UpdateSkuRequest:
+      type: object
+      required:
+        - specName
+        - weightGram
+        - reason
+      properties:
+        specName:
+          type: string
+          minLength: 1
+          maxLength: 255
+          pattern: \S
+        weightGram:
+          type: integer
+          format: int32
+          minimum: 1
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 512
+          pattern: \S
+    ProductRecordResponse:
+      type: object
+      required:
+        - type
+        - at
+        - userId
+        - skuCode
+        - changes
+        - reason
+      properties:
+        type:
+          type: string
+          enum:
+            - PRODUCT_CREATED
+            - PRODUCT_UPDATED
+            - SKU_ADDED
+            - SKU_UPDATED
+        at:
+          type: string
+          format: date-time
+        userId:
+          type:
+            - string
+            - "null"
+          format: uuid
+        skuCode:
+          type:
+            - string
+            - "null"
+        changes:
+          type: array
+          items:
+            type: object
+            required:
+              - field
+              - before
+              - after
+            properties:
+              field:
+                type: string
+              before:
+                type:
+                  - string
+                  - "null"
+              after:
+                type: string
+        reason:
+          type:
+            - string
+            - "null"
     SkuResponse:
       type: object
       required:
@@ -980,7 +1306,9 @@ components:
           type: string
           format: date
         expiryDate:
-          type: string
+          type:
+            - string
+            - "null"
           format: date
         quantity:
           type: integer

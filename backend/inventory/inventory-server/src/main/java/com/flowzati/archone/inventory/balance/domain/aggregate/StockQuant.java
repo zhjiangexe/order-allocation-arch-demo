@@ -33,7 +33,9 @@ public class StockQuant {
     private final UUID locationId;
     private final String skuCode;
     private final LocalDate inDate;
+    /** 沒有效期的商品是 {@code null}。 */
     private final LocalDate expiryDate;
+
     private int onHandQuantity;
     private int reservedQuantity;
     private final Long version;
@@ -60,9 +62,6 @@ public class StockQuant {
         if (inDate == null) {
             throw new IllegalArgumentException("In-date is required");
         }
-        if (expiryDate == null) {
-            throw new IllegalArgumentException("Expiry date is required");
-        }
         validateQuantities(onHandQuantity, reservedQuantity);
         this.id = id;
         this.ownerId = ownerId;
@@ -86,13 +85,13 @@ public class StockQuant {
      * <p>不叫 {@code isSellable}：3PL 不賣貨，貨主才賣。倉庫要回答的是這批貨出不出得了，
      * 不是賣不賣得掉。
      *
-     * <p>效期當天仍未過期，過了那天才算。
+     * <p>效期當天仍未過期，過了那天才算；沒有效期的商品永遠不會過期。
      */
     public boolean isExpired(LocalDate today) {
         if (today == null) {
             throw new IllegalArgumentException("Today is required");
         }
-        return expiryDate.isBefore(today);
+        return expiryDate != null && expiryDate.isBefore(today);
     }
 
     public int availableToPromise() {

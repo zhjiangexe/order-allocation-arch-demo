@@ -14,5 +14,5 @@ public record ConfirmStockReceiptRequest(
         @NotNull UUID locationId,
         @NotBlank String sku,
         @NotNull LocalDate inDate,
-        @NotNull LocalDate expiryDate,
+        LocalDate expiryDate,
         @NotNull @Positive Integer quantity) {}

@@ -22,7 +22,7 @@ public class CorrectStockExpiryUsecase {
         return stockCorrectionService
                 .findCompleted(command.details(), StockRecordType.EXPIRY_CORRECTED, changes -> {
                     var target = changes.getLast();
-                    return target.expiryDate().equals(command.actualExpiryDate())
+                    return command.actualExpiryDate().equals(target.expiryDate())
                             && target.onHandAfter() - target.onHandBefore() == command.quantity();
                 })
                 .orElseGet(() -> move(command));
@@ -30,6 +30,9 @@ public class CorrectStockExpiryUsecase {
 
     private StockRecord move(CorrectStockExpiryCommand command) {
         StockQuant quant = stockCorrectionService.find(command.details());
+        if (quant.getExpiryDate() == null) {
+            throw new IllegalArgumentException("The product has no expiry date to correct");
+        }
         if (quant.getExpiryDate().equals(command.actualExpiryDate())) {
             throw new IllegalArgumentException("The corrected expiry date must be different");
         }

@@ -23,7 +23,7 @@ import java.util.Comparator;
 public final class StockWriteOrder {
 
     public static final Comparator<StockQuant> BY_GLOBAL_ORDER = Comparator.comparing(StockQuant::getSkuCode)
-            .thenComparing(StockQuant::getExpiryDate)
+            .thenComparing(StockQuant::getExpiryDate, Comparator.nullsLast(Comparator.naturalOrder()))
             .thenComparing(StockQuant::getInDate)
             .thenComparing(StockQuant::getId);
 

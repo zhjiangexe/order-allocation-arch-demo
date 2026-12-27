@@ -66,7 +66,7 @@ function line(skuCode: string, overrides: Partial<StockLine> = {}): StockLine {
       productCode: 'P-TEA',
       specName: '500ml',
       weightGram: 520,
-      productName: '烏龍茶',
+      productName: '烏龍茶', hasExpiryDate: true,
     },
     onHandQuantity: 0,
     reservedQuantity: 0,
@@ -425,6 +425,20 @@ describe('StockPanel 的收貨視窗', () => {
       expiryDate: '2026-09-30',
       quantity: 120,
     });
+  });
+
+  it('沒有效期的商品不顯示效期欄位，送出空的效期', async () => {
+    const sku = { skuId: 's', ownerId: OWNER.ownerId, skuCode: 'CUP', productCode: 'P-CUP', productName: '馬克杯', specName: '紅色', weightGram: 350, hasExpiryDate: false };
+    const props = renderPanel(loaded([line('CUP', { sku, batches: [batch({ inDate: '2026-05-01', expiryDate: null })] })]));
+    const user = userEvent.setup();
+    await chooseScope(user);
+    await user.click(expanders()[0]!);
+    expect(batchTable().getByText('沒有效期')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '收貨' }));
+
+    expect(screen.queryByLabelText('效期')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '確認收貨' }));
+    expect(props.onConfirmReceipt).toHaveBeenCalledWith(expect.objectContaining({ inDate: '2026-05-01', expiryDate: null }));
   });
 
   it.each([

@@ -20,14 +20,14 @@ function catalog() {
           ownerId: OWNER_ID,
           productCode: 'P-TEA',
           name: '烏龍茶',
-          temperatureZone: 'AMBIENT' as const,
+          temperatureZone: 'AMBIENT' as const, hasExpiryDate: true,
         },
         {
           productId: 'p-coffee',
           ownerId: OWNER_ID,
           productCode: 'P-COFFEE',
           name: '黑咖啡',
-          temperatureZone: 'CHILLED' as const,
+          temperatureZone: 'CHILLED' as const, hasExpiryDate: true,
         },
       ],
       skus: [
@@ -38,7 +38,7 @@ function catalog() {
           productCode: 'P-TEA',
           specName: '500ml',
           weightGram: 520,
-          productName: '烏龍茶',
+          productName: '烏龍茶', hasExpiryDate: true,
         },
         {
           skuId: 's-tea-1l',
@@ -47,7 +47,7 @@ function catalog() {
           productCode: 'P-TEA',
           specName: '1L',
           weightGram: 1020,
-          productName: '烏龍茶',
+          productName: '烏龍茶', hasExpiryDate: true,
         },
         {
           skuId: 's-coffee',
@@ -56,7 +56,7 @@ function catalog() {
           productCode: 'P-COFFEE',
           specName: '330ml',
           weightGram: 350,
-          productName: '黑咖啡',
+          productName: '黑咖啡', hasExpiryDate: true,
         },
       ],
     },

@@ -88,3 +88,41 @@ export const temperatureZoneLabel = (value: string | null | undefined) => labelO
 export const sourceTypeLabel = (value: string | null | undefined) => labelOf(sourceTypeLabels, value);
 export const operationUnitLabel = (value: string | null | undefined) => labelOf(operationUnitLabels, value);
 export const directionLabel = (value: string | null | undefined) => labelOf(directionLabels, value);
+
+const recordedFieldLabels: Record<string, string> = {
+  NAME: '品名',
+  TEMPERATURE_ZONE: '溫層',
+  HAS_EXPIRY_DATE: '是否有效期',
+  SPEC_NAME: '規格名稱',
+  WEIGHT_GRAM: '重量',
+};
+
+const productRecordTypeLabels: Record<string, string> = {
+  PRODUCT_CREATED: '新增商品',
+  PRODUCT_UPDATED: '修改商品',
+  SKU_ADDED: '新增規格',
+  SKU_UPDATED: '修改規格',
+};
+
+export const expiryDateLabel = (hasExpiryDate: boolean) => (hasExpiryDate ? '要填效期' : '不用填效期');
+export const recordedFieldLabel = (value: string) => labelOf(recordedFieldLabels, value);
+export const productRecordTypeLabel = (value: string) => labelOf(productRecordTypeLabels, value);
+
+export function recordedValueLabel(field: string, value: string): string {
+  if (field === 'TEMPERATURE_ZONE') return temperatureZoneLabel(value);
+  if (field === 'HAS_EXPIRY_DATE') return value === 'true' ? '有' : '沒有';
+  if (field === 'WEIGHT_GRAM') return `${Number(value).toLocaleString()} g`;
+  return value;
+}
+
+const productErrorLabels: Record<string, string> = {
+  CATALOG_PRODUCT_CODE_EXISTS: '這個商品編碼已經有人用了，請換一個，或在原商品下新增規格。',
+  CATALOG_SKU_CODE_EXISTS: '這個規格編碼已經有人用了，請換一個。',
+  CATALOG_EXPIRY_SETTING_IN_USE: '這個商品已經上架過，不能再改是否有效期。',
+};
+
+/** 後端的錯誤內容帶有代碼；不認得時照原文顯示。 */
+export function productErrorLabel(message: string): string {
+  const code = Object.keys(productErrorLabels).find(candidate => message.includes(`"${candidate}"`));
+  return code === undefined ? message : productErrorLabels[code]!;
+}

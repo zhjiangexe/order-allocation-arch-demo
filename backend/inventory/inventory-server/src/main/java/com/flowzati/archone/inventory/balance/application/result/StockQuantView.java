@@ -3,7 +3,11 @@ package com.flowzati.archone.inventory.balance.application.result;
 import java.time.LocalDate;
 import java.util.UUID;
 
-/** Immutable row projected for the operator-facing stock-by-location view. */
+/**
+ * Immutable row projected for the operator-facing stock-by-location view.
+ *
+ * @param expiryDate 沒有效期的商品是 {@code null}
+ */
 public record StockQuantView(
         UUID stockQuantId,
         String skuCode,
@@ -21,9 +25,6 @@ public record StockQuantView(
         }
         if (inDate == null) {
             throw new IllegalArgumentException("In-date is required");
-        }
-        if (expiryDate == null) {
-            throw new IllegalArgumentException("Expiry date is required");
         }
         if (onHandQuantity < 0) {
             throw new IllegalArgumentException("On-hand quantity cannot be negative");
@@ -45,6 +46,6 @@ public record StockQuantView(
         if (today == null) {
             throw new IllegalArgumentException("Today is required");
         }
-        return expiryDate.isBefore(today);
+        return expiryDate != null && expiryDate.isBefore(today);
     }
 }

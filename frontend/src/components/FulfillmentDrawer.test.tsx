@@ -102,7 +102,7 @@ it('each line builds a safe stock navigation context only with matching catalog 
   const stockCatalog = new Catalog([{ owner: { ownerId: order.ownerId, code: 'O', name: 'Owner' },
     facilities: [{ facilityId: order.facilityId, code: 'F', name: 'Facility' }], products: [],
     locations: [{ facilityId: order.facilityId, locationId: samples.events.stockOperation.operation.fromLocationId, code: 'L', name: 'Location' }],
-    skus: [{ skuId: 'sku', ownerId: order.ownerId, skuCode: order.lines[0]!.skuCode, productCode: 'P', productName: 'Product', specName: 'Spec', weightGram: 1 }],
+    skus: [{ skuId: 'sku', ownerId: order.ownerId, skuCode: order.lines[0]!.skuCode, productCode: 'P', productName: 'Product', hasExpiryDate: true, specName: 'Spec', weightGram: 1 }],
   }]);
   const { rerender } = render(<MemoryRouter><FulfillmentDetails data={samples.events} catalog={stockCatalog} list={list} /></MemoryRouter>, { wrapper: AsWarehouseStaff });
   const link = screen.getByRole('link', { name: '前往庫存補貨' });

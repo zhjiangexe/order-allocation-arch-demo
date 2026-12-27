@@ -47,13 +47,45 @@ export interface StockLocationView {
   name: string;
 }
 
-/** 商品的「款」。溫層屬這一層——同一款的所有規格必然同溫層。 */
+/** 商品的「款」。溫層與是否有效期屬這一層——同一款的所有規格必然相同。 */
 export interface ProductView {
   productId: string;
   ownerId: string;
   productCode: string;
   name: string;
   temperatureZone: TemperatureZone;
+  /** 沒有效期的商品，收貨時不填效期。上架過之後不能再改。 */
+  hasExpiryDate: boolean;
+}
+
+export interface SkuDetails {
+  specName: string;
+  weightGram: number;
+}
+
+export interface NewSkuRequest extends SkuDetails {
+  skuCode: string;
+}
+
+export interface ProductDetails {
+  name: string;
+  temperatureZone: TemperatureZone;
+  hasExpiryDate: boolean;
+}
+
+export interface CreateProductRequest extends ProductDetails {
+  productCode: string;
+  skus: NewSkuRequest[];
+}
+
+/** 商品的一次新增或修改；`before` 在新增時為 `null`。 */
+export interface ProductRecordView {
+  type: 'PRODUCT_CREATED' | 'PRODUCT_UPDATED' | 'SKU_ADDED' | 'SKU_UPDATED';
+  at: string;
+  userId: string | null;
+  skuCode: string | null;
+  changes: Array<{ field: string; before: string | null; after: string }>;
+  reason: string | null;
 }
 
 /** 款之下的規格。刻意沒有溫層——那在款層級，重複一份會讓「同款兩種溫層」變成可表達的。 */
@@ -126,7 +158,7 @@ export interface StockBatchView {
   stockQuantId: string;
   /** ISO 日期（`2026-01-05`）。同效期時它決定 FEFO 的先後。 */
   inDate: string;
-  expiryDate: string;
+  expiryDate: string | null;
   onHandQuantity: number;
   reservedQuantity: number;
   availableToPromise: number;
@@ -172,7 +204,7 @@ export interface ConfirmStockReceiptRequest {
   sku: string;
   /** ISO 日期（`2026-01-05`）。 */
   inDate: string;
-  expiryDate: string;
+  expiryDate: string | null;
   quantity: number;
 }
 
@@ -224,7 +256,7 @@ export interface StockOperationView {
       locationId: string;
       skuCode: string;
       inDate: string;
-      expiryDate: string;
+      expiryDate: string | null;
       quantity: number;
     }>;
   }>;

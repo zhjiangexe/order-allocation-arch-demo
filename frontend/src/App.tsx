@@ -10,7 +10,7 @@ import { StockPage } from './pages/StockPage';
 import { DeadLettersPage } from './pages/DeadLettersPage';
 
 /**
- * 訂單、配貨佇列、庫存與主檔瀏覽；詳情僅追蹤目前選取的一筆訂單。
+ * 訂單、配貨佇列、庫存、商品與倉庫；詳情僅追蹤目前選取的一筆訂單。
  */
 export function App() {
   return <AuthGate><OwnerSessionProvider><Workspace /></OwnerSessionProvider></AuthGate>;

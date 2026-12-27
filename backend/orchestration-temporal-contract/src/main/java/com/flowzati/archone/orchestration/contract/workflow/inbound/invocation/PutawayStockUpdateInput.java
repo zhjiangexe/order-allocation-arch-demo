@@ -7,6 +7,7 @@ import java.util.UUID;
 /**
  * 已放進儲位、等待加進庫存的一批貨。
  *
+ * @param expiryDate 沒有效期的商品為 {@code null}
  * @param inboundOrderId 由哪張入庫單上架，供庫存異動紀錄使用
  * @param putAwayBy 上架的人；沒有登入功能的部署為 {@code null}
  */
@@ -31,7 +32,6 @@ public record PutawayStockUpdateInput(
             throw new IllegalArgumentException("SKU is required");
         }
         Objects.requireNonNull(inDate, "In-date is required");
-        Objects.requireNonNull(expiryDate, "Expiry date is required");
         if (quantity <= 0) {
             throw new IllegalArgumentException("Quantity must be positive");
         }

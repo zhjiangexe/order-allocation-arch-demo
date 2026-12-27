@@ -74,6 +74,7 @@ source allocation unit
   到 `ASSIGNED`。
 - `StockQuant.availableToPromise()` 是 `onHand - reserved`；過期庫存仍存在，但不得成為可配置 supply。
 - 可用 supply 依 owner、location、SKU 篩選，再依效期與入庫順序執行 FEFO；不得跨 Owner 或跨 warehouse 消耗。
+- 沒有效期的商品，效期為空，永遠不會過期；同一天入庫的視為同一批。是否有效期由商品設定，資料庫會擋下不符合的庫存。
 - Initial allocation 與 replenishment wake-up 使用相同 assignment semantics；喚醒只是重新競爭，不放寬規則。
 - 所有會同時碰多列 quant 的 writer 必須遵守一致 lock order，並以 optimistic-lock retry 處理短暫競爭。
 

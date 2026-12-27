@@ -58,7 +58,7 @@ describe('StockPage 的請求時機', () => {
         ownerId: OWNER.ownerId,
         productCode: 'P-TEA',
         name: '烏龍茶',
-        temperatureZone: 'AMBIENT',
+        temperatureZone: 'AMBIENT', hasExpiryDate: true,
       },
     ]);
     vi.spyOn(client, 'listSkus').mockResolvedValue([
@@ -158,7 +158,7 @@ describe('T6 補貨定位與重試', () => {
     vi.spyOn(client, 'listFacilities').mockResolvedValue([FACILITY]);
     vi.spyOn(client, 'listStockLocations').mockResolvedValue([LOCATION]);
     vi.spyOn(client, 'listProducts').mockResolvedValue([{
-      productId: 'p', ownerId: OWNER.ownerId, productCode: 'P-TEA', name: '茶', temperatureZone: 'AMBIENT',
+      productId: 'p', ownerId: OWNER.ownerId, productCode: 'P-TEA', name: '茶', temperatureZone: 'AMBIENT', hasExpiryDate: true,
     }]);
     vi.spyOn(client, 'listSkus').mockResolvedValue([{
       skuId: 's', ownerId: OWNER.ownerId, skuCode: 'SKU-TEA', productCode: 'P-TEA', specName: '茶', weightGram: 1,

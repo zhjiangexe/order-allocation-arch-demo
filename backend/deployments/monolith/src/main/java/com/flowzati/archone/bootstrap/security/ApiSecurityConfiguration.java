@@ -51,7 +51,10 @@ public class ApiSecurityConfiguration {
                                 "/orders",
                                 "/orders/*/cancellation-requests",
                                 "/inbound-orders",
-                                "/inbound-orders/*/cancellation")
+                                "/inbound-orders/*/cancellation",
+                                "/owners/*/products/**")
+                        .hasAnyRole(Role.WAREHOUSE_STAFF.name(), Role.OWNER_STAFF.name())
+                        .requestMatchers(HttpMethod.PUT, "/owners/*/products/**")
                         .hasAnyRole(Role.WAREHOUSE_STAFF.name(), Role.OWNER_STAFF.name())
                         .requestMatchers(HttpMethod.GET, "/demo/dead-letters/**")
                         .hasRole(Role.SYSTEM_SUPPORT.name())

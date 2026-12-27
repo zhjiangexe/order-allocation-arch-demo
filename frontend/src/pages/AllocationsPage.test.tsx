@@ -13,7 +13,7 @@ const order = samples.events.order;
 const catalog = new Catalog([{ owner: { ownerId: order.ownerId, code: 'O', name: '甲貨主' },
   facilities: [{ facilityId: order.facilityId, code: 'F', name: '北部倉' }], products: [],
   locations: [{ facilityId: order.facilityId, locationId: samples.events.stockOperation.operation.fromLocationId, code: 'L', name: '庫存' }],
-  skus: [{ skuId: 'sku', ownerId: order.ownerId, skuCode: order.lines[0]!.skuCode, productCode: 'P', productName: 'Product', specName: 'Spec', weightGram: 1 }],
+  skus: [{ skuId: 'sku', ownerId: order.ownerId, skuCode: order.lines[0]!.skuCode, productCode: 'P', productName: 'Product', hasExpiryDate: true, specName: 'Spec', weightGram: 1 }],
 }]);
 vi.mock('../hooks/useCatalog', () => ({ useCatalog: () => catalog }));
 const row = (): StockOperationView => {

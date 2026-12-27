@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { useOwnerSession } from '../owner/OwnerSession';
 import { Catalog, type CatalogEntry } from '../api/catalog';
@@ -22,11 +22,17 @@ export function useCatalogState() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  const [version, setVersion] = useState(0);
+  const loadedOwner = useRef(selectedOwner);
+  const reload = useCallback(() => setVersion(current => current + 1), []);
+
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
     setError(null);
-    setCatalog(new Catalog([]));
+    // 換貨主時清空；同一個貨主重新載入時保留原本的內容，畫面不閃動。
+    if (loadedOwner.current !== selectedOwner) setCatalog(new Catalog([]));
+    loadedOwner.current = selectedOwner;
 
     async function load() {
       const owners = selectedOwner ? [selectedOwner] : await listOwners();
@@ -42,7 +48,7 @@ export function useCatalogState() {
           const perProduct = await Promise.all(
             products.map(async (product) => {
               const skus = await listSkus(owner.ownerId, product.productCode);
-              return skus.map((sku) => ({ ...sku, productName: product.name }));
+              return skus.map((sku) => ({ ...sku, productName: product.name, hasExpiryDate: product.hasExpiryDate }));
             }),
           );
           return { owner, facilities, locations, products, skus: perProduct.flat() };
@@ -62,9 +68,9 @@ export function useCatalogState() {
     return () => {
       cancelled = true;
     };
-  }, [selectedOwner]);
+  }, [selectedOwner, version]);
 
-  return { catalog, loading, error };
+  return { catalog, loading, error, reload };
 }
 
 export function useCatalog(): Catalog {

@@ -30,7 +30,7 @@ public class PutawayEntity {
     @Column(name = "in_date", nullable = false)
     private LocalDate inDate;
 
-    @Column(name = "expiry_date", nullable = false)
+    @Column(name = "expiry_date")
     private LocalDate expiryDate;
 
     @Column(name = "quantity", nullable = false)

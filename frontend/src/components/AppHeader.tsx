@@ -25,7 +25,7 @@ export function AppHeader() {
           庫存
         </NavLink>
         <NavLink to="/catalog" className={linkClass}>
-          主檔瀏覽
+          商品與倉庫
         </NavLink>
         {viewDeadLetters ? <NavLink to="/dead-letters" className={linkClass}>
           DLT 訊息

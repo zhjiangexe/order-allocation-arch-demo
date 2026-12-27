@@ -171,6 +171,23 @@ class StockCorrectionApiIntegrationTest {
     }
 
     @Test
+    @DisplayName("沒有效期的商品可以更正儲位並併成一批，但沒有效期可以更正")
+    void correctsStockWithoutExpiryDate() {
+        jdbcTemplate.update("DELETE FROM stock_quants");
+        jdbcTemplate.update("UPDATE products SET has_expiry_date = FALSE");
+        save(stock, OrderFixtures.OWNER_ID, OrderFixtures.LOCATION_ID, null, 100);
+
+        assertThat(status(correctLocation(IdGenerator.nextId(), 40, SECOND_LOCATION_ID)))
+                .isEqualTo(200);
+        assertThat(status(correctLocation(IdGenerator.nextId(), 10, SECOND_LOCATION_ID)))
+                .isEqualTo(200);
+        assertThat(count("stock_quants")).isEqualTo(2);
+        assertThat(onHand(stock)).isEqualTo(50);
+        assertThat(status(correctExpiry(IdGenerator.nextId(), 10, EXPIRY))).isEqualTo(400);
+        assertConsistent();
+    }
+
+    @Test
     @DisplayName("更正儲位：只搬指定的數量，總數不變；那裡已有同一批貨就併在一起")
     void correctsLocation() {
         assertThat(status(correctLocation(IdGenerator.nextId(), 40, SECOND_LOCATION_ID)))

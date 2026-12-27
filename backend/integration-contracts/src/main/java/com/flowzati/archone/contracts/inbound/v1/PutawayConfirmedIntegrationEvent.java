@@ -23,7 +23,9 @@ public final class PutawayConfirmedIntegrationEvent extends IntegrationEvent {
     private final UUID locationId;
     private final String sku;
     private final LocalDate inDate;
+    /** 沒有效期的商品為 {@code null}。 */
     private final LocalDate expiryDate;
+
     private final int quantity;
     /** 沒有登入功能的部署為 {@code null}。 */
     private final UUID putAwayBy;
@@ -52,8 +54,8 @@ public final class PutawayConfirmedIntegrationEvent extends IntegrationEvent {
         if (sku == null || sku.isBlank()) {
             throw new IllegalArgumentException("SKU is required");
         }
-        if (inDate == null || expiryDate == null) {
-            throw new IllegalArgumentException("In-date and expiry date are required");
+        if (inDate == null) {
+            throw new IllegalArgumentException("In-date is required");
         }
         if (quantity <= 0) {
             throw new IllegalArgumentException("Putaway quantity must be positive");
