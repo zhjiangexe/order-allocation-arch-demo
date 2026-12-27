@@ -12,6 +12,7 @@ import com.flowzati.archone.testsupport.SitDatabase;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -105,6 +106,16 @@ class LoginIntegrationTest {
     }
 
     @Test
+    @DisplayName("用編號查姓名只回傳編號與姓名，查不到的不回傳")
+    void returnsUserNames() {
+        ResponseEntity<String> response = get(
+                "/user-names?userId=" + USER_ID + "&userId=" + new UUID(0, 99), accessToken(login(USERNAME, PASSWORD)));
+
+        assertThat(jsonMapper.readValue(response.getBody(), List.class))
+                .containsExactly(Map.of("userId", USER_ID.toString(), "displayName", "倉庫人員"));
+    }
+
+    @Test
     @DisplayName("密碼只存雜湊值")
     void storesOnlyPasswordHash() {
         assertThat(jdbcTemplate.queryForObject("SELECT password_hash FROM users", String.class))
@@ -139,6 +150,7 @@ class LoginIntegrationTest {
     @ValueSource(
             strings = {
                 "/auth/me",
+                "/user-names",
                 "/orders",
                 "/stock-operations",
                 "/owners",

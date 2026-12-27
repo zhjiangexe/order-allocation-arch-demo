@@ -7,6 +7,7 @@ description = 'identity bounded context'
 dependencies {
     api project(':archone-framework:foundation')
     api libs.spring.boot.starter.data.jpa
+    api libs.spring.boot.starter.webmvc
 
     testImplementation project(':archone-framework:architecture-rules')
     testImplementation libs.archunit.junit5

@@ -61,6 +61,7 @@ public class ApiSecurityConfiguration {
                         .requestMatchers(
                                 HttpMethod.GET,
                                 "/auth/me",
+                                "/user-names",
                                 "/orders/**",
                                 "/inbound-orders/**",
                                 "/demo/orders/*/fulfillment",
