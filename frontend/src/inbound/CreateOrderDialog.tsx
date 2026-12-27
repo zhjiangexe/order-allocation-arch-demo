@@ -79,7 +79,7 @@ export function CreateOrderDialog({ owners, draft, onCreated, onClose }: {
       <legend>商品與預告件數</legend>
       <div className={styles.rowActions}>
         <input type="search" aria-label="找商品" placeholder="輸入品名、規格或編碼" value={keyword} onChange={event => setKeyword(event.target.value)} />
-        <span>找不到商品？<Link to="/catalog" state={{ selectedOwnerId: ownerId }}>先去新增商品</Link></span>
+        <span>找不到商品？<Link to="/products" state={{ selectedOwnerId: ownerId }}>先去新增商品</Link></span>
       </div>
       {error ? <p role="alert">商品載入失敗：{error}</p> : loading ? <p role="status">載入商品中…</p>
         : <ul className={styles.skuList}>{visible.map(sku => <li key={sku.skuCode}><label>

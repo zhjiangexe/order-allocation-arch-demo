@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as client from '../api/client';
 import * as inbound from '../api/inbound';
 import { AsWarehouseStaff } from '../test/asWarehouseStaff';
-import { CatalogPage } from './CatalogPage';
+import { ProductsPage } from './ProductsPage';
 
 const OWNER_A = {
   ownerId: '00000000-0000-0000-0000-000000000001',
@@ -20,7 +20,7 @@ const OWNER_B = {
 };
 const FACILITY_ID = '00000000-0000-0000-0000-000000000011';
 
-describe('CatalogPage', () => {
+describe('ProductsPage', () => {
   beforeEach(() => {
     Object.defineProperty(HTMLDialogElement.prototype, 'showModal', { configurable: true, value: function (this: HTMLDialogElement) { this.setAttribute('open', ''); } });
     Object.defineProperty(HTMLDialogElement.prototype, 'close', { configurable: true, value: function (this: HTMLDialogElement) { this.removeAttribute('open'); } });
@@ -63,28 +63,26 @@ describe('CatalogPage', () => {
     vi.restoreAllMocks();
   });
 
-  it('依貨主顯示其倉庫、儲位、商品與 SKU；沒有維護權限時不顯示新增與修改', async () => {
-    render(<CatalogPage />);
+  it('顯示目前貨主的商品與 SKU；沒有維護權限時不顯示新增與修改', async () => {
+    render(<ProductsPage />);
 
-    expect(await screen.findByRole('heading', { name: '甲貨主' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: '甲貨主的商品' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '新增商品' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /修改/ })).not.toBeInTheDocument();
     expect(screen.getByText('要填效期')).toBeInTheDocument();
-    expect(screen.getByText('北部倉')).toBeInTheDocument();
-    expect(screen.getByText('WH-NORTH/STOCK')).toBeInTheDocument();
     expect(screen.getByText('烏龍茶')).toBeInTheDocument();
     expect(screen.getByText('TEA-500')).toBeInTheDocument();
   });
 
   it('切換貨主後不混入另一貨主的同層主檔', async () => {
-    const view = (owner: typeof OWNER_A) => <OwnerSessionContext.Provider value={{ owners: [OWNER_A, OWNER_B], owner, loading: false, error: null, retry: () => {} }}><CatalogPage /></OwnerSessionContext.Provider>;
+    const view = (owner: typeof OWNER_A) => <OwnerSessionContext.Provider value={{ owners: [OWNER_A, OWNER_B], owner, loading: false, error: null, retry: () => {} }}><ProductsPage /></OwnerSessionContext.Provider>;
     const { rerender } = render(view(OWNER_A));
-    await screen.findByRole('heading', { name: '甲貨主' });
+    await screen.findByRole('heading', { name: '甲貨主的商品' });
     rerender(view(OWNER_B));
-    await screen.findByRole('heading', { name: '乙貨主' });
+    await screen.findByRole('heading', { name: '乙貨主的商品' });
     expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
 
-    expect(screen.getByRole('heading', { name: '乙貨主' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: '乙貨主的商品' })).toBeInTheDocument();
     expect(screen.getByText('麥茶')).toBeInTheDocument();
     expect(screen.getByText('BARLEY-600')).toBeInTheDocument();
     expect(screen.queryByText('烏龍茶')).not.toBeInTheDocument();
@@ -92,7 +90,7 @@ describe('CatalogPage', () => {
   });
 
   it('可以用 SKU 規格篩選，並只留下命中的 SKU', async () => {
-    render(<CatalogPage />);
+    render(<ProductsPage />);
     const user = userEvent.setup();
     await screen.findByText('TEA-500');
 
@@ -107,7 +105,7 @@ describe('CatalogPage', () => {
     const create = vi.spyOn(client, 'createProduct').mockResolvedValue({
       productId: 'p', ownerId: OWNER_A.ownerId, productCode: 'P-CUP', name: '馬克杯', temperatureZone: 'AMBIENT', hasExpiryDate: false,
     });
-    render(<CatalogPage />, { wrapper: AsWarehouseStaff });
+    render(<ProductsPage />, { wrapper: AsWarehouseStaff });
     const user = userEvent.setup();
     await screen.findByText('TEA-500');
     const loads = vi.mocked(client.listProducts).mock.calls.length;
@@ -137,7 +135,7 @@ describe('CatalogPage', () => {
   it('修改必須填原因；被擋下時以中文說明並保留輸入', async () => {
     const update = vi.spyOn(client, 'updateProduct')
       .mockRejectedValue(new client.ApiError(422, '{"code":"CATALOG_EXPIRY_SETTING_IN_USE"}'));
-    render(<CatalogPage />, { wrapper: AsWarehouseStaff });
+    render(<ProductsPage />, { wrapper: AsWarehouseStaff });
     const user = userEvent.setup();
     await screen.findByText('TEA-500');
 
@@ -158,7 +156,7 @@ describe('CatalogPage', () => {
       type: 'SKU_UPDATED', at: '2026-12-27T02:00:00Z', userId: 'user', skuCode: 'TEA-500', reason: '重新秤重',
       changes: [{ field: 'WEIGHT_GRAM', before: '3120', after: '3150' }],
     }]);
-    render(<CatalogPage />, { wrapper: AsWarehouseStaff });
+    render(<ProductsPage />, { wrapper: AsWarehouseStaff });
     const user = userEvent.setup();
     await screen.findByText('TEA-500');
 

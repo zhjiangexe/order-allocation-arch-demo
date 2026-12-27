@@ -19,6 +19,9 @@ export function usePermissions() {
     handleInbound: role === 'WAREHOUSE_STAFF',
     createInboundOrder: role === 'WAREHOUSE_STAFF' || role === 'OWNER_STAFF',
     maintainProducts: role === 'WAREHOUSE_STAFF' || role === 'OWNER_STAFF',
+    /** 倉庫、儲位與貨主。 */
+    maintainWarehouseSetup: role === 'WAREHOUSE_STAFF',
+    viewWarehouseSetup: role === 'WAREHOUSE_STAFF' || role === 'SYSTEM_SUPPORT',
     viewDeadLetters: role === 'SYSTEM_SUPPORT',
   };
 }

@@ -47,6 +47,24 @@ export interface StockLocationView {
   name: string;
 }
 
+export interface CodeAndName {
+  code: string;
+  name: string;
+}
+
+export interface OwnerDetails extends CodeAndName {
+  facilityIds: string[];
+}
+
+/** 倉庫、儲位或貨主的一筆新增或修改紀錄；新增時 `before` 是 `null`。 */
+export interface SetupRecordView<T extends CodeAndName = CodeAndName> {
+  at: string;
+  userId: string | null;
+  before: T | null;
+  after: T;
+  reason: string | null;
+}
+
 /** 商品的「款」。溫層與是否有效期屬這一層——同一款的所有規格必然相同。 */
 export interface ProductView {
   productId: string;

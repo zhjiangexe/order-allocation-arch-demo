@@ -1,43 +1,57 @@
-import { Navigate, Route, Routes, useLocation } from 'react-router';
+import { Fragment } from 'react';
+import { Navigate, Outlet, Route, Routes } from 'react-router';
 
 import { AuthGate, usePermissions } from './auth/AuthGate';
 import { OwnerSessionProvider, useOwnerSession } from './owner/OwnerSession';
 import { AppHeader } from './components/AppHeader';
 import { AllocationsPage } from './pages/AllocationsPage';
-import { CatalogPage } from './pages/CatalogPage';
 import { InboundOrderPage } from './pages/InboundOrderPage';
 import { InboundPage } from './pages/InboundPage';
 import { OrdersPage } from './pages/OrdersPage';
+import { OwnersPage } from './pages/OwnersPage';
+import { ProductsPage } from './pages/ProductsPage';
 import { StockPage } from './pages/StockPage';
+import { WarehousePage } from './pages/WarehousePage';
+import { WarehousesPage } from './pages/WarehousesPage';
 import { DeadLettersPage } from './pages/DeadLettersPage';
 
-/**
- * 入庫、訂單、配貨佇列、庫存、商品與倉庫；訂單詳情僅追蹤目前選取的一筆訂單。
- */
 export function App() {
   return <AuthGate><OwnerSessionProvider><Workspace /></OwnerSessionProvider></AuthGate>;
 }
 
 function Workspace() {
-  const session = useOwnerSession()!;
-  const location = useLocation();
-  const { viewDeadLetters } = usePermissions();
+  const { viewDeadLetters, viewWarehouseSetup } = usePermissions();
   return (
     <>
       <AppHeader />
-      <main key={session.owner?.ownerId ?? 'no-owner'}>
-        {viewDeadLetters && location.pathname === '/dead-letters' ? <DeadLettersPage /> : session.loading ? <p>載入貨主中…</p> : session.error ? <p role="alert">貨主載入失敗：{session.error} <button onClick={session.retry}>重試</button></p>
-          : !session.owner ? <p>目前沒有可用的貨主。</p> : <Routes>
-          <Route path="/" element={<Navigate to="/orders" replace />} />
-          <Route path="/inbound" element={<InboundPage />} />
-          <Route path="/inbound/:inboundOrderId" element={<InboundOrderPage />} />
-          <Route path="/orders" element={<OrdersPage />} />
-          <Route path="/allocations" element={<AllocationsPage />} />
-          <Route path="/stock" element={<StockPage />} />
-          <Route path="/catalog" element={<CatalogPage />} />
-          <Route path="*" element={<Navigate to="/orders" replace />} />
-        </Routes>}
+      <main>
+        <Routes>
+          {viewDeadLetters ? <Route path="/dead-letters" element={<DeadLettersPage />} /> : null}
+          {viewWarehouseSetup ? <>
+            <Route path="/warehouses" element={<WarehousesPage />} />
+            <Route path="/warehouses/:facilityId" element={<WarehousePage />} />
+            <Route path="/owners" element={<OwnersPage />} />
+          </> : null}
+          <Route element={<OwnerScope />}>
+            <Route path="/inbound" element={<InboundPage />} />
+            <Route path="/inbound/:inboundOrderId" element={<InboundOrderPage />} />
+            <Route path="/orders" element={<OrdersPage />} />
+            <Route path="/allocations" element={<AllocationsPage />} />
+            <Route path="/stock" element={<StockPage />} />
+            <Route path="/products" element={<ProductsPage />} />
+            <Route path="*" element={<Navigate to="/orders" replace />} />
+          </Route>
+        </Routes>
       </main>
     </>
   );
+}
+
+/** 這些頁面要有貨主才能使用；換貨主時重新建立，不留下前一個貨主的內容。 */
+function OwnerScope() {
+  const session = useOwnerSession()!;
+  if (session.loading) return <p>載入貨主中…</p>;
+  if (session.error) return <p role="alert">貨主載入失敗：{session.error} <button onClick={session.retry}>重試</button></p>;
+  if (!session.owner) return <p>目前沒有可用的貨主。</p>;
+  return <Fragment key={session.owner.ownerId}><Outlet /></Fragment>;
 }

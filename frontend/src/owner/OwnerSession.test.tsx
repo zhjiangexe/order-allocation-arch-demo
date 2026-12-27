@@ -9,6 +9,7 @@ import { App } from '../App';
 import type { OrderView } from '../api/types';
 import * as client from '../api/client';
 import * as deadLetters from '../api/deadLetters';
+import * as warehouseSetup from '../api/warehouseSetup';
 import * as authSession from '../auth/session';
 import samples from '../test/fixtures/fulfillment.json';
 import { selectOption } from '../test/selectOption';
@@ -132,4 +133,22 @@ it('沒有 DLT 權限時直接輸入網址會回到訂單頁，不呼叫 API', a
   await screen.findByRole('button', { name: '新建訂單' });
   expect(router.state.location.pathname).toBe('/orders');
   expect(list).not.toHaveBeenCalled();
+});
+it('沒有任何貨主時，倉庫人員仍能打開倉庫與貨主頁建立資料；貨主人員看不到這兩頁', async () => {
+  vi.mocked(client.listOwners).mockResolvedValue([]);
+  vi.spyOn(warehouseSetup, 'listAllFacilities').mockResolvedValue([]);
+  const user = userEvent.setup();
+  const { unmount } = mount('/warehouses');
+  expect(await screen.findByRole('button', { name: '新增倉庫' })).toBeInTheDocument();
+  expect(screen.queryByRole('combobox', { name: '目前貨主' })).not.toBeInTheDocument();
+  await user.click(screen.getByRole('link', { name: '貨主' }));
+  expect(await screen.findByRole('button', { name: '新增貨主' })).toBeInTheDocument();
+  unmount();
+
+  vi.mocked(authSession.getCurrentUser).mockResolvedValue({ userId: 'owner', displayName: '貨主人員', role: 'OWNER_STAFF' });
+  vi.mocked(client.listOwners).mockResolvedValue([ownerA]);
+  const { router } = mount('/warehouses');
+  expect(await screen.findByRole('link', { name: '商品' })).toBeInTheDocument();
+  expect(screen.queryByRole('link', { name: '倉庫與儲位' })).not.toBeInTheDocument();
+  await waitFor(() => expect(router.state.location.pathname).toBe('/orders'));
 });

@@ -11,12 +11,12 @@ import styles from './AppHeader.module.css';
 export function AppHeader() {
   const session = useOwnerSession();
   const user = useCurrentUser();
-  const { viewDeadLetters } = usePermissions();
+  const { viewDeadLetters, viewWarehouseSetup } = usePermissions();
   const location = useLocation();
   const navigate = useNavigate();
   const needsAttention = useInboundCounts()?.needsAttention ?? 0;
-  // 這兩頁不只看一個貨主，選了也沒有作用。
-  const showsOwner = location.pathname !== '/dead-letters' && !location.pathname.startsWith('/inbound');
+  // 這些頁面不只看一個貨主，選了也沒有作用。
+  const showsOwner = !['/dead-letters', '/inbound', '/warehouses', '/owners'].some(path => location.pathname.startsWith(path));
   useEffect(() => { void refreshInboundCounts(); }, [location.pathname]);
   return (
     <header className={styles.header}>
@@ -34,9 +34,17 @@ export function AppHeader() {
         <NavLink to="/stock" className={linkClass}>
           庫存
         </NavLink>
-        <NavLink to="/catalog" className={linkClass}>
-          商品與倉庫
+        <NavLink to="/products" className={linkClass}>
+          商品
         </NavLink>
+        {viewWarehouseSetup ? <>
+          <NavLink to="/warehouses" className={linkClass}>
+            倉庫與儲位
+          </NavLink>
+          <NavLink to="/owners" className={linkClass}>
+            貨主
+          </NavLink>
+        </> : null}
         {viewDeadLetters ? <NavLink to="/dead-letters" className={linkClass}>
           DLT 訊息
         </NavLink> : null}
