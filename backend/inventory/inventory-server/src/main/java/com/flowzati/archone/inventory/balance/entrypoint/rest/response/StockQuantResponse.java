@@ -9,7 +9,7 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 
 /**
- * 某貨主在某倉手上的全部批，依 SKU 分組。
+ * 某貨主在一個儲位或整個倉庫的全部批，依 SKU 分組。
  *
  * <p>回的是批的清單而不是加總：一個規格分成幾批、每批的效期與過期與否，正是庫存頁展開之後
  * 要回答的問題。摺成加總之後，「有 100 件但一件都出不了」與「什麼都沒有」在畫面上長得一模
@@ -53,10 +53,11 @@ public record StockQuantResponse(List<SkuStockResponse> skus) {
      * 人合起來就知道是「過期了」「還是被預留光了」，不需要第三個欄位轉述。
      *
      * <p><b>沒有 {@code facilityId}。</b>整份回應已經鎖在一個倉裡，每一批再帶一次只是把查詢參數
-     * 抄回來。改動前它是必要的——那時一次回答跨所有倉。
+     * 抄回來。{@code locationId} 則是必要的：查整個倉庫時，要靠它知道貨在哪個儲位。
      */
     public record StockBatchResponse(
             UUID stockQuantId,
+            UUID locationId,
             LocalDate inDate,
             LocalDate expiryDate,
             int onHandQuantity,
@@ -67,6 +68,7 @@ public record StockQuantResponse(List<SkuStockResponse> skus) {
         static StockBatchResponse from(StockQuantView batch, LocalDate today) {
             return new StockBatchResponse(
                     batch.stockQuantId(),
+                    batch.locationId(),
                     batch.inDate(),
                     batch.expiryDate(),
                     batch.onHandQuantity(),

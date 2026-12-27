@@ -33,8 +33,15 @@ class StockQuantViewStoreAdapterTest {
         String selectedColumns =
                 jdbcTemplate.sql().substring(0, jdbcTemplate.sql().indexOf("FROM"));
         assertThat(selectedColumns)
-                .contains("id", "sku_code", "in_date", "expiry_date", "on_hand_quantity", "reserved_quantity")
-                .doesNotContain("owner_id", "location_id", "version");
+                .contains(
+                        "id",
+                        "location_id",
+                        "sku_code",
+                        "in_date",
+                        "expiry_date",
+                        "on_hand_quantity",
+                        "reserved_quantity")
+                .doesNotContain("owner_id", "version");
     }
 
     private static final class CountingJdbcTemplate extends JdbcTemplate {

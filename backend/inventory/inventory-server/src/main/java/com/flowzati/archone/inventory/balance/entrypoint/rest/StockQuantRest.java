@@ -3,6 +3,7 @@ package com.flowzati.archone.inventory.balance.entrypoint.rest;
 import com.flowzati.archone.foundation.access.CurrentUserAccess;
 import com.flowzati.archone.foundation.time.BusinessClock;
 import com.flowzati.archone.inventory.balance.application.usecase.GetStockQuantUsecase;
+import com.flowzati.archone.inventory.balance.application.usecase.ListFacilityStockUsecase;
 import com.flowzati.archone.inventory.balance.entrypoint.rest.response.StockQuantResponse;
 import java.util.UUID;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -20,12 +21,17 @@ import org.springframework.web.bind.annotation.RestController;
 public class StockQuantRest {
 
     private final GetStockQuantUsecase getStockQuantUsecase;
+    private final ListFacilityStockUsecase listFacilityStockUsecase;
     private final BusinessClock appClock;
     private final CurrentUserAccess currentUserAccess;
 
     public StockQuantRest(
-            GetStockQuantUsecase getStockQuantUsecase, BusinessClock appClock, CurrentUserAccess currentUserAccess) {
+            GetStockQuantUsecase getStockQuantUsecase,
+            ListFacilityStockUsecase listFacilityStockUsecase,
+            BusinessClock appClock,
+            CurrentUserAccess currentUserAccess) {
         this.getStockQuantUsecase = getStockQuantUsecase;
+        this.listFacilityStockUsecase = listFacilityStockUsecase;
         this.appClock = appClock;
         this.currentUserAccess = currentUserAccess;
     }
@@ -40,11 +46,19 @@ public class StockQuantRest {
      * <p><b>一批都沒有時回 200 與空清單，不是 404。</b>「這個倉什麼都沒放」是正常答案，不是
      * 問了不存在的東西——而那正是新倉上線時的狀態，也正是最需要打開它的時候。
      */
-    @GetMapping
+    @GetMapping(params = "!facilityId")
     public StockQuantResponse getStockInLocation(
             @RequestParam(name = "ownerId") UUID ownerId, @RequestParam(name = "locationId") UUID locationId) {
         currentUserAccess.accessibleOwners().requireAccess(ownerId);
         return StockQuantResponse.from(
                 getStockQuantUsecase.getBatchesInLocation(ownerId, locationId), appClock.today());
+    }
+
+    /** 這個貨主在一個倉庫所有儲位的批；每一批都帶有自己的儲位。 */
+    @GetMapping(params = "facilityId")
+    public StockQuantResponse getStockInFacility(
+            @RequestParam(name = "ownerId") UUID ownerId, @RequestParam(name = "facilityId") UUID facilityId) {
+        currentUserAccess.accessibleOwners().requireAccess(ownerId);
+        return StockQuantResponse.from(listFacilityStockUsecase.list(ownerId, facilityId), appClock.today());
     }
 }

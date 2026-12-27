@@ -214,6 +214,9 @@ class StockQuantPersistenceIntegrationTest {
         assertThat(stockQuantViewStore.findBatchesInLocation(OrderFixtures.OWNER_ID, OrderFixtures.LOCATION_ID))
                 .extracting(StockQuantView::stockQuantId)
                 .containsExactly(here);
+        assertThat(stockQuantViewStore.findBatchesInFacility(OrderFixtures.OWNER_ID, OrderFixtures.FACILITY_ID))
+                .extracting(StockQuantView::stockQuantId, StockQuantView::locationId)
+                .containsExactly(org.assertj.core.groups.Tuple.tuple(here, OrderFixtures.LOCATION_ID));
     }
 
     @Test

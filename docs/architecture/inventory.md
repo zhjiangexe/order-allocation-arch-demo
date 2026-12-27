@@ -118,6 +118,7 @@ CONFIRMED --complete assignment--> ASSIGNED --warehouse handover--> DONE
 
 | API | 用途 | 權限 |
 | --- | --- | --- |
+| `GET /stock-quants?ownerId=&facilityId=` | 某貨主在一座倉庫所有儲位的庫存；改用 `locationId` 時只查一個儲位 | 所有登入的人；貨主人員只看得到自己的貨主 |
 | `POST /stock-quants/{id}/quantity-correction` | 更正數量 | 倉庫人員 |
 | `POST /stock-quants/{id}/location-correction` | 更正儲位 | 倉庫人員 |
 | `POST /stock-quants/{id}/expiry-correction` | 更正效期 | 倉庫人員 |

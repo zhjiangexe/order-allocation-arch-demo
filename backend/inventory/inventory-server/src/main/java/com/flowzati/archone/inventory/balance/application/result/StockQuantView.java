@@ -10,6 +10,7 @@ import java.util.UUID;
  */
 public record StockQuantView(
         UUID stockQuantId,
+        UUID locationId,
         String skuCode,
         LocalDate inDate,
         LocalDate expiryDate,
@@ -19,6 +20,9 @@ public record StockQuantView(
     public StockQuantView {
         if (stockQuantId == null) {
             throw new IllegalArgumentException("Stock quant ID is required");
+        }
+        if (locationId == null) {
+            throw new IllegalArgumentException("Location ID is required");
         }
         if (skuCode == null || skuCode.isBlank()) {
             throw new IllegalArgumentException("SKU code is required");

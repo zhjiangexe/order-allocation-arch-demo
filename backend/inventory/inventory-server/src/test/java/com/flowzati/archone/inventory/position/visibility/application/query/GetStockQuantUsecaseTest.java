@@ -38,6 +38,12 @@ class GetStockQuantUsecaseTest {
 
     private static StockQuantView view() {
         return new StockQuantView(
-                new UUID(0, 3), "SKU-1", LocalDate.parse("2026-08-01"), LocalDate.parse("2026-12-31"), 10, 2);
+                new UUID(0, 3),
+                LOCATION_ID,
+                "SKU-1",
+                LocalDate.parse("2026-08-01"),
+                LocalDate.parse("2026-12-31"),
+                10,
+                2);
     }
 }

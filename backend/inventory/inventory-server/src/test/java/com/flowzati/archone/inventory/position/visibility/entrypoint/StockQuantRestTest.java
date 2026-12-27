@@ -9,6 +9,7 @@ import com.flowzati.archone.foundation.access.CurrentUserAccess;
 import com.flowzati.archone.foundation.time.BusinessClock;
 import com.flowzati.archone.inventory.balance.application.result.StockQuantView;
 import com.flowzati.archone.inventory.balance.application.usecase.GetStockQuantUsecase;
+import com.flowzati.archone.inventory.balance.application.usecase.ListFacilityStockUsecase;
 import com.flowzati.archone.inventory.balance.domain.aggregate.StockQuant;
 import com.flowzati.archone.inventory.balance.entrypoint.rest.StockQuantRest;
 import com.flowzati.archone.inventory.position.onhand.testsupport.StockFixtures;
@@ -67,6 +68,9 @@ class StockQuantRestTest {
 
     @MockitoBean
     private GetStockQuantUsecase getStockQuantUsecase;
+
+    @MockitoBean
+    private ListFacilityStockUsecase listFacilityStockUsecase;
 
     @MockitoBean
     private CurrentUserAccess currentUserAccess;
@@ -206,6 +210,20 @@ class StockQuantRestTest {
                 .hasStatus(400);
     }
 
+    @Test
+    @DisplayName("只帶 facilityId 時應回整個倉庫的批，每一批帶有自己的儲位")
+    void shouldReportEveryLocationInTheFacility() {
+        when(listFacilityStockUsecase.list(StockFixtures.OWNER_ID, StockFixtures.FACILITY_ID))
+                .thenReturn(List.of(viewOf(StockFixtures.unexpiredBatch("SKU-1", 10, 0))));
+
+        assertThat(mvc.get()
+                        .uri("/stock-quants?ownerId=" + StockFixtures.OWNER_ID + "&facilityId="
+                                + StockFixtures.FACILITY_ID))
+                .bodyJson()
+                .extractingPath("$.skus[0].batches[0].locationId")
+                .isEqualTo(StockFixtures.LOCATION_ID.toString());
+    }
+
     private void givenWarehouseHolds(Map<String, List<StockQuant>> batchesBySku) {
         when(getStockQuantUsecase.getBatchesInLocation(StockFixtures.OWNER_ID, StockFixtures.LOCATION_ID))
                 .thenReturn(batchesBySku.values().stream()
@@ -217,6 +235,7 @@ class StockQuantRestTest {
     private static StockQuantView viewOf(StockQuant batch) {
         return new StockQuantView(
                 batch.getId(),
+                batch.getLocationId(),
                 batch.getSkuCode(),
                 batch.getInDate(),
                 batch.getExpiryDate(),

@@ -9,4 +9,7 @@ public interface StockQuantViewStore {
 
     /** Returns an immutable list ordered by SKU, expiry date, in-date and stock-quant identity. */
     List<StockQuantView> findBatchesInLocation(UUID ownerId, UUID locationId);
+
+    /** 這個倉庫所有儲位上的批，排序與單一儲位相同。 */
+    List<StockQuantView> findBatchesInFacility(UUID ownerId, UUID facilityId);
 }
