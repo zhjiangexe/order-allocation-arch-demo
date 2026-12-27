@@ -32,15 +32,23 @@ class LogisticsDataContextBoundaryTest {
             List.of("import com.flowzati.archone.ordering", "import com.flowzati.archone.inventory");
 
     /**
-     * 只有商品與規格可以新增和修改，因為它們已有權限檢查與異動紀錄。貨主與倉庫由 seed 建立，
-     * 開放維護時必須同樣具備這兩項，再加進下面的允許清單。
+     * 可以新增和修改的主檔：商品、規格、貨主與倉庫，每一項都有權限檢查與異動紀錄。新增其他寫入時
+     * 必須同樣具備這兩項，再加進下面的允許清單。
      *
      * <p>repository 的 {@code save} 不在此列——seed 需要它，而它不是對外表面。
      */
     private static final List<String> ALLOWED_WRITE_USECASES = List.of(
-            "CreateProductUsecase.java", "UpdateProductUsecase.java", "AddSkuUsecase.java", "UpdateSkuUsecase.java");
+            "CreateProductUsecase.java",
+            "UpdateProductUsecase.java",
+            "AddSkuUsecase.java",
+            "UpdateSkuUsecase.java",
+            "CreateOwnerUsecase.java",
+            "UpdateOwnerUsecase.java",
+            "CreateFacilityUsecase.java",
+            "UpdateFacilityUsecase.java");
 
-    private static final String ALLOWED_WRITE_REST = "ProductMaintenanceRest.java";
+    private static final List<String> ALLOWED_WRITE_RESTS =
+            List.of("ProductMaintenanceRest.java", "OwnerMaintenanceRest.java", "FacilityMaintenanceRest.java");
 
     private static final List<String> READ_VERBS = List.of("Get", "List");
 
@@ -66,8 +74,8 @@ class LogisticsDataContextBoundaryTest {
     }
 
     @Test
-    @DisplayName("寫入型的 usecase 只能維護商品與規格")
-    void onlyMaintainsProducts() {
+    @DisplayName("寫入型的 usecase 只能維護商品、規格、貨主與倉庫")
+    void onlyMaintainsRecordedMasterData() {
         List<String> writeUsecases = javaSources()
                 .filter(path -> path.toString().contains("/application/usecase/"))
                 .map(path -> path.getFileName().toString())
@@ -78,11 +86,11 @@ class LogisticsDataContextBoundaryTest {
     }
 
     @Test
-    @DisplayName("REST 的寫入型 mapping 只能放在商品維護的入口")
-    void onlyExposesProductWriteEndpoints() {
+    @DisplayName("REST 的寫入型 mapping 只能放在有紀錄的維護入口")
+    void onlyExposesRecordedWriteEndpoints() {
         List<String> violations = javaSources()
                 .filter(path -> path.toString().contains("/entrypoint/rest/"))
-                .filter(path -> !path.getFileName().toString().equals(ALLOWED_WRITE_REST))
+                .filter(path -> !ALLOWED_WRITE_RESTS.contains(path.getFileName().toString()))
                 .flatMap(source -> WRITE_MAPPINGS.stream()
                         .filter(mapping -> readSource(source).contains(mapping))
                         .map(mapping -> "%s → %s".formatted(source, mapping)))

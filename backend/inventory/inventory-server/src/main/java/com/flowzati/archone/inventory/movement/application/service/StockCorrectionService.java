@@ -15,6 +15,7 @@ import com.flowzati.archone.inventory.balance.domain.enums.StockRecordType;
 import com.flowzati.archone.inventory.balance.domain.valueobject.StockIncrease;
 import com.flowzati.archone.inventory.balance.domain.valueobject.StockRecord;
 import com.flowzati.archone.inventory.balance.domain.valueobject.StockRecordChange;
+import com.flowzati.archone.inventory.location.application.enums.StockLocationErrorCode;
 import com.flowzati.archone.inventory.location.application.store.StockLocationStore;
 import com.flowzati.archone.inventory.location.domain.entity.StockLocation;
 import com.flowzati.archone.inventory.location.domain.enums.LocationUsageType;
@@ -154,7 +155,7 @@ public class StockCorrectionService {
                 .findById(locationId)
                 .filter(location -> location.getUsage() == LocationUsageType.INTERNAL)
                 .orElseThrow(() -> new NotFoundException(
-                        StockMovementErrorCode.STOCK_LOCATION_NOT_FOUND, "Stock location not found: " + locationId));
+                        StockLocationErrorCode.STOCK_LOCATION_NOT_FOUND, "Stock location not found: " + locationId));
     }
 
     /** 換儲位是一段直接的搬運；同一儲位改效期沒有起訖可寫，因此先移出、再以正確效期移入。 */
@@ -262,7 +263,7 @@ public class StockCorrectionService {
 
     private UUID adjustmentLocationId() {
         return stockLocationStore
-                .findInventoryAdjustment()
+                .findVirtual(LocationUsageType.INVENTORY)
                 .map(StockLocation::getId)
                 .orElseThrow(() -> new IllegalStateException("The inventory adjustment location is not configured"));
     }

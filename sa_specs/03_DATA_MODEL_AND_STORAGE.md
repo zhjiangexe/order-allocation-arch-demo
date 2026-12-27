@@ -129,9 +129,11 @@ erDiagram
 
 | 資料群 | 資料維護責任 | 跨系統來源 |
 | --- | --- | --- |
-| owners、products、skus、facilities、owner_facilities | Logistics Data 主檔；products、skus 可由 API 新增與修改，其餘由 seed／fixture 初始化 | 貨主與商品識別資料，不包含本次未實作的 ERP 同步 |
+| owners、products、skus、facilities、owner_facilities | Logistics Data 主檔，可由 API 新增與修改；倉庫要先有儲位才能寫入 owner_facilities | 貨主與商品識別資料，不包含本次未實作的 ERP 同步 |
 | product_records、product_record_changes | Logistics Data 商品異動紀錄，只能新增 | 由倉庫人員或貨主人員提出 |
-| stock_locations、stock_operation_types | Inventory 庫位與作業配置 | facility 身分引用主檔 |
+| facility_records、owner_records | Logistics Data 倉庫與貨主的異動紀錄，只能新增 | 由倉庫人員提出 |
+| stock_locations、stock_operation_types | Inventory 庫位與作業配置；倉庫的第一個庫位建立時，同時建立收貨與出貨的作業類型 | facility 身分引用主檔 |
+| stock_location_records | Inventory 庫位的異動紀錄，只能新增 | 由倉庫人員提出 |
 | orders、order_lines | Ordering | externalOrderNo、shipTo、promisedDeliveryDate、dispatchBy、releasePriority、placedAt 由上游提供；receivedAt 由系統產生 |
 | stock_quants、stock_operations、stock_moves、stock_move_lines | Inventory | 訂單需求由 `stock_order_movement_sources` view 讀取；收貨由 receipt command 提供 |
 | owner_allocation_policies | Inventory 配貨設定 | 缺省使用 `DISPATCH_DATE_FIRST` |

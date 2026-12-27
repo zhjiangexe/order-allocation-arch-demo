@@ -4,8 +4,6 @@ import java.util.UUID;
 
 /**
  * 貨主：委託本倉儲存與出貨的一方。倉庫不擁有貨，貨屬於委託方。
- *
- * <p>本 change 沒有行為方法——主檔由 seed 建立，不提供寫入介面。
  */
 public class Owner {
 

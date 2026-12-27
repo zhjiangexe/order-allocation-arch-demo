@@ -77,11 +77,11 @@ class OwnerAccessIntegrationTest {
         OrderFixtures.seedCatalog(jdbcTemplate, OWNER_B, "SKU-1");
         jdbcTemplate.update("INSERT INTO facilities (id, code, name) VALUES (?, 'WH-B', '只有乙貨主使用')", FACILITY_ONLY_B);
         jdbcTemplate.update(
-                "INSERT INTO owner_facilities (owner_id, facility_id) VALUES (?, ?)", OWNER_B, FACILITY_ONLY_B);
-        jdbcTemplate.update(
                 "INSERT INTO stock_locations (id, facility_id, code, name, usage) VALUES (?, ?, 'WH-B/Stock', '庫存', 'INTERNAL')",
                 UUID.randomUUID(),
                 FACILITY_ONLY_B);
+        jdbcTemplate.update(
+                "INSERT INTO owner_facilities (owner_id, facility_id) VALUES (?, ?)", OWNER_B, FACILITY_ONLY_B);
         warehouse = logIn("warehouse", Role.WAREHOUSE_STAFF, Set.of());
         ownerStaffA = logIn("owner-a", Role.OWNER_STAFF, Set.of(OWNER_A));
         ownerStaffWithoutOwner = logIn("owner-none", Role.OWNER_STAFF, Set.of());

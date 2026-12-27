@@ -14,9 +14,9 @@ flowchart TD
 
 | 分節 | 可直接查閱的表／View |
 | --- | --- |
-| [Logistics Data｜主檔](#logistics-data) | [owners](#owners)、[products](#products)、[skus](#skus)、[product_records](#product_records)、[product_record_changes](#product_record_changes)、[facilities](#facilities)、[owner_facilities](#owner_facilities) |
+| [Logistics Data｜主檔](#logistics-data) | [owners](#owners)、[products](#products)、[skus](#skus)、[product_records](#product_records)、[product_record_changes](#product_record_changes)、[facilities](#facilities)、[owner_facilities](#owner_facilities)、[facility_records](#facility_records)、[owner_records](#owner_records) |
 | [Ordering｜訂單](#ordering) | [orders](#orders)、[order_lines](#order_lines) |
-| [Inventory｜庫位、庫存與移動](#inventory) | [stock_locations](#stock_locations)、[stock_quants](#stock_quants)、[owner_allocation_policies](#owner_allocation_policies)、[stock_operation_types](#stock_operation_types)、[stock_operations](#stock_operations)、[stock_moves](#stock_moves)、[stock_move_lines](#stock_move_lines)、[stock_operation_cancellations](#stock_operation_cancellations)、[stock_receipt_requests](#stock_receipt_requests)、[stock_records](#stock_records)、[stock_record_changes](#stock_record_changes) |
+| [Inventory｜庫位、庫存與移動](#inventory) | [stock_locations](#stock_locations)、[stock_quants](#stock_quants)、[owner_allocation_policies](#owner_allocation_policies)、[stock_operation_types](#stock_operation_types)、[stock_operations](#stock_operations)、[stock_moves](#stock_moves)、[stock_move_lines](#stock_move_lines)、[stock_operation_cancellations](#stock_operation_cancellations)、[stock_receipt_requests](#stock_receipt_requests)、[stock_records](#stock_records)、[stock_record_changes](#stock_record_changes)、[stock_location_records](#stock_location_records) |
 | [WMS｜倉內作業](#wms) | [wms_shipments](#wms_shipments)、[wms_shipment_lines](#wms_shipment_lines)、[wms_waves](#wms_waves)、[wms_wave_assignments](#wms_wave_assignments)、[wms_picking_works](#wms_picking_works)、[wms_pick_tasks](#wms_pick_tasks)、[wms_dispatches](#wms_dispatches) |
 | [Inbound｜入庫](#inbound) | [inbound_orders](#inbound_orders)、[inbound_order_lines](#inbound_order_lines)、[inbound_arrivals](#inbound_arrivals)、[inbound_arrival_lines](#inbound_arrival_lines)、[inbound_putaways](#inbound_putaways)、[inbound_quantity_adjustments](#inbound_quantity_adjustments)、[inbound_order_records](#inbound_order_records)、[inbound_order_record_changes](#inbound_order_record_changes) |
 | [Fulfillment｜取消協調](#fulfillment) | [cancellation_processes](#cancellation_processes) |
@@ -105,6 +105,8 @@ flowchart TD
 
 ### 1-5 貨主設施授權 `owner_facilities`
 
+新增時，`ck_owner_facilities_facility_has_location` 會擋下還沒有庫位的設施。
+
 | 欄位 | 中文說明 | PostgreSQL 型別 | PK／FK | 允許 NULL | DEFAULT | Unique／Check／FK 約束 |
 | --- | --- | --- | --- | --- | --- | --- |
 | `owner_id` | 貨主識別碼，用於區分資料與庫存歸屬。 | `UUID` | PK（複合）、FK | 否 | `無` | `owner_facilities_pkey`<br>`fk_owner_facilities_owner` |
@@ -158,6 +160,58 @@ flowchart TD
 | --- | --- |
 | `product_record_changes_pkey` | `PRIMARY KEY (id)` |
 | `fk_product_record_changes_record` | `FOREIGN KEY (record_id) REFERENCES product_records(id)` |
+
+<a id="facility_records"></a>
+
+### 1-8 倉庫異動紀錄 `facility_records`
+
+只能新增；`trg_facility_records_append_only` 會擋下修改與刪除。
+
+| 欄位 | 中文說明 | PostgreSQL 型別 | PK／FK | 允許 NULL | DEFAULT | Unique／Check／FK 約束 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `id` | 遞增編號，也是顯示順序。 | `BIGINT` | PK | 否 | `GENERATED ALWAYS AS IDENTITY` | `facility_records_pkey` |
+| `facility_id` | 所屬倉庫。 | `UUID` | FK | 否 | `無` | `fk_facility_records_facility` |
+| `code_before` | 改前的代碼；新增時為空。 | `VARCHAR(64)` | — | 是 | `無` | `ck_facility_records_before`<br>`ck_facility_records_update_reason` |
+| `name_before` | 改前的名稱；新增時為空。 | `VARCHAR(255)` | — | 是 | `無` | `ck_facility_records_before` |
+| `code` | 改後的代碼。 | `VARCHAR(64)` | — | 否 | `無` | — |
+| `name` | 改後的名稱。 | `VARCHAR(255)` | — | 否 | `無` | — |
+| `reason` | 修改原因；新增時為空。 | `VARCHAR(512)` | — | 是 | `無` | `ck_facility_records_update_reason` |
+| `recorded_at` | 發生時間。 | `TIMESTAMPTZ` | — | 否 | `無` | — |
+| `recorded_by` | 操作的使用者；沒有登入功能的部署為空。 | `UUID` | — | 是 | `無` | — |
+
+| 約束 | 精確定義 |
+| --- | --- |
+| `facility_records_pkey` | `PRIMARY KEY (id)` |
+| `ck_facility_records_before` | `CHECK ((code_before IS NULL) = (name_before IS NULL))` |
+| `ck_facility_records_update_reason` | `CHECK (code_before IS NULL OR COALESCE(btrim(reason), '') <> '')` |
+| `fk_facility_records_facility` | `FOREIGN KEY (facility_id) REFERENCES facilities(id)` |
+
+<a id="owner_records"></a>
+
+### 1-9 貨主異動紀錄 `owner_records`
+
+只能新增；`trg_owner_records_append_only` 會擋下修改與刪除。
+
+| 欄位 | 中文說明 | PostgreSQL 型別 | PK／FK | 允許 NULL | DEFAULT | Unique／Check／FK 約束 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `id` | 遞增編號，也是顯示順序。 | `BIGINT` | PK | 否 | `GENERATED ALWAYS AS IDENTITY` | `owner_records_pkey` |
+| `owner_id` | 所屬貨主。 | `UUID` | FK | 否 | `無` | `fk_owner_records_owner` |
+| `code_before` | 改前的代碼；新增時為空。 | `VARCHAR(64)` | — | 是 | `無` | `ck_owner_records_before`<br>`ck_owner_records_update_reason` |
+| `name_before` | 改前的名稱；新增時為空。 | `VARCHAR(255)` | — | 是 | `無` | `ck_owner_records_before` |
+| `facility_ids_before` | 改前可使用的倉庫；新增時為空。 | `UUID[]` | — | 是 | `無` | `ck_owner_records_before` |
+| `code` | 改後的代碼。 | `VARCHAR(64)` | — | 否 | `無` | — |
+| `name` | 改後的名稱。 | `VARCHAR(255)` | — | 否 | `無` | — |
+| `facility_ids` | 改後可使用的倉庫。 | `UUID[]` | — | 否 | `無` | — |
+| `reason` | 修改原因；新增時為空。 | `VARCHAR(512)` | — | 是 | `無` | `ck_owner_records_update_reason` |
+| `recorded_at` | 發生時間。 | `TIMESTAMPTZ` | — | 否 | `無` | — |
+| `recorded_by` | 操作的使用者；沒有登入功能的部署為空。 | `UUID` | — | 是 | `無` | — |
+
+| 約束 | 精確定義 |
+| --- | --- |
+| `owner_records_pkey` | `PRIMARY KEY (id)` |
+| `ck_owner_records_before` | `CHECK ((code_before IS NULL) = (name_before IS NULL) AND (code_before IS NULL) = (facility_ids_before IS NULL))` |
+| `ck_owner_records_update_reason` | `CHECK (code_before IS NULL OR COALESCE(btrim(reason), '') <> '')` |
+| `fk_owner_records_owner` | `FOREIGN KEY (owner_id) REFERENCES owners(id)` |
 
 <a id="ordering"></a>
 
@@ -231,7 +285,7 @@ flowchart TD
 | --- | --- | --- | --- | --- | --- | --- |
 | `id` | 庫位的唯一識別碼。 | `UUID` | PK | 否 | `無` | `stock_locations_pkey`<br>`uq_stock_locations_id_facility`<br>`uq_stock_locations_id_usage` |
 | `facility_id` | 設施識別碼，指定作業所屬倉儲設施。 | `UUID` | FK | 是 | `無` | `ck_stock_locations_facility_by_usage`<br>`uq_stock_locations_id_facility`<br>`fk_stock_locations_facility` |
-| `code` | 庫位代碼。 | `VARCHAR(64)` | — | 否 | `無` | `uq_stock_locations_code` |
+| `code` | 庫位代碼，同一座倉庫內不重複。 | `VARCHAR(64)` | — | 否 | `無` | `uq_stock_locations_facility_code` |
 | `name` | 庫位名稱。 | `VARCHAR(255)` | — | 否 | `無` | — |
 | `usage` | 庫位用途：內部、供應商、客戶或盤點調整。 | `VARCHAR(32)` | — | 否 | `無` | `ck_stock_locations_facility_by_usage`<br>`ck_stock_locations_usage`<br>`uq_stock_locations_id_usage` |
 
@@ -240,7 +294,7 @@ flowchart TD
 | `ck_stock_locations_facility_by_usage` | `CHECK ( (usage = 'INTERNAL' AND facility_id IS NOT NULL) OR (usage <> 'INTERNAL' AND facility_id IS NULL) )` |
 | `ck_stock_locations_usage` | `CHECK (usage IN ('INTERNAL', 'SUPPLIER', 'CUSTOMER', 'INVENTORY'))` |
 | `stock_locations_pkey` | `PRIMARY KEY (id)` |
-| `uq_stock_locations_code` | `UNIQUE (code)` |
+| `uq_stock_locations_facility_code` | `UNIQUE NULLS NOT DISTINCT (facility_id, code)` |
 | `uq_stock_locations_id_facility` | `UNIQUE (id, facility_id)` |
 | `uq_stock_locations_id_usage` | `UNIQUE (id, usage)` |
 | `fk_stock_locations_facility` | `FOREIGN KEY (facility_id) REFERENCES facilities(id)` |
@@ -487,6 +541,31 @@ flowchart TD
 | `ck_stock_record_changes_quantities` | `CHECK (on_hand_before >= 0 AND on_hand_after >= 0 AND on_hand_before <> on_hand_after)` |
 | `fk_stock_record_changes_record` | `FOREIGN KEY (record_id) REFERENCES stock_records(id)` |
 | `fk_stock_record_changes_quant` | `FOREIGN KEY (stock_quant_id) REFERENCES stock_quants(id) DEFERRABLE INITIALLY DEFERRED` |
+
+<a id="stock_location_records"></a>
+
+### 3-12 庫位異動紀錄 `stock_location_records`
+
+只能新增；`trg_stock_location_records_append_only` 會擋下修改與刪除。
+
+| 欄位 | 中文說明 | PostgreSQL 型別 | PK／FK | 允許 NULL | DEFAULT | Unique／Check／FK 約束 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `id` | 遞增編號，也是顯示順序。 | `BIGINT` | PK | 否 | `GENERATED ALWAYS AS IDENTITY` | `stock_location_records_pkey` |
+| `location_id` | 所屬庫位。 | `UUID` | FK | 否 | `無` | `fk_stock_location_records_location` |
+| `code_before` | 改前的代碼；新增時為空。 | `VARCHAR(64)` | — | 是 | `無` | `ck_stock_location_records_before`<br>`ck_stock_location_records_update_reason` |
+| `name_before` | 改前的名稱；新增時為空。 | `VARCHAR(255)` | — | 是 | `無` | `ck_stock_location_records_before` |
+| `code` | 改後的代碼。 | `VARCHAR(64)` | — | 否 | `無` | — |
+| `name` | 改後的名稱。 | `VARCHAR(255)` | — | 否 | `無` | — |
+| `reason` | 修改原因；新增時為空。 | `VARCHAR(512)` | — | 是 | `無` | `ck_stock_location_records_update_reason` |
+| `recorded_at` | 發生時間。 | `TIMESTAMPTZ` | — | 否 | `無` | — |
+| `recorded_by` | 操作的使用者；沒有登入功能的部署為空。 | `UUID` | — | 是 | `無` | — |
+
+| 約束 | 精確定義 |
+| --- | --- |
+| `stock_location_records_pkey` | `PRIMARY KEY (id)` |
+| `ck_stock_location_records_before` | `CHECK ((code_before IS NULL) = (name_before IS NULL))` |
+| `ck_stock_location_records_update_reason` | `CHECK (code_before IS NULL OR COALESCE(btrim(reason), '') <> '')` |
+| `fk_stock_location_records_location` | `FOREIGN KEY (location_id) REFERENCES stock_locations(id)` |
 
 <a id="wms"></a>
 

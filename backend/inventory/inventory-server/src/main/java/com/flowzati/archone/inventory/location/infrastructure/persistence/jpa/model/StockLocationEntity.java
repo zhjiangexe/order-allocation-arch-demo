@@ -15,8 +15,8 @@ import java.util.UUID;
         name = "stock_locations",
         uniqueConstraints =
                 @UniqueConstraint(
-                        name = "uq_stock_locations_code",
-                        columnNames = {"code"}))
+                        name = "uq_stock_locations_facility_code",
+                        columnNames = {"facility_id", "code"}))
 public class StockLocationEntity {
 
     @Id

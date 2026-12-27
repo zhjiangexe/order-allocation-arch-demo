@@ -67,9 +67,9 @@ class StockMovementSchemaIntegrationTest {
                 OWNER_ID,
                 SKU);
         jdbcTemplate.update("INSERT INTO facilities (id, code, name) VALUES (?, 'WH-A', 'A')", WAREHOUSE_ID);
+        insertLocation(INTERNAL_LOCATION_ID, WAREHOUSE_ID, "WH-A/Stock", "INTERNAL");
         jdbcTemplate.update(
                 "INSERT INTO owner_facilities (owner_id, facility_id) VALUES (?, ?)", OWNER_ID, WAREHOUSE_ID);
-        insertLocation(INTERNAL_LOCATION_ID, WAREHOUSE_ID, "WH-A/Stock", "INTERNAL");
         insertLocation(CUSTOMER_LOCATION_ID, null, "Customers", "CUSTOMER");
         insertLocation(SUPPLIER_LOCATION_ID, null, "Vendors", "SUPPLIER");
         insertPickingType(OUTBOUND_TYPE_ID, "OUTBOUND", INTERNAL_LOCATION_ID, CUSTOMER_LOCATION_ID);

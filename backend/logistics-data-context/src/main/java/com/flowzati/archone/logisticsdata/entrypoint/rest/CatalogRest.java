@@ -23,7 +23,8 @@ import org.springframework.web.bind.annotation.RestController;
  * 貨主自訂、跨貨主撞號，貨主不是一個可省略的篩選條件，而是這些資源存在的前提。巢狀路徑
  * 讓「沒有貨主就沒有款」這件事在 URL 上就成立。
  *
- * <p>這裡只有查詢；新增與修改商品在 {@link ProductMaintenanceRest}，貨主與倉庫目前由 seed 建立。
+ * <p>這裡只有查詢；新增與修改在 {@link ProductMaintenanceRest}、{@link OwnerMaintenanceRest} 與
+ * {@link FacilityMaintenanceRest}。
  */
 @RestController
 @RequestMapping("/owners")

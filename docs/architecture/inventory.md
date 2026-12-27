@@ -35,6 +35,9 @@ allocation → movement → balance → location
 `StockOperation`／`StockMove` 上的來源位置只是該倉庫的預設值，實際從哪個儲位取貨以 `StockMoveLine` 指向的 quant
 為準，並隨 `OrderAllocationCommitted` 事件傳給出貨端；同一筆 move 分散在多個儲位時，每個儲位各一個揀貨任務。
 
+倉庫新增第一個儲位時，同一個交易也建立它的收貨與出貨作業類型，因此 `CreateStockLocationUsecase` 放在 `movement`。
+沒有儲位的倉庫不能分配給貨主，由 `owner_facilities` 上的資料庫檢查擋下。
+
 `Reservation` 與 `Position` 是有用的概念分類，但現行 production package 分別使用 `allocation` 與 `balance`；文件
 不宣稱尚未存在的 package migration。
 

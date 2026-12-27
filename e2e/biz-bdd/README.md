@@ -5,7 +5,7 @@
 
 這些檔案對應 [`../spec/features/`](../spec/features/) 的 Karate 案例，保留相同檔名、Feature 名稱、
 Scenario 名稱、順序與 tags。每個檔案頂端註明對照檔案；以兩邊共用的 `case-id` 定位案例。
-目前共 8 個 feature、25 個 scenario。
+目前共 8 個 feature、28 個 scenario。
 
 | 業務規格 | Karate 實作 | 案例數 |
 | --- | --- | ---: |
@@ -14,7 +14,7 @@ Scenario 名稱、順序與 tags。每個檔案頂端註明對照檔案；以兩
 | [Events 取消](features/events-cancellation.feature) | [events-cancellation.feature](../spec/features/events-cancellation.feature) | 2 |
 | [Events Shipment 取消](features/events-shipment-cancellation.feature) | [events-shipment-cancellation.feature](../spec/features/events-shipment-cancellation.feature) | 1 |
 | [事件傳遞恢復](features/connector-catch-up.feature) | [connector-catch-up.feature](../spec/features/connector-catch-up.feature) | 1 |
-| [入庫（兩種模式）](features/inbound.feature) | [inbound.feature](../spec/features/inbound.feature) | 4 |
+| [入庫（兩種模式）](features/inbound.feature) | [inbound.feature](../spec/features/inbound.feature) | 7 |
 | [Temporal 履約](features/temporal-fulfillment.feature) | [temporal-fulfillment.feature](../spec/features/temporal-fulfillment.feature) | 5 |
 | [Temporal 取消](features/temporal-cancellation.feature) | [temporal-cancellation.feature](../spec/features/temporal-cancellation.feature) | 2 |
 
@@ -48,7 +48,7 @@ python3 e2e/biz-bdd/check_traceability.py --list
 維護方式：
 
 - 新案例在兩邊各新增一個 Scenario，配置同一個尚未使用的 ID。
-- ID 前綴為 `CAT`、`MSG`、`EVT-FUL`、`EVT-CAN`、`EVT-SHIP-CAN`、`TMP-FUL` 或 `TMP-CAN`，
+- ID 前綴為 `CAT`、`MSG`、`EVT-FUL`、`EVT-CAN`、`EVT-SHIP-CAN`、`TMP-FUL`、`TMP-CAN` 或 `INB`，
   後接流水號，例如 `CAT-001`。前綴方便辨識來源，不由檔名動態產生。
 - 已配置 ID 不因改名、搬檔或插入案例而重新編號；刪除後也不要挪給不同的業務案例。
 - 同一案例改名時同步修改兩邊名稱，保留 ID；名稱不一致會由檢查提示。

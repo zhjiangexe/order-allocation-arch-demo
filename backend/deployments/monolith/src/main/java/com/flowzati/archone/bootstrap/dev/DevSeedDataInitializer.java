@@ -288,13 +288,14 @@ public class DevSeedDataInitializer implements ApplicationRunner {
         facilityStore.save(new Facility(CENTRAL_FACILITY_ID, "WH-CENTRAL", "中部倉"));
         facilityStore.save(new Facility(SOUTH_FACILITY_ID, "WH-SOUTH", "南部倉"));
 
+        seedLocations();
+        seedStockOperationTypes();
+
+        // 倉庫有儲位之後才能分配給貨主。
         facilityStore.assign(FIRST_OWNER_ID, NORTH_FACILITY_ID);
         facilityStore.assign(FIRST_OWNER_ID, CENTRAL_FACILITY_ID);
         facilityStore.assign(SECOND_OWNER_ID, CENTRAL_FACILITY_ID);
         facilityStore.assign(SECOND_OWNER_ID, SOUTH_FACILITY_ID);
-
-        seedLocations();
-        seedStockOperationTypes();
     }
 
     /**

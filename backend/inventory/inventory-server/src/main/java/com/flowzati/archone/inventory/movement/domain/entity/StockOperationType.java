@@ -13,8 +13,7 @@ import java.util.UUID;
  * 引擎的事，而本系統沒有多段。分界是：作業類型描述「一段作業長什麼樣」，規則描述「在什麼
  * 需求下、會有哪幾段、順序如何」。
  *
- * <p>與位置同一類：它是 Inventory 執行搬運所需的倉儲設定。沒有寫入介面，目前由 seed 建立，
- * 但模型與 repository 仍由 Inventory 擁有。
+ * <p>與位置同一類：它是 Inventory 執行搬運所需的倉儲設定，在倉庫新增第一個儲位時建立。
  */
 public record StockOperationType(
         UUID id,

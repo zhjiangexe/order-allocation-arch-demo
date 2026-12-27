@@ -298,6 +298,90 @@ paths:
                   $ref: "#/components/schemas/OwnerResponse"
         "400":
           $ref: "#/components/responses/Problem"
+    post:
+      operationId: createOwner
+      summary: 新增貨主與能使用的倉庫；倉庫要先有儲位
+      tags:
+        - Catalog
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateOwnerRequest"
+      responses:
+        "200":
+          description: 成功。
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OwnerResponse"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+  /owners/{ownerId}:
+    put:
+      operationId: updateOwner
+      summary: 修改貨主與能使用的倉庫；已有訂單或入庫單的倉庫不能取消
+      tags:
+        - Catalog
+      parameters:
+        - name: ownerId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateOwnerRequest"
+      responses:
+        "200":
+          description: 成功。
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OwnerResponse"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+  /owners/{ownerId}/records:
+    get:
+      operationId: listOwnerRecords
+      summary: 貨主異動紀錄，由新到舊
+      tags:
+        - Catalog
+      parameters:
+        - name: ownerId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: 成功。
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/OwnerRecordResponse"
+        "404":
+          $ref: "#/components/responses/Problem"
   /owners/{ownerId}/products:
     get:
       operationId: listProducts
@@ -547,6 +631,99 @@ paths:
           $ref: "#/components/responses/Problem"
         "409":
           $ref: "#/components/responses/Problem"
+  /facilities:
+    get:
+      operationId: listFacilities
+      summary: 列出全部倉庫，包含還沒有分配給貨主的
+      tags:
+        - Catalog
+      responses:
+        "200":
+          description: 成功。
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/FacilityResponse"
+    post:
+      operationId: createFacility
+      summary: 新增倉庫
+      tags:
+        - Catalog
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CodeAndName"
+      responses:
+        "200":
+          description: 成功。
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FacilityResponse"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+  /facilities/{facilityId}:
+    put:
+      operationId: updateFacility
+      summary: 修改倉庫
+      tags:
+        - Catalog
+      parameters:
+        - name: facilityId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateCodeAndNameRequest"
+      responses:
+        "200":
+          description: 成功。
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FacilityResponse"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+  /facilities/{facilityId}/records:
+    get:
+      operationId: listFacilityRecords
+      summary: 倉庫異動紀錄，由新到舊
+      tags:
+        - Catalog
+      parameters:
+        - name: facilityId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: 成功。
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/CodeAndNameRecordResponse"
+        "404":
+          $ref: "#/components/responses/Problem"
   /facilities/{facilityId}/locations:
     get:
       operationId: listInternalLocations
@@ -571,8 +748,249 @@ paths:
                   $ref: "#/components/schemas/StockLocationResponse"
         "400":
           $ref: "#/components/responses/Problem"
+    post:
+      operationId: createStockLocation
+      summary: 新增儲位；倉庫的第一個儲位同時開通收貨與出貨
+      tags:
+        - Inventory
+      parameters:
+        - name: facilityId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CodeAndName"
+      responses:
+        "200":
+          description: 成功。
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StockLocationResponse"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+  /facilities/{facilityId}/locations/{locationId}:
+    put:
+      operationId: updateStockLocation
+      summary: 修改儲位
+      tags:
+        - Inventory
+      parameters:
+        - name: facilityId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: locationId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateCodeAndNameRequest"
+      responses:
+        "200":
+          description: 成功。
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StockLocationResponse"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+  /facilities/{facilityId}/locations/{locationId}/records:
+    get:
+      operationId: listStockLocationRecords
+      summary: 儲位異動紀錄，由新到舊
+      tags:
+        - Inventory
+      parameters:
+        - name: facilityId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: locationId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: 成功。
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/CodeAndNameRecordResponse"
+        "404":
+          $ref: "#/components/responses/Problem"
 components:
   schemas:
+    CodeAndName:
+      type: object
+      required:
+        - code
+        - name
+      properties:
+        code:
+          type: string
+          pattern: "^[A-Za-z0-9][A-Za-z0-9._/-]{0,63}$"
+          description: 只有儲位的代碼可以使用斜線。
+        name:
+          type: string
+          minLength: 1
+          maxLength: 255
+          pattern: \S
+    UpdateCodeAndNameRequest:
+      type: object
+      required:
+        - code
+        - name
+        - reason
+      properties:
+        code:
+          type: string
+          pattern: "^[A-Za-z0-9][A-Za-z0-9._/-]{0,63}$"
+          description: 只有儲位的代碼可以使用斜線。
+        name:
+          type: string
+          minLength: 1
+          maxLength: 255
+          pattern: \S
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 512
+          pattern: \S
+    CodeAndNameRecordResponse:
+      type: object
+      required:
+        - at
+        - userId
+        - before
+        - after
+        - reason
+      properties:
+        at:
+          type: string
+          format: date-time
+        userId:
+          type:
+            - string
+            - "null"
+          format: uuid
+        before:
+          description: 新增時為 null。
+          anyOf:
+            - $ref: "#/components/schemas/CodeAndName"
+            - type: "null"
+        after:
+          $ref: "#/components/schemas/CodeAndName"
+        reason:
+          type:
+            - string
+            - "null"
+          description: 新增時為 null。
+    CreateOwnerRequest:
+      type: object
+      required:
+        - code
+        - name
+        - facilityIds
+      properties:
+        code:
+          type: string
+          pattern: "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+          description: 不可與其他貨主重複。
+        name:
+          type: string
+          minLength: 1
+          maxLength: 255
+          pattern: \S
+        facilityIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+    UpdateOwnerRequest:
+      type: object
+      required:
+        - code
+        - name
+        - facilityIds
+        - reason
+      properties:
+        code:
+          type: string
+          pattern: "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+          description: 不可與其他貨主重複。
+        name:
+          type: string
+          minLength: 1
+          maxLength: 255
+          pattern: \S
+        facilityIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 512
+          pattern: \S
+    OwnerRecordResponse:
+      type: object
+      required:
+        - at
+        - userId
+        - before
+        - after
+        - reason
+      properties:
+        at:
+          type: string
+          format: date-time
+        userId:
+          type:
+            - string
+            - "null"
+          format: uuid
+        before:
+          description: 新增時為 null。
+          anyOf:
+            - $ref: "#/components/schemas/CreateOwnerRequest"
+            - type: "null"
+        after:
+          $ref: "#/components/schemas/CreateOwnerRequest"
+        reason:
+          type:
+            - string
+            - "null"
+          description: 新增時為 null。
     PlaceOrderLine:
       type: object
       required:

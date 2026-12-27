@@ -74,9 +74,13 @@ Access Token 只放簽發者、使用者 ID、簽發時間與到期時間，有�
 | `GET /user-names?userId=` | 可 | 可；只能用編號查姓名，不能列出所有人 | 可 |
 | `GET /stock-quants` | 可 | 只限有權限的 `ownerId` | 可 |
 | `GET /owners` | 可 | 只列出有權限的 Owner | 可 |
-| `GET /owners/{ownerId}/**` | 可 | 只限有權限的 `ownerId` | 可 |
+| `POST /owners`、`PUT /owners/{ownerId}` | 可 | 不可 | 不可 |
+| `GET /owners/{ownerId}/records` | 可 | 不可 | 可 |
+| 其他 `GET /owners/{ownerId}/**` | 可 | 只限有權限的 `ownerId` | 可 |
 | `POST`、`PUT /owners/{ownerId}/products/**` | 可 | 只限有權限的 `ownerId` | 不可 |
 | `GET /facilities/{facilityId}/locations` | 可 | 只限有權限的 Owner 使用的 Facility | 可 |
+| `GET /facilities`、`GET /facilities/{facilityId}/records`、`GET /facilities/{facilityId}/locations/{locationId}/records` | 可 | 不可 | 可 |
+| `POST`、`PUT` 倉庫 `/facilities` 與儲位 `/facilities/{facilityId}/locations` | 可 | 不可 | 不可 |
 | `POST /inbound-orders` | 可 | 只限有權限的 `ownerId` | 不可 |
 | `GET /inbound-orders` | 可 | 只列出有權限的 Owner | 可 |
 | `GET /inbound-orders/{inboundOrderId}` | 可 | 只限有權限 Owner 的入庫單 | 可 |

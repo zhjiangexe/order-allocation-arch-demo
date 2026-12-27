@@ -255,3 +255,79 @@ Feature: 兩種模式的入庫流程
     Then status 200
     And match response[*].type == ['PRODUCT_UPDATED', 'SKU_ADDED', 'PRODUCT_CREATED']
     And match response[0] contains { reason: '補上材質', changes: [{ field: 'NAME', before: '馬克杯', after: '陶瓷馬克杯' }] }
+
+  # case-id: INB-007
+  Scenario: 新倉庫有儲位後才能分配給貨主；上架到第二個儲位後，等待中的訂單自動完成出貨
+    * def suffix = newId()
+    * def sku = skuPrefix + 'NEW-WAREHOUSE'
+    * def buildOrderRequest = read('support/build-order-request.js')
+
+    Given url logisticsDataUrl
+    And path 'facilities'
+    And request { code: '#("WH-" + suffix)', name: '新倉庫' }
+    When method post
+    Then status 200
+    * def facilityId = response.facilityId
+    * def newOwner = { code: '#("OWNER-" + suffix)', name: '新貨主', facilityIds: ['#(facilityId)'] }
+
+    Given url logisticsDataUrl
+    And path 'owners'
+    And request newOwner
+    When method post
+    Then status 422
+    And match response.code == 'CATALOG_FACILITY_HAS_NO_LOCATION'
+
+    Given url inventoryUrl
+    And path 'facilities', facilityId, 'locations'
+    And request { code: 'A-01', name: '第一個儲位' }
+    When method post
+    Then status 200
+
+    # 第一個儲位是收貨與出貨的預設儲位；貨放在第二個儲位時一樣要配得到。
+    Given url inventoryUrl
+    And path 'facilities', facilityId, 'locations'
+    And request { code: 'A-02', name: '第二個儲位' }
+    When method post
+    Then status 200
+    * def locationId = response.locationId
+
+    Given url logisticsDataUrl
+    And path 'owners'
+    And request newOwner
+    When method post
+    Then status 200
+    * def ownerId = response.ownerId
+
+    Given url logisticsDataUrl
+    And path 'owners', ownerId, 'products'
+    And request { productCode: 'P-NEW', name: '新商品', temperatureZone: 'AMBIENT', hasExpiryDate: true, skus: [{ skuCode: '#(sku)', specName: '單一規格', weightGram: 100 }] }
+    When method post
+    Then status 200
+
+    Given url orderingUrl
+    And path 'orders'
+    And request buildOrderRequest({ ownerId: ownerId, facilityId: facilityId, externalOrderNo: 'KARATE-NEW-' + suffix, lines: [{ skuCode: sku, quantity: 4 }] })
+    When method post
+    Then status 200
+    * def orderId = response.orderId
+
+    Given url fulfillmentUrl
+    And path 'demo', 'orders', orderId, 'fulfillment'
+    And retry until response.stockOperation != null && response.stockOperation.operation.state == 'CONFIRMED'
+    When method get
+    Then status 200
+    And match response.order.status == 'PENDING'
+
+    * def created = call read('support/create-inbound-order.feature') { sku: '#(sku)', expectedArrivalDate: '2099-01-01' }
+    * def inboundOrderId = created.inboundOrderId
+    * def truck = call read('support/receive-truck.feature') { inboundOrderId: '#(inboundOrderId)', sku: '#(sku)', accepted: 100, damaged: 0, moreExpected: null }
+    * def arrivalId = truck.arrivalId
+    * call read('support/put-away.feature') { putawayId: '#(newId())', quantity: 100, overageReason: null, expectedStatus: 200 }
+
+    Given url fulfillmentUrl
+    And path 'demo', 'orders', orderId, 'fulfillment'
+    And retry until response.order.status == 'FULFILLED'
+    When method get
+    Then status 200
+    And match response.shipments[0].status == 'HANDED_OVER_TO_CARRIER'
+    * call read('support/assert-stock-balance.feature') { onHand: 96, reserved: 0, available: 96 }

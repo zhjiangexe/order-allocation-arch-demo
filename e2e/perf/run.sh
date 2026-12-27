@@ -205,15 +205,15 @@ INSERT INTO facilities (id, code, name)
 VALUES ('${PERF_FACILITY_ID}', '${PERF_FACILITY_CODE}', '壓測倉')
 ON CONFLICT (code) DO NOTHING;
 
+INSERT INTO stock_locations (id, facility_id, code, name, usage)
+VALUES ('${PERF_LOCATION_ID}', '${PERF_FACILITY_ID}', 'WH-PERF/Stock', '壓測設施／庫存', 'INTERNAL')
+ON CONFLICT (facility_id, code) DO NOTHING;
+
 INSERT INTO owner_facilities (owner_id, facility_id)
 VALUES ('${PERF_OWNER_ID}', '${PERF_FACILITY_ID}')
 ON CONFLICT DO NOTHING;
 
-INSERT INTO stock_locations (id, facility_id, code, name, usage)
-VALUES ('${PERF_LOCATION_ID}', '${PERF_FACILITY_ID}', 'WH-PERF/Stock', '壓測設施／庫存', 'INTERNAL')
-ON CONFLICT (code) DO NOTHING;
-
-INSERT INTO stock_picking_types (
+INSERT INTO stock_operation_types (
     id, facility_id, code, name, default_from_location_id, default_to_location_id)
 SELECT '${PERF_OUTBOUND_TYPE_ID}', '${PERF_FACILITY_ID}', 'OUTBOUND', '壓測設施出貨',
        '${PERF_LOCATION_ID}', id

@@ -18,15 +18,21 @@ public interface FacilityStore {
      */
     void assign(UUID ownerId, UUID facilityId);
 
+    /** 取消指派；貨主在這座倉庫已有訂單或入庫單時拒絕。 */
+    void unassign(UUID ownerId, UUID facilityId);
+
     Optional<Facility> findById(UUID facilityId);
+
+    /** 鎖住這座倉庫，直到交易結束。 */
+    Optional<Facility> findByIdForUpdate(UUID facilityId);
 
     Optional<Facility> findByCode(String code);
 
     /**
-     * 列出某貨主已指派的設施，以設施編碼遞增排序。
-     *
-     * <p>沒有「列出全部設施」的方法，這是刻意的：設施要能被指定的前提是貨主掛了它，一份
-     * 不帶貨主的清單會誘使呼叫端提供未指派的設施。
+     * 列出某貨主已指派的設施，以設施編碼遞增排序。下單與入庫只能從這裡選。
      */
     List<Facility> findByOwner(UUID ownerId);
+
+    /** 全部設施，包含沒有指派給任何貨主的，以設施編碼遞增排序；只供維護倉庫使用。 */
+    List<Facility> findAll();
 }

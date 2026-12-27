@@ -32,7 +32,7 @@ Archone 處理物流訂單的配貨、倉內作業與履約，支援多貨主與
 | Monolith | 支援 `events` 與 `temporal` |
 | Microservice | 五服務 Events 組裝，目前共用 PostgreSQL schema |
 | WMS 執行 | 預設由模擬排程推進倉內作業；尚未串接實體條碼槍或承運商 |
-| 主檔 | 商品與規格可由 REST 新增與修改並留下紀錄；貨主、倉庫只提供查詢，由 seed／fixture 建立 |
+| 主檔 | 商品、規格、貨主、倉庫與儲位可由 REST 新增與修改並留下紀錄；沒有刪除或停用 |
 
 ## 2 跨系統泳道流程
 

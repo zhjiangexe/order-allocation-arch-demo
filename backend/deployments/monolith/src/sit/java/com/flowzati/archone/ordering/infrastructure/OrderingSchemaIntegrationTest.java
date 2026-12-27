@@ -252,6 +252,7 @@ class OrderingSchemaIntegrationTest {
             seedOwner(OTHER_OWNER_ID, "OWNER-B");
             UUID facilityId = UUID.randomUUID();
             jdbcTemplate.update("INSERT INTO facilities (id, code, name) VALUES (?, 'WH-X', '倉 X')", facilityId);
+            seedLocation(facilityId);
             // 只指派給乙貨主
             jdbcTemplate.update(
                     "INSERT INTO owner_facilities (owner_id, facility_id) VALUES (?, ?)", OTHER_OWNER_ID, facilityId);
@@ -406,11 +407,20 @@ class OrderingSchemaIntegrationTest {
         INSERT INTO facilities (id, code, name)
         VALUES (?, ?, ?) ON CONFLICT (id) DO NOTHING
         """, facilityId, "WH-" + facilityId, "測試倉");
+        seedLocation(facilityId);
         jdbcTemplate.update("""
         INSERT INTO owner_facilities (owner_id, facility_id)
         VALUES (?, ?) ON CONFLICT DO NOTHING
         """, ownerId, facilityId);
         return facilityId;
+    }
+
+    /** 倉庫有儲位之後才能分配給貨主。 */
+    private void seedLocation(UUID facilityId) {
+        jdbcTemplate.update("""
+        INSERT INTO stock_locations (id, facility_id, code, name, usage)
+        VALUES (?, ?, 'STOCK', '庫存', 'INTERNAL') ON CONFLICT (facility_id, code) DO NOTHING
+        """, UUID.randomUUID(), facilityId);
     }
 
     private void insertOrder(UUID id, UUID ownerId, String externalOrderNo, UUID facilityId) {

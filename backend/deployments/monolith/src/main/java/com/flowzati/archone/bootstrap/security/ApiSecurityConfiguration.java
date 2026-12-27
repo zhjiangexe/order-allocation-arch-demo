@@ -42,9 +42,17 @@ public class ApiSecurityConfiguration {
                                 "/stock-quants/*/location-correction",
                                 "/stock-quants/*/expiry-correction",
                                 "/inbound-orders/*/receiving-closure",
-                                "/inbound-orders/*/arrivals/**")
+                                "/inbound-orders/*/arrivals/**",
+                                "/owners",
+                                "/facilities",
+                                "/facilities/*/locations")
                         .hasRole(Role.WAREHOUSE_STAFF.name())
-                        .requestMatchers(HttpMethod.PUT, "/inbound-orders/*/note")
+                        .requestMatchers(
+                                HttpMethod.PUT,
+                                "/inbound-orders/*/note",
+                                "/owners/*",
+                                "/facilities/*",
+                                "/facilities/*/locations/*")
                         .hasRole(Role.WAREHOUSE_STAFF.name())
                         .requestMatchers(
                                 HttpMethod.POST,
@@ -56,6 +64,13 @@ public class ApiSecurityConfiguration {
                         .hasAnyRole(Role.WAREHOUSE_STAFF.name(), Role.OWNER_STAFF.name())
                         .requestMatchers(HttpMethod.PUT, "/owners/*/products/**")
                         .hasAnyRole(Role.WAREHOUSE_STAFF.name(), Role.OWNER_STAFF.name())
+                        .requestMatchers(
+                                HttpMethod.GET,
+                                "/owners/*/records",
+                                "/facilities",
+                                "/facilities/*/records",
+                                "/facilities/*/locations/*/records")
+                        .hasAnyRole(Role.WAREHOUSE_STAFF.name(), Role.SYSTEM_SUPPORT.name())
                         .requestMatchers(HttpMethod.GET, "/demo/dead-letters/**")
                         .hasRole(Role.SYSTEM_SUPPORT.name())
                         .requestMatchers(

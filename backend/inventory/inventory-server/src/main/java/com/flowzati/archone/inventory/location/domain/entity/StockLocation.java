@@ -1,6 +1,7 @@
 package com.flowzati.archone.inventory.location.domain.entity;
 
 import com.flowzati.archone.inventory.location.domain.enums.LocationUsageType;
+import com.flowzati.archone.inventory.location.domain.valueobject.CodeAndName;
 import java.util.UUID;
 
 /**
@@ -14,8 +15,6 @@ import java.util.UUID;
  * 位置；位置目前不成樹，因此 {@code facilityId} 直接回答「這個位置屬於哪個設施」。Odoo 有樹，
  * 而它的 {@code stock.location.warehouse_id} 同樣是存起來的欄位（computed 但
  * {@code store=True}）——它走過「查詢時算」再改成「存欄位」這條路。
- *
- * <p>主檔由 seed 建立，不提供寫入介面，因此沒有行為方法。
  */
 public class StockLocation {
 
@@ -66,6 +65,10 @@ public class StockLocation {
             throw new IllegalArgumentException("Usage " + usage + " is not a virtual usage");
         }
         return new StockLocation(id, null, code, name, usage);
+    }
+
+    public CodeAndName codeAndName() {
+        return new CodeAndName(code, name);
     }
 
     public UUID getId() {

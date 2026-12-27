@@ -157,13 +157,23 @@ class StockLocationSchemaIntegrationTest {
     class Integrity {
 
         @Test
-        @DisplayName("代碼在全域唯一")
-        void rejectsDuplicateCode() {
+        @DisplayName("代碼在同一座倉庫內唯一，不同倉庫可以相同")
+        void rejectsDuplicateCodeWithinFacility() {
             insertWarehouse(WAREHOUSE_ID, "WH-A");
             insertWarehouse(OTHER_WAREHOUSE_ID, "WH-B");
             insertLocation(uuid(70), WAREHOUSE_ID, "Stock", "INTERNAL");
+            insertLocation(uuid(71), OTHER_WAREHOUSE_ID, "Stock", "INTERNAL");
 
-            assertThatThrownBy(() -> insertLocation(uuid(71), OTHER_WAREHOUSE_ID, "Stock", "INTERNAL"))
+            assertThatThrownBy(() -> insertLocation(uuid(73), WAREHOUSE_ID, "Stock", "INTERNAL"))
+                    .isInstanceOf(DataIntegrityViolationException.class);
+        }
+
+        @Test
+        @DisplayName("不屬於任何倉庫的位置，代碼也不能重複")
+        void rejectsDuplicateVirtualCode() {
+            insertLocation(uuid(72), null, "Partner", "CUSTOMER");
+
+            assertThatThrownBy(() -> insertLocation(uuid(74), null, "Partner", "SUPPLIER"))
                     .isInstanceOf(DataIntegrityViolationException.class);
         }
 

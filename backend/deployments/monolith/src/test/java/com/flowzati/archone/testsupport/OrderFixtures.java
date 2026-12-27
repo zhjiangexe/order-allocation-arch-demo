@@ -75,16 +75,6 @@ public final class OrderFixtures {
         VALUES (?, ?, ?)
         ON CONFLICT (id) DO NOTHING
         """, OTHER_FACILITY_ID, "WH-FIXTURE-ALT", "共用 fixture 的第二個倉");
-        jdbcTemplate.update("""
-        INSERT INTO owner_facilities (owner_id, facility_id)
-        VALUES (?, ?)
-        ON CONFLICT DO NOTHING
-        """, ownerId, FACILITY_ID);
-        jdbcTemplate.update("""
-        INSERT INTO owner_facilities (owner_id, facility_id)
-        VALUES (?, ?)
-        ON CONFLICT DO NOTHING
-        """, ownerId, OTHER_FACILITY_ID);
         // 每個倉一個內部位置：stock_quants.location_id 有複合外鍵指向 (id, usage)，庫存因此
         // 只掛得上 INTERNAL 的位置。倉與位置刻意取不同的 UUID——拿倉去查庫存會查不到而失敗，
         // 那正是這一步最容易踩的錯。
@@ -98,6 +88,17 @@ public final class OrderFixtures {
         VALUES (?, ?, ?, ?, 'INTERNAL')
         ON CONFLICT (id) DO NOTHING
         """, OTHER_LOCATION_ID, OTHER_FACILITY_ID, "WH-FIXTURE-ALT/Stock", "第二個倉／庫存");
+        // 倉庫有儲位之後才能分配給貨主。
+        jdbcTemplate.update("""
+        INSERT INTO owner_facilities (owner_id, facility_id)
+        VALUES (?, ?)
+        ON CONFLICT DO NOTHING
+        """, ownerId, FACILITY_ID);
+        jdbcTemplate.update("""
+        INSERT INTO owner_facilities (owner_id, facility_id)
+        VALUES (?, ?)
+        ON CONFLICT DO NOTHING
+        """, ownerId, OTHER_FACILITY_ID);
         // 兩個虛擬位置。出庫的終點是 CUSTOMER，它不屬於任何倉——「只能指向內部位置」那條約束
         // 只在庫存上，搬運的兩端本來就可能在公司之外。
         //
