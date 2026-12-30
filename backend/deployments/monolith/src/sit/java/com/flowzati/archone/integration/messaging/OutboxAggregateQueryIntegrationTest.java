@@ -3,9 +3,9 @@ package com.flowzati.archone.integration.messaging;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.flowzati.archone.ArchoneApplication;
+import com.flowzati.archone.contracts.inventory.v1.OrderAllocationCommittedIntegrationEvent;
 import com.flowzati.archone.contracts.ordering.v1.OrderPlacedIntegrationEvent;
 import com.flowzati.archone.contracts.ordering.v1.OrderingAggregateTypes;
-import com.flowzati.archone.contracts.promising.v1.OrderAllocationCommittedIntegrationEvent;
 import com.flowzati.archone.inventory.balance.application.store.StockQuantStore;
 import com.flowzati.archone.inventory.movement.application.usecase.ConfirmStockReceiptUsecase;
 import com.flowzati.archone.inventory.position.onhand.testsupport.StockFixtures;
@@ -111,7 +111,7 @@ class OutboxAggregateQueryIntegrationTest {
         confirmStockReceipt();
 
         // 下單事件的 key 是爭用群組（貨主/倉/SKU），配貨結果事件維持 orderId。
-        String contentionKey = com.flowzati.archone.contracts.stock.v1.StockContentionKey.of(
+        String contentionKey = com.flowzati.archone.contracts.inventory.v1.StockContentionKey.of(
                 OrderFixtures.OWNER_ID, OrderFixtures.FACILITY_ID);
         assertThat(partitionKeysFor(orderId)).containsExactly(contentionKey, orderId.toString());
     }

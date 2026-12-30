@@ -11,6 +11,6 @@ public enum OrderFulfillmentAllocationState {
      */
     REQUESTED,
 
-    /** 已取得可交給 WMS 的 committed stock-operation assignment snapshot。 */
+    /** 已取得可交給 Outbound 的 committed stock-operation assignment snapshot。 */
     COMMITTED
 }

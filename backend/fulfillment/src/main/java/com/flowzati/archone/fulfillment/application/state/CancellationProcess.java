@@ -2,10 +2,10 @@ package com.flowzati.archone.fulfillment.application.state;
 
 import com.flowzati.archone.fulfillment.application.enums.CancellationProcessState;
 import com.flowzati.archone.fulfillment.application.enums.OrderingCancellationOutcome;
-import com.flowzati.archone.fulfillment.application.enums.WmsCancellationOutcome;
+import com.flowzati.archone.fulfillment.application.enums.OutboundCancellationOutcome;
 import com.flowzati.archone.fulfillment.application.invocation.FulfillmentCancellationCommand;
 import com.flowzati.archone.fulfillment.application.invocation.OrderingCancellationOutcomeCommand;
-import com.flowzati.archone.fulfillment.application.invocation.WmsCancellationOutcomeCommand;
+import com.flowzati.archone.fulfillment.application.invocation.OutboundCancellationOutcomeCommand;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Optional;
@@ -17,7 +17,7 @@ public record CancellationProcess(
         Instant requestedAt,
         String reason,
         CancellationProcessState state,
-        WmsCancellationOutcome wmsOutcome,
+        OutboundCancellationOutcome outboundOutcome,
         OrderingCancellationOutcome orderingOutcome) {
 
     public CancellationProcess(
@@ -32,21 +32,21 @@ public record CancellationProcess(
                 && reason.equals(command.reason());
     }
 
-    public Optional<CancellationProcessState> onWmsOutcome(WmsCancellationOutcomeCommand command) {
+    public Optional<CancellationProcessState> onOutboundOutcome(OutboundCancellationOutcomeCommand command) {
         if (!requestId.equals(command.requestId())
                 || !orderId.equals(command.orderId())
                 || !sameTime(requestedAt, command.requestedAt())
                 || !reason.equals(command.reason())) {
-            throw new IllegalStateException("WMS cancellation result does not match request: " + requestId);
+            throw new IllegalStateException("Outbound cancellation result does not match request: " + requestId);
         }
-        if (wmsOutcome != null) {
-            if (wmsOutcome == command.outcome()) {
+        if (outboundOutcome != null) {
+            if (outboundOutcome == command.outcome()) {
                 return Optional.empty();
             }
-            throw new IllegalStateException("Contradictory WMS cancellation result: " + requestId);
+            throw new IllegalStateException("Contradictory Outbound cancellation result: " + requestId);
         }
-        if (state != CancellationProcessState.WAITING_WMS) {
-            throw new IllegalStateException("Unexpected WMS cancellation result: " + requestId);
+        if (state != CancellationProcessState.WAITING_OUTBOUND) {
+            throw new IllegalStateException("Unexpected Outbound cancellation result: " + requestId);
         }
         return Optional.of(
                 switch (command.outcome()) {

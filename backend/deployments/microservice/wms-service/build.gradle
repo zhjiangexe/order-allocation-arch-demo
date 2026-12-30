@@ -9,7 +9,7 @@ description = 'wms microservice deployment'
 dependencies {
     implementation project(':archone-framework:messaging:messaging-spring-boot-starter')
     implementation libs.spring.boot.starter.kafka
-    implementation project(':wms:wms-server')
+    implementation project(':outbound:outbound-server')
     implementation project(':inbound')
 }
 

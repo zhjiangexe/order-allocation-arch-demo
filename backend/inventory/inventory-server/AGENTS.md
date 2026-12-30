@@ -78,7 +78,7 @@ Reservation、Position、Location 的唯一 owner。
 - 同一 context 內以 Spring Application Event 串接模組時：發布端是 `infrastructure.event.*ApplicationEventAdapter`，
   實作 `application.port` 的 `*Publisher`，只有它可以使用 `ApplicationEventPublisher`（BC-48、BC-50）；接收端是
   `entrypoint.event.*EventListener`，只把事件轉成 Command 交給 Usecase，只有它可以掛 `@EventListener`
-  （BC-47、BC-49）。Listener 使用同步 `@EventListener`，Usecase 在發布者的交易內執行。實例見 wms 的 `process` 模組。
+  （BC-47、BC-49）。Listener 使用同步 `@EventListener`，Usecase 在發布者的交易內執行。實例見 outbound 的 `process` 模組。
 
 ## Persistence package rules
 

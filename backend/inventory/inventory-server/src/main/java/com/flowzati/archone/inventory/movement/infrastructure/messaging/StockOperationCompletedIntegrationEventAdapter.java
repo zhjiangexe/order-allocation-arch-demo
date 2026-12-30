@@ -1,8 +1,8 @@
 package com.flowzati.archone.inventory.movement.infrastructure.messaging;
 
-import com.flowzati.archone.contracts.fulfillment.v1.FulfillmentEventDestinations;
-import com.flowzati.archone.contracts.fulfillment.v1.OutboundMovementsCompletedIntegrationEvent;
 import com.flowzati.archone.contracts.inventory.v1.InventoryAggregateTypes;
+import com.flowzati.archone.contracts.inventory.v1.InventoryEventDestinations;
+import com.flowzati.archone.contracts.inventory.v1.OutboundMovementsCompletedIntegrationEvent;
 import com.flowzati.archone.foundation.identity.IdGenerator;
 import com.flowzati.archone.inventory.movement.application.event.StockOperationCompleted;
 import com.flowzati.archone.inventory.movement.application.port.StockOperationCompletedPublisher;
@@ -39,7 +39,7 @@ public class StockOperationCompletedIntegrationEventAdapter implements StockOper
                         InventoryAggregateTypes.STOCK_OPERATION,
                         snapshot.stockOperationId().toString()),
                 new PublicationTarget(
-                        FulfillmentEventDestinations.FULFILLMENT_HANDOFFS,
+                        InventoryEventDestinations.OUTBOUND_MOVEMENT_EVENTS,
                         event.orderId().toString()),
                 snapshot.occurredAt());
 

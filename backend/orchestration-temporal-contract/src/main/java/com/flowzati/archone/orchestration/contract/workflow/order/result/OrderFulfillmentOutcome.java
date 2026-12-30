@@ -6,7 +6,7 @@ public enum OrderFulfillmentOutcome {
     FULFILLMENT_COMPLETED,
 
     /**
-     * WMS 已安全停止／復原（若 Shipment 存在），且 Ordering 已提交取消。
+     * Outbound 已安全停止／復原（若 Shipment 存在），且 Ordering 已提交取消。
      * Stock movement 的釋放仍可由 OrderCancelled Outbox event 非同步完成。
      */
     ORDER_CANCELLED

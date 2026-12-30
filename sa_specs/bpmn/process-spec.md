@@ -17,7 +17,7 @@
 | 05 | Process_StockReceipt | 收貨請求至成功提交、冪等回覆或業務拒絕 |
 | 06 | Process_StockCancellation | 已收到 OrderCancelled 事實至庫存取消結果 |
 
-01 的 callActivity 是分析分解。只有配置成功與 WMS 交運的正常結果可繼續向右推進；取消結果不能當成正常活動完成。跨圖並未建立可執行引擎的輸入輸出映射、錯誤傳播或事件訂閱。
+01 的 callActivity 是分析分解。只有配置成功與 Outbound 交運的正常結果可繼續向右推進；取消結果不能當成正常活動完成。跨圖並未建立可執行引擎的輸入輸出映射、錯誤傳播或事件訂閱。
 
 ## 2 參與者與泳道職責矩陣
 
@@ -26,7 +26,7 @@
 | 外部上游／操作端 | 提交訂單、貨主、出貨設施及收貨資料 | 不直接修改內部庫存或 Shipment |
 | Archone／Ordering | 訂單身分、明細、PENDING／ALLOCATED／FULFILLED／CANCELLED | 不判斷實體倉內作業是否可撤銷 |
 | Archone／Inventory | StockOperation／Move、可用量、預留、收貨與出庫扣帳 | 不自行宣告 Shipment 已交運或取消 |
-| Archone／WMS | Shipment、Wave、Picking、Pack、Stage、handover 與取消結果 | 不替代 Ordering 訂單終態 |
+| Archone／Outbound | Shipment、Wave、Picking、Pack、Stage、handover 與取消結果 | 不替代 Ordering 訂單終態 |
 | Archone／Fulfillment | 跨模組關聯、協調與結果紀錄 | 不覆寫來源模組的權威狀態 |
 
 流程閘道可放在產生判斷依據的 owner 泳道；圖 04 的倉儲與訂單結果分支使用來源模組已確認的事實，由 Fulfillment 記錄協調結果。跨泳道實線表示邏輯先後，不代表同一資料庫交易或直接同步呼叫。
@@ -38,8 +38,8 @@
 1. 上游送出建單請求，Ordering 驗證並建立訂單。
 2. Inventory 建立出庫作業與明細、評估整單配置。
 3. 庫存足夠且符合需求排序時，在一次配置交易內提交所有預留；不足則停留 CONFIRMED。
-4. 已提交的配置事實使 Ordering 記錄 ALLOCATED，並推進 WMS 出庫。兩個反應不以圖面強制為固定先後，Ordering 的 ALLOCATED 更新不畫成 WMS 的同步前置呼叫。
-5. WMS 建立 Shipment，執行正常倉內作業並確認交運。
+4. 已提交的配置事實使 Ordering 記錄 ALLOCATED，並推進 Outbound 出庫。兩個反應不以圖面強制為固定先後，Ordering 的 ALLOCATED 更新不畫成 Outbound 的同步前置呼叫。
+5. Outbound 建立 Shipment，執行正常倉內作業並確認交運。
 6. Inventory 依交運事實完成出庫移動，扣減 onHand 與 reserved。
 7. Ordering 在出庫完成後記錄 FULFILLED。此狀態不等於客戶已簽收。
 
@@ -65,7 +65,7 @@
 - 服務任務表示系統自動處理；人工操作介面不在本階段範圍內。
 - 中間狀態在同一交易內推進，外部不一定能逐一觀察。
 - 同一張 Shipment 已被取消或已由其他執行者處理時，模擬器不應再次推進 CREATED 路徑。
-- 承運商交接由 WMS 記錄；未串接承運商 API、簽收回傳或物流追蹤。
+- 承運商交接由 Outbound 記錄；未串接承運商 API、簽收回傳或物流追蹤。
 - 倉內取消條件見第 4-2 節；已取消的 Shipment 不能沿圖 03 繼續交運。
 
 ### 3-4 收貨補庫（圖 05）
@@ -85,17 +85,17 @@
 - 首次合法受理回 202；同請求同內容重送可回 200 ALREADY_REQUESTED。
 - 同 requestId 改內容或不相容的重複請求為衝突；查無 Order 與已終止流程的入口處置依 driver 分別判定。
 - 圖 04 從受理後開始，不把所有 HTTP 拒絕都當作已建立 cancellation process。
-- 只有 WMS 已確認 NO_SHIPMENT 或 Shipment 已取消，才推進 Ordering 取消。
+- 只有 Outbound 已確認 NO_SHIPMENT 或 Shipment 已取消，才推進 Ordering 取消。
 - Ordering 成功取消後發布 OrderCancelled，非同步觸發圖 06。
 - Events 的 COMPLETED、Temporal 的 ORDER_CANCELLED 都不能直接證明 Inventory 已完成釋放。
 
 | 閘道／依據 | 條件 | 結果 |
 | --- | --- | --- |
 | 圖 04 倉儲結果 | NO_SHIPMENT 或取消完成 | 允許取消 Order |
-| 圖 04 倉儲結果 | 已確認 WMS 拒絕 | 記錄拒絕，不釋放庫存 |
+| 圖 04 倉儲結果 | 已確認 Outbound 拒絕 | 記錄拒絕，不釋放庫存 |
 | 圖 04 倉儲結果 | 已確認 multiple Shipments／矛盾 | 保留衝突供調查 |
 | 圖 04 Ordering 結果 | CANCELLED／同一請求 ALREADY_CANCELLED | 記錄協調完成 |
-| 圖 04 Ordering 結果 | WMS 已安全取消但 Ordering 拒絕 | 跨模組衝突，不自動恢復 Shipment |
+| 圖 04 Ordering 結果 | Outbound 已安全取消但 Ordering 拒絕 | 跨模組衝突，不自動恢復 Shipment |
 
 上述閘道只在取得已確認結果後判斷。default 分支是已知結果集合的其他分支；unknown、逾時、訊息尚未到達不進入 default，仍停留等待或可重試活動。
 
@@ -123,7 +123,7 @@
 | ASSIGNED | 保存可信的外部取消確認 checkpoint，釋放預留與 move lines，再取消 operation／moves |
 | DONE | NOT_CANCELLABLE，不逆轉已完成出庫 |
 
-EXTERNAL_CONFIRMED 的現行步驟是在收到合法上游取消事實後保存本地紀錄，沒有再次同步呼叫 WMS。
+EXTERNAL_CONFIRMED 的現行步驟是在收到合法上游取消事實後保存本地紀錄，沒有再次同步呼叫 Outbound。
 
 釋放只降低 reserved，不降低 onHand。例如 onHand=10、reserved=3，取消後為 onHand=10、reserved=0；後續需求可再取得這 3 件。
 
@@ -137,13 +137,13 @@ NOT_CANCELLABLE／跨模組矛盾需要核對來源狀態。此類異常須由�
 | 非法輸入／重複識別衝突 | API 拒絕；業務資料不重複異動 | 詳細 HTTP schema 不在本批 BPMN 內 |
 | 網路、資料庫、訊息處理失敗 | rollback、重試、必要時 DLT | 不把 timeout 當業務拒絕；圖上不畫技術重試回圈 |
 | 已交運後取消 | 拒絕取消 | 未建立退貨執行分支 |
-| WMS 已取消但 Ordering 拒絕 | 保留衝突／workflow failure 待調查 | 不自動把 Shipment 恢復為可出貨 |
+| Outbound 已取消但 Ordering 拒絕 | 保留衝突／workflow failure 待調查 | 不自動把 Shipment 恢復為可出貨 |
 | 取消完成但預留尚存在 | 等待並追查圖 06 與事件處理 | cancellation process 終態不等於庫存完成 |
 | 取消與交運競態 | 由 owner state、交易與重複處理規則決定合法終態 | 不以「收到取消請求」提前釋放庫存 |
 | 缺貨等待超時 | 沒有新增 timer 行為 | 未實作 SLA／逾時自動取消 |
-| WMS 實體 recovery | 現有取消完成機制 | 不能宣稱已具備實際現場復原驗證 |
+| Outbound 實體 recovery | 現有取消完成機制 | 不能宣稱已具備實際現場復原驗證 |
 
-取消補償順序為：WMS 安全終態 → OrderCancelled → Inventory 釋放，由業務命令與事件推進。
+取消補償順序為：Outbound 安全終態 → OrderCancelled → Inventory 釋放，由業務命令與事件推進。
 
 Boundary Event 的使用範圍與例外對照見 [圖集第 3 節](../02_BPMN_PROCESS_MODELS.md#3-例外處理與邊界事件)。
 
@@ -155,10 +155,10 @@ Boundary Event 的使用範圍與例外對照見 [圖集第 3 節](../02_BPMN_PR
 | --- | --- | --- |
 | 正常協調 | canonical event consumer 推進 | Workflow Activities＋Signals 推進 |
 | 待配貨 | StockOperation CONFIRMED，事件／reconciliation 再評估 | Workflow 等待 assignment Signal；Inventory 規則相同 |
-| 待配貨取消 | 圖 04：查無 Shipment 回 NO_SHIPMENT，再取消 Order | Workflow 在尚未建立 Shipment 時可直接取消 Order，不必真的執行一次 WMS 查詢 |
-| 倉內取消 | 持久化 cancellation process 等待 WMS outcome | Workflow 發出 WMS cancellation Activity 並等待 terminal Signal |
+| 待配貨取消 | 圖 04：查無 Shipment 回 NO_SHIPMENT，再取消 Order | Workflow 在尚未建立 Shipment 時可直接取消 Order，不必真的執行一次 Outbound 查詢 |
+| 倉內取消 | 持久化 cancellation process 等待 Outbound outcome | Workflow 發出 Outbound cancellation Activity 並等待 terminal Signal |
 | 已交運取消 | 可先 202，協調後 REJECTED | 已完成 workflow 的入口可直接 409；進行中依事實判斷 |
-| WMS 安全取消後 Ordering 拒絕 | CONFLICT | Workflow failure，不能標示成功 |
+| Outbound 安全取消後 Ordering 拒絕 | CONFLICT | Workflow failure，不能標示成功 |
 | 庫存釋放 | OrderCancelled consumer | 相同 OrderCancelled consumer |
 | canonical facts | Inbox／business transaction／Outbox | 仍需要 Kafka／Outbox，不是移除事件基礎設施 |
 

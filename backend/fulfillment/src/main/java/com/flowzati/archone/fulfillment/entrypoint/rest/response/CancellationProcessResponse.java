@@ -2,7 +2,7 @@ package com.flowzati.archone.fulfillment.entrypoint.rest.response;
 
 import com.flowzati.archone.fulfillment.application.enums.CancellationProcessState;
 import com.flowzati.archone.fulfillment.application.enums.OrderingCancellationOutcome;
-import com.flowzati.archone.fulfillment.application.enums.WmsCancellationOutcome;
+import com.flowzati.archone.fulfillment.application.enums.OutboundCancellationOutcome;
 import com.flowzati.archone.fulfillment.application.state.CancellationProcess;
 import java.time.Instant;
 import java.util.UUID;
@@ -14,7 +14,7 @@ public record CancellationProcessResponse(
         Instant requestedAt,
         String reason,
         CancellationProcessState state,
-        WmsCancellationOutcome wmsOutcome,
+        OutboundCancellationOutcome outboundOutcome,
         OrderingCancellationOutcome orderingOutcome) {
 
     public static CancellationProcessResponse from(CancellationProcess process) {
@@ -24,7 +24,7 @@ public record CancellationProcessResponse(
                 process.requestedAt(),
                 process.reason(),
                 process.state(),
-                process.wmsOutcome(),
+                process.outboundOutcome(),
                 process.orderingOutcome());
     }
 }

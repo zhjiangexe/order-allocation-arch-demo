@@ -3,8 +3,8 @@ package com.flowzati.archone.inventory.reservation.assignment.entrypoint;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.flowzati.archone.ArchoneApplication;
+import com.flowzati.archone.contracts.inventory.v1.OrderAllocationCommittedIntegrationEvent;
 import com.flowzati.archone.contracts.ordering.v1.OrderPlacedIntegrationEvent;
-import com.flowzati.archone.contracts.promising.v1.OrderAllocationCommittedIntegrationEvent;
 import com.flowzati.archone.foundation.identity.IdGenerator;
 import com.flowzati.archone.inventory.balance.application.store.StockQuantStore;
 import com.flowzati.archone.inventory.position.onhand.testsupport.StockFixtures;
@@ -310,7 +310,7 @@ class AllocationHotSkuConcurrencyIntegrationTest {
                 OrderAllocationCommittedIntegrationEvent.EVENT_TYPE);
         assertThat(orderingClaims).isEqualTo(ON_HAND_QUANTITY);
 
-        // 5) 每次成功配置只發布一則 canonical event；Ordering 與 WMS 各自 fan out 消費。
+        // 5) 每次成功配置只發布一則 canonical event；Ordering 與 Outbound 各自 fan out 消費。
         Integer outboxCount = jdbcTemplate.queryForObject("SELECT count(*) FROM event_outbox", Integer.class);
         Integer allocatedOutboxCount = jdbcTemplate.queryForObject(
                 "SELECT count(*) FROM event_outbox WHERE type = ?",

@@ -91,6 +91,10 @@ application rollback 不等於 schema rollback；本入口不自動回退 SQL。
 | V14 | 入庫單的操作紀錄（只能新增），以及供清單篩選的狀態 |
 | V15 | 庫存異動紀錄（只能新增）；更正庫存的搬運沒有作業單，改記更正編號 |
 | V16 | 商品設定是否有效期，沒有效期時效期欄位為空；商品的操作紀錄（只能新增） |
+| V17 | 配貨範圍從單一儲位改成整座倉庫；同一行商品可以從多個儲位揀貨 |
+| V18 | 貨主、倉庫與儲位的建檔與操作紀錄；儲位代碼改成同一座倉庫內不重複 |
+| V19 | `wms_*` 資料表改名為 `outbound_*`；資料不變 |
+| V20 | 取消流程的 `wms_outcome`、`WAITING_WMS` 改名為 `outbound_outcome`、`WAITING_OUTBOUND` |
 
 欄位、PRIMARY KEY、UNIQUE、CHECK 與 FOREIGN KEY 都在各自的 CREATE TABLE 內定義。
 索引緊接其表格；跨表的 deferred guards 在所有表建立後定義，保留交易結束時的完整性檢查。
@@ -102,7 +106,7 @@ Migration 只建立 schema；空白資料庫套用原 V1–V32 後同樣沒有�
 舊 UPDATE／INSERT SELECT 是歷史資料轉換，不是新環境必需的示範資料，已移除。
 
 Monolith dev profile 的 `DevSeedDataInitializer` 直接建立現行主檔、庫存批次、訂單與 StockOperation／Move，
-不依賴 allocation demand、stock picking 或 WMS 舊欄位回填。主檔先於參照它的庫存與訂單建立，
+不依賴 allocation demand、stock picking 或 Outbound 舊欄位回填。主檔先於參照它的庫存與訂單建立，
 整批 seed 在同一個 transaction 內完成，讓 deferred guards 驗證最終一致性；重跑不重複新增。
 `owner_allocation_policies` 是可選的貨主覆寫，未設定時使用 application 預設 `DISPATCH_DATE_FIRST`，
 不需要將舊版對既有 owners 的回填改成 dev seed。

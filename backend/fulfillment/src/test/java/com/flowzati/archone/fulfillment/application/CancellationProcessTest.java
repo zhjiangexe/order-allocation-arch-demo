@@ -5,9 +5,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.flowzati.archone.fulfillment.application.enums.CancellationProcessState;
 import com.flowzati.archone.fulfillment.application.enums.OrderingCancellationOutcome;
-import com.flowzati.archone.fulfillment.application.enums.WmsCancellationOutcome;
+import com.flowzati.archone.fulfillment.application.enums.OutboundCancellationOutcome;
 import com.flowzati.archone.fulfillment.application.invocation.OrderingCancellationOutcomeCommand;
-import com.flowzati.archone.fulfillment.application.invocation.WmsCancellationOutcomeCommand;
+import com.flowzati.archone.fulfillment.application.invocation.OutboundCancellationOutcomeCommand;
 import com.flowzati.archone.fulfillment.application.state.CancellationProcess;
 import java.time.Instant;
 import java.util.UUID;
@@ -19,34 +19,34 @@ class CancellationProcessTest {
     private final Instant requestedAt = Instant.parse("2026-09-20T10:00:00Z");
 
     @Test
-    void wmsOutcomesDetermineTheNextProcessState() {
-        assertThat(process(CancellationProcessState.WAITING_WMS, null, null)
-                        .onWmsOutcome(wms(WmsCancellationOutcome.NO_SHIPMENT)))
+    void outboundOutcomesDetermineTheNextProcessState() {
+        assertThat(process(CancellationProcessState.WAITING_OUTBOUND, null, null)
+                        .onOutboundOutcome(outbound(OutboundCancellationOutcome.NO_SHIPMENT)))
                 .contains(CancellationProcessState.WAITING_ORDERING);
-        assertThat(process(CancellationProcessState.WAITING_WMS, null, null)
-                        .onWmsOutcome(wms(WmsCancellationOutcome.REJECTED)))
+        assertThat(process(CancellationProcessState.WAITING_OUTBOUND, null, null)
+                        .onOutboundOutcome(outbound(OutboundCancellationOutcome.REJECTED)))
                 .contains(CancellationProcessState.REJECTED);
-        assertThat(process(CancellationProcessState.WAITING_WMS, null, null)
-                        .onWmsOutcome(wms(WmsCancellationOutcome.MULTIPLE_SHIPMENTS)))
+        assertThat(process(CancellationProcessState.WAITING_OUTBOUND, null, null)
+                        .onOutboundOutcome(outbound(OutboundCancellationOutcome.MULTIPLE_SHIPMENTS)))
                 .contains(CancellationProcessState.CONFLICT);
     }
 
     @Test
-    void repeatedWmsOutcomeIsIgnoredButContradictoryOutcomeFails() {
+    void repeatedOutboundOutcomeIsIgnoredButContradictoryOutcomeFails() {
         CancellationProcess process =
-                process(CancellationProcessState.WAITING_ORDERING, WmsCancellationOutcome.NO_SHIPMENT, null);
-        assertThat(process.onWmsOutcome(wms(WmsCancellationOutcome.NO_SHIPMENT)))
+                process(CancellationProcessState.WAITING_ORDERING, OutboundCancellationOutcome.NO_SHIPMENT, null);
+        assertThat(process.onOutboundOutcome(outbound(OutboundCancellationOutcome.NO_SHIPMENT)))
                 .isEmpty();
-        assertThatThrownBy(() -> process.onWmsOutcome(wms(WmsCancellationOutcome.SHIPMENT_CANCELLED)))
+        assertThatThrownBy(() -> process.onOutboundOutcome(outbound(OutboundCancellationOutcome.SHIPMENT_CANCELLED)))
                 .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("Contradictory WMS");
+                .hasMessageContaining("Contradictory Outbound");
     }
 
     @Test
-    void mismatchedWmsPayloadCannotAdvanceProcess() {
-        CancellationProcess process = process(CancellationProcessState.WAITING_WMS, null, null);
-        assertThatThrownBy(() -> process.onWmsOutcome(new WmsCancellationOutcomeCommand(
-                        requestId, orderId, requestedAt, "another reason", WmsCancellationOutcome.NO_SHIPMENT)))
+    void mismatchedOutboundPayloadCannotAdvanceProcess() {
+        CancellationProcess process = process(CancellationProcessState.WAITING_OUTBOUND, null, null);
+        assertThatThrownBy(() -> process.onOutboundOutcome(new OutboundCancellationOutcomeCommand(
+                        requestId, orderId, requestedAt, "another reason", OutboundCancellationOutcome.NO_SHIPMENT)))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("does not match request");
     }
@@ -54,7 +54,7 @@ class CancellationProcessTest {
     @Test
     void orderingOutcomeCompletesOrConflicts() {
         CancellationProcess process =
-                process(CancellationProcessState.WAITING_ORDERING, WmsCancellationOutcome.NO_SHIPMENT, null);
+                process(CancellationProcessState.WAITING_ORDERING, OutboundCancellationOutcome.NO_SHIPMENT, null);
         assertThat(process.onOrderingOutcome(ordering(OrderingCancellationOutcome.SUCCEEDED)))
                 .contains(CancellationProcessState.COMPLETED);
         assertThat(process.onOrderingOutcome(ordering(OrderingCancellationOutcome.REJECTED)))
@@ -65,7 +65,7 @@ class CancellationProcessTest {
     void repeatedOrderingOutcomeIsIgnoredButContradictoryOutcomeFails() {
         CancellationProcess process = process(
                 CancellationProcessState.COMPLETED,
-                WmsCancellationOutcome.NO_SHIPMENT,
+                OutboundCancellationOutcome.NO_SHIPMENT,
                 OrderingCancellationOutcome.SUCCEEDED);
         assertThat(process.onOrderingOutcome(ordering(OrderingCancellationOutcome.SUCCEEDED)))
                 .isEmpty();
@@ -74,8 +74,8 @@ class CancellationProcessTest {
                 .hasMessageContaining("Contradictory Ordering");
     }
 
-    private WmsCancellationOutcomeCommand wms(WmsCancellationOutcome outcome) {
-        return new WmsCancellationOutcomeCommand(requestId, orderId, requestedAt, "customer request", outcome);
+    private OutboundCancellationOutcomeCommand outbound(OutboundCancellationOutcome outcome) {
+        return new OutboundCancellationOutcomeCommand(requestId, orderId, requestedAt, "customer request", outcome);
     }
 
     private OrderingCancellationOutcomeCommand ordering(OrderingCancellationOutcome outcome) {
@@ -84,9 +84,9 @@ class CancellationProcessTest {
 
     private CancellationProcess process(
             CancellationProcessState state,
-            WmsCancellationOutcome wmsOutcome,
+            OutboundCancellationOutcome outboundOutcome,
             OrderingCancellationOutcome orderingOutcome) {
         return new CancellationProcess(
-                requestId, orderId, requestedAt, "customer request", state, wmsOutcome, orderingOutcome);
+                requestId, orderId, requestedAt, "customer request", state, outboundOutcome, orderingOutcome);
     }
 }

@@ -2,7 +2,7 @@
 
 更新日期：2026-12-30
 
-> Target · 規則已定案，程式尚未開始。每一段做完先給人看過再做下一段；六段全部完成後，規則移到 `docs/architecture/outbound.md`，
+> Target · 規則已定案，實作中：第 1 段的 1a 改名已完成。每一段做完先給人看過再做下一段；六段全部完成後，規則移到 `docs/architecture/outbound.md`，
 > 並刪除本文件。
 
 [文件首頁](../README.md) · 模組分工與命名見 [ADR-0006](../adr/0006-outbound-and-order-fulfillment-boundaries.md)
@@ -131,6 +131,7 @@
 | --- | --- | --- |
 | 模組與套件 `wms` | `outbound` | 含 `outbound-api`、`outbound-server` |
 | 七張資料表 `wms_*` | `outbound_*` | 新增一支改名的 migration，不修改舊檔 |
+| 查詢路徑 `/internal/wms/shipments`、錯誤代碼 `WMS_SHIPMENT_*` | `/internal/outbound/shipments`、`OUTBOUND_SHIPMENT_*` | 路徑只供內部服務使用 |
 | 設定 `archone.wms.simulation.*` | `archone.outbound.simulation.*` | 漏改不會報錯，只會悄悄用回預設值 |
 | Topic `wms.shipment-events` | `outbound.shipment-events` | 一併完成先前已同意的 contract 分組，見下方 1a-2 |
 | 對外欄位 `wmsOutcome`、狀態 `WAITING_WMS` | `outboundOutcome`、`WAITING_OUTBOUND` | 前端沒有使用，只有 E2E 讀取 |
@@ -146,33 +147,33 @@
 
 **1a-1 模組與資料表**
 
-- [ ] 搬移 `backend/wms` 到 `backend/outbound`，修改 `settings.gradle` 與各模組的 `build.gradle`
-- [ ] 套件改為 `com.flowzati.archone.outbound`；類別開頭的 `Wms` 改為 `Outbound`
-- [ ] 新增 `V19`：七張表、限制條件與索引一起改名，做法比照 `V12`
-- [ ] 修改設定鍵：Monolith、`wms-service`、SIT 設定與 `e2e/spec/run.sh`；加一個測試，確認模擬開關關得掉
-- [ ] 在保留舊名稱的地方加註解，說明為什麼不能改
-- [ ] 架構測試的模組名稱同步更新；不放寬、不排除任何規則
+- [x] 搬移 `backend/wms` 到 `backend/outbound`，修改 `settings.gradle` 與各模組的 `build.gradle`
+- [x] 套件改為 `com.flowzati.archone.outbound`；類別開頭的 `Wms` 改為 `Outbound`
+- [x] 新增 `V19`：七張表、限制條件與索引一起改名，做法比照 `V12`
+- [x] 修改設定鍵：Monolith、`wms-service`、SIT 設定與 `e2e/spec/run.sh`；加一個測試，確認模擬開關關得掉
+- [x] 在保留舊名稱的地方加註解，說明為什麼不能改
+- [x] 架構測試的模組名稱同步更新；不放寬、不排除任何規則
 
 **1a-2 事件與對外名稱**
 
-- [ ] Topic 依發出者命名：`promising.allocation-events` → `inventory.allocation-events`；`promising.fulfillment-handoffs` 拆成
+- [x] Topic 依發出者命名：`promising.allocation-events` → `inventory.allocation-events`；`promising.fulfillment-handoffs` 拆成
       `inventory.outbound-movement-events` 與 `outbound.handover-events`
-- [ ] 事件類別 `WmsCancellation*` 改為 `OutboundCancellation*`
-- [ ] 修改 `scripts/ensure-kafka-dlts.sh`、死信查詢與 `integration-contracts/README.md`
-- [ ] 修改 `wmsOutcome`、`WAITING_WMS`，含資料庫的欄位、限制條件與既有資料
-- [ ] 在[部署文件](../operations/deployment.md)寫明升級步驟：先停止收單，等事件全部送完，再換新版
+- [x] 事件類別 `WmsCancellation*` 改為 `OutboundCancellation*`
+- [x] 修改 `scripts/ensure-kafka-dlts.sh`、死信查詢與 `integration-contracts/README.md`
+- [x] 修改 `wmsOutcome`、`WAITING_WMS`，含資料庫的欄位、限制條件與既有資料
+- [x] 在[部署文件](../operations/deployment.md)寫明升級步驟：先停止收單，等事件全部送完，再換新版
 
 **1a-3 文件**
 
-- [ ] 更新 `docs/ddd` 的 DEC-001、DEC-006、Context map、策略與詞彙表
-- [ ] 更新 C4、入庫、庫存與履約協調文件，以及 `sa_specs`、`e2e/spec`、各 README 的名稱
+- [x] 更新 `docs/ddd` 的 DEC-001、DEC-006、Context map、策略與詞彙表
+- [x] 更新 C4、入庫、庫存與履約協調文件，以及 `sa_specs`、`e2e/spec`、各 README 的名稱
 
 **驗證 1a**：沒有任何測試的預期結果需要改變，除了名稱本身。
 
-- [ ] `make check`、`./scripts/verify-architecture.sh`、`./scripts/verify-migrations.sh`
-- [ ] `make e2e`、`E2E_DEPLOYMENT=microservice make e2e`
-- [ ] 從有舊資料的資料庫升級後，舊訂單仍查得到出貨單與揀貨紀錄
-- [ ] 全文搜尋 `wms`，剩下的每一處都在「不改的名稱」表內，或是歷史 migration 與 ADR
+- [x] `make check`、`./scripts/verify-architecture.sh`、`./scripts/verify-migrations.sh`
+- [x] `make e2e`、`E2E_DEPLOYMENT=microservice make e2e`
+- [x] 有舊資料的資料庫升級後，出貨單、揀貨與取消紀錄逐筆比對，內容都相同
+- [x] 全文搜尋 `wms`，剩下的每一處都在「不改的名稱」表內，或是歷史 migration 與 ADR
 
 ### 1b. 先保留數量，派工時才決定儲位
 

@@ -177,7 +177,7 @@ start_app() {
     services=(ordering inventory wms fulfillment logistics-data)
   fi
   local service port jar log_file i=0
-  echo "啟動 ${E2E_DEPLOYMENT} / ${mode}（WMS delay=${processing_delay}）..."
+  echo "啟動 ${E2E_DEPLOYMENT} / ${mode}（倉庫模擬 delay=${processing_delay}）..."
   for service in "${services[@]}"; do
     port=$((E2E_APP_PORT + i))
     jar="${APP_JAR}"
@@ -196,8 +196,8 @@ start_app() {
       --archone.security.access-token.signing-key=archone-karate-e2e-only-signing-key \
       --archone.fulfillment.orchestration-mode="${mode}" \
       --archone.temporal.target="localhost:${ARCHONE_TEMPORAL_PORT}" \
-      --archone.wms.simulation.enabled=true \
-      --archone.wms.simulation.processing-delay="${processing_delay}" \
+      --archone.outbound.simulation.enabled=true \
+      --archone.outbound.simulation.processing-delay="${processing_delay}" \
       --archone.allocation.reconciliation-scheduler-delay-ms="${reconciliation_delay}" \
       --archone.inbound.stock-update.attention-after=20s \
       --archone.inbound.stock-update.attention-check-interval=1s \

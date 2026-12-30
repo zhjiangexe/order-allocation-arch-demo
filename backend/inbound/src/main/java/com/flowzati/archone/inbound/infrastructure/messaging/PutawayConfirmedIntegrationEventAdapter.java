@@ -3,7 +3,7 @@ package com.flowzati.archone.inbound.infrastructure.messaging;
 import com.flowzati.archone.contracts.inbound.v1.InboundAggregateTypes;
 import com.flowzati.archone.contracts.inbound.v1.InboundEventDestinations;
 import com.flowzati.archone.contracts.inbound.v1.PutawayConfirmedIntegrationEvent;
-import com.flowzati.archone.contracts.stock.v1.StockContentionKey;
+import com.flowzati.archone.contracts.inventory.v1.StockContentionKey;
 import com.flowzati.archone.foundation.identity.IdGenerator;
 import com.flowzati.archone.inbound.application.event.PutawayConfirmed;
 import com.flowzati.archone.inbound.application.port.PutawayConfirmedPublisher;

@@ -11,7 +11,7 @@ public enum StockOperationState {
     /** 作業已確認，但至少一個搬運仍在等待庫存。 */
     CONFIRMED,
 
-    /** 所有需要的庫存都已鎖定，可以把 movement snapshot 交給 WMS。 */
+    /** 所有需要的庫存都已鎖定，可以把 movement snapshot 交給 Outbound。 */
     ASSIGNED,
 
     /** 作業底下的搬運均已實際完成。 */

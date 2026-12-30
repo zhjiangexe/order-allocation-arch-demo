@@ -52,7 +52,7 @@ stage／prod 的 migration 必須由先前的獨立 CI/CD 步驟完成，詳見 
 
 同一份 image 支援兩個互斥的流程 driver，且共用相同的 application use cases：
 
-- `events`（預設）：Kafka consumers 依序推進 allocation、WMS、Inventory 與 Ordering。
+- `events`（預設）：Kafka consumers 依序推進 allocation、Outbound、Inventory 與 Ordering。
 - `temporal`：Order event 啟動 Temporal Workflow；allocation 與 shipment facts 只轉成 Workflow Signal。
 
 本機可用 `make dev-up-temporal` 一併啟動 Temporal CLI development server，gRPC 預設在

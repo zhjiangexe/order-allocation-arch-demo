@@ -1,9 +1,9 @@
 package com.flowzati.archone.contracts.fulfillment.v1;
 
-/** Fulfillment handoff 寫入 Outbox 時使用的 stable aggregate type。 */
+/** Fulfillment events 寫入 Outbox 時使用的 stable aggregate type。 */
 public final class FulfillmentAggregateTypes {
 
-    public static final String SHIPMENT = "Shipment";
+    public static final String ORDER_CANCELLATION_REQUEST = "OrderCancellationRequest";
 
     private FulfillmentAggregateTypes() {}
 }

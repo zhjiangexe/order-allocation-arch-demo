@@ -5,5 +5,7 @@ public final class OrderingEventDestinations {
 
     public static final String ORDER_EVENTS = "ordering.order-events";
 
+    public static final String CANCELLATION_RESULTS = "ordering.cancellation-results";
+
     private OrderingEventDestinations() {}
 }

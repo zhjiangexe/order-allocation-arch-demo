@@ -20,10 +20,10 @@ import java.util.UUID;
  * 面單使用，前者是地址的粗粒度形式。合併會讓需要分區的一方從地址字串裡剖析。
  *
  * <p>{@code promisedDeliveryDate} 是對客承諾日期；{@code dispatchBy} 是上游排程算出的最晚離倉
- * 時刻。兩者不可互推：前者缺少承運時效、截單時間與行事曆，WMS 不得自行猜出後者。
+ * 時刻。兩者不可互推：前者缺少承運時效、截單時間與行事曆，Outbound 不得自行猜出後者。
  *
- * <p>{@code releasePriority} 是上游給 WMS wave planning 的 0..100 排程事實。它不是訂單狀態，
- * 也不改變 allocation 的 FEFO／ship-complete 決策；目前只有 fulfillment handoff 與 WMS 使用。
+ * <p>{@code releasePriority} 是上游給 Outbound wave planning 的 0..100 排程事實。它不是訂單狀態，
+ * 也不改變 allocation 的 FEFO／ship-complete 決策；目前只有 fulfillment handoff 與 Outbound 使用。
  *
  * <p>屆時第一件會變的是**缺貨佇列的排序鍵**：從到達順序改為承諾交期。一張今天到期的單該
  * 排在昨天下的、下週才要的單前面，而那也會一併修正「新單插隊拿走補貨餘量」這個目前已知

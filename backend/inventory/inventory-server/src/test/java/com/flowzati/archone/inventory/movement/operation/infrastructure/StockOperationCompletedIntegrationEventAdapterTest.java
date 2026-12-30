@@ -2,10 +2,9 @@ package com.flowzati.archone.inventory.movement.operation.infrastructure;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.flowzati.archone.contracts.fulfillment.v1.FulfillmentEventDestinations;
-import com.flowzati.archone.contracts.fulfillment.v1.OutboundMovementsCompletedIntegrationEvent;
 import com.flowzati.archone.contracts.inventory.v1.InventoryAggregateTypes;
 import com.flowzati.archone.contracts.inventory.v1.InventoryEventDestinations;
+import com.flowzati.archone.contracts.inventory.v1.OutboundMovementsCompletedIntegrationEvent;
 import com.flowzati.archone.contracts.inventory.v1.StockOperationLifecycleIntegrationEvent;
 import com.flowzati.archone.inventory.movement.application.event.StockOperationCompleted;
 import com.flowzati.archone.inventory.movement.application.event.StockOperationLifecycleSnapshot;
@@ -70,7 +69,8 @@ class StockOperationCompletedIntegrationEventAdapterTest {
                     });
             assertThat(publication.aggregate().type()).isEqualTo(InventoryAggregateTypes.STOCK_OPERATION);
             assertThat(publication.aggregate().id()).isEqualTo(stockOperationId.toString());
-            assertThat(publication.target().destination()).isEqualTo(FulfillmentEventDestinations.FULFILLMENT_HANDOFFS);
+            assertThat(publication.target().destination())
+                    .isEqualTo(InventoryEventDestinations.OUTBOUND_MOVEMENT_EVENTS);
             assertThat(publication.target().partitionKey()).isEqualTo(orderId.toString());
             assertThat(publication.occurredAt()).isEqualTo(completedAt);
         });

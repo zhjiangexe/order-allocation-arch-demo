@@ -1,7 +1,7 @@
 package com.flowzati.archone.inventory.movement.entrypoint.messaging;
 
-import com.flowzati.archone.contracts.fulfillment.v1.FulfillmentEventDestinations;
-import com.flowzati.archone.contracts.fulfillment.v1.ShipmentHandedOverIntegrationEvent;
+import com.flowzati.archone.contracts.outbound.v1.OutboundEventDestinations;
+import com.flowzati.archone.contracts.outbound.v1.ShipmentHandedOverIntegrationEvent;
 import com.flowzati.archone.inventory.movement.application.invocation.CompleteOutboundMovementsCommand;
 import com.flowzati.archone.inventory.movement.application.usecase.CompleteOutboundMovementsUsecase;
 import com.flowzati.archone.messaging.autoconfigure.ConditionalOnIntegrationEventConsumption;
@@ -13,7 +13,7 @@ import com.flowzati.archone.support.spring.orchestration.EnabledInEventsMode;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
-/** Event-driven handover adapter from WMS custody transfer to Inventory movement completion. */
+/** Event-driven handover adapter from Outbound custody transfer to Inventory movement completion. */
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnIntegrationEventConsumption
 @EnabledInEventsMode
@@ -29,7 +29,7 @@ public class ShipmentHandoverEventConsumer {
     IntegrationEventDispatcher inventoryShipmentHandoverIntegrationEventDispatcher(
             IntegrationEventDispatcherFactory factory) {
         IntegrationEventHandlers handlers = IntegrationEventHandlersBuilder.forDestination(
-                        FulfillmentEventDestinations.FULFILLMENT_HANDOFFS)
+                        OutboundEventDestinations.HANDOVER_EVENTS)
                 .onEvent(ShipmentHandedOverIntegrationEvent.class, envelope -> onShipmentHandedOver(envelope.event()))
                 .build();
         return factory.make(MovementEventSubscriptions.SHIPMENT_HANDOVER, handlers);

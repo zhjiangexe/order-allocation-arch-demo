@@ -6,7 +6,7 @@
   <bpmn:process id="Process_Warehouse" name="倉內出庫（現行模擬推進）" isExecutable="false">
     <bpmn:documentation>現況分析模型，非可部署流程。泳道代表業務權責；順序流不等於同步呼叫或單一交易。詳見 process-spec.md。</bpmn:documentation>
     <bpmn:laneSet id="LaneSet_Warehouse">
-      <bpmn:lane id="Lane_WMS" name="倉儲 WMS">
+      <bpmn:lane id="Lane_OUTBOUND" name="出貨 Outbound">
         <bpmn:flowNodeRef>Event_Allocation</bpmn:flowNodeRef>
         <bpmn:flowNodeRef>Task_Shipment</bpmn:flowNodeRef>
         <bpmn:flowNodeRef>Task_Plan</bpmn:flowNodeRef>
@@ -80,7 +80,7 @@
       <bpmndi:BPMNShape id="BPMNShape_Pool_Archone" bpmnElement="Pool_Archone" isHorizontal="true">
         <dc:Bounds x="80" y="80" width="1538" height="140" />
       </bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="BPMNShape_Lane_WMS" bpmnElement="Lane_WMS" isHorizontal="true">
+      <bpmndi:BPMNShape id="BPMNShape_Lane_OUTBOUND" bpmnElement="Lane_OUTBOUND" isHorizontal="true">
         <dc:Bounds x="110" y="80" width="1508" height="140" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="BPMNShape_Event_Allocation" bpmnElement="Event_Allocation">

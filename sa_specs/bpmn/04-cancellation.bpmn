@@ -6,9 +6,9 @@
   <bpmn:process id="Process_Cancellation" name="訂單取消協調" isExecutable="false">
     <bpmn:documentation>現況分析模型，非可部署流程。泳道代表業務權責；順序流不等於同步呼叫或單一交易。詳見 process-spec.md。</bpmn:documentation>
     <bpmn:laneSet id="LaneSet_Cancellation">
-      <bpmn:lane id="Lane_WMS" name="倉儲 WMS">
-        <bpmn:flowNodeRef>Call_WmsCancel</bpmn:flowNodeRef>
-        <bpmn:flowNodeRef>Gateway_Wms</bpmn:flowNodeRef>
+      <bpmn:lane id="Lane_OUTBOUND" name="出貨 Outbound">
+        <bpmn:flowNodeRef>Call_OutboundCancel</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Gateway_Outbound</bpmn:flowNodeRef>
       </bpmn:lane>
       <bpmn:lane id="Lane_Ordering" name="訂單 Ordering">
         <bpmn:flowNodeRef>Task_OrderCancel</bpmn:flowNodeRef>
@@ -22,36 +22,36 @@
         <bpmn:flowNodeRef>Event_Rejected</bpmn:flowNodeRef>
         <bpmn:flowNodeRef>Task_Conflict</bpmn:flowNodeRef>
         <bpmn:flowNodeRef>Event_Conflict</bpmn:flowNodeRef>
-        <bpmn:flowNodeRef>Task_WmsConflict</bpmn:flowNodeRef>
-        <bpmn:flowNodeRef>Event_WmsConflict</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_OutboundConflict</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Event_OutboundConflict</bpmn:flowNodeRef>
       </bpmn:lane>
     </bpmn:laneSet>
     <bpmn:startEvent id="Event_Accepted" name="取消請求&#10;已受理">
       <bpmn:documentation>首次合法受理開始；202 不是完成。入口重送、404、409 另見規格。</bpmn:documentation>
-      <bpmn:outgoing>Flow_AcceptedToWmsCancel</bpmn:outgoing>
+      <bpmn:outgoing>Flow_AcceptedToOutboundCancel</bpmn:outgoing>
     </bpmn:startEvent>
-    <bpmn:sequenceFlow id="Flow_AcceptedToWmsCancel" sourceRef="Event_Accepted" targetRef="Call_WmsCancel" />
-    <bpmn:serviceTask id="Call_WmsCancel" name="確認倉儲&#10;取消結果">
-      <bpmn:incoming>Flow_AcceptedToWmsCancel</bpmn:incoming>
-      <bpmn:outgoing>Flow_WmsCancelToWms</bpmn:outgoing>
+    <bpmn:sequenceFlow id="Flow_AcceptedToOutboundCancel" sourceRef="Event_Accepted" targetRef="Call_OutboundCancel" />
+    <bpmn:serviceTask id="Call_OutboundCancel" name="確認倉儲&#10;取消結果">
+      <bpmn:incoming>Flow_AcceptedToOutboundCancel</bpmn:incoming>
+      <bpmn:outgoing>Flow_OutboundCancelToOutbound</bpmn:outgoing>
     </bpmn:serviceTask>
-    <bpmn:sequenceFlow id="Flow_WmsCancelToWms" sourceRef="Call_WmsCancel" targetRef="Gateway_Wms" />
-    <bpmn:exclusiveGateway id="Gateway_Wms" name="倉儲結果?" default="Flow_WmsToWmsConflict">
-      <bpmn:incoming>Flow_WmsCancelToWms</bpmn:incoming>
-      <bpmn:outgoing>Flow_WmsToOrderCancel</bpmn:outgoing>
-      <bpmn:outgoing>Flow_WmsToRejected</bpmn:outgoing>
-      <bpmn:outgoing>Flow_WmsToWmsConflict</bpmn:outgoing>
+    <bpmn:sequenceFlow id="Flow_OutboundCancelToOutbound" sourceRef="Call_OutboundCancel" targetRef="Gateway_Outbound" />
+    <bpmn:exclusiveGateway id="Gateway_Outbound" name="倉儲結果?" default="Flow_OutboundToOutboundConflict">
+      <bpmn:incoming>Flow_OutboundCancelToOutbound</bpmn:incoming>
+      <bpmn:outgoing>Flow_OutboundToOrderCancel</bpmn:outgoing>
+      <bpmn:outgoing>Flow_OutboundToRejected</bpmn:outgoing>
+      <bpmn:outgoing>Flow_OutboundToOutboundConflict</bpmn:outgoing>
     </bpmn:exclusiveGateway>
-    <bpmn:sequenceFlow id="Flow_WmsToOrderCancel" name="無出貨單／取消完成" sourceRef="Gateway_Wms" targetRef="Task_OrderCancel">
-      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">wmsSafeToCancel</bpmn:conditionExpression>
+    <bpmn:sequenceFlow id="Flow_OutboundToOrderCancel" name="無出貨單／取消完成" sourceRef="Gateway_Outbound" targetRef="Task_OrderCancel">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">outboundSafeToCancel</bpmn:conditionExpression>
     </bpmn:sequenceFlow>
-    <bpmn:sequenceFlow id="Flow_WmsToRejected" name="已確認拒絕" sourceRef="Gateway_Wms" targetRef="Task_Rejected">
-      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">wmsRejected</bpmn:conditionExpression>
+    <bpmn:sequenceFlow id="Flow_OutboundToRejected" name="已確認拒絕" sourceRef="Gateway_Outbound" targetRef="Task_Rejected">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">outboundRejected</bpmn:conditionExpression>
     </bpmn:sequenceFlow>
-    <bpmn:sequenceFlow id="Flow_WmsToWmsConflict" name="已確認的衝突" sourceRef="Gateway_Wms" targetRef="Task_WmsConflict" />
+    <bpmn:sequenceFlow id="Flow_OutboundToOutboundConflict" name="已確認的衝突" sourceRef="Gateway_Outbound" targetRef="Task_OutboundConflict" />
     <bpmn:serviceTask id="Task_OrderCancel" name="取消訂單並&#10;發布取消事實" implementation="urn:archone:java-application">
       <bpmn:documentation>OrderCancelled 非同步觸發圖 06。</bpmn:documentation>
-      <bpmn:incoming>Flow_WmsToOrderCancel</bpmn:incoming>
+      <bpmn:incoming>Flow_OutboundToOrderCancel</bpmn:incoming>
       <bpmn:outgoing>Flow_OrderCancelToOrder</bpmn:outgoing>
     </bpmn:serviceTask>
     <bpmn:sequenceFlow id="Flow_OrderCancelToOrder" sourceRef="Task_OrderCancel" targetRef="Gateway_Order" />
@@ -74,7 +74,7 @@
       <bpmn:incoming>Flow_CompletedToCompleted</bpmn:incoming>
     </bpmn:endEvent>
     <bpmn:serviceTask id="Task_Rejected" name="記錄取消拒絕" implementation="urn:archone:java-application">
-      <bpmn:incoming>Flow_WmsToRejected</bpmn:incoming>
+      <bpmn:incoming>Flow_OutboundToRejected</bpmn:incoming>
       <bpmn:outgoing>Flow_RejectedToRejected</bpmn:outgoing>
     </bpmn:serviceTask>
     <bpmn:sequenceFlow id="Flow_RejectedToRejected" sourceRef="Task_Rejected" targetRef="Event_Rejected" />
@@ -90,13 +90,13 @@
     <bpmn:endEvent id="Event_Conflict" name="狀態待調查&#10;未宣告取消成功">
       <bpmn:incoming>Flow_ConflictToConflict</bpmn:incoming>
     </bpmn:endEvent>
-    <bpmn:serviceTask id="Task_WmsConflict" name="保留倉儲衝突&#10;供人工調查" implementation="urn:archone:java-application">
-      <bpmn:incoming>Flow_WmsToWmsConflict</bpmn:incoming>
-      <bpmn:outgoing>Flow_WmsConflictToWmsConflict</bpmn:outgoing>
+    <bpmn:serviceTask id="Task_OutboundConflict" name="保留倉儲衝突&#10;供人工調查" implementation="urn:archone:java-application">
+      <bpmn:incoming>Flow_OutboundToOutboundConflict</bpmn:incoming>
+      <bpmn:outgoing>Flow_OutboundConflictToOutboundConflict</bpmn:outgoing>
     </bpmn:serviceTask>
-    <bpmn:sequenceFlow id="Flow_WmsConflictToWmsConflict" sourceRef="Task_WmsConflict" targetRef="Event_WmsConflict" />
-    <bpmn:endEvent id="Event_WmsConflict" name="倉儲結果衝突&#10;未宣告取消成功">
-      <bpmn:incoming>Flow_WmsConflictToWmsConflict</bpmn:incoming>
+    <bpmn:sequenceFlow id="Flow_OutboundConflictToOutboundConflict" sourceRef="Task_OutboundConflict" targetRef="Event_OutboundConflict" />
+    <bpmn:endEvent id="Event_OutboundConflict" name="倉儲結果衝突&#10;未宣告取消成功">
+      <bpmn:incoming>Flow_OutboundConflictToOutboundConflict</bpmn:incoming>
     </bpmn:endEvent>
   </bpmn:process>
   <bpmndi:BPMNDiagram id="BPMNDiagram_Collaboration_Cancellation">
@@ -110,7 +110,7 @@
       <bpmndi:BPMNShape id="BPMNShape_Lane_Ordering" bpmnElement="Lane_Ordering" isHorizontal="true">
         <dc:Bounds x="110" y="220" width="1014" height="140" />
       </bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="BPMNShape_Lane_WMS" bpmnElement="Lane_WMS" isHorizontal="true">
+      <bpmndi:BPMNShape id="BPMNShape_Lane_OUTBOUND" bpmnElement="Lane_OUTBOUND" isHorizontal="true">
         <dc:Bounds x="110" y="80" width="1014" height="140" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="BPMNShape_Event_Accepted" bpmnElement="Event_Accepted">
@@ -119,11 +119,11 @@
           <dc:Bounds x="154" y="454" width="68" height="14" />
         </bpmndi:BPMNLabel>
       </bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="BPMNShape_Call_WmsCancel" bpmnElement="Call_WmsCancel">
+      <bpmndi:BPMNShape id="BPMNShape_Call_OutboundCancel" bpmnElement="Call_OutboundCancel">
         <dc:Bounds x="266" y="110" width="100" height="80" />
         <bpmndi:BPMNLabel />
       </bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="BPMNShape_Gateway_Wms" bpmnElement="Gateway_Wms" isMarkerVisible="true">
+      <bpmndi:BPMNShape id="BPMNShape_Gateway_Outbound" bpmnElement="Gateway_Outbound" isMarkerVisible="true">
         <dc:Bounds x="426" y="125" width="50" height="50" />
         <bpmndi:BPMNLabel>
           <dc:Bounds x="428" y="105" width="47" height="14" />
@@ -165,25 +165,25 @@
           <dc:Bounds x="1023" y="594" width="61" height="28" />
         </bpmndi:BPMNLabel>
       </bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="BPMNShape_Task_WmsConflict" bpmnElement="Task_WmsConflict">
+      <bpmndi:BPMNShape id="BPMNShape_Task_OutboundConflict" bpmnElement="Task_OutboundConflict">
         <dc:Bounds x="567" y="810" width="100" height="80" />
       </bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="BPMNShape_Event_WmsConflict" bpmnElement="Event_WmsConflict">
+      <bpmndi:BPMNShape id="BPMNShape_Event_OutboundConflict" bpmnElement="Event_OutboundConflict">
         <dc:Bounds x="734" y="832" width="36" height="36" />
         <bpmndi:BPMNLabel>
           <dc:Bounds x="722" y="874" width="61" height="28" />
         </bpmndi:BPMNLabel>
       </bpmndi:BPMNShape>
-      <bpmndi:BPMNEdge id="BPMNEdge_Flow_AcceptedToWmsCancel" bpmnElement="Flow_AcceptedToWmsCancel">
+      <bpmndi:BPMNEdge id="BPMNEdge_Flow_AcceptedToOutboundCancel" bpmnElement="Flow_AcceptedToOutboundCancel">
         <di:waypoint x="206" y="430" />
         <di:waypoint x="316" y="430" />
         <di:waypoint x="316" y="190" />
       </bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="BPMNEdge_Flow_WmsCancelToWms" bpmnElement="Flow_WmsCancelToWms">
+      <bpmndi:BPMNEdge id="BPMNEdge_Flow_OutboundCancelToOutbound" bpmnElement="Flow_OutboundCancelToOutbound">
         <di:waypoint x="366" y="150" />
         <di:waypoint x="426" y="150" />
       </bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="BPMNEdge_Flow_WmsToOrderCancel" bpmnElement="Flow_WmsToOrderCancel">
+      <bpmndi:BPMNEdge id="BPMNEdge_Flow_OutboundToOrderCancel" bpmnElement="Flow_OutboundToOrderCancel">
         <di:waypoint x="451" y="175" />
         <di:waypoint x="451" y="290" />
         <di:waypoint x="567" y="290" />
@@ -191,7 +191,7 @@
           <dc:Bounds x="459" y="272" width="75" height="14" />
         </bpmndi:BPMNLabel>
       </bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="BPMNEdge_Flow_WmsToRejected" bpmnElement="Flow_WmsToRejected">
+      <bpmndi:BPMNEdge id="BPMNEdge_Flow_OutboundToRejected" bpmnElement="Flow_OutboundToRejected">
         <di:waypoint x="451" y="175" />
         <di:waypoint x="451" y="710" />
         <di:waypoint x="567" y="710" />
@@ -199,7 +199,7 @@
           <dc:Bounds x="459" y="692" width="47" height="14" />
         </bpmndi:BPMNLabel>
       </bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="BPMNEdge_Flow_WmsToWmsConflict" bpmnElement="Flow_WmsToWmsConflict">
+      <bpmndi:BPMNEdge id="BPMNEdge_Flow_OutboundToOutboundConflict" bpmnElement="Flow_OutboundToOutboundConflict">
         <di:waypoint x="451" y="175" />
         <di:waypoint x="451" y="850" />
         <di:waypoint x="567" y="850" />
@@ -239,7 +239,7 @@
         <di:waypoint x="975" y="570" />
         <di:waypoint x="1035" y="570" />
       </bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="BPMNEdge_Flow_WmsConflictToWmsConflict" bpmnElement="Flow_WmsConflictToWmsConflict">
+      <bpmndi:BPMNEdge id="BPMNEdge_Flow_OutboundConflictToOutboundConflict" bpmnElement="Flow_OutboundConflictToOutboundConflict">
         <di:waypoint x="667" y="850" />
         <di:waypoint x="734" y="850" />
       </bpmndi:BPMNEdge>

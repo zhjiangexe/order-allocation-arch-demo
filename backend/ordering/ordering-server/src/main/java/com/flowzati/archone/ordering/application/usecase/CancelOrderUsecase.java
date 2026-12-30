@@ -12,8 +12,8 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * 取消一張訂單。
  *
- * <p>尚未建立 Shipment，或 WMS 已完成取消後，由 fulfillment coordinator／consumer 呼叫。
- * WMS 已取消後若回傳 REJECTED，由呼叫端判定為跨系統狀態矛盾。
+ * <p>尚未建立 Shipment，或 Outbound 已完成取消後，由 fulfillment coordinator／consumer 呼叫。
+ * Outbound 已取消後若回傳 REJECTED，由呼叫端判定為跨系統狀態矛盾。
  * REST／操作台應經由 fulfillment coordinator 提交請求，不得繞過協調直接取消 Order。
  *
  * <p>{@link CancelOrderCommand#requestId()} 與 immutable payload 會保存於 Order。完全相同的重播是

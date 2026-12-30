@@ -10,7 +10,7 @@ sequenceDiagram
     participant DB as PostgreSQL
     participant K as Debezium／Kafka
     participant I as Inventory
-    participant W as WMS
+    participant W as Outbound
     C->>O: HTTP POST /orders（JSON）
     alt 欄位或唯一／參照約束失敗
         O-->>C: 400／409 application/problem+json
@@ -26,14 +26,14 @@ sequenceDiagram
             Note over C,I: 補貨 availability event 或 reconciliation 再嘗試
         else 全需求可供應
             I->>DB: 同交易原子預留 + ASSIGNED + Outbox；COMMIT
-            DB-->>K: promising.allocation-events
+            DB-->>K: inventory.allocation-events
             K->>O: OrderAllocationCommittedIntegrationEvent → ALLOCATED
             K->>W: 同事件 → 建立 Shipment
             W->>DB: 波次、揀貨、包裝、交運狀態 + Outbox
-            DB-->>K: promising.fulfillment-handoffs
+            DB-->>K: outbound.handover-events
             K->>I: ShipmentHandedOverIntegrationEvent
             I->>DB: 完成扣庫 DONE + 兩份 Outbox publication
-            DB-->>K: OutboundMovementsCompletedIntegrationEvent
+            DB-->>K: inventory.outbound-movement-events
             K->>O: markFulfilled → FULFILLED
         end
     end
@@ -49,7 +49,7 @@ sequenceDiagram
 | 收貨 200 | receipt claim、inbound operation／moves／lines、庫存及 availability Outbox 同交易成功 | 等待訂單已完成配貨 |
 | 首次配貨交易 | 事件去重、庫存需求登記與首次配貨嘗試在同一交易 | 註冊 CONFIRMED 後先提交、再獨立嘗試首次預留 |
 | Consumer | Inbox claim、業務變更、後續 Outbox 同交易；失敗一起回滾 | Kafka 與 DB 分散式 exactly-once transaction |
-| Events 多個 subscriber | 各自以 `(subscriber_id, event_id)` 去重 | Ordering 投影與 WMS 同一時刻可見；跨 context 仍為最終一致 |
+| Events 多個 subscriber | 各自以 `(subscriber_id, event_id)` 去重 | Ordering 投影與 Outbound 同一時刻可見；跨 context 仍為最終一致 |
 | 業務事件邊界 | 業務狀態變更先產生內部事件，再轉為對外整合事件 | 業務規則直接依賴訊息傳輸技術 |
 | 完成出庫 | 同一出庫完成事實，在交易內產生庫存生命週期與履約兩類事件 | 重複執行出庫扣帳 |
 
@@ -61,7 +61,7 @@ sequenceDiagram
     participant F as Fulfillment
     participant DB as PostgreSQL
     participant K as Kafka／Outbox
-    participant W as WMS
+    participant W as Outbound
     participant O as Ordering
     participant I as Inventory
     C->>F: POST /orders/{orderId}/cancellation-requests
@@ -71,11 +71,11 @@ sequenceDiagram
     else 同鍵異內容或同單已有 active process
         F-->>C: 409 CONFLICT（application/json）
     else 新請求
-        F->>DB: WAITING_WMS + Outbox，COMMIT
+        F->>DB: WAITING_OUTBOUND + Outbox，COMMIT
         F-->>C: 202 ACCEPTED + effectiveRequestId
-        K->>W: WmsCancellationRequestedIntegrationEvent
+        K->>W: OutboundCancellationRequestedIntegrationEvent
         alt 已交運或多張 Shipment
-            W->>K: WmsCancellationRequestResolvedIntegrationEvent
+            W->>K: OutboundCancellationRequestResolvedIntegrationEvent
             K->>F: REJECTED／MULTIPLE_SHIPMENTS
             F->>DB: SELECT FOR UPDATE；REJECTED／CONFLICT
         else 可取消或 NO_SHIPMENT
@@ -119,7 +119,7 @@ sequenceDiagram
 | 取消內容 | cancellation POST | requestId／requestedAt 必填；reason 非空且至多 512 字元 | 無效請求不受理 | 400 validation／`INVALID_REQUEST` |
 | 取消衝突 | cancellation POST | requestId 綁定原 order／time／reason；每單至多一筆 active process | 不建立第二流程 | 409 `OrderCancellationResponse.status=CONFLICT`，**不是 Problem Details** |
 | Temporal workflow 不存在 | cancellation POST（temporal） | Workflow 尚未啟動或查無 execution | Adapter 拋 ApplicationConflictException | 409 Problem Details，code=`FULFILLMENT_CANCELLATION_WORKFLOW_UNAVAILABLE`；與取消業務結果 409 格式不同 |
-| 取消終態 | cancellation process | 已交運不可逆；WMS 多張 Shipment 不猜測取消對象 | process `REJECTED`／`CONFLICT` | 非同步結果，不是 HTTP Problem；POST 可能已回 202 |
+| 取消終態 | cancellation process | 已交運不可逆；Outbound 多張 Shipment 不猜測取消對象 | process `REJECTED`／`CONFLICT` | 非同步結果，不是 HTTP Problem；POST 可能已回 202 |
 | 過期／貨主／庫位 | allocation | `expiry_date >= today`、scope 一致、可承諾量 > 0 | 過期或異 scope 不可配；缺貨保持 CONFIRMED | 正常等待，沒有錯誤 code |
 | 整單與前序需求 | allocation | 全需求可滿足且未侵占優先需求 | 全部預留或全部不預留 | 正常等待；不能自行定義 HTTP 409 |
 | 內部契約違反 | HTTP handler | `ContractViolationException` | 記錄 incidentId，不暴露內部細節 | 500 `INTERNAL_ERROR` |
@@ -178,9 +178,10 @@ flowchart LR
 | `inventory.stock-events` | `StockAvailabilityIncreasedIntegrationEvent` |
 | `inventory.stock-receipt-events` | `StockReceiptConfirmedIntegrationEvent` |
 | `inventory.stock-operation-events` | `StockOperationLifecycleIntegrationEvent` |
-| `promising.allocation-events` | `OrderAllocationCommittedIntegrationEvent` |
-| `promising.fulfillment-handoffs` | `ShipmentHandedOverIntegrationEvent`、`OutboundMovementsCompletedIntegrationEvent` |
-| `fulfillment.cancellation-requests` | `WmsCancellationRequestedIntegrationEvent` |
-| `wms.shipment-events` | `ShipmentCancelledIntegrationEvent`、`WmsCancellationRequestResolvedIntegrationEvent` |
+| `inventory.allocation-events` | `OrderAllocationCommittedIntegrationEvent` |
+| `outbound.handover-events` | `ShipmentHandedOverIntegrationEvent` |
+| `inventory.outbound-movement-events` | `OutboundMovementsCompletedIntegrationEvent` |
+| `fulfillment.cancellation-requests` | `OutboundCancellationRequestedIntegrationEvent` |
+| `outbound.shipment-events` | `ShipmentCancelledIntegrationEvent`、`OutboundCancellationRequestResolvedIntegrationEvent` |
 | `fulfillment.ordering-cancellation-requests` | `OrderingCancellationRequestedIntegrationEvent` |
 | `ordering.cancellation-results` | `OrderingCancellationRequestResolvedIntegrationEvent` |

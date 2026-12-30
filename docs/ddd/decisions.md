@@ -1,6 +1,6 @@
 # 架構決策與待決問題
 
-更新日期：2026-12-25
+更新日期：2026-12-30
 
 本文件只保存仍影響未來設計的取捨。已完成的 migration、方案比較過程與逐步實作紀錄由 Git history 保存。
 
@@ -29,7 +29,7 @@
 | 主要證據 | [產品策略](strategy.md)、[Context map](context-map.md)、`backend/settings.gradle` |
 
 - 目前採 warehouse-centric 3PL（A），目標為 A+C；現階段不承擔 OMS／DOM 的 sourcing 與 promise 權責。
-- `backend/fulfillment` 的目標定位是 **Outbound Fulfillment Operations bounded context**，不是包辦 inbound、
+- `backend/fulfillment` 的目標定位是 **Order Fulfillment Operations bounded context**，不是包辦 inbound、
   outbound、returns 的 generic Operations context。
 - Control Tower 初期是 projection、時間線、告警與工作入口，不成為來源 aggregate 的第二套真相。
 - Partner Integration／ACL 與 3PL Billing 維持獨立邊界。
@@ -48,7 +48,7 @@
 2. Archone 必須驗證合約授權、冷鏈、法規與 Facility capability 等硬條件。
 3. 要求與硬條件不一致時進入人工確認，不自動覆寫後繼續。
 4. 法規、安全、溫控或物理能力限制不可人工強制放行。
-5. 待審期間只有 `OrderSubmission` 與不可變 revision：不建立正式 Order、不保留庫存、不建立 WMS 工作。
+5. 待審期間只有 `OrderSubmission` 與不可變 revision：不建立正式 Order、不保留庫存、不建立 Outbound 工作。
 6. Owner 未回覆時持續等待；逾期只產生提醒、升級與 SLA 記錄，不自動核准或拒絕。
 
 ### DEC-003：Order 與 Fulfillment
@@ -76,7 +76,7 @@
 | 重新檢討條件 | 新增 assignment policy、source type、movement lifecycle state，或需要跨 operation 的一致性邊界 |
 | 主要證據 | [Inventory 架構](../architecture/inventory.md)、`backend/inventory`、monolith integration tests |
 
-- `StockOperation` 是同一 source unit、路線與 assignment policy 下的 movement group，不是 WMS work。
+- `StockOperation` 是同一 source unit、路線與 assignment policy 下的 movement group，不是 Outbound work。
 - `StockMove` 是 SKU 搬運意圖；`StockMoveLine` 是 Move 對具體 Quant／批次的承諾。
 - `StockQuant` 保存物化的 on-hand 與 reserved；ATP 由兩者計算，不保存第三份餘額。
 - Allocation planning 可以丟棄；只有同一交易內完成的 assignment 才是 committed fact。
@@ -103,13 +103,14 @@
 
 | Metadata | 內容 |
 | --- | --- |
-| 狀態 | `Target`：`inbound` 已獨立，`outbound` 尚未從 `wms` 改名 |
+| 狀態 | `Current`：`ordering`、`inbound`、`inventory`、`outbound`；`Target`：`returns`、`billing` |
 | 理由 | OMS、WMS、WES 是產品類別，範圍因廠商而異；依業務能力切分，才看得出每個模組負責什麼 |
 | 重新檢討條件 | 兩個模組必須經常一起修改，或同一份資料出現兩個擁有者 |
 | 主要證據 | [入庫設計](../architecture/inbound.md)、[Context map](context-map.md) |
 
 - 目標模組是 `ordering`、`inbound`、`inventory`、`outbound`、`returns` 與 `billing`。
-- `inbound` 已由 `wms/receiving` 搬出；實作出貨時，`wms` 改名為 `outbound`。
+- `inbound` 已由 `wms/receiving` 搬出；其餘的 `wms` 只剩出貨，已改名為 `outbound`。名稱、責任與不改的舊名稱見
+  [ADR-0006](../adr/0006-outbound-and-order-fulfillment-boundaries.md)。
 - `inbound` 與 `outbound` 不直接溝通，都只和 `inventory` 往來。
 - 改變其他模組資料時使用 Integration Event 或 Temporal Activity；`*-api` 只供查詢。
 - 必須等待其他模組的結果才能走下一步的流程，同時支援 Events 與 Temporal：流程走向各用原生寫法，業務規則與 Usecase 共用。
@@ -122,7 +123,7 @@
 | ID | 待決問題 | 何時必須決定 | 所需證據 |
 | --- | --- | --- | --- |
 | OPEN-001 | Events 與 Temporal 永久雙 runtime、由 Temporal 接管，或只保留 Events | 任一 runtime 要求獨有業務能力，或雙模式維護成本超過收益 | 語意對等測試、failure recovery、營運成本與 cutover rehearsal |
-| OPEN-002 | Operational Service Policy 放在 Fulfillment／Logistics Data 或獨立 module；profile 採 snapshot、version reference 或兩者 | 開始實作 service profile 或待審受理流程 | policy 變更頻率、稽核需求、跨流程 consumer 與 effective dating |
+| OPEN-002 | Operational Service Policy 的規則設定已決定「誰用誰存」（[ADR-0006](../adr/0006-outbound-and-order-fulfillment-boundaries.md)）；仍待決：profile 採 snapshot、version reference 或兩者 | 開始實作 service profile 或待審受理流程 | policy 變更頻率、稽核需求、跨流程 consumer 與 effective dating |
 | OPEN-003 | Control Tower 何時升格為 `Operational Work Management` context | assignment、escalation、responsibility clock 或 resolution policy 開始擁有獨立狀態轉移 | 工作生命週期、權責矩陣與來源 context 回寫需求 |
 | OPEN-004 | Returns 何時升格為獨立 bounded context | RMA、整新或 disposition 形成獨立語言與規則 | 流程分支、SLA、外部 actor 與 `inbound`／`inventory` 邊界 |
 | OPEN-005 | 3PL Billing 的 activity、rate card、rating、adjustment 與 statement 模型 | 第一個可計費方案進入實作 | 計價樣本、effective dating、tax、ERP 邊界與更正流程 |

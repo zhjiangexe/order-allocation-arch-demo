@@ -14,9 +14,9 @@ import static org.mockito.Mockito.withSettings;
 import com.flowzati.archone.orchestration.contract.activity.inventory.InventoryAllocationActivities;
 import com.flowzati.archone.orchestration.contract.activity.inventory.InventoryMovementActivities;
 import com.flowzati.archone.orchestration.contract.activity.ordering.OrderActivities;
-import com.flowzati.archone.orchestration.contract.activity.wms.CancelShipmentActivityStatus;
-import com.flowzati.archone.orchestration.contract.activity.wms.ReleaseToWarehouseActivityResult;
-import com.flowzati.archone.orchestration.contract.activity.wms.ShipmentActivities;
+import com.flowzati.archone.orchestration.contract.activity.outbound.CancelShipmentActivityStatus;
+import com.flowzati.archone.orchestration.contract.activity.outbound.ReleaseToWarehouseActivityResult;
+import com.flowzati.archone.orchestration.contract.activity.outbound.ShipmentActivities;
 import com.flowzati.archone.orchestration.contract.workflow.order.OrderFulfillmentWorkflow;
 import com.flowzati.archone.orchestration.contract.workflow.order.invocation.AssignedStockMove;
 import com.flowzati.archone.orchestration.contract.workflow.order.invocation.CancellationRequestInput;
@@ -210,7 +210,7 @@ class OrderFulfillmentCancellationRejectionTest {
 
             assertThatThrownBy(() -> result.get(5, TimeUnit.SECONDS))
                     .hasRootCauseInstanceOf(io.temporal.failure.ApplicationFailure.class)
-                    .hasStackTraceContaining("Shipment cancellation conflicts with WMS rejection");
+                    .hasStackTraceContaining("Shipment cancellation conflicts with Outbound rejection");
             verify(orders, never()).cancelOrder(any());
             verify(orders, never()).recordOrderFulfillment(any());
             verify(inventory, never()).completeOutboundMovements(any());

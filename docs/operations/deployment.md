@@ -57,6 +57,18 @@ make stage-deploy
 prod 對應 `docker/env/prod.env.example` 與 `make prod-deploy`。完整變數與部署責任請見
 [`docker/README.md`](../../docker/README.md)。
 
+### 升級到 V20
+
+V19、V20 會改資料表、事件 topic 與事件名稱，新舊版本不能同時執行：
+
+1. 停止收單，等進行中的訂單與取消都完成。
+2. 確認 `event_outbox` 已全部送出，consumer lag 為 0，並處理完舊 topic 的 DLT；升級後畫面不再查詢舊 topic。
+3. 停止所有舊版 app，執行 migration，再依 `scripts/ensure-kafka-dlts.sh` 建立新的 topic。
+4. 啟動新版 app 後恢復收單。
+
+舊 topic 是 `promising.allocation-events`、`promising.fulfillment-handoffs`、`wms.shipment-events`，確認不再需要後可自行刪除。
+示範與開發環境可以直接清除資料重建。
+
 ## Microservice
 
 ### 打包
@@ -113,7 +125,7 @@ java -jar backend/deployments/microservice/logistics-data-service/build/libs/arc
 curl -fsS http://localhost:28880/actuator/health
 ```
 
-Fulfillment 預設向 `localhost:28880`、`28881`、`28882` 查詢 Ordering、Inventory、WMS；
+Fulfillment 預設向 `localhost:28880`、`28881`、`28882` 查詢 Ordering、Inventory、Outbound；
 若更換服務位址，需同步設定 `archone.services.ordering`、`archone.services.inventory`、
 `archone.services.wms`。`ARCHONE_PORT` 可覆寫單一服務的 HTTP port。
 Microservice 僅支援 Events，不需要 Temporal；不會載入 monolith 的 dev seed。

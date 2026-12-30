@@ -11,11 +11,11 @@ class WmsApplicationTest extends IsolatedServiceStartup {
 
     @Override
     protected String businessPackage() {
-        return "com.flowzati.archone.wms";
+        return "com.flowzati.archone.outbound";
     }
 
     @Override
     protected List<String> hostedPackages() {
-        return List.of("com.flowzati.archone.wms", "com.flowzati.archone.inbound");
+        return List.of("com.flowzati.archone.outbound", "com.flowzati.archone.inbound");
     }
 }

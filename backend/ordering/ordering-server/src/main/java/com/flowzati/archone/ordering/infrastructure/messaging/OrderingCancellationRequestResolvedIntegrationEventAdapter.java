@@ -1,7 +1,8 @@
 package com.flowzati.archone.ordering.infrastructure.messaging;
 
-import com.flowzati.archone.contracts.cancel.v1.CancellationEventDestinations;
-import com.flowzati.archone.contracts.cancel.v1.OrderingCancellationRequestResolvedIntegrationEvent;
+import com.flowzati.archone.contracts.fulfillment.v1.FulfillmentAggregateTypes;
+import com.flowzati.archone.contracts.ordering.v1.OrderingCancellationRequestResolvedIntegrationEvent;
+import com.flowzati.archone.contracts.ordering.v1.OrderingEventDestinations;
 import com.flowzati.archone.foundation.identity.IdGenerator;
 import com.flowzati.archone.messaging.events.AggregateReference;
 import com.flowzati.archone.messaging.events.IntegrationEventPublisher;
@@ -29,9 +30,10 @@ public class OrderingCancellationRequestResolvedIntegrationEventAdapter implemen
                 new OrderingCancellationRequestResolvedIntegrationEvent(
                         IdGenerator.nextId(), event.requestId(), event.orderId(), outcome),
                 new AggregateReference(
-                        "OrderCancellationRequest", event.requestId().toString()),
+                        FulfillmentAggregateTypes.ORDER_CANCELLATION_REQUEST,
+                        event.requestId().toString()),
                 new PublicationTarget(
-                        CancellationEventDestinations.ORDERING_CANCELLATION_RESULTS,
+                        OrderingEventDestinations.CANCELLATION_RESULTS,
                         event.orderId().toString()),
                 event.resolvedAt());
     }

@@ -1,7 +1,7 @@
 package com.flowzati.archone.ordering.entrypoint.messaging;
 
-import com.flowzati.archone.contracts.fulfillment.v1.FulfillmentEventDestinations;
-import com.flowzati.archone.contracts.fulfillment.v1.OutboundMovementsCompletedIntegrationEvent;
+import com.flowzati.archone.contracts.inventory.v1.InventoryEventDestinations;
+import com.flowzati.archone.contracts.inventory.v1.OutboundMovementsCompletedIntegrationEvent;
 import com.flowzati.archone.messaging.autoconfigure.ConditionalOnIntegrationEventConsumption;
 import com.flowzati.archone.messaging.events.IntegrationEventDispatcher;
 import com.flowzati.archone.messaging.events.IntegrationEventDispatcherFactory;
@@ -29,7 +29,7 @@ public class OrderingFulfillmentCompletionEventConsumer {
     IntegrationEventDispatcher orderingFulfillmentCompletionIntegrationEventDispatcher(
             IntegrationEventDispatcherFactory factory) {
         IntegrationEventHandlers handlers = IntegrationEventHandlersBuilder.forDestination(
-                        FulfillmentEventDestinations.FULFILLMENT_HANDOFFS)
+                        InventoryEventDestinations.OUTBOUND_MOVEMENT_EVENTS)
                 .onEvent(
                         OutboundMovementsCompletedIntegrationEvent.class,
                         envelope -> onOutboundMovementsCompleted(envelope.event()))

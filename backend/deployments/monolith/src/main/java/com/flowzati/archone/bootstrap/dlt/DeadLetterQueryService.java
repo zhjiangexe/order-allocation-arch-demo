@@ -1,10 +1,9 @@
 package com.flowzati.archone.bootstrap.dlt;
 
-import com.flowzati.archone.contracts.cancel.v1.CancellationEventDestinations;
 import com.flowzati.archone.contracts.fulfillment.v1.FulfillmentEventDestinations;
 import com.flowzati.archone.contracts.inventory.v1.InventoryEventDestinations;
 import com.flowzati.archone.contracts.ordering.v1.OrderingEventDestinations;
-import com.flowzati.archone.contracts.promising.v1.AllocationEventDestinations;
+import com.flowzati.archone.contracts.outbound.v1.OutboundEventDestinations;
 import com.flowzati.archone.messaging.spring.consumer.kafka.KafkaDeadLetterHeaders;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -35,12 +34,13 @@ public class DeadLetterQueryService {
     public static final List<String> SOURCE_TOPICS = List.of(
             OrderingEventDestinations.ORDER_EVENTS,
             InventoryEventDestinations.STOCK_EVENTS,
-            AllocationEventDestinations.ALLOCATION_EVENTS,
-            FulfillmentEventDestinations.FULFILLMENT_HANDOFFS,
-            CancellationEventDestinations.CANCELLATION_REQUESTS,
-            CancellationEventDestinations.SHIPMENT_EVENTS,
-            CancellationEventDestinations.ORDERING_CANCELLATION_REQUESTS,
-            CancellationEventDestinations.ORDERING_CANCELLATION_RESULTS);
+            InventoryEventDestinations.ALLOCATION_EVENTS,
+            OutboundEventDestinations.HANDOVER_EVENTS,
+            InventoryEventDestinations.OUTBOUND_MOVEMENT_EVENTS,
+            FulfillmentEventDestinations.CANCELLATION_REQUESTS,
+            OutboundEventDestinations.SHIPMENT_EVENTS,
+            FulfillmentEventDestinations.ORDERING_CANCELLATION_REQUESTS,
+            OrderingEventDestinations.CANCELLATION_RESULTS);
 
     private static final int MAX_RECORDS_PER_PARTITION = 200;
     private static final Duration POLL_TIMEOUT = Duration.ofSeconds(1);

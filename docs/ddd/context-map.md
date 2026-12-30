@@ -9,14 +9,14 @@
 | Ordering | `Order`、`OrderLine` 與 order lifecycle | `backend/ordering` |
 | Inventory | stock operation／move、allocation、reservation、quant 與 location | `backend/inventory` |
 | Inbound | 入庫單與每一車的到倉、驗收、上架進度 | `backend/inbound` |
-| WMS | Shipment、Wave、Picking 與 Dispatch | `backend/wms` |
+| Outbound | Shipment、Wave、Picking 與 Dispatch | `backend/outbound` |
 | Logistics Data | Owner、Product、SKU 與 Facility reference data | `backend/logistics-data-context` |
 | Fulfillment Coordination | 跨 context 履約查詢、Events cancellation process 與 Temporal workflow coordination | `backend/fulfillment`、`backend/orchestration-temporal-*` |
 
 `integration-contracts`、`archone-framework` 與 `deployments:monolith` 分別是 published contracts、技術能力與部署
 組裝，不是 bounded context。同一 process 部署也不表示 context 可以繞過 application boundary 共用 domain model。
 
-Inventory 與 WMS 內的 package 是內部 domain module；package 分割本身不構成新的 bounded context。
+Inventory 與 Outbound 內的 package 是內部 domain module；package 分割本身不構成新的 bounded context。
 
 ## Current relationships
 
@@ -25,7 +25,7 @@ flowchart LR
     LD[Logistics Data]
     O[Ordering]
     I[Inventory]
-    W[WMS]
+    W[Outbound]
     F[Fulfillment Coordination]
 
     LD -. reference identities .-> O
@@ -49,10 +49,10 @@ flowchart LR
 | --- | --- | --- |
 | Ordering → Inventory | Published Language | 已受理 Order 成為 source-neutral movement intent |
 | Inventory → Ordering | Published Language | committed allocation 與 completed outbound movement |
-| Inventory → WMS | Customer–Supplier | committed assignment snapshot 成為 Shipment input |
-| WMS → Inventory | Published Language | handover 使 Inventory 可以完成 outbound movement |
-| Fulfillment → WMS／Ordering | Process Manager | Events commands 或 Temporal Activities；兩種 driver 委派相同 use cases |
-| WMS／Ordering → Fulfillment | Process feedback | outcome events 或 Temporal Signals；Fulfillment 只擁有協調狀態 |
+| Inventory → Outbound | Customer–Supplier | committed assignment snapshot 成為 Shipment input |
+| Outbound → Inventory | Published Language | handover 使 Inventory 可以完成 outbound movement |
+| Fulfillment → Outbound／Ordering | Process Manager | Events commands 或 Temporal Activities；兩種 driver 委派相同 use cases |
+| Outbound／Ordering → Fulfillment | Process feedback | outcome events 或 Temporal Signals；Fulfillment 只擁有協調狀態 |
 | Logistics Data → consumers | Reference data | 共享 identity／read model，不共享 persistence ownership |
 
 ## Context ownership
@@ -60,7 +60,7 @@ flowchart LR
 ### Ordering
 
 管理 Order identity 與生命週期，記錄 allocation、fulfillment、cancellation 對 Order 的結果。它不計算 ATP、
-不擁有批次承諾，也不解讀 WMS 內部進度。
+不擁有批次承諾，也不解讀 Outbound 內部進度。
 
 ### Inventory
 
@@ -72,9 +72,9 @@ Shipment 或商品主檔生命週期。詳細規則見 [Inventory 架構](../arc
 記錄入庫單與每一車的到倉、驗收、上架進度，不擁有庫存數量。已提供 API，但上架後還沒有通知 Inventory；
 後續見[入庫設計](../architecture/inbound.md)。
 
-### WMS
+### Outbound
 
-把已承諾需求轉成可執行的倉內工作，直到 handover。它不決定 Order 是否 fulfilled，
+把已承諾需求轉成可執行的倉內工作，直到 handover：outbound 管貨，fulfillment 管單。它不決定 Order 是否 fulfilled，
 也不擁有 `StockQuant`。
 
 ### Fulfillment Coordination
@@ -92,12 +92,12 @@ Shipment 或商品主檔生命週期。詳細規則見 [Inventory 架構](../arc
 | --- | --- | --- | --- |
 | Partner Integration／ACL | `Not started` | 獨立 boundary；將 Owner-specific API／EDI／file 與 identity 正規化成 submission command | 第一個需要獨立 protocol、credential、deduplication、ACK 或重送政策的 partner |
 | Operational Service Policy | `Not started` | 落點仍為 [OPEN-002](decisions.md#open尚待決定) | 開始實作版本化 Owner service profile、硬條件與 effective dating |
-| Outbound Fulfillment Operations | `Partial` | 由現行 Fulfillment Coordination 演進 | 實作 `OrderSubmission`、review、`FulfillmentCase`、SLA 或跨 context exception lifecycle |
+| Order Fulfillment Operations | `Partial` | 由現行 Fulfillment Coordination 演進 | 實作 `OrderSubmission`、review、`FulfillmentCase`、SLA 或跨 context exception lifecycle |
 | Control Tower | `Not started` | 初期為 read-only projection／工作入口 | 需要跨 context timeline、告警與人工工作清單；若開始擁有工作狀態，重開 OPEN-003 |
 | 3PL Billing | `Not started` | 獨立 bounded context；ERP 保留開票與總帳 | 第一個 billable activity／rate card 方案進入實作 |
 | Returns | `Not started` | 先為獨立 capability，必要時升格 bounded context | RMA、退款、換貨、整新、disposition 或逆向 SLA 形成獨立語言 |
 | Inbound | `Partial` | 已有規則、資料表與 API；上架後由 Inventory 增加庫存，不擁有庫存數量；還沒有畫面 | 進行中，見[入庫設計](../architecture/inbound.md) |
-| Outbound | `Partial` | 由其餘 `wms` 改名；擁有 Shipment、Wave、Picking 與 Dispatch | 開始補完整出貨流程 |
+| Outbound | `Partial` | 擁有 Shipment、Wave、Picking 與 Dispatch；目前由模擬程式自動執行，還沒有畫面 | 進行中，見[出貨開發計畫](../development/outbound-plan.md) |
 
 Inbound 與 Inventory 接通後，會新增兩個關係：
 

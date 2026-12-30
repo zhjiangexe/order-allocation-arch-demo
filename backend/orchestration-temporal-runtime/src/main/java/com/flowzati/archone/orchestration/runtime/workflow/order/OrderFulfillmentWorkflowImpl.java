@@ -9,11 +9,11 @@ import com.flowzati.archone.orchestration.contract.activity.ordering.CancelOrder
 import com.flowzati.archone.orchestration.contract.activity.ordering.CancelOrderActivityStatus;
 import com.flowzati.archone.orchestration.contract.activity.ordering.OrderActivities;
 import com.flowzati.archone.orchestration.contract.activity.ordering.RecordOrderFulfillmentActivityInput;
-import com.flowzati.archone.orchestration.contract.activity.wms.CancelShipmentActivityInput;
-import com.flowzati.archone.orchestration.contract.activity.wms.CancelShipmentActivityStatus;
-import com.flowzati.archone.orchestration.contract.activity.wms.ReleaseToWarehouseActivityInput;
-import com.flowzati.archone.orchestration.contract.activity.wms.ReleaseToWarehouseActivityResult;
-import com.flowzati.archone.orchestration.contract.activity.wms.ShipmentActivities;
+import com.flowzati.archone.orchestration.contract.activity.outbound.CancelShipmentActivityInput;
+import com.flowzati.archone.orchestration.contract.activity.outbound.CancelShipmentActivityStatus;
+import com.flowzati.archone.orchestration.contract.activity.outbound.ReleaseToWarehouseActivityInput;
+import com.flowzati.archone.orchestration.contract.activity.outbound.ReleaseToWarehouseActivityResult;
+import com.flowzati.archone.orchestration.contract.activity.outbound.ShipmentActivities;
 import com.flowzati.archone.orchestration.contract.workflow.order.OrderFulfillmentWorkflow;
 import com.flowzati.archone.orchestration.contract.workflow.order.invocation.AssignedStockMove;
 import com.flowzati.archone.orchestration.contract.workflow.order.invocation.CancellationRequestInput;
@@ -33,7 +33,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 /**
- * Coordinates coarse-grained fulfillment across Inventory, Ordering, and WMS.
+ * Coordinates coarse-grained fulfillment across Inventory, Ordering, and Outbound.
  *
  * <p>Temporal retries retryable Activity failures; non-retryable failures remain visible as Workflow failures.
  * Cancellation Updates only record intent. The main flow must wait for an in-flight Activity to return successfully
@@ -108,7 +108,7 @@ public final class OrderFulfillmentWorkflowImpl implements OrderFulfillmentWorkf
         // Wait for a cancellation request that needs action or a Signal confirming carrier handover.
         Workflow.await(() -> cancellationState.isRequested() || shipmentState.hasHandover());
 
-        // Request WMS cancellation only while handover remains unconfirmed.
+        // Request Outbound cancellation only while handover remains unconfirmed.
         if (cancellationState.isRequested() && !shipmentState.hasHandover()) {
             requestShipmentCancellationActivity(processId, released.shipmentId(), cancellationState.request());
         }
@@ -179,7 +179,7 @@ public final class OrderFulfillmentWorkflowImpl implements OrderFulfillmentWorkf
                     "Shipment cancellation belongs to an unknown Workflow cancellation request");
         }
         if (cancellationState.isRejected()) {
-            throw WorkflowFailures.invariantViolation("Shipment cancellation conflicts with WMS rejection");
+            throw WorkflowFailures.invariantViolation("Shipment cancellation conflicts with Outbound rejection");
         }
         shipmentState.recordCancelled(reportedCancellation.shipmentId(), reportedCancellation.cancelledAt());
     }
@@ -229,8 +229,8 @@ public final class OrderFulfillmentWorkflowImpl implements OrderFulfillmentWorkf
     }
 
     /**
-     * Submits a WMS cancellation request and handles its acknowledgement; the main flow waits for the terminal Signal.
-     * If WMS rejects the request, return to the warehouse phase without inferring carrier handover.
+     * Submits an Outbound cancellation request and handles its acknowledgement; the main flow waits for the terminal Signal.
+     * If Outbound rejects the request, return to the warehouse phase without inferring carrier handover.
      */
     private void requestShipmentCancellationActivity(
             String processId, UUID shipmentId, CancellationRequestInput request) {
@@ -245,7 +245,7 @@ public final class OrderFulfillmentWorkflowImpl implements OrderFulfillmentWorkf
                         request.reason()));
         if (status == CancelShipmentActivityStatus.REJECTED) {
             if (shipmentState.hasCancellation()) {
-                throw WorkflowFailures.invariantViolation("Shipment cancellation conflicts with WMS rejection");
+                throw WorkflowFailures.invariantViolation("Shipment cancellation conflicts with Outbound rejection");
             }
             cancellationState.markRejected();
             enterPhase(OrderFulfillmentPhase.WAREHOUSE_EXECUTION);

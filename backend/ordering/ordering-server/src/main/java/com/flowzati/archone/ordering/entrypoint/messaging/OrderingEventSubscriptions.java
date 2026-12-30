@@ -9,7 +9,7 @@ public final class OrderingEventSubscriptions {
     /** Records physical outbound completion emitted by Inventory. */
     public static final String FULFILLMENT_COMPLETION = "ordering-fulfillment-completion";
 
-    /** Receives cancellation commands after the process manager resolves WMS safety. */
+    /** Receives cancellation commands after the process manager resolves Outbound safety. */
     public static final String CANCELLATION_REQUESTS = "ordering-cancellation-requests";
 
     private OrderingEventSubscriptions() {}

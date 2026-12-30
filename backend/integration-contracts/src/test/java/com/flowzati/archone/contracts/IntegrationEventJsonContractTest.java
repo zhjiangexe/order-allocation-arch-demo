@@ -2,21 +2,21 @@ package com.flowzati.archone.contracts;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.flowzati.archone.contracts.cancel.v1.OrderingCancellationRequestResolvedIntegrationEvent;
-import com.flowzati.archone.contracts.cancel.v1.OrderingCancellationRequestedIntegrationEvent;
-import com.flowzati.archone.contracts.cancel.v1.ShipmentCancelledIntegrationEvent;
-import com.flowzati.archone.contracts.cancel.v1.WmsCancellationRequestResolvedIntegrationEvent;
-import com.flowzati.archone.contracts.cancel.v1.WmsCancellationRequestedIntegrationEvent;
-import com.flowzati.archone.contracts.fulfillment.v1.OutboundMovementsCompletedIntegrationEvent;
-import com.flowzati.archone.contracts.fulfillment.v1.ShipmentHandedOverIntegrationEvent;
+import com.flowzati.archone.contracts.fulfillment.v1.OrderingCancellationRequestedIntegrationEvent;
+import com.flowzati.archone.contracts.fulfillment.v1.OutboundCancellationRequestedIntegrationEvent;
 import com.flowzati.archone.contracts.inbound.v1.PutawayConfirmedIntegrationEvent;
+import com.flowzati.archone.contracts.inventory.v1.OrderAllocationCommittedIntegrationEvent;
+import com.flowzati.archone.contracts.inventory.v1.OutboundMovementsCompletedIntegrationEvent;
 import com.flowzati.archone.contracts.inventory.v1.StockAvailabilityIncreasedIntegrationEvent;
 import com.flowzati.archone.contracts.inventory.v1.StockOperationLifecycleIntegrationEvent;
 import com.flowzati.archone.contracts.inventory.v1.StockReceiptConfirmedIntegrationEvent;
 import com.flowzati.archone.contracts.ordering.v1.OrderCancelledIntegrationEvent;
 import com.flowzati.archone.contracts.ordering.v1.OrderPlacedIntegrationEvent;
+import com.flowzati.archone.contracts.ordering.v1.OrderingCancellationRequestResolvedIntegrationEvent;
 import com.flowzati.archone.contracts.ordering.v1.OrderingEventDestinations;
-import com.flowzati.archone.contracts.promising.v1.OrderAllocationCommittedIntegrationEvent;
+import com.flowzati.archone.contracts.outbound.v1.OutboundCancellationRequestResolvedIntegrationEvent;
+import com.flowzati.archone.contracts.outbound.v1.ShipmentCancelledIntegrationEvent;
+import com.flowzati.archone.contracts.outbound.v1.ShipmentHandedOverIntegrationEvent;
 import com.flowzati.archone.messaging.events.IntegrationEvent;
 import java.io.InputStream;
 import java.time.Instant;
@@ -184,20 +184,20 @@ class IntegrationEventJsonContractTest {
                                 OCCURRED_AT.plusSeconds(30)),
                         ShipmentCancelledIntegrationEvent.class),
                 Arguments.of(
-                        "wms-cancellation-requested-v1.json",
-                        new WmsCancellationRequestedIntegrationEvent(
+                        "outbound-cancellation-requested-v1.json",
+                        new OutboundCancellationRequestedIntegrationEvent(
                                 EVENT_ID, CANCELLATION_REQUEST_ID, ORDER_ID, OCCURRED_AT, "customer request"),
-                        WmsCancellationRequestedIntegrationEvent.class),
+                        OutboundCancellationRequestedIntegrationEvent.class),
                 Arguments.of(
-                        "wms-cancellation-request-resolved-v1.json",
-                        new WmsCancellationRequestResolvedIntegrationEvent(
+                        "outbound-cancellation-request-resolved-v1.json",
+                        new OutboundCancellationRequestResolvedIntegrationEvent(
                                 EVENT_ID,
                                 CANCELLATION_REQUEST_ID,
                                 ORDER_ID,
                                 OCCURRED_AT,
                                 "customer request",
-                                WmsCancellationRequestResolvedIntegrationEvent.Outcome.NO_SHIPMENT),
-                        WmsCancellationRequestResolvedIntegrationEvent.class),
+                                OutboundCancellationRequestResolvedIntegrationEvent.Outcome.NO_SHIPMENT),
+                        OutboundCancellationRequestResolvedIntegrationEvent.class),
                 Arguments.of(
                         "ordering-cancellation-requested-v1.json",
                         new OrderingCancellationRequestedIntegrationEvent(

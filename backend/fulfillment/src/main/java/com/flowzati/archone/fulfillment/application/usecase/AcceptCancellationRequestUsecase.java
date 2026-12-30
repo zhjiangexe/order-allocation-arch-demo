@@ -29,7 +29,7 @@ public class AcceptCancellationRequestUsecase {
                 command.orderId(),
                 command.requestedAt(),
                 command.reason(),
-                CancellationProcessState.WAITING_WMS);
+                CancellationProcessState.WAITING_OUTBOUND);
         if (!store.insert(process)) {
             CancellationProcess existing = store.find(command.requestId()).orElse(null);
             if (existing == null || !existing.sameRequest(command)) {

@@ -7,7 +7,7 @@
 Archone 目前是 **warehouse-centric 3PL execution system（A）**：上游提供貨主、訂單與出貨設施，系統負責
 庫存承諾、倉內執行、離倉結果與跨模組履約協調。
 
-目標是 **A+C**：在既有執行能力上增加 Outbound Fulfillment Operations 與 Control Tower 能力，使長時間流程、
+目標是 **A+C**：在既有執行能力上增加 Order Fulfillment Operations 與 Control Tower 能力，使長時間流程、
 SLA、重大例外與人工處置可以被追蹤、重試與恢復。
 
 Archone 現階段不是 OMS／DOM（B）。它不主動選倉、跨倉拆單、承諾交期或進行成本最佳化；只有未來取得這些
@@ -18,7 +18,7 @@ Archone 現階段不是 OMS／DOM（B）。它不主動選倉、跨倉拆單、�
 - Ordering：訂單建立、配貨結果、履約完成與取消生命週期。
 - Inventory：owner 隔離的 stock position、movement、allocation、reservation 與 location。
 - Inbound：入庫單、分車到倉、驗收與分批上架的規則與 API；上架後會增加庫存，還沒有畫面。
-- WMS：Shipment、Wave、Picking 與 Dispatch 的基礎流程。
+- Outbound：Shipment、Wave、Picking 與 Dispatch 的基礎流程。
 - Logistics Data：Owner、Product、SKU 與 Facility 等物流參考資料。
 - Fulfillment coordination：Events／Temporal 兩種互斥 driver，共用相同 bounded-context use case。
 - Transactional Outbox／Inbox、Debezium、Kafka 與 versioned Integration Event contracts。
@@ -42,7 +42,7 @@ Archone 現階段不是 OMS／DOM（B）。它不主動選倉、跨倉拆單、�
 
 - **Inbound**：入庫單、分車到倉、驗收差異與分批上架，成為獨立模組。
 
-- **Outbound Fulfillment Operations**：`OrderSubmission`、不可變 revision、人工審查、`FulfillmentCase`、SLA、
+- **Order Fulfillment Operations**：`OrderSubmission`、不可變 revision、人工審查、`FulfillmentCase`、SLA、
   取消與提升例外。
 - **Operational Service Policy**：版本化 Owner service profile、硬條件與授權政策；法律合約仍在外部系統。
 - **Partner Integration／ACL**：Owner-specific API／EDI／file mapping、identity、deduplication、ACK 與重送。
@@ -66,10 +66,10 @@ Archone 現階段不是 OMS／DOM（B）。它不主動選倉、跨倉拆單、�
 1. 不會跨 Owner 配貨或扣用庫存。
 2. 相同 business identity 的重送不會重複建立 Order、reservation、Shipment 或扣帳。
 3. 配貨承諾可追溯到 `StockOperation`、`StockMove`、`StockMoveLine` 與 `StockQuant`。
-4. 只有 WMS handover 後才完成 outbound movement，之後 Ordering 才記錄 fulfilled。
+4. 只有 Outbound handover 後才完成 outbound movement，之後 Ordering 才記錄 fulfilled。
 5. 取消與 handover 競爭時只允許合法終態；未知結果維持可調查狀態，不猜測成功或失敗。
 6. Context 透過公開 application boundary 或 versioned contract 合作，不共享彼此的 domain model。
-7. 未核准的 `OrderSubmission` 不建立正式 Order、庫存承諾或 WMS 工作。
-8. Control Tower 提供統一視圖，但不複製 Ordering、Inventory 或 WMS 的權威狀態。
+7. 未核准的 `OrderSubmission` 不建立正式 Order、庫存承諾或 Outbound 工作。
+8. Control Tower 提供統一視圖，但不複製 Ordering、Inventory 或 Outbound 的權威狀態。
 
 尚未定義的量化 KPI、投資分類與部署策略列在[決策與待決問題](decisions.md)。

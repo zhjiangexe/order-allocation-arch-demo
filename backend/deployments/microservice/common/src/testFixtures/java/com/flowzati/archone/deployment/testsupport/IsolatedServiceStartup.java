@@ -41,7 +41,7 @@ public abstract class IsolatedServiceStartup {
                             "--spring.datasource.password=" + postgres.getPassword(),
                             "--spring.kafka.listener.auto-startup=false",
                             "--archone.allocation.reconciliation-scheduler-enabled=false",
-                            "--archone.wms.simulation.enabled=false")) {
+                            "--archone.outbound.simulation.enabled=false")) {
                 int port =
                         ((WebServerApplicationContext) context).getWebServer().getPort();
                 String health = RestClient.create("http://localhost:" + port)
@@ -66,7 +66,7 @@ public abstract class IsolatedServiceStartup {
                     assertThat(hostedPackages()).anyMatch(hosted -> entityPackage.startsWith(hosted + "."));
                 }
                 for (String other :
-                        List.of("ordering", "inventory", "inbound", "wms", "fulfillment", "logisticsdata")) {
+                        List.of("ordering", "inventory", "inbound", "outbound", "fulfillment", "logisticsdata")) {
                     String prefix = "com.flowzati.archone." + other;
                     if (!hostedPackages().contains(prefix)) {
                         assertThat(context.getBeanDefinitionNames()).noneMatch(name -> {

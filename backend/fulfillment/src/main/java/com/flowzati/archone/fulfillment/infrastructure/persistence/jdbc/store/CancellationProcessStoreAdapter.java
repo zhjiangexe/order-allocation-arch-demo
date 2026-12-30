@@ -2,7 +2,7 @@ package com.flowzati.archone.fulfillment.infrastructure.persistence.jdbc.store;
 
 import com.flowzati.archone.fulfillment.application.enums.CancellationProcessState;
 import com.flowzati.archone.fulfillment.application.enums.OrderingCancellationOutcome;
-import com.flowzati.archone.fulfillment.application.enums.WmsCancellationOutcome;
+import com.flowzati.archone.fulfillment.application.enums.OutboundCancellationOutcome;
 import com.flowzati.archone.fulfillment.application.state.CancellationProcess;
 import com.flowzati.archone.fulfillment.application.store.CancellationProcessStore;
 import java.sql.ResultSet;
@@ -17,7 +17,7 @@ import org.springframework.stereotype.Repository;
 public class CancellationProcessStoreAdapter implements CancellationProcessStore {
 
     private static final String SELECT = "SELECT request_id, order_id, requested_at, reason, state, "
-            + "wms_outcome, ordering_outcome "
+            + "outbound_outcome, ordering_outcome "
             + "FROM cancellation_processes WHERE request_id = ?";
 
     private final JdbcClient jdbcClient;
@@ -61,15 +61,16 @@ public class CancellationProcessStoreAdapter implements CancellationProcessStore
     }
 
     @Override
-    public void recordWmsOutcome(UUID requestId, CancellationProcessState next, WmsCancellationOutcome outcome) {
+    public void recordOutboundOutcome(
+            UUID requestId, CancellationProcessState next, OutboundCancellationOutcome outcome) {
         int changed = jdbcClient
                 .sql("UPDATE cancellation_processes "
-                        + "SET state = ?, wms_outcome = ?, updated_at = CURRENT_TIMESTAMP "
-                        + "WHERE request_id = ? AND state = 'WAITING_WMS' AND wms_outcome IS NULL")
+                        + "SET state = ?, outbound_outcome = ?, updated_at = CURRENT_TIMESTAMP "
+                        + "WHERE request_id = ? AND state = 'WAITING_OUTBOUND' AND outbound_outcome IS NULL")
                 .params(next.name(), outcome.name(), requestId)
                 .update();
         if (changed != 1) {
-            throw new IllegalStateException("Cancellation WMS outcome changed unexpectedly: " + requestId);
+            throw new IllegalStateException("Cancellation Outbound outcome changed unexpectedly: " + requestId);
         }
     }
 
@@ -94,9 +95,9 @@ public class CancellationProcessStoreAdapter implements CancellationProcessStore
                 row.getTimestamp("requested_at").toInstant(),
                 row.getString("reason"),
                 CancellationProcessState.valueOf(row.getString("state")),
-                row.getString("wms_outcome") == null
+                row.getString("outbound_outcome") == null
                         ? null
-                        : WmsCancellationOutcome.valueOf(row.getString("wms_outcome")),
+                        : OutboundCancellationOutcome.valueOf(row.getString("outbound_outcome")),
                 row.getString("ordering_outcome") == null
                         ? null
                         : OrderingCancellationOutcome.valueOf(row.getString("ordering_outcome")));

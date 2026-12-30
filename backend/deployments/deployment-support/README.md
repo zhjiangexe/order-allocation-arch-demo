@@ -1,7 +1,7 @@
 # Deployment support
 
 Monolith 與 microservice 共用的技術設定。
-各 deployment 決定要載入的設定；此模組不依賴 Ordering、Inventory、WMS、Fulfillment 或 Logistics Data 實作。
+各 deployment 決定要載入的設定；此模組不依賴 Ordering、Inventory、Outbound、Fulfillment 或 Logistics Data 實作。
 
 | 設定 | 責任 |
 | --- | --- |

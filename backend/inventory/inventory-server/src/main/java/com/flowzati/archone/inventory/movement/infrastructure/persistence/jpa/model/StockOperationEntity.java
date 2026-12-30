@@ -15,7 +15,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 /**
- * Inventory movement operation group 的 persistence shape；不是 WMS Shipment 或 task。
+ * Inventory movement operation group 的 persistence shape；不是 Outbound Shipment 或 task。
  *
  * <p>{@code state} 是底下 moves 的物化摘要，與 moves 在同一 transaction 更新。配貨與取消
  * 可能並發，因此用 {@code version} 防止最後寫入者覆蓋另一條流程。

@@ -41,7 +41,7 @@
 | [Quality attributes](architecture/quality-attributes.md) | 品質目標、可驗收 scenarios、證據與尚未量化的缺口 |
 | [登入與貨主權限規格](architecture/authentication.md) | 誰能登入、能看哪些貨主，以及各 API 的權限 |
 | [Inventory 架構](architecture/inventory.md) | 庫存真相、搬運、配貨與一致性規則 |
-| [Fulfillment orchestration](architecture/fulfillment-orchestration.md) | Events／Temporal 如何協調 Ordering、Inventory 與 WMS |
+| [Fulfillment orchestration](architecture/fulfillment-orchestration.md) | Events／Temporal 如何協調 Ordering、Inventory 與 Outbound |
 | [入庫設計](architecture/inbound.md) | Target：入庫單、分車到倉、驗收到上架，以及 Events／Temporal 各自怎麼做、共用哪些部分 |
 | [出貨開發計畫](development/outbound-plan.md) | Target：出貨的規則、六段順序與第 1 段工作清單 |
 | [Architecture Decision Records](adr/README.md) | 架構重大決策的背景、選項、後果、驗證與重開條件 |

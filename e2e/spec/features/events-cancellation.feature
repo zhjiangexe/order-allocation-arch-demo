@@ -51,7 +51,7 @@ Feature: Events 模式的取消流程
     And retry until response.state == 'COMPLETED'
     When method get
     Then status 200
-    And match response.wmsOutcome == 'NO_SHIPMENT'
+    And match response.outboundOutcome == 'NO_SHIPMENT'
     And match response.orderingOutcome == '#string'
 
     # requestId 存在但不屬於此 Order，不得洩漏另一張訂單的取消流程。
@@ -106,7 +106,7 @@ Feature: Events 模式的取消流程
 
   # case-id: EVT-CAN-002
   Scenario: 已交運完成的訂單拒絕取消，改由退貨流程處理
-    # handover 是不可逆邊界；命令先受理，再由 WMS 非同步拒絕，訂單仍須保持 FULFILLED。
+    # handover 是不可逆邊界；命令先受理，再由 Outbound 非同步拒絕，訂單仍須保持 FULFILLED。
     * def externalOrderNo = 'KARATE-EVT-CANCEL-DONE-' + newId()
     * def order = buildOrderRequest({ ownerId: ownerId, facilityId: facilityId, externalOrderNo: externalOrderNo, lines: [{ skuCode: 'E2E-EVT-CANCEL-DONE', quantity: 2 }] })
     Given url orderingUrl
@@ -137,7 +137,7 @@ Feature: Events 模式的取消流程
     And retry until response.state == 'REJECTED'
     When method get
     Then status 200
-    And match response.wmsOutcome == 'REJECTED'
+    And match response.outboundOutcome == 'REJECTED'
     And match response.orderingOutcome == null
 
     # 拒絕取消不能破壞已完成的訂單與 Shipment 狀態。

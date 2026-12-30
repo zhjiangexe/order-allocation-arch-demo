@@ -333,7 +333,7 @@ public class Order {
      * 但不同 request 或不同 payload 不能因為終態相同就被吞掉。
      *
      * <p><b>目前允許從 {@code PENDING}、{@code ALLOCATED} 取消。</b>
-     * ALLOCATED 後是否還要取消 WMS 作業／回架，是跨 bounded context 的取消協調政策，不由
+     * ALLOCATED 後是否還要取消 Outbound 作業／回架，是跨 bounded context 的取消協調政策，不由
      * Order aggregate 猜測；本方法只負責 Ordering 自己的狀態轉換。
      *
      * <p><b>離倉後不得取消。</b>逆物流不在範圍內，因此 {@code FULFILLED} 必須明確拒絕取消；

@@ -73,7 +73,7 @@ enum → `enums`；有身分且為主體 → `aggregate`；隸屬主體的身分
 | BC-33 | `jpa.store`／`jdbc.store` 的 public 類別＝所實作的 `application.store` 介面名＋`Adapter`；輔助類別 package-private | 看名字就知道它實作哪個 Store；技術看資料夾，不寫進名稱 | `StockQuantStore` → `StockQuantStoreAdapter`；不要 `Jpa`／`Jdbc` 前綴或 `Impl` |
 | BC-34 | Persistence 類別只能放在 `jpa.model`、`jpa.repository`、`jpa.mapper`、`jpa.store`、`jdbc.store` | 固定位置，新類別不會各自開資料夾 | JDBC 的 row 類別放 `jdbc.store` 並設為 package-private |
 | BC-35 | `jpa.mapper` 只放 `*Mapper` | 角色與命名一致 | 命名 `*Mapper` |
-| BC-48 | `infrastructure.event` 只放實作 `application.port` `*Publisher` 的 `*ApplicationEventAdapter` | 發布端和 Integration Event 一樣經過 Publisher port；名稱說明它銜接的是 Application Event，不寫 Spring 等下層機制 | 例如 `WmsApplicationEventAdapter` 實作多個 Publisher port，以 Spring `ApplicationEventPublisher` 發布 |
+| BC-48 | `infrastructure.event` 只放實作 `application.port` `*Publisher` 的 `*ApplicationEventAdapter` | 發布端和 Integration Event 一樣經過 Publisher port；名稱說明它銜接的是 Application Event，不寫 Spring 等下層機制 | 例如 `OutboundApplicationEventAdapter` 實作多個 Publisher port，以 Spring `ApplicationEventPublisher` 發布 |
 | BC-49 | 只有 `entrypoint.event` 可以接收 Spring Application Event（`@EventListener`） | 事件反應和 HTTP、訊息一樣是觸發來源，必須從入口進來再交給 Usecase；不能在 service 或 Usecase 裡直接掛 Listener | 在 `entrypoint.event` 的 `*EventListener` 轉成 Command 交給 Usecase |
 | BC-50 | 只有 `infrastructure.event` 可以使用 Spring `ApplicationEventPublisher` | 發布一律經過 `application.port` 的 `*Publisher`，業務程式不直接依賴 Spring 的發布機制 | Usecase 依賴 Publisher port，由 `*ApplicationEventAdapter` 實作 |
 | BC-46 | `@RestController` 的 public method 只能回傳 `rest.response` 的 `*Response`、context 對外 `api` 套件的型別，或 `void`；可包在 `ResponseEntity`、`List` 裡 | 對外格式與內部結構分開：內部改欄位不會悄悄改到 API。包裝型別只列實際用到的，需要新的再加入 | 新增 `*Response` 並用 `from(...)` 轉換；實作 `*-api` 介面的 RPC 入口直接回傳 `api` 的型別 |
@@ -151,7 +151,7 @@ monolith 的總測試對這些項目標示為 skipped，凍結檔只存一份。
 
 ## 被規則擋住時
 
-失敗訊息開頭是規則編號與 context（例如 `[BC-51] wms｜…`），接著列出違規的類別。先查上表那一列的「為什麼」與
+失敗訊息開頭是規則編號與 context（例如 `[BC-51] outbound｜…`），接著列出違規的類別。先查上表那一列的「為什麼」與
 「正確做法」，再判斷是哪一種情況：
 
 | 情況 | 怎麼判斷 | 反應 |

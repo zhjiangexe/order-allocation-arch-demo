@@ -11,15 +11,15 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.context.annotation.Import;
 import org.springframework.scheduling.annotation.EnableScheduling;
 
-/** Composition root for the independently running wms service, which also hosts the inbound context. */
+/** Composition root for the independently running wms service, which hosts the outbound and inbound contexts. */
 @SpringBootApplication(
         scanBasePackages = {
             "com.flowzati.archone.deployment.wms",
-            "com.flowzati.archone.wms",
+            "com.flowzati.archone.outbound",
             "com.flowzati.archone.inbound",
             "com.flowzati.archone.support.spring"
         })
-@AutoConfigurationPackage(basePackages = {"com.flowzati.archone.wms", "com.flowzati.archone.inbound"})
+@AutoConfigurationPackage(basePackages = {"com.flowzati.archone.outbound", "com.flowzati.archone.inbound"})
 @Import({
     BusinessClockConfiguration.class,
     IntegrationEventContractConfiguration.class,

@@ -53,9 +53,9 @@ public final class SitDatabase {
     private static final String[] TABLES_IN_DELETE_ORDER = {
         "event_outbox",
         "event_inbox",
-        "wms_pick_tasks",
-        "wms_shipment_lines",
-        "wms_shipments",
+        "outbound_pick_tasks",
+        "outbound_shipment_lines",
+        "outbound_shipments",
         "stock_receipt_requests",
         "inbound_quantity_adjustments",
         "inbound_putaways",

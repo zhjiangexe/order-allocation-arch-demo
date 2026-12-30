@@ -47,7 +47,7 @@
     </bpmn:sequenceFlow>
     <bpmn:sequenceFlow id="Flow_OperationToNoOp" name="不存在／已取消" sourceRef="Gateway_Operation" targetRef="Event_NoOp" />
     <bpmn:serviceTask id="Task_Confirm" name="保存外部取消&#10;確認紀錄" implementation="urn:archone:java-application">
-      <bpmn:documentation>EXTERNAL_CONFIRMED；依上游可信取消事實寫入，不是再次遠端呼叫 WMS。</bpmn:documentation>
+      <bpmn:documentation>EXTERNAL_CONFIRMED；依上游可信取消事實寫入，不是再次遠端呼叫 Outbound。</bpmn:documentation>
       <bpmn:incoming>Flow_OperationToConfirm</bpmn:incoming>
       <bpmn:outgoing>Flow_ConfirmToRelease</bpmn:outgoing>
     </bpmn:serviceTask>

@@ -17,7 +17,7 @@ import java.util.Objects;
 import java.util.UUID;
 
 /**
- * 從訂單可靠成立後開始，協調 Inventory、Ordering 與 WMS 的粗粒度履約主線。
+ * 從訂單可靠成立後開始，協調 Inventory、Ordering 與 Outbound 的粗粒度履約主線。
  *
  * <p>Workflow 不擁有 Order、StockOperation 或 Shipment aggregate；它只保存跨 bounded context
  * checkpoint。各 Signal 由 integration adapter 將既有的 Integration Event 映射而來。
@@ -37,7 +37,7 @@ public interface OrderFulfillmentWorkflow {
     @WorkflowMethod(name = WORKFLOW_TYPE)
     void execute(OrderFulfillmentInput input);
 
-    /** 接收可交給 WMS 的 canonical assigned stock-operation snapshot。 */
+    /** 接收可交給 Outbound 的 canonical assigned stock-operation snapshot。 */
     @SignalMethod(name = "stockOperationAssigned")
     void stockOperationAssigned(StockOperationAssignedInput assignment);
 
@@ -48,12 +48,12 @@ public interface OrderFulfillmentWorkflow {
     @SignalMethod(name = "shipmentHandedOverToCarrier")
     void shipmentHandedOverToCarrier(ShipmentHandedOverToCarrierInput handover);
 
-    /** 接收 WMS 已完成停止作業與必要 recovery 的 Shipment cancellation fact。 */
+    /** 接收 Outbound 已完成停止作業與必要 recovery 的 Shipment cancellation fact。 */
     @SignalMethod(name = "shipmentCancelled")
     void shipmentCancelled(ShipmentCancelledInput cancellation);
 
     /**
-     * 外部入口提交「要求取消」命令，但不得先取消 Order。Update 只接受並記錄請求；WMS 安全判斷與
+     * 外部入口提交「要求取消」命令，但不得先取消 Order。Update 只接受並記錄請求；Outbound 安全判斷與
      * Order cancellation 由 {@link #execute(OrderFulfillmentInput)} 主線在同一條 Workflow execution 協調。
      */
     @UpdateMethod(name = "requestCancellation")

@@ -1,7 +1,8 @@
 package com.flowzati.archone.fulfillment.infrastructure.messaging;
 
-import com.flowzati.archone.contracts.cancel.v1.CancellationEventDestinations;
-import com.flowzati.archone.contracts.cancel.v1.WmsCancellationRequestedIntegrationEvent;
+import com.flowzati.archone.contracts.fulfillment.v1.FulfillmentAggregateTypes;
+import com.flowzati.archone.contracts.fulfillment.v1.FulfillmentEventDestinations;
+import com.flowzati.archone.contracts.fulfillment.v1.OutboundCancellationRequestedIntegrationEvent;
 import com.flowzati.archone.foundation.identity.IdGenerator;
 import com.flowzati.archone.fulfillment.application.event.CancellationRequestAccepted;
 import com.flowzati.archone.fulfillment.application.port.CancellationRequestAcceptedPublisher;
@@ -22,12 +23,13 @@ public class CancellationRequestAcceptedIntegrationEventAdapter implements Cance
     @Override
     public void publish(CancellationRequestAccepted event) {
         integrationEventPublisher.publish(
-                new WmsCancellationRequestedIntegrationEvent(
+                new OutboundCancellationRequestedIntegrationEvent(
                         IdGenerator.nextId(), event.requestId(), event.orderId(), event.requestedAt(), event.reason()),
                 new AggregateReference(
-                        "OrderCancellationRequest", event.requestId().toString()),
+                        FulfillmentAggregateTypes.ORDER_CANCELLATION_REQUEST,
+                        event.requestId().toString()),
                 new PublicationTarget(
-                        CancellationEventDestinations.CANCELLATION_REQUESTS,
+                        FulfillmentEventDestinations.CANCELLATION_REQUESTS,
                         event.orderId().toString()),
                 event.requestedAt());
     }

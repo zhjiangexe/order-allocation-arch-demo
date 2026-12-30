@@ -68,7 +68,7 @@ class OrderFulfillmentDemoRestTest {
     }
 
     @Test
-    @DisplayName("履約查詢應以一份 response 組合 source、stock operation 與 WMS")
+    @DisplayName("履約查詢應以一份 response 組合 source、stock operation 與 Outbound")
     void shouldReturnComposedFulfillmentView() {
         when(queryService.query(ORDER_ID)).thenReturn(result(view()));
 

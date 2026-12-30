@@ -11,10 +11,11 @@ for source in \
   inbound.putaway-events \
   inventory.stock-events \
   inventory.stock-receipt-events \
-  promising.allocation-events \
-  promising.fulfillment-handoffs \
+  inventory.allocation-events \
+  inventory.outbound-movement-events \
+  outbound.handover-events \
   fulfillment.cancellation-requests \
-  wms.shipment-events \
+  outbound.shipment-events \
   fulfillment.ordering-cancellation-requests \
   ordering.cancellation-results; do
   "$kafka_topics" --bootstrap-server "$bootstrap_servers" --create --if-not-exists \

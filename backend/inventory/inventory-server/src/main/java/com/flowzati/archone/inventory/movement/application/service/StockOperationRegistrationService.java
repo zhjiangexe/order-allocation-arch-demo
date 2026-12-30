@@ -49,7 +49,7 @@ public class StockOperationRegistrationService {
     }
 
     private StockOperationRegistrationResult create(RegisterStockOperationCommand command) {
-        // Operation ID 是整組 Moves 的穩定分組身分，後續 assignment、WMS reference 都沿用它。
+        // Operation ID 是整組 Moves 的穩定分組身分，後續 assignment、Outbound reference 都沿用它。
         UUID stockOperationId = idSupplier.get();
 
         // Operation 只保存來源、scope、policy 與群組狀態；SKU 和數量由 Moves 表達。

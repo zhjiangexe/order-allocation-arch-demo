@@ -12,7 +12,7 @@ import com.flowzati.archone.inventory.api.operation.InventoryOperationQueryApi;
 import com.flowzati.archone.orchestration.contract.workflow.order.OrderFulfillmentWorkflow;
 import com.flowzati.archone.ordering.api.query.OrderQueryApi;
 import com.flowzati.archone.ordering.api.query.OrderQueryView;
-import com.flowzati.archone.wms.api.shipment.WmsShipmentQueryApi;
+import com.flowzati.archone.outbound.api.shipment.OutboundShipmentQueryApi;
 import io.temporal.client.WorkflowClient;
 import io.temporal.client.WorkflowNotFoundException;
 import java.util.UUID;
@@ -28,7 +28,7 @@ class OrderFulfillmentQueryConfigurationTest {
             .withUserConfiguration(TestPropertiesConfiguration.class, OrderFulfillmentQueryConfiguration.class)
             .withBean(OrderQueryApi.class, () -> orders)
             .withBean(InventoryOperationQueryApi.class, () -> mock(InventoryOperationQueryApi.class))
-            .withBean(WmsShipmentQueryApi.class, () -> mock(WmsShipmentQueryApi.class));
+            .withBean(OutboundShipmentQueryApi.class, () -> mock(OutboundShipmentQueryApi.class));
 
     @Test
     void assemblesEventsByDefaultWithoutReader() {

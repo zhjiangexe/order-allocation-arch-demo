@@ -32,7 +32,7 @@ partition "階段 2 - 倉內執行" {
   if (收到取消請求\n且尚未確認交接？) then (是)
     :requestShipmentCancellationActivity();
     note right
-      進入 CANCELLING 並呼叫 WMS Activity。
+      進入 CANCELLING 並呼叫 Outbound Activity。
       REJECTED：返回 WAREHOUSE_EXECUTION。
       收到確認不代表取消已完成。
     end note
@@ -60,8 +60,8 @@ legend bottom
   -> 記錄取消 -> markFinished(ORDER_CANCELLED)。
   Ordering REJECTED 會使 Workflow 失敗，不會標記取消完成。
 
-  Update 會記錄取消意圖。Signal 會回報 WMS 結果。
-  只有此 Workflow 會請求 WMS 取消；對應 Signal 會在該 Activity 呼叫後送達。
+  Update 會記錄取消意圖。Signal 會回報 Outbound 結果。
+  只有此 Workflow 會請求 Outbound 取消；對應 Signal 會在該 Activity 呼叫後送達。
   Signal 可能早於 Activity 回應抵達；等待條件若已滿足，會立即繼續。
   訂單取消後，庫存釋放仍會非同步繼續。
   為保持圖表簡潔，省略重試政策與矛盾事實的失敗路徑。

@@ -53,7 +53,7 @@ source allocation unit
 
 | Model | 權威內容 | 刻意不包含 |
 | --- | --- | --- |
-| `StockOperation` | owner、方向、起訖位置、source identity、assignment policy 與 moves 的物化摘要狀態 | SKU 數量、WMS work state |
+| `StockOperation` | owner、方向、起訖位置、source identity、assignment policy 與 moves 的物化摘要狀態 | SKU 數量、Outbound work state |
 | `StockMove` | 一個 SKU 的需求量、起訖位置、source-line trace 與 movement state | 具體批次、Order domain model |
 | `StockMoveLine` | move 從哪個 quant 承諾多少數量 | 獨立 lifecycle；釋放時刪除 active row |
 | `StockQuant` | `(owner, location, SKU, in-date, expiry-date)` 下的 on-hand、reserved 與 version | movement history、持久化 ATP |
@@ -98,7 +98,7 @@ CONFIRMED --complete assignment--> ASSIGNED --warehouse handover--> DONE
 - Outbound handover 後，Inventory 依已承諾 move lines 扣減 on-hand／reserved，完成 moves 與 operation，再發布
   canonical completion fact。
 - 尚未 assignment 的 operation 可本地取消。
-- 已 assignment 的 operation 必須先取得 WMS execution 可逆的持久確認；無法確認時不得釋放 reservation 或改變
+- 已 assignment 的 operation 必須先取得 Outbound execution 可逆的持久確認；無法確認時不得釋放 reservation 或改變
   movement state。
 - 取消／完成／重送必須冪等。相同 correlation 搭配不同 business content 是衝突，不可靜默接受。
 

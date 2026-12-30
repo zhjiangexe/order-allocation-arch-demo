@@ -15,8 +15,8 @@ flowchart LR
 | `EVT-FUL-001` 完整履約 | 指定貨主／庫位／SKU 有效在手 20、預留 0 | 下單 3 件 | HTTP 200；最終 Order `FULFILLED`、StockOperation／Move `DONE`、恰一張 Shipment `HANDED_OVER_TO_CARRIER`；on-hand=17、reserved=0；`workflowQueryStatus=NOT_APPLICABLE` |
 | `EVT-FUL-003` 整單防部分預留 | A 有 10 件，B 無庫存 | 下 A=5、B=4；之後只補 B=4 | 補貨前 operation `CONFIRMED`、所有 move 無批次、無 Shipment，A 不被部分預留；補 B 後原單自動履約，兩行保持 |
 | `CAT-003` 收貨冪等 | 空白隔離 SKU、固定 receiptId | 相同 5 件收貨請求送兩次，再以相同 ID 改為 6 件 | 前兩次 200，on-hand 只有 5；第三次 409 `INVENTORY_STOCK_RECEIPT_REQUEST_CONFLICT`，數量不變 |
-| `EVT-CAN-001` 待配取消 | 缺貨 5 件的 Order，operation CONFIRMED，無 Shipment | 固定 requestId 取消、等待完成、原內容重送，再替下一張有效單補 5 件 | 首次 202；Order／operation／move 最終 CANCELLED；process COMPLETED，wmsOutcome NO_SHIPMENT；重送 200 ALREADY_REQUESTED；只喚醒下一張有效單；用別的 orderId 查 process 為 404 空 body |
-| `EVT-CAN-002` 已交運拒絕取消 | 2 件訂單已 FULFILLED、Shipment 已交運 | 送出取消請求 | Events 先 202；process 最終 REJECTED、wmsOutcome REJECTED、orderingOutcome null；訂單與 Shipment 保持終態，不回補庫存 |
+| `EVT-CAN-001` 待配取消 | 缺貨 5 件的 Order，operation CONFIRMED，無 Shipment | 固定 requestId 取消、等待完成、原內容重送，再替下一張有效單補 5 件 | 首次 202；Order／operation／move 最終 CANCELLED；process COMPLETED，outboundOutcome NO_SHIPMENT；重送 200 ALREADY_REQUESTED；只喚醒下一張有效單；用別的 orderId 查 process 為 404 空 body |
+| `EVT-CAN-002` 已交運拒絕取消 | 2 件訂單已 FULFILLED、Shipment 已交運 | 送出取消請求 | Events 先 202；process 最終 REJECTED、outboundOutcome REJECTED、orderingOutcome null；訂單與 Shipment 保持終態，不回補庫存 |
 
 ### 1-1 補充驗收項目
 

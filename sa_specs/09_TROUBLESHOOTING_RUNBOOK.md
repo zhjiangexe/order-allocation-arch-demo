@@ -87,7 +87,7 @@ flowchart LR
 
 | 項目 | 操作 |
 | --- | --- |
-| 症狀與告警線索 | 長時間 PENDING／CONFIRMED、取消 WAITING_WMS／WAITING_ORDERING；Connect task 非 RUNNING、WAL 成長、consumer retry／DLT 增加 |
+| 症狀與告警線索 | 長時間 PENDING／CONFIRMED、取消 WAITING_OUTBOUND／WAITING_ORDERING；Connect task 非 RUNNING、WAL 成長、consumer retry／DLT 增加 |
 | 0–1 分鐘 | 先確認是否真缺貨、過期批或前序需求阻擋；核對 owner／location，不把正常等待判成事件遺失 |
 | 1–3 分鐘 | 查 connector status、slot、Outbox route，並在 Kafka UI 核對 topic、lag 與 DLT；使用原 event ID 查 Inbox |
 | 3–5 分鐘 | 停止 Outbox 清除；確認既有 connector identity、offset 與 slot 後，修復已定位的 broker／網路／task 根因。保留原 connector／slot identity 等待 catch-up |
@@ -106,7 +106,7 @@ GROUP BY route;
 
 SELECT state, count(*), min(created_at) AS oldest_created_at
 FROM cancellation_processes
-WHERE state IN ('WAITING_WMS', 'WAITING_ORDERING')
+WHERE state IN ('WAITING_OUTBOUND', 'WAITING_ORDERING')
 GROUP BY state;
 ```
 
@@ -123,7 +123,7 @@ FROM event_inbox WHERE event_id = :'event_id'::uuid;
 | --- | --- |
 | slot lost／offset 與備份不一致 | 升級資料恢復事件，進行受控 rebuild 與業務對帳，不能 drop slot 後宣稱正常 |
 | Temporal workflow 停滯 | 查 Workflow／Activity 狀態；30 秒僅為單次 Activity timeout，可重試故障會持續退避；不要用 Events process 是否存在判定失敗 |
-| Microservice fulfillment query 502／503／504 | 依 `incidentId` 查 `Downstream service failure`；逐一核對 Ordering／Inventory／WMS query 服務，connect 2 秒／read 5 秒，不重送業務命令來修復讀查詢 |
+| Microservice fulfillment query 502／503／504 | 依 `incidentId` 查 `Downstream service failure`；逐一核對 Ordering／Inventory／Outbound query 服務，connect 2 秒／read 5 秒，不重送業務命令來修復讀查詢 |
 
 ## 5 情境 C：重複收貨、預留衝突或取消後餘額不一致
 

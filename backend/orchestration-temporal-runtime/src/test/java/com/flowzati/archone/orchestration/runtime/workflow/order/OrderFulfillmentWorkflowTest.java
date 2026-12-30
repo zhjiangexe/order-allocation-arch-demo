@@ -19,11 +19,11 @@ import com.flowzati.archone.orchestration.contract.activity.ordering.CancelOrder
 import com.flowzati.archone.orchestration.contract.activity.ordering.CancelOrderActivityStatus;
 import com.flowzati.archone.orchestration.contract.activity.ordering.OrderActivities;
 import com.flowzati.archone.orchestration.contract.activity.ordering.RecordOrderFulfillmentActivityInput;
-import com.flowzati.archone.orchestration.contract.activity.wms.CancelShipmentActivityInput;
-import com.flowzati.archone.orchestration.contract.activity.wms.CancelShipmentActivityStatus;
-import com.flowzati.archone.orchestration.contract.activity.wms.ReleaseToWarehouseActivityInput;
-import com.flowzati.archone.orchestration.contract.activity.wms.ReleaseToWarehouseActivityResult;
-import com.flowzati.archone.orchestration.contract.activity.wms.ShipmentActivities;
+import com.flowzati.archone.orchestration.contract.activity.outbound.CancelShipmentActivityInput;
+import com.flowzati.archone.orchestration.contract.activity.outbound.CancelShipmentActivityStatus;
+import com.flowzati.archone.orchestration.contract.activity.outbound.ReleaseToWarehouseActivityInput;
+import com.flowzati.archone.orchestration.contract.activity.outbound.ReleaseToWarehouseActivityResult;
+import com.flowzati.archone.orchestration.contract.activity.outbound.ShipmentActivities;
 import com.flowzati.archone.orchestration.contract.workflow.order.OrderFulfillmentWorkflow;
 import com.flowzati.archone.orchestration.contract.workflow.order.invocation.AssignedStockMove;
 import com.flowzati.archone.orchestration.contract.workflow.order.invocation.CancellationRequestInput;
@@ -78,8 +78,8 @@ public class OrderFulfillmentWorkflowTest {
                 new RecordingInventoryMovementActivities(recording),
                 new RecordingOrderActivities(recording));
 
-        Worker wmsWorker = environment.newWorker(ShipmentActivities.TASK_QUEUE);
-        wmsWorker.registerActivitiesImplementations(new RecordingShipmentActivities(recording));
+        Worker outboundWorker = environment.newWorker(ShipmentActivities.TASK_QUEUE);
+        outboundWorker.registerActivitiesImplementations(new RecordingShipmentActivities(recording));
 
         environment.start();
     }
@@ -443,7 +443,7 @@ public class OrderFulfillmentWorkflowTest {
     }
 
     @Test
-    protected void acceptsCancellationDuringShipmentCreationRetryAndWaitsForWmsTerminalFact() throws Exception {
+    protected void acceptsCancellationDuringShipmentCreationRetryAndWaitsForOutboundTerminalFact() throws Exception {
         UUID orderId = UUID.randomUUID();
         UUID requestId = UUID.randomUUID();
         Instant now = now();
@@ -511,7 +511,7 @@ public class OrderFulfillmentWorkflowTest {
 
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
-    void cancellationAfterWmsRetriesLostResponsesButFailsOnRejection(boolean conflict) throws Exception {
+    void cancellationAfterOutboundRetriesLostResponsesButFailsOnRejection(boolean conflict) throws Exception {
         UUID orderId = UUID.randomUUID();
         UUID requestId = UUID.randomUUID();
         Instant now = now();
@@ -584,7 +584,7 @@ public class OrderFulfillmentWorkflowTest {
     }
 
     @Test
-    protected void repeatedCancellationUpdateKeepsTheFirstRequestAndSubmitsOneWmsCommand() throws Exception {
+    protected void repeatedCancellationUpdateKeepsTheFirstRequestAndSubmitsOneOutboundCommand() throws Exception {
         UUID orderId = UUID.randomUUID();
         UUID shipmentId = UUID.randomUUID();
         UUID requestId = UUID.randomUUID();
@@ -648,7 +648,7 @@ public class OrderFulfillmentWorkflowTest {
     }
 
     @Test
-    protected void cancellationDuringShipmentCreationUsesWmsDecisionAfterShipmentExists() throws Exception {
+    protected void cancellationDuringShipmentCreationUsesOutboundDecisionAfterShipmentExists() throws Exception {
         UUID orderId = UUID.randomUUID();
         UUID shipmentId = UUID.randomUUID();
         UUID requestId = UUID.randomUUID();

@@ -12,7 +12,7 @@ dependencies {
     implementation project(':fulfillment')
     implementation project(':ordering:ordering-api')
     implementation project(':inventory:inventory-api')
-    implementation project(':wms:wms-api')
+    implementation project(':outbound:outbound-api')
 }
 
 tasks.named('bootJar') {

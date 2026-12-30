@@ -1,7 +1,7 @@
 package com.flowzati.archone.fulfillment.entrypoint.messaging;
 
-import com.flowzati.archone.contracts.fulfillment.v1.FulfillmentEventDestinations;
-import com.flowzati.archone.contracts.fulfillment.v1.ShipmentHandedOverIntegrationEvent;
+import com.flowzati.archone.contracts.outbound.v1.OutboundEventDestinations;
+import com.flowzati.archone.contracts.outbound.v1.ShipmentHandedOverIntegrationEvent;
 import com.flowzati.archone.fulfillment.application.invocation.RecordShipmentHandedOverCommand;
 import com.flowzati.archone.fulfillment.application.usecase.RecordShipmentHandedOverUsecase;
 import com.flowzati.archone.messaging.autoconfigure.ConditionalOnIntegrationEventConsumption;
@@ -28,7 +28,7 @@ public class TemporalShipmentHandedOverEventConsumer {
     IntegrationEventDispatcher temporalShipmentHandedOverDispatcher(IntegrationEventDispatcherFactory factory) {
         return factory.make(
                 FulfillmentEventSubscriptions.WORKFLOW_SHIPMENT_HANDOVER,
-                IntegrationEventHandlersBuilder.forDestination(FulfillmentEventDestinations.FULFILLMENT_HANDOFFS)
+                IntegrationEventHandlersBuilder.forDestination(OutboundEventDestinations.HANDOVER_EVENTS)
                         .onEvent(
                                 ShipmentHandedOverIntegrationEvent.class,
                                 envelope -> onShipmentHandedOver(envelope.event()))

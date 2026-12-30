@@ -14,7 +14,7 @@ import org.springframework.scheduling.annotation.EnableScheduling;
             "com.flowzati.archone.demo",
             "com.flowzati.archone.ordering",
             "com.flowzati.archone.inventory",
-            "com.flowzati.archone.wms.infrastructure.configuration",
+            "com.flowzati.archone.outbound.infrastructure.configuration",
             "com.flowzati.archone.support.spring",
             // Empty in production; SIT fixtures intentionally live outside business packages.
             "com.flowzati.archone.testsupport"

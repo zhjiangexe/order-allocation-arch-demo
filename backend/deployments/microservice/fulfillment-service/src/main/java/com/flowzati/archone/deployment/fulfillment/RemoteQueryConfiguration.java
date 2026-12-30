@@ -3,7 +3,7 @@ package com.flowzati.archone.deployment.fulfillment;
 import com.flowzati.archone.fulfillment.infrastructure.configuration.OrderFulfillmentProperties;
 import com.flowzati.archone.inventory.api.operation.InventoryOperationQueryApi;
 import com.flowzati.archone.ordering.api.query.OrderQueryApi;
-import com.flowzati.archone.wms.api.shipment.WmsShipmentQueryApi;
+import com.flowzati.archone.outbound.api.shipment.OutboundShipmentQueryApi;
 import java.net.http.HttpClient;
 import java.time.Duration;
 import org.springframework.beans.factory.annotation.Value;
@@ -31,8 +31,8 @@ public class RemoteQueryConfiguration {
     }
 
     @Bean
-    WmsShipmentQueryApi remoteShipmentQuery(@Value("${archone.services.wms:http://localhost:28882}") String url) {
-        return client(url, WmsShipmentQueryApi.class);
+    OutboundShipmentQueryApi remoteShipmentQuery(@Value("${archone.services.wms:http://localhost:28882}") String url) {
+        return client(url, OutboundShipmentQueryApi.class);
     }
 
     private static <T> T client(String url, Class<T> api) {

@@ -7,9 +7,9 @@ import com.flowzati.archone.fulfillment.application.usecase.GetOrderFulfillmentU
 import com.flowzati.archone.fulfillment.infrastructure.temporal.TemporalFulfillmentWorkflowStateReader;
 import com.flowzati.archone.inventory.api.operation.InventoryOperationQueryApi;
 import com.flowzati.archone.ordering.api.query.OrderQueryApi;
+import com.flowzati.archone.outbound.api.shipment.OutboundShipmentQueryApi;
 import com.flowzati.archone.support.spring.orchestration.EnabledInEventsMode;
 import com.flowzati.archone.support.spring.orchestration.EnabledInTemporalMode;
-import com.flowzati.archone.wms.api.shipment.WmsShipmentQueryApi;
 import io.temporal.client.WorkflowClient;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -35,7 +35,7 @@ public class OrderFulfillmentQueryConfiguration {
     GetOrderFulfillmentUsecase orderFulfillmentQueryService(
             OrderQueryApi orders,
             InventoryOperationQueryApi operations,
-            WmsShipmentQueryApi shipments,
+            OutboundShipmentQueryApi shipments,
             FulfillmentWorkflowStateReader reader) {
         return new GetOrderFulfillmentUsecase(orders, operations, shipments, reader);
     }

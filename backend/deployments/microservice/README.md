@@ -25,7 +25,7 @@
 | --- | --- | --- |
 | `ordering-service` | `ordering:ordering-server` | `archone-ordering-0.0.1-SNAPSHOT.jar` |
 | `inventory-service` | `inventory:inventory-server` | `archone-inventory-0.0.1-SNAPSHOT.jar` |
-| `wms-service` | `wms:wms-server`、`inbound` | `archone-wms-0.0.1-SNAPSHOT.jar` |
+| `wms-service` | `outbound:outbound-server`、`inbound` | `archone-wms-0.0.1-SNAPSHOT.jar` |
 | `fulfillment-service` | `fulfillment` 與三個 query API contracts | `archone-fulfillment-0.0.1-SNAPSHOT.jar` |
 | `logistics-data-service` | `logistics-data-context` | `archone-logistics-data-0.0.1-SNAPSHOT.jar` |
 
@@ -56,7 +56,7 @@ Monolith 的產物仍為 `deployments/monolith/build/libs/archone-monolith.jar`�
   Kafka failure policy 與 consumer retry，不依賴任何 business context。
 - 各 Application 明確 `@Import` 所需設定。Logistics Data 只使用共用時鐘與 Events mode 檢查。
 - Inventory retry observer 由 `inventory-service` 與 monolith 各自組裝；其實作沿用 Inventory library。
-- Fulfillment 透過 `ordering-api`、`inventory-api`、`wms-api` 的 `@GetExchange` contracts 建立 HTTP clients。
+- Fulfillment 透過 `ordering-api`、`inventory-api`、`outbound-api` 的 `@GetExchange` contracts 建立 HTTP clients。
   連線 timeout 為 2 秒、讀取 timeout 為 5 秒；流程命令與事件沿用 transactional Outbox／Inbox。
 
 各 context 負責人可單獨修改與驗證對應 service。共用設定或 contract 變更時，需驗證所有受影響的

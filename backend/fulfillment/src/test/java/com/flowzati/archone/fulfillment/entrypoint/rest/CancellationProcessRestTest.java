@@ -10,7 +10,7 @@ import com.flowzati.archone.foundation.access.CurrentUserAccess;
 import com.flowzati.archone.foundation.error.NotFoundException;
 import com.flowzati.archone.fulfillment.application.enums.CancellationProcessState;
 import com.flowzati.archone.fulfillment.application.enums.FulfillmentApplicationErrorCode;
-import com.flowzati.archone.fulfillment.application.enums.WmsCancellationOutcome;
+import com.flowzati.archone.fulfillment.application.enums.OutboundCancellationOutcome;
 import com.flowzati.archone.fulfillment.application.invocation.VerifyOrderAccessCommand;
 import com.flowzati.archone.fulfillment.application.state.CancellationProcess;
 import com.flowzati.archone.fulfillment.application.usecase.GetCancellationProcessUsecase;
@@ -66,7 +66,7 @@ class CancellationProcessRestTest {
                         REQUESTED_AT,
                         "Customer changed mind",
                         CancellationProcessState.WAITING_ORDERING,
-                        WmsCancellationOutcome.SHIPMENT_CANCELLED,
+                        OutboundCancellationOutcome.SHIPMENT_CANCELLED,
                         null)));
 
         MvcTestResultAssert response =
@@ -78,7 +78,7 @@ class CancellationProcessRestTest {
         response.bodyJson().extractingPath("$.requestedAt").isEqualTo("2026-08-20T08:00:00Z");
         response.bodyJson().extractingPath("$.reason").isEqualTo("Customer changed mind");
         response.bodyJson().extractingPath("$.state").isEqualTo("WAITING_ORDERING");
-        response.bodyJson().extractingPath("$.wmsOutcome").isEqualTo("SHIPMENT_CANCELLED");
+        response.bodyJson().extractingPath("$.outboundOutcome").isEqualTo("SHIPMENT_CANCELLED");
         response.bodyJson()
                 .hasPathSatisfying(
                         "$.orderingOutcome", value -> assertThat(value).isNull());

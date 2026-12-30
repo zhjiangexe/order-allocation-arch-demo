@@ -2,7 +2,7 @@
 
 更新日期：2026-09-26
 
-Fulfillment orchestration 協調 Ordering、Inventory 與 WMS 的長時間流程。它決定下一步呼叫誰、等待哪個結果及如何
+Fulfillment orchestration 協調 Ordering、Inventory 與 Outbound 的長時間流程。它決定下一步呼叫誰、等待哪個結果及如何
 處理取消，但不接管各 bounded context 的 business truth。
 
 ## Ownership boundary
@@ -11,14 +11,14 @@ Fulfillment orchestration 協調 Ordering、Inventory 與 WMS 的長時間流程
 | --- | --- |
 | Ordering | Order 是否已配置、fulfilled、cancelled |
 | Inventory | StockOperation／Move、reservation、quant 與 outbound movement completion |
-| WMS | Shipment、warehouse work 與 handover／cancellation outcome |
+| Outbound | Shipment、warehouse work 與 handover／cancellation outcome |
 | Fulfillment | 跨 context correlation、Events cancellation process、Temporal workflow checkpoint |
 
 Workflow phase、process-manager state 與組合查詢不是 Order、StockOperation 或 Shipment 的替代狀態。
 
 ## Runtime modes
 
-系統以設定選擇互斥的 `events` 或 `temporal` driver。兩者使用相同 Ordering、Inventory、WMS use cases 與 terminal
+系統以設定選擇互斥的 `events` 或 `temporal` driver。兩者使用相同 Ordering、Inventory、Outbound use cases 與 terminal
 facts；差別只在跨 context coordination 的保存與推進方式。
 
 ### Events
@@ -97,15 +97,15 @@ Mode 是 deployment-wide 選擇，不是逐單 feature flag。切換前必須同
 Order placed
   → Inventory registers StockOperation and requests allocation
   → wait for committed assignment
-  → WMS creates and executes Shipment
+  → Outbound creates and executes Shipment
   → wait for Shipment handover
   → Inventory completes outbound movements
   → Ordering records fulfillment
 ```
 
 - 缺貨時 operation 維持 confirmed，等待可用量增加後重新配置。
-- WMS 內部 wave、pick、pack、stage 由 WMS 自行推進，orchestrator 不鏡像其細部狀態。
-- Handover 是 WMS terminal fact，不是 Delivered；Inventory 完成出庫後，Ordering 才記錄 fulfilled。
+- Outbound 內部 wave、pick、pack、stage 由 Outbound 自行推進，orchestrator 不鏡像其細部狀態。
+- Handover 是 Outbound terminal fact，不是 Delivered；Inventory 完成出庫後，Ordering 才記錄 fulfilled。
 
 ## Cancellation
 
@@ -116,9 +116,9 @@ Events mode 的 current state machine：
 
 | State | Outcome | Transition／action |
 | --- | --- | --- |
-| `WAITING_WMS` | `NO_SHIPMENT` 或 Shipment cancelled | 進入 `WAITING_ORDERING`，發布 Ordering cancellation command |
-| `WAITING_WMS` | WMS rejected | `REJECTED` |
-| `WAITING_WMS` | multiple Shipments | `CONFLICT` |
+| `WAITING_OUTBOUND` | `NO_SHIPMENT` 或 Shipment cancelled | 進入 `WAITING_ORDERING`，發布 Ordering cancellation command |
+| `WAITING_OUTBOUND` | Outbound rejected | `REJECTED` |
+| `WAITING_OUTBOUND` | multiple Shipments | `CONFLICT` |
 | `WAITING_ORDERING` | cancelled／already cancelled | `COMPLETED` |
 | `WAITING_ORDERING` | Ordering rejected | `CONFLICT`，交由人工調查 |
 
@@ -131,17 +131,17 @@ Temporal mode 由 Workflow Update 接收請求並協調對應 Activities／Signa
 
 - Unknown、timeout 或 technical failure 不得被翻譯成 business rejection；流程留在等待／可重試狀態。
 - Consumer failure 必須 rollback Inbox、business change 與 follow-up Outbox，交由 retry／DLT 處理。
-- WMS 已取消 Shipment 後，不得用自動補償把它恢復成可出貨；跨 context 不一致進人工調查。
+- Outbound 已取消 Shipment 後，不得用自動補償把它恢復成可出貨；跨 context 不一致進人工調查。
 - Activity／message 可能重送，因此每個業務入口都要以穩定 business identity 保證冪等。
 - Workflow replay 不得依 wall clock、random、I/O 或 mutable external state；這些工作只能在 Activity。
 - Canonical terminal event 必須由 owner context 在自己的 business transaction 內發布。
 
 ## Target evolution
 
-現行 module 將演進成 Outbound Fulfillment Operations：在 coordination 之外增加 `OrderSubmission`、review、
+現行 module 將演進成 Order Fulfillment Operations：在 coordination 之外增加 `OrderSubmission`、review、
 `FulfillmentCase`、milestones、SLA 與提升例外。Target 能力必須遵守下列限制：
 
-- 待審 submission 不建立 Order、Inventory commitment 或 WMS work。
+- 待審 submission 不建立 Order、Inventory commitment 或 Outbound work。
 - `FulfillmentCase` 只組合 owner-context facts，不覆寫來源 aggregate state。
 - 正常 retry 與 local exception 留在來源 context；只有跨 context、需人工決策或威脅 SLA 的問題才提升。
 - 不以 generic `FulfillmentUnit` 預先抽象；先用實際出現的 OrderLine、Shipment、StockOperation 與 milestone。

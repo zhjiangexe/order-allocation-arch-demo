@@ -20,7 +20,7 @@
         <bpmn:flowNodeRef>Gateway_Assigned</bpmn:flowNodeRef>
         <bpmn:flowNodeRef>Event_Stopped</bpmn:flowNodeRef>
       </bpmn:lane>
-      <bpmn:lane id="Lane_WMS" name="倉儲 WMS">
+      <bpmn:lane id="Lane_OUTBOUND" name="出貨 Outbound">
         <bpmn:flowNodeRef>Call_Warehouse</bpmn:flowNodeRef>
       </bpmn:lane>
     </bpmn:laneSet>
@@ -82,7 +82,7 @@
       <bpmndi:BPMNShape id="BPMNShape_Pool_Archone" bpmnElement="Pool_Archone" isHorizontal="true">
         <dc:Bounds x="80" y="220" width="1181" height="420" />
       </bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="BPMNShape_Lane_WMS" bpmnElement="Lane_WMS" isHorizontal="true">
+      <bpmndi:BPMNShape id="BPMNShape_Lane_OUTBOUND" bpmnElement="Lane_OUTBOUND" isHorizontal="true">
         <dc:Bounds x="110" y="500" width="1151" height="140" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="BPMNShape_Lane_Inventory" bpmnElement="Lane_Inventory" isHorizontal="true">

@@ -1,7 +1,7 @@
 package com.flowzati.archone.ordering.entrypoint.messaging;
 
-import com.flowzati.archone.contracts.cancel.v1.CancellationEventDestinations;
-import com.flowzati.archone.contracts.cancel.v1.OrderingCancellationRequestedIntegrationEvent;
+import com.flowzati.archone.contracts.fulfillment.v1.FulfillmentEventDestinations;
+import com.flowzati.archone.contracts.fulfillment.v1.OrderingCancellationRequestedIntegrationEvent;
 import com.flowzati.archone.messaging.autoconfigure.ConditionalOnIntegrationEventConsumption;
 import com.flowzati.archone.messaging.events.IntegrationEventDispatcher;
 import com.flowzati.archone.messaging.events.IntegrationEventDispatcherFactory;
@@ -28,7 +28,7 @@ public class OrderingCancellationRequestEventConsumer {
         return factory.make(
                 OrderingEventSubscriptions.CANCELLATION_REQUESTS,
                 IntegrationEventHandlersBuilder.forDestination(
-                                CancellationEventDestinations.ORDERING_CANCELLATION_REQUESTS)
+                                FulfillmentEventDestinations.ORDERING_CANCELLATION_REQUESTS)
                         .onEvent(OrderingCancellationRequestedIntegrationEvent.class, envelope -> {
                             var event = envelope.event();
                             complete.complete(new CancelOrderCommand(

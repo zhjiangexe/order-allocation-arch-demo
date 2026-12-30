@@ -4,7 +4,7 @@ import com.flowzati.archone.orchestration.contract.activity.inbound.PutawayActiv
 import com.flowzati.archone.orchestration.contract.activity.inventory.InventoryAllocationActivities;
 import com.flowzati.archone.orchestration.contract.activity.inventory.InventoryMovementActivities;
 import com.flowzati.archone.orchestration.contract.activity.ordering.OrderActivities;
-import com.flowzati.archone.orchestration.contract.activity.wms.ShipmentActivities;
+import com.flowzati.archone.orchestration.contract.activity.outbound.ShipmentActivities;
 import com.flowzati.archone.orchestration.contract.workflow.inbound.PutawayStockUpdateWorkflow;
 import com.flowzati.archone.orchestration.contract.workflow.order.OrderFulfillmentWorkflow;
 import com.flowzati.archone.orchestration.runtime.workflow.inbound.PutawayStockUpdateWorkflowImpl;
@@ -41,8 +41,8 @@ public class TemporalFulfillmentWorkerConfiguration {
         orderPromisingWorker.registerActivitiesImplementations(
                 inventoryAllocationActivities, inventoryMovementActivities, orderActivities);
 
-        Worker wmsWorker = factory.newWorker(ShipmentActivities.TASK_QUEUE);
-        wmsWorker.registerActivitiesImplementations(shipmentActivities);
+        Worker outboundWorker = factory.newWorker(ShipmentActivities.TASK_QUEUE);
+        outboundWorker.registerActivitiesImplementations(shipmentActivities);
 
         Worker inboundWorker = factory.newWorker(PutawayActivities.TASK_QUEUE);
         inboundWorker.registerActivitiesImplementations(putawayActivities);

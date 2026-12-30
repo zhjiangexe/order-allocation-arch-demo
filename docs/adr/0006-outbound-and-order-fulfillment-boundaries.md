@@ -1,6 +1,6 @@
 # ADR-0006：Outbound 管貨、Order Fulfillment 管單
 
-- Status: `Accepted — Target, not implemented`
+- Status: `Accepted — Target, partially implemented`；模組與名稱已完成，新的責任與設定尚未實作
 - Date: 2026-12-30
 - Decision owners: `Open — assign before production ownership`
 - Decision register: DEC-001、DEC-003、DEC-004、DEC-006、OPEN-002
@@ -92,9 +92,9 @@
 
 ## Validation evidence
 
-尚未實作。[出貨開發計畫](../development/outbound-plan.md)第 1 段列出驗證方式，完成後在此補上結果：
+改名已完成並通過下列驗證；新的責任與設定尚未實作，驗證方式見[出貨開發計畫](../development/outbound-plan.md)：
 
-- 改名前後，除名稱外的測試預期結果不變。
+- 改名前後，除名稱與 migration 數量外，測試的預期結果不變。
 - 架構規則不放寬、不排除類別。
 - Events、Temporal 與 Microservice 的 E2E 全部通過。
 - 有舊資料的資料庫可以升級，且舊事件不會被重新處理。

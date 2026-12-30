@@ -2,9 +2,9 @@ package com.flowzati.archone.ordering.infrastructure.messaging;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.flowzati.archone.contracts.cancel.v1.OrderingCancellationRequestResolvedIntegrationEvent;
 import com.flowzati.archone.contracts.ordering.v1.OrderCancelledIntegrationEvent;
 import com.flowzati.archone.contracts.ordering.v1.OrderPlacedIntegrationEvent;
+import com.flowzati.archone.contracts.ordering.v1.OrderingCancellationRequestResolvedIntegrationEvent;
 import com.flowzati.archone.messaging.events.IntegrationEventPublication;
 import com.flowzati.archone.ordering.application.event.OrderCancellationResolved;
 import com.flowzati.archone.ordering.application.event.OrderCancelled;

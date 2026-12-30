@@ -14,8 +14,8 @@ import com.flowzati.archone.inventory.api.operation.InventoryOperationView;
 import com.flowzati.archone.orchestration.contract.workflow.order.result.OrderFulfillmentSnapshot;
 import com.flowzati.archone.ordering.api.query.OrderQueryApi;
 import com.flowzati.archone.ordering.api.query.OrderQueryView;
-import com.flowzati.archone.wms.api.shipment.WmsShipmentQueryApi;
-import com.flowzati.archone.wms.api.shipment.WmsShipmentView;
+import com.flowzati.archone.outbound.api.shipment.OutboundShipmentQueryApi;
+import com.flowzati.archone.outbound.api.shipment.OutboundShipmentView;
 import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.UUID;
@@ -28,10 +28,10 @@ class GetOrderFulfillmentUsecaseTest {
     private final UUID orderId = UUID.randomUUID();
     private final OrderQueryApi orders = mock(OrderQueryApi.class);
     private final InventoryOperationQueryApi operations = mock(InventoryOperationQueryApi.class);
-    private final WmsShipmentQueryApi shipments = mock(WmsShipmentQueryApi.class);
+    private final OutboundShipmentQueryApi shipments = mock(OutboundShipmentQueryApi.class);
 
     private final FulfillmentWorkflowStateReader reader = mock(FulfillmentWorkflowStateReader.class);
-    private final WmsShipmentView shipment = mock(WmsShipmentView.class);
+    private final OutboundShipmentView shipment = mock(OutboundShipmentView.class);
     private final UUID operationId = UUID.randomUUID();
 
     @BeforeEach

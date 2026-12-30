@@ -1,7 +1,7 @@
 package com.flowzati.archone.fulfillment.entrypoint.messaging;
 
-import com.flowzati.archone.contracts.promising.v1.AllocationEventDestinations;
-import com.flowzati.archone.contracts.promising.v1.OrderAllocationCommittedIntegrationEvent;
+import com.flowzati.archone.contracts.inventory.v1.InventoryEventDestinations;
+import com.flowzati.archone.contracts.inventory.v1.OrderAllocationCommittedIntegrationEvent;
 import com.flowzati.archone.fulfillment.application.invocation.AssignedStockMoveLine;
 import com.flowzati.archone.fulfillment.application.invocation.RecordStockOperationAssignedCommand;
 import com.flowzati.archone.fulfillment.application.usecase.RecordStockOperationAssignedUsecase;
@@ -29,7 +29,7 @@ public class TemporalStockOperationAssignedEventConsumer {
     IntegrationEventDispatcher temporalStockOperationAssignedDispatcher(IntegrationEventDispatcherFactory factory) {
         return factory.make(
                 FulfillmentEventSubscriptions.WORKFLOW_STOCK_OPERATION_ASSIGNED,
-                IntegrationEventHandlersBuilder.forDestination(AllocationEventDestinations.ALLOCATION_EVENTS)
+                IntegrationEventHandlersBuilder.forDestination(InventoryEventDestinations.ALLOCATION_EVENTS)
                         .onEvent(
                                 OrderAllocationCommittedIntegrationEvent.class,
                                 envelope -> onStockOperationAssigned(envelope.event()))

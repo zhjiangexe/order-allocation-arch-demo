@@ -301,7 +301,7 @@ public class DevSeedDataInitializer implements ApplicationRunner {
     /**
      * 每個倉一個出庫類型、一個入庫類型。
      *
-     * <p>入庫類型是倉庫作業主檔的一部分，但目前沒有本地 receipt use case；外部 WMS 發出的
+     * <p>入庫類型是倉庫作業主檔的一部分，但目前沒有本地 receipt use case；外部倉儲系統發出的
      * availability event 只更新庫存投影，不使用入庫類型建立 operation 或 move。
      * <b>內部調撥仍然不建</b>，因為目前連主檔展示與執行路徑都沒有需要它。
      */

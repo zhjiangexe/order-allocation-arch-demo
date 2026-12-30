@@ -48,7 +48,7 @@ Feature: Temporal workflow 的取消分支
 
   # case-id: TMP-CAN-002
   Scenario: workflow 取消 Shipment 後釋放預留，等待訂單不需補貨即可完成
-    # runner 以較長 WMS simulation delay 執行，讓 cancellation signal 能落在 CREATED 狀態。
+    # runner 以較長 Outbound simulation delay 執行，讓 cancellation signal 能落在 CREATED 狀態。
     * def sku = 'E2E-TMP-CANCEL-SHIP'
     * def initialStock = call read('support/assert-stock-balance.feature') { sku: '#(sku)', onHand: 10, reserved: 0, available: 10 }
     * def externalOrderNo = 'KARATE-TMP-CANCEL-SHIP-' + newId()
@@ -180,7 +180,7 @@ Feature: Temporal workflow 的取消分支
     # 3 件預留已釋放並改由第二張預留 8 件；取消不扣在手量，也不能留下 3 + 8 的預留。
     * def reassignedStock = call read('support/assert-stock-balance.feature') { sku: '#(sku)', onHand: 10, reserved: 8, available: 2 }
 
-    # WMS 有 30 秒 delay，完成等待給 90 秒；輪詢到交運與 Inventory 扣帳都完成。
+    # Outbound 有 30 秒 delay，完成等待給 90 秒；輪詢到交運與 Inventory 扣帳都完成。
     * configure retry = { count: 90, interval: 1000 }
     Given url fulfillmentUrl
     And path 'demo', 'orders', waitingOrderId, 'fulfillment'

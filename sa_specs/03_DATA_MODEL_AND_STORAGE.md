@@ -76,7 +76,7 @@ erDiagram
 | --- | --- |
 | 圖中實線 | 已存在 DB FK；此圖選取核心關聯，完整 FK 見 [資料字典](04_DATA_DICTIONARY.md) 各表約束 |
 | `stock_moves.stock_operation_id` | 更正庫存的移動沒有作業，改記 `correction_id`；兩者恰好有一個 |
-| 跨 context correlation | `stock_operations.source_id`、`wms_shipments.order_id`、`wms_shipments.stock_operation_id`、`orders.fulfilled_by_shipment_id`、`cancellation_processes.order_id` 沒有相應跨 context DB FK；不能在 ERD 冒稱有實體 FK |
+| 跨 context correlation | `stock_operations.source_id`、`outbound_shipments.order_id`、`outbound_shipments.stock_operation_id`、`orders.fulfilled_by_shipment_id`、`cancellation_processes.order_id` 沒有相應跨 context DB FK；不能在 ERD 冒稱有實體 FK |
 | 批次唯一身分 | owner + location + SKU + in_date + expiry_date；相同 SKU 在不同貨主或庫位完全分開；沒有效期的商品 expiry_date 為 NULL，同一天入庫視為同一批（`NULLS NOT DISTINCT`） |
 | 可承諾量 | Domain／API 的 `availableToPromise` 為 `on_hand_quantity - reserved_quantity`，過期批也保留此差額；配貨 SQL 另以 `expiry_date IS NULL OR expiry_date >= today` 排除過期批。讀取端須同看 `expired`，不存第三個可變餘額 |
 
@@ -84,13 +84,13 @@ erDiagram
 
 ```mermaid
 erDiagram
-    wms_shipments ||--o{ wms_shipment_lines : lines
-    wms_shipments ||--o| wms_wave_assignments : assignment
-    wms_waves ||--o{ wms_wave_assignments : groups
-    wms_shipments ||--o| wms_picking_works : work
-    wms_waves ||--o{ wms_picking_works : release
-    wms_picking_works ||--o{ wms_pick_tasks : tasks
-    wms_shipments ||--o| wms_dispatches : dispatch
+    outbound_shipments ||--o{ outbound_shipment_lines : lines
+    outbound_shipments ||--o| outbound_wave_assignments : assignment
+    outbound_waves ||--o{ outbound_wave_assignments : groups
+    outbound_shipments ||--o| outbound_picking_works : work
+    outbound_waves ||--o{ outbound_picking_works : release
+    outbound_picking_works ||--o{ outbound_pick_tasks : tasks
+    outbound_shipments ||--o| outbound_dispatches : dispatch
     inbound_orders ||--|{ inbound_order_lines : expected
     inbound_orders ||--o{ inbound_arrivals : arrives
     inbound_arrivals ||--o{ inbound_arrival_lines : inspected
@@ -98,7 +98,7 @@ erDiagram
     inbound_arrival_lines ||--o{ inbound_quantity_adjustments : adjusted
     inbound_orders ||--o{ inbound_order_records : recorded
     inbound_order_records ||--o{ inbound_order_record_changes : changed
-    wms_shipments {
+    outbound_shipments {
         uuid id PK
         uuid order_id
         uuid stock_operation_id UK
@@ -106,11 +106,11 @@ erDiagram
         varchar cancellation_state
         bigint version
     }
-    wms_wave_assignments {
+    outbound_wave_assignments {
         uuid shipment_id PK,FK
         uuid wave_id FK
     }
-    wms_pick_tasks {
+    outbound_pick_tasks {
         uuid id PK
         uuid work_id FK
         uuid move_id
@@ -119,10 +119,10 @@ erDiagram
     }
 ```
 
-| WMS 資料責任 | 說明 |
+| Outbound 資料責任 | 說明 |
 | --- | --- |
-| 實體外鍵 | assignments、works、tasks、dispatches 有 WMS 內部 FK；`wms_shipments.wave_id` 本身未定義 FK |
-| WMS 與 Inventory | Shipment 保存 move／order line correlation，實際庫存餘額由 Inventory 管理 |
+| 實體外鍵 | assignments、works、tasks、dispatches 有 Outbound 內部 FK；`outbound_shipments.wave_id` 本身未定義 FK |
+| Outbound 與 Inventory | Shipment 保存 move／order line correlation，實際庫存餘額由 Inventory 管理 |
 | Inbound 模型 | `inbound_*` 由 `inbound` 模組負責，記錄到倉、驗收與上架；上架後由 Inventory 增加庫存；`POST /stock-receipts` 仍是直接增加庫存的收貨流程 |
 
 ## 2 資料責任與命名對照
@@ -139,8 +139,8 @@ erDiagram
 | owner_allocation_policies | Inventory 配貨設定 | 缺省使用 `DISPATCH_DATE_FIRST` |
 | stock_records、stock_record_changes | Inventory 庫存異動紀錄，只能新增 | 收貨帶入入庫單與上架的人；更正由倉庫人員提出 |
 | stock_receipt_requests、stock_operation_cancellations | Inventory 冪等與取消協調紀錄 | receiptId／取消 correlation 由呼叫端或流程傳入 |
-| wms_* | WMS 倉內執行 | 已配貨事實建立 Shipment；simulation driver 現行自動推進 |
-| cancellation_processes | Fulfillment（Events 模式） | 外部不可變 request、WMS 與 Ordering outcome |
+| outbound_* | Outbound 倉內執行 | 已配貨事實建立 Shipment；simulation driver 現行自動推進 |
+| cancellation_processes | Fulfillment（Events 模式） | 外部不可變 request、Outbound 與 Ordering outcome |
 | event_outbox、event_inbox | 共用 messaging infrastructure | publication／subscriber 消費事實；不是另一份可人工編輯的業務狀態 |
 
 ## 3 View、跨表規則與狀態防呆
@@ -166,7 +166,7 @@ View 的逐欄型別與來源見 [資料字典：stock_order_movement_sources](0
 | pool.reserved = 引用該批的 ASSIGNED move lines 數量加總 | 預留守恆延遲約束 | 整筆回滾，不能只改 pool 數字 |
 | reserved 介於 0 與 on-hand | 庫存批次 CHECK 與餘額規則 | DB CHECK 或領域檢核拒絕 |
 | 取消／履約時間與 correlation 合法 | 訂單狀態規則與部分資料庫關聯 CHECK | Domain 拒絕；不可假設 DB 已限制 orders.status 全部列舉 |
-| WMS state 與取消 metadata 一致 | 資料庫 CHECK 與出貨單狀態規則 | 無效 status／timestamps 回滾 |
+| Outbound state 與取消 metadata 一致 | 資料庫 CHECK 與出貨單狀態規則 | 無效 status／timestamps 回滾 |
 | SQL nullable 與 CHECK | PostgreSQL CHECK 允許 UNKNOWN | 字典保持實際 NULL 宣告；有語意限制的欄位不因此變成 NOT NULL |
 
 ## 4 既有索引與查詢對齊
@@ -195,12 +195,12 @@ View 的逐欄型別與來源見 [資料字典：stock_order_movement_sources](0
 | `CREATE INDEX idx_stock_move_lines_stock_quant ON stock_move_lines (stock_quant_id);` | `stock_move_lines` |
 | `CREATE INDEX idx_event_inbox_event_id ON event_inbox (event_id);` | `event_inbox` |
 | `CREATE INDEX idx_event_outbox_timestamp ON event_outbox ("timestamp");` | `event_outbox` |
-| `CREATE INDEX idx_wms_shipments_due_simulation ON wms_shipments (created_at, id) WHERE ((status)::TEXT = 'CREATED'::TEXT);` | `wms_shipments` |
-| `CREATE INDEX idx_wms_shipments_order ON wms_shipments (order_id, created_at, id);` | `wms_shipments` |
-| `CREATE INDEX idx_wms_shipments_wave_candidates ON wms_shipments (facility_id, release_priority DESC, dispatch_by, created_at, id) WHERE ((status)::TEXT = 'CREATED'::TEXT);` | `wms_shipments` |
-| `CREATE INDEX idx_wms_shipment_lines_shipment ON wms_shipment_lines (shipment_id, order_line_id);` | `wms_shipment_lines` |
-| `CREATE INDEX idx_wms_wave_assignments_wave ON wms_wave_assignments (wave_id, shipment_id);` | `wms_wave_assignments` |
-| `CREATE INDEX idx_wms_pick_tasks_work ON wms_pick_tasks (work_id, id);` | `wms_pick_tasks` |
+| `CREATE INDEX idx_outbound_shipments_due_simulation ON outbound_shipments (created_at, id) WHERE ((status)::TEXT = 'CREATED'::TEXT);` | `outbound_shipments` |
+| `CREATE INDEX idx_outbound_shipments_order ON outbound_shipments (order_id, created_at, id);` | `outbound_shipments` |
+| `CREATE INDEX idx_outbound_shipments_wave_candidates ON outbound_shipments (facility_id, release_priority DESC, dispatch_by, created_at, id) WHERE ((status)::TEXT = 'CREATED'::TEXT);` | `outbound_shipments` |
+| `CREATE INDEX idx_outbound_shipment_lines_shipment ON outbound_shipment_lines (shipment_id, order_line_id);` | `outbound_shipment_lines` |
+| `CREATE INDEX idx_outbound_wave_assignments_wave ON outbound_wave_assignments (wave_id, shipment_id);` | `outbound_wave_assignments` |
+| `CREATE INDEX idx_outbound_pick_tasks_work ON outbound_pick_tasks (work_id, id);` | `outbound_pick_tasks` |
 | `CREATE INDEX idx_inbound_orders_recent ON inbound_orders (created_at DESC, id DESC);` | `inbound_orders` |
 | `CREATE INDEX idx_inbound_orders_external_order_no ON inbound_orders (owner_id, external_order_no);` | `inbound_orders` |
 | `CREATE INDEX idx_inbound_putaways_arrival ON inbound_putaways (arrival_id, sku_code);` | `inbound_putaways` |
@@ -210,14 +210,14 @@ View 的逐欄型別與來源見 [資料字典：stock_order_movement_sources](0
 | `CREATE INDEX idx_inbound_putaways_needs_attention ON inbound_putaways (arrival_id) WHERE status = 'NEEDS_ATTENTION';` | `inbound_putaways` |
 | `CREATE INDEX idx_inbound_order_records_order ON inbound_order_records (inbound_order_id, id);` | `inbound_order_records` |
 | `CREATE INDEX idx_inbound_order_record_changes_record ON inbound_order_record_changes (record_id, id);` | `inbound_order_record_changes` |
-| `CREATE UNIQUE INDEX ux_cancellation_process_active_order ON cancellation_processes (order_id) WHERE state IN ('WAITING_WMS', 'WAITING_ORDERING');` | `cancellation_processes` |
+| `CREATE UNIQUE INDEX ux_cancellation_process_active_order ON cancellation_processes (order_id) WHERE state IN ('WAITING_OUTBOUND', 'WAITING_ORDERING');` | `cancellation_processes` |
 
 | 高頻查詢／用途 | 已有支援與分析 | 規劃狀態 |
 | --- | --- | --- |
 | 一座倉庫內 owner + sku 的有效批 FEFO | `idx_stock_quants_fefo` 支援 owner／sku 與 expiry_date／in_date／id；供給 SQL 另濾 `expiry_date IS NULL OR expiry_date >= today` 與可用數量 | 已存在 |
 | 待配貨 FIFO／dispatch deadline queue | `idx_stock_operations_confirmed_scope_queue` 與 `idx_stock_operations_dispatch_sequence`；partial predicate 限 CONFIRMED OUTBOUND | 已存在 |
 | 候選單是否包含 SKU、同 operation 行序 | `idx_stock_moves_confirmed_operation_sku`、`idx_stock_moves_operation_ordered` | 已存在 |
-| WMS 波次候選 | `idx_wms_shipments_wave_candidates` 的 facility、priority DESC、dispatch_by、created_at、id | 已存在 |
+| Outbound 波次候選 | `idx_outbound_shipments_wave_candidates` 的 facility、priority DESC、dispatch_by、created_at、id | 已存在 |
 | 最近訂單的 owner 篩選 | 現有 `idx_orders_recent(received_at DESC,id DESC)` 未以 owner 開頭 | 建議先 EXPLAIN ANALYZE；必要時新增 `(owner_id, received_at DESC, id DESC)`，尚未實作 |
 | Inbox 保留清理 | 現有 PK 與 event_id index，沒有 processed_at index | 若啟用大量時間窗清理，再評估 `(processed_at)`；不是現有自動清理功能 |
 
@@ -240,6 +240,6 @@ flowchart LR
 | 樂觀鎖 | 訂單、庫存作業、庫存移動、庫存批次及倉內資料使用 `version` 欄位 | 偵測 stale update；SQL DEFAULT 0 不等於所有寫入都能跳過版本檢查 |
 | operation／move 悲觀鎖 | 依作業識別碼鎖定資料；明細按識別碼排序取得寫鎖 | 取消、釋放與完成等需序列化的路徑；不是所有 SELECT 都 FOR UPDATE |
 | 批次全域寫入順序 | 按 SKU、效期、入庫日及批次識別碼排序取得寫鎖 | 使用 `PESSIMISTIC_WRITE`；降低多批次鎖競爭／死鎖風險 |
-| 取消 process | `SELECT ... FOR UPDATE` 搭配條件更新；每次須恰好更新一筆 | 防 WMS／Ordering 重播與矛盾結果覆寫 |
+| 取消 process | `SELECT ... FOR UPDATE` 搭配條件更新；每次須恰好更新一筆 | 防 Outbound／Ordering 重播與矛盾結果覆寫 |
 | 唯一冪等 claim | receipt_id PK、process request_id PK、Inbox composite PK | 與業務 transaction 一起提交；失敗不保留半筆 claim |
 | 事件 retry | 本地 optimistic + Kafka 分類重投；詳見 [整合與交易時序](06_INTEGRATION_AND_SEQUENCE.md) | 不能推論一般 HTTP request 也自動套用同一 retry policy |

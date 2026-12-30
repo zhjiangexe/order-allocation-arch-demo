@@ -18,7 +18,7 @@ make demo-up MODE=temporal
 兩組環境可同時執行，使用不同的 ports 與資料 volumes。
 
 指令會在容器中建置目前工作目錄的後端，並以 Node.js 執行前端；主機不需安裝 JDK 或 Node.js。
-首次執行需要下載 images 與依賴。後端使用 dev profile，會初始化示範主檔並啟用 WMS 自動模擬作業。
+首次執行需要下載 images 與依賴。後端使用 dev profile，會初始化示範主檔並啟用 倉庫自動模擬作業。
 
 啟動順序：
 
@@ -53,7 +53,7 @@ make demo-up MODE=temporal
 | Schema Registry API | http://localhost:28699/apis/ccompat/v7 | http://localhost:28799/apis/ccompat/v7 |
 
 前端會代理到同組後端，Temporal 連結也指向同組 UI，不需修改 `frontend/.env.local`。
-示範環境的 Temporal Activity 會在呼叫 use case 前等待約 3 秒；WMS 模擬處理延遲為 10 秒。
+示範環境的 Temporal Activity 會在呼叫 use case 前等待約 3 秒；倉庫模擬處理延遲為 10 秒。
 
 ## 操作台能做什麼
 
@@ -71,7 +71,7 @@ make demo-up MODE=temporal
 可先查看庫存，再建立訂單，從「查看履約」追蹤配貨、交運與完成出庫。
 庫存不足時，從缺貨的訂單按「建立入庫單補貨」，再依序到倉、驗收、上架；上架送出後庫存才會增加。
 右上角貨主選單是操作範圍選擇。貨主人員只看得到自己的貨主；貨主人員可以建立入庫單，只有倉庫人員能到倉、驗收、上架與更正庫存，只有系統維運人員看得到 DLT 訊息，完整權限見[規格](../architecture/authentication.md)。貨主人員看不到「倉庫與儲位」和「貨主」頁，系統維運人員只能查看。入庫管理、倉庫與儲位、貨主與 DLT 頁面不受貨主選單影響。
-前端尚未提供取消訂單或手動 WMS 操作。欄位、重試與自動追蹤行為見[前端操作說明](../../frontend/README.md)。
+前端尚未提供取消訂單或手動倉庫操作。欄位、重試與自動追蹤行為見[前端操作說明](../../frontend/README.md)。
 
 ## 停止、重建與資料保存
 

@@ -13,7 +13,7 @@ dependencies {
     implementation project(':orchestration-temporal-contract')
     implementation project(':ordering:ordering-api')
     implementation project(':inventory:inventory-api')
-    implementation project(':wms:wms-api')
+    implementation project(':outbound:outbound-api')
     implementation libs.temporal.sdk
     implementation libs.spring.boot.starter.validation
     implementation libs.spring.boot.starter.webmvc

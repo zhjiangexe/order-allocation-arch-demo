@@ -1,6 +1,6 @@
 package com.flowzati.archone.ordering.infrastructure.messaging;
 
-import com.flowzati.archone.contracts.stock.v1.StockContentionKey;
+import com.flowzati.archone.contracts.inventory.v1.StockContentionKey;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;

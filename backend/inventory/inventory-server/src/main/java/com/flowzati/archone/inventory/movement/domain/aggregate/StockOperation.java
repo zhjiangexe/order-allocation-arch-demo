@@ -14,8 +14,8 @@ import java.util.UUID;
  * <p>沒有 SKU、沒有數量、不直接影響庫存——它只說哪些 moves 同屬一個 source unit、從哪到哪，
  * 並套用哪一種 assignment policy。數量的真相在底下的 {@link StockMove}。
  *
- * <p><b>它不是 WMS warehouse task。</b>Shipment、Wave、PickTask、operator progress 與 packing state
- * 由 WMS 擁有；Inventory 只在 assignment fact 中把 {@code stockOperationId} 當成跨邊界 reference。
+ * <p><b>它不是 Outbound warehouse task。</b>Shipment、Wave、PickTask、operator progress 與 packing state
+ * 由 Outbound 擁有；Inventory 只在 assignment fact 中把 {@code stockOperationId} 當成跨邊界 reference。
  *
  * <p>來源文件身分只存在 source-neutral {@link com.flowzati.archone.inventory.movement.domain.valueobject.StockOperationSource}。Inventory core 不帶
  * {@code orderId}；ORDER、TRANSFER 或 PRODUCTION 的識別解讀都停在各自的 source adapter。

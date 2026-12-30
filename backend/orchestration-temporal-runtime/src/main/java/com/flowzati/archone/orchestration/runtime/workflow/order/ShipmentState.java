@@ -8,7 +8,7 @@ import java.util.UUID;
  * Workflow 已觀察到的 Shipment 身分與終態，用於關聯 Activity 回應與 Signal。
  *
  * <p>{@code createdShipmentId} 是 CreateShipment Activity 回傳的權威身分；terminal outcome 是稍後由
- * WMS Integration Event 映射而來的業務事實。Signal 可能在 Activity response 前抵達，因此 outcome
+ * Outbound Integration Event 映射而來的業務事實。Signal 可能在 Activity response 前抵達，因此 outcome
  * 可以先暫存，但 Activity 回傳後必須屬於同一個 Shipment。
  *
  * <p>在同一物件內累積事實；更新前完成身分與衝突檢查，不覆寫已接受的 terminal outcome。

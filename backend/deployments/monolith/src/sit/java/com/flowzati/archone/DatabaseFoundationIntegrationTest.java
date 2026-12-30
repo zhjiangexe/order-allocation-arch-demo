@@ -74,7 +74,7 @@ class DatabaseFoundationIntegrationTest {
                 .isTrue();
         assertThat(columnExists(jdbcTemplate, "stock_operation_cancellations", "cancellation_operation_id"))
                 .isTrue();
-        assertThat(columnExists(jdbcTemplate, "wms_shipments", "stock_operation_id"))
+        assertThat(columnExists(jdbcTemplate, "outbound_shipments", "stock_operation_id"))
                 .isTrue();
 
         List<String> relationshipMetadata = jdbcTemplate.queryForList("""
@@ -83,14 +83,14 @@ class DatabaseFoundationIntegrationTest {
           JOIN pg_class table_metadata ON table_metadata.oid = constraint_metadata.conrelid
          WHERE table_metadata.relname IN (
              'stock_operation_types', 'stock_operations', 'stock_moves',
-             'stock_operation_cancellations', 'wms_shipments')
+             'stock_operation_cancellations', 'outbound_shipments')
         UNION ALL
         SELECT indexname
           FROM pg_indexes
          WHERE schemaname = current_schema()
            AND tablename IN (
                'stock_operation_types', 'stock_operations', 'stock_moves',
-               'stock_operation_cancellations', 'wms_shipments')
+               'stock_operation_cancellations', 'outbound_shipments')
         """, String.class);
         assertThat(relationshipMetadata).noneMatch(name -> name.contains("picking"));
 
@@ -136,7 +136,7 @@ class DatabaseFoundationIntegrationTest {
     @Test
     @DisplayName("整理後的初始 schema 重跑 Flyway 不應執行任何 migration")
     void freshBaselineIsIdempotent() {
-        assertThat(flyway.info().applied()).hasSize(18);
+        assertThat(flyway.info().applied()).hasSize(20);
         assertThat(flyway.migrate().migrationsExecuted).isZero();
         assertThat(flyway.validateWithResult().validationSuccessful).isTrue();
         for (String legacyTable :

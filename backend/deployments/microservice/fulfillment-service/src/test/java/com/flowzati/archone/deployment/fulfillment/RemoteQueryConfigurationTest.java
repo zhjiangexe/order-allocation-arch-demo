@@ -5,7 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.flowzati.archone.inventory.api.operation.InventoryOperationQueryApi;
 import com.flowzati.archone.ordering.api.query.OrderQueryApi;
-import com.flowzati.archone.wms.api.shipment.WmsShipmentQueryApi;
+import com.flowzati.archone.outbound.api.shipment.OutboundShipmentQueryApi;
 import com.sun.net.httpserver.HttpServer;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
@@ -54,13 +54,14 @@ class RemoteQueryConfigurationTest {
                                         .findPrimaryOrder(orderId)
                                         .moves())
                                 .isEmpty();
-                        assertThat(context.getBean(WmsShipmentQueryApi.class).findByOrderId(orderId))
+                        assertThat(context.getBean(OutboundShipmentQueryApi.class)
+                                        .findByOrderId(orderId))
                                 .isEmpty();
                         assertThat(requests)
                                 .containsExactly(
                                         "/internal/ordering/orders/" + orderId,
                                         "/internal/inventory/stock-operations/primary-order?orderId=" + orderId,
-                                        "/internal/wms/shipments?orderId=" + orderId);
+                                        "/internal/outbound/shipments?orderId=" + orderId);
                     });
             new ApplicationContextRunner()
                     .withUserConfiguration(RemoteQueryConfiguration.class)

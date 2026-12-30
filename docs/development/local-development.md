@@ -73,7 +73,7 @@ export ORDER_PROMISING_FULFILLMENT_ORCHESTRATION_MODE=events
 以上密碼是 `docker/env/dev.env` 的本機預設值；若修改該檔案，主機連線設定也要同步調整。
 容器內使用 `postgres`／`kafka` hostname，主機上的 JVM 使用 `localhost` 與對外 port，
 因此不要直接把整份容器 env 檔載入主機 shell。
-dev profile 會建立示範資料並啟用 WMS 模擬作業；schema 已由前一步建立。
+dev profile 會建立示範資料並啟用 倉庫模擬作業；schema 已由前一步建立。
 
 另開 terminal 檢查：
 

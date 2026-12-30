@@ -3,7 +3,7 @@
 更新日期：2026-09-26
 
 本文件以 C4 的抽象層級呈現 Archone 的 Current runtime 與 Target 邊界。圖中的 `Container` 是可執行程式、process
-或 data store；Ordering、Inventory、WMS 等 bounded context 目前同在 monolith，因此在 C4 中是 Component，
+或 data store；Ordering、Inventory、Outbound 等 bounded context 目前同在 monolith，因此在 C4 中是 Component，
 不是獨立 Container。
 
 ## Scope and notation
@@ -46,7 +46,7 @@ flowchart LR
     archone -->|Billable activity / statement handoff| erp
 ```
 
-Target 增加 Partner Integration／ACL、Operational Service Policy、Outbound Fulfillment Operations、Control Tower 與
+Target 增加 Partner Integration／ACL、Operational Service Policy、Order Fulfillment Operations、Control Tower 與
 3PL Billing，但仍不自動取得 OMS／DOM 權責。Target logical component 是否需要獨立 deployable，屬於
 [OPEN-006](../ddd/decisions.md#open尚待決定)。
 
@@ -91,7 +91,7 @@ flowchart LR
     api["HTTP / messaging entrypoints<br/>[Component]"]
     ordering["Ordering<br/>[Component / bounded context]"]
     inventory["Inventory<br/>[Component / bounded context]"]
-    wms["WMS<br/>[Component / bounded context]"]
+    outbound["Outbound<br/>[Component / bounded context]"]
     logistics["Logistics Data<br/>[Component / bounded context]"]
     fulfillment["Fulfillment Coordination<br/>[Component / bounded context]"]
     temporal["Temporal Runtime Adapter<br/>[Component]"]
@@ -102,26 +102,26 @@ flowchart LR
 
     api --> ordering
     api --> inventory
-    api --> wms
+    api --> outbound
     api --> fulfillment
     logistics -. reference identities .-> ordering
     logistics -. reference identities .-> inventory
-    logistics -. reference identities .-> wms
+    logistics -. reference identities .-> outbound
     ordering -->|Order facts| messaging
     inventory -->|Allocation / movement facts| messaging
-    wms -->|Shipment facts| messaging
+    outbound -->|Shipment facts| messaging
     messaging --> kafka
     kafka -->|Normalized commands| api
     fulfillment -->|Coordination commands / queries| ordering
     fulfillment -->|Coordination commands / queries| inventory
-    fulfillment -->|Coordination commands / queries| wms
+    fulfillment -->|Coordination commands / queries| outbound
     temporal --> ordering
     temporal --> inventory
-    temporal --> wms
+    temporal --> outbound
     temporal --> temporalSvc
     ordering --> db
     inventory --> db
-    wms --> db
+    outbound --> db
     logistics --> db
     fulfillment --> db
 ```
@@ -136,7 +136,7 @@ integration tests 保護 wiring 與 transaction boundary。
 | --- | --- | --- | --- |
 | Partner Integration／ACL | Partner protocol、identity、deduplication、ACK 與 submission normalization | `Not started` | Open；不可因 logical boundary 預建 service |
 | Operational Service Policy | Versioned Owner profile、硬條件與 effective dating | `Not started` | [OPEN-002](../ddd/decisions.md#open尚待決定) |
-| Outbound Fulfillment Operations | Submission review、FulfillmentCase、milestone、SLA 與重大例外 | `Partial`：已有 coordination | 先在現行 Fulfillment boundary 演進 |
+| Order Fulfillment Operations | Submission review、FulfillmentCase、milestone、SLA 與重大例外 | `Partial`：已有 coordination | 先在現行 Fulfillment boundary 演進 |
 | Control Tower | Read-only projection、timeline、alert 與 work entry | `Not started` | 初期不是 system of record |
 | 3PL Billing | Billable activity、rate card、rating、adjustment 與 statement | `Not started` | Target 為獨立 bounded context；ERP 保留總帳 |
 | Returns | Reverse-flow case 與 Inventory disposition coordination | `Not started` | 先為 capability，達升格條件後再定 deployment |

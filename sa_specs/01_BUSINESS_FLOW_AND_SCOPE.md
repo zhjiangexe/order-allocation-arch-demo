@@ -7,11 +7,11 @@ flowchart LR
     Demand[上游訂單需求] --> Ordering[Ordering 收單]
     Ordering --> Inventory[Inventory 整單配貨]
     Receipt[同步收貨] --> Inventory
-    Inventory --> WMS[WMS 波次／揀貨／包裝／交運]
-    WMS --> Done[Inventory 完成出庫]
+    Inventory --> Outbound[Outbound 波次／揀貨／包裝／交運]
+    Outbound --> Done[Inventory 完成出庫]
     Done --> Fulfilled[Ordering 履約完成]
     Cancel[取消請求] --> Fulfillment[Fulfillment 取消協調]
-    Fulfillment --> WMS
+    Fulfillment --> Outbound
     Fulfillment --> Ordering
 ```
 
@@ -24,14 +24,14 @@ Archone 處理物流訂單的配貨、倉內作業與履約，支援多貨主與
 | 有部分庫存卻無法整單出貨 | `SHIP_COMPLETE`：全需求滿足才預留；相同 SKU 多行需求加總 | 拆單、部分承諾、替代料、人工超賣 |
 | 效期與需求排序不一致 | FEFO 選批；`FIFO`／`DISPATCH_DATE_FIRST` 排序，後者為預設 | 上游承運時效與工作日曆；`dispatchBy` 由呼叫方提供 |
 | 補貨後等待單未處理 | `StockAvailabilityIncreased` 事件喚醒，加上定期 reconciliation | 供應商採購、設備收貨協議、條碼辨識 |
-| 離倉前取消與出貨競爭 | 先確認 WMS 可取消，再取消 Ordering，最後釋放 Inventory | 已交運後退貨、逆物流、人工帳務補償 |
+| 離倉前取消與出貨競爭 | 先確認 Outbound 可取消，再取消 Ordering，最後釋放 Inventory | 已交運後退貨、逆物流、人工帳務補償 |
 | 查不到流程中斷點 | 訂單、庫存作業、Shipment、取消 process 與事件追蹤 | 既定 SLA、告警值、正式環境容量保證，需部署方驗證 |
 
 | 部署與驅動 | 現況 |
 | --- | --- |
 | Monolith | 支援 `events` 與 `temporal` |
 | Microservice | 五服務 Events 組裝，目前共用 PostgreSQL schema |
-| WMS 執行 | 預設由模擬排程推進倉內作業；尚未串接實體條碼槍或承運商 |
+| Outbound 執行 | 預設由模擬排程推進倉內作業；尚未串接實體條碼槍或承運商 |
 | 主檔 | 商品、規格、貨主、倉庫與儲位可由 REST 新增與修改並留下紀錄；沒有刪除或停用 |
 
 ## 2 跨系統泳道流程
@@ -59,7 +59,7 @@ flowchart TB
         Allocate{可整單配貨？}
         Waiting[需求保持 CONFIRMED]
         Assigned[一次預留全部需求 ASSIGNED]
-        Warehouse[WMS 揀貨、包裝與交運]
+        Warehouse[Outbound 揀貨、包裝與交運]
         Done[扣減庫存 DONE、完成履約 FULFILLED]
         Reject[拒絕請求並回報原因]
         StockReceipt[驗證收貨並原子入帳]
@@ -106,7 +106,7 @@ R＝執行、A＝最終負責、C＝協作、I＝知會。此表為作業分工�
 | --- | --- | --- |
 | 下單逾時、結果未知 | 保存原請求與 `externalOrderNo`；查訂單與日誌；不要換單號再次下單 | 找到唯一訂單，或確認原交易未成立後由同一單號重送 |
 | 缺貨 | 核對 `ownerId`、`locationId`、效期與預留量；依實際收貨提交固定 `receiptId` | 全單所有 SKU 足夠，配貨事件或 reconciliation 推進 |
-| 取消受理但未完成 | 保存 `effectiveRequestId`；Events 查 process，核對 WMS 現物是否已交運 | Order、StockOperation、Shipment 與預留量一致；202 本身不表示完成 |
+| 取消受理但未完成 | 保存 `effectiveRequestId`；Events 查 process，核對 Outbound 現物是否已交運 | Order、StockOperation、Shipment 與預留量一致；202 本身不表示完成 |
 | 已交運卻要求取消 | 告知業務取消不可逆轉交運；交由外部退貨流程 | 不以直接改 DB 狀態替代逆物流 |
 
 ## 3 核心生命週期
@@ -132,7 +132,7 @@ stateDiagram-v2
 | `PENDING` | `markAllocated` | 完整配貨結果；`allocatedAt >= receivedAt` | `ALLOCATED` | 記錄配貨時間 | 內部錯誤為 `IllegalStateException` 或 `IllegalArgumentException`；事件失敗無 HTTP 回應 |
 | `ALLOCATED` | `markFulfilled` | 出庫已完成、Shipment ID 存在、時間不早於配貨 | `FULFILLED` | 保存 Shipment correlation 與完成時間 | 衝突事實 `ORDER_FULFILLMENT_CONFLICT`；事件通道無 HTTP code |
 | `FULFILLED` | 相同 `markFulfilled` | Shipment 與完成時間完全一致 | `FULFILLED` | 回 `false`，不重複修改 | 不同事實為 `ORDER_FULFILLMENT_CONFLICT` |
-| `PENDING`／`ALLOCATED` | `cancel` | WMS 協調先行；requestId、1–512 字 reason；取消時間不早於收單／配貨 | `CANCELLED` | 保存取消 identity，發布取消事件供釋放庫存 | 不合法命令 `INVALID_REQUEST`；跨服務失敗由 process 表示 |
+| `PENDING`／`ALLOCATED` | `cancel` | Outbound 協調先行；requestId、1–512 字 reason；取消時間不早於收單／配貨 | `CANCELLED` | 保存取消 identity，發布取消事件供釋放庫存 | 不合法命令 `INVALID_REQUEST`；跨服務失敗由 process 表示 |
 | `CANCELLED` | 相同 `cancel` | requestId、時間與 reason 完全一致 | `CANCELLED` | 回 `ALREADY_CANCELLED` | 不同事實 `ORDER_CANCELLATION_REQUEST_CONFLICT` |
 | `FULFILLED` | `cancel` | 終態禁止逆轉 | 不變 | 回 `REJECTED` | Events API 可先 202、稍後 process `REJECTED`；不是立即保證 HTTP 409 |
 

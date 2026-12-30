@@ -44,7 +44,7 @@ class AcceptCancellationRequestUsecaseTest {
                         orderId,
                         requestedAt.plusNanos(100),
                         "customer request",
-                        CancellationProcessState.WAITING_WMS)));
+                        CancellationProcessState.WAITING_OUTBOUND)));
         assertThat(usecase.accept(command).status()).isEqualTo(FulfillmentCancellationStatus.ALREADY_REQUESTED);
         verifyNoInteractions(publisher);
     }
@@ -54,7 +54,7 @@ class AcceptCancellationRequestUsecaseTest {
         when(store.insert(any())).thenReturn(false);
         when(store.find(requestId))
                 .thenReturn(Optional.of(new CancellationProcess(
-                        requestId, orderId, requestedAt, "another reason", CancellationProcessState.WAITING_WMS)));
+                        requestId, orderId, requestedAt, "another reason", CancellationProcessState.WAITING_OUTBOUND)));
         assertThat(usecase.accept(command).status()).isEqualTo(FulfillmentCancellationStatus.CONFLICT);
         verifyNoInteractions(publisher);
     }

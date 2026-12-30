@@ -17,8 +17,8 @@ contexts、共用 contracts、messaging infrastructure，以及 monolith 與 mic
 | `logistics-data-context` | Owner、product、SKU 與 facility reference data |
 | `identity` | 使用者帳號與角色 |
 | `inbound` | 入庫單：到倉、驗收與上架；不擁有庫存數量 |
-| `wms/wms-api`、`wms/wms-server` | WMS shipment query RPC 契約與 bounded context 實作；取消命令由事件或 Activity 接收 |
-| `fulfillment` | Ordering、Inventory、WMS 之間的共用 event-driven 與 Temporal 跨 context 流程 |
+| `outbound/outbound-api`、`outbound/outbound-server` | Outbound shipment query RPC 契約與 bounded context 實作；取消命令由事件或 Activity 接收 |
+| `fulfillment` | Ordering、Inventory、Outbound 之間的共用 event-driven 與 Temporal 跨 context 流程 |
 | `orchestration-temporal-contract` | Temporal Workflow／Activity interfaces 與 transport DTOs |
 | `orchestration-temporal-runtime` | Long-running fulfillment Workflow runtime implementation |
 | `integration-contracts` | 跨 bounded context 使用的 versioned integration event contracts |
@@ -27,12 +27,12 @@ contexts、共用 contracts、messaging infrastructure，以及 monolith 與 mic
 | `spring-framework-support` | 共用 Spring framework support |
 | `archone-framework/messaging` | Transactional Outbox／Inbox、Kafka 與 Spring adapters；細節見 [`messaging/README.md`](archone-framework/messaging/README.md) |
 
-Ordering、Inventory、WMS 的 `*-api` 模組定義帶 `@GetExchange` 的 query contracts，server
+Ordering、Inventory、Outbound 的 `*-api` 模組定義帶 `@GetExchange` 的 query contracts，server
 以 `@RestController` 實作。Monolith 直接注入本地 bean；microservice 的 Fulfillment 透過
 `HttpServiceProxyFactory` 呼叫相同 HTTP 契約，連線 timeout 為 2 秒、讀取 timeout 為 5 秒。
 流程命令沿用 Integration Event；同步 API 只提供 query。
 
-Events 模式的取消入口在 Fulfillment 的本地交易保存 cancellation process 與 Outbox，WMS、Ordering
+Events 模式的取消入口在 Fulfillment 的本地交易保存 cancellation process 與 Outbox，Outbound、Ordering
 透過 Kafka 完成後續處理並回報結果。HTTP 202 代表請求已持久化，不代表取消已完成。
 Temporal 模式目前由 monolith 部署組裝 workers；microservice 第一版只接受 Events。
 

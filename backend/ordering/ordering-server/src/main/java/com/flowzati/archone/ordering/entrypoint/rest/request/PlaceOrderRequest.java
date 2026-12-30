@@ -29,7 +29,7 @@ public record PlaceOrderRequest(
         @NotNull LocalDate promisedDeliveryDate,
         /** 上游依承運時效、截單時間與行事曆算出的最晚離倉時刻。 */
         @NotNull Instant dispatchBy,
-        /** WMS wave release 排程使用的必填 0..100 優先級；wrapper 用來區分缺欄位與明確的 0。 */
+        /** Outbound wave release 排程使用的必填 0..100 優先級；wrapper 用來區分缺欄位與明確的 0。 */
         @NotNull @Min(0) @Max(100) Integer releasePriority,
         @NotNull UUID facilityId,
         /**

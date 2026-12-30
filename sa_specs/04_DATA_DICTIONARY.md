@@ -5,7 +5,7 @@ flowchart TD
     Dictionary[資料字典] --> Catalog[Logistics Data：主檔]
     Dictionary --> Ordering[Ordering：訂單]
     Dictionary --> Inventory[Inventory：庫位、庫存與移動]
-    Dictionary --> WMS[WMS：倉內作業]
+    Dictionary --> Outbound[Outbound：倉內作業]
     Dictionary --> Inbound[Inbound：入庫]
     Dictionary --> Fulfillment[Fulfillment：取消協調]
     Dictionary --> Messaging[Messaging：Inbox／Outbox]
@@ -17,7 +17,7 @@ flowchart TD
 | [Logistics Data｜主檔](#logistics-data) | [owners](#owners)、[products](#products)、[skus](#skus)、[product_records](#product_records)、[product_record_changes](#product_record_changes)、[facilities](#facilities)、[owner_facilities](#owner_facilities)、[facility_records](#facility_records)、[owner_records](#owner_records) |
 | [Ordering｜訂單](#ordering) | [orders](#orders)、[order_lines](#order_lines) |
 | [Inventory｜庫位、庫存與移動](#inventory) | [stock_locations](#stock_locations)、[stock_quants](#stock_quants)、[owner_allocation_policies](#owner_allocation_policies)、[stock_operation_types](#stock_operation_types)、[stock_operations](#stock_operations)、[stock_moves](#stock_moves)、[stock_move_lines](#stock_move_lines)、[stock_operation_cancellations](#stock_operation_cancellations)、[stock_receipt_requests](#stock_receipt_requests)、[stock_records](#stock_records)、[stock_record_changes](#stock_record_changes)、[stock_location_records](#stock_location_records) |
-| [WMS｜倉內作業](#wms) | [wms_shipments](#wms_shipments)、[wms_shipment_lines](#wms_shipment_lines)、[wms_waves](#wms_waves)、[wms_wave_assignments](#wms_wave_assignments)、[wms_picking_works](#wms_picking_works)、[wms_pick_tasks](#wms_pick_tasks)、[wms_dispatches](#wms_dispatches) |
+| [Outbound｜倉內作業](#outbound) | [outbound_shipments](#outbound_shipments)、[outbound_shipment_lines](#outbound_shipment_lines)、[outbound_waves](#outbound_waves)、[outbound_wave_assignments](#outbound_wave_assignments)、[outbound_picking_works](#outbound_picking_works)、[outbound_pick_tasks](#outbound_pick_tasks)、[outbound_dispatches](#outbound_dispatches) |
 | [Inbound｜入庫](#inbound) | [inbound_orders](#inbound_orders)、[inbound_order_lines](#inbound_order_lines)、[inbound_arrivals](#inbound_arrivals)、[inbound_arrival_lines](#inbound_arrival_lines)、[inbound_putaways](#inbound_putaways)、[inbound_quantity_adjustments](#inbound_quantity_adjustments)、[inbound_order_records](#inbound_order_records)、[inbound_order_record_changes](#inbound_order_record_changes) |
 | [Fulfillment｜取消協調](#fulfillment) | [cancellation_processes](#cancellation_processes) |
 | [Messaging｜事件基礎設施](#messaging) | [event_inbox](#event_inbox)、[event_outbox](#event_outbox) |
@@ -567,176 +567,176 @@ flowchart TD
 | `ck_stock_location_records_update_reason` | `CHECK (code_before IS NULL OR COALESCE(btrim(reason), '') <> '')` |
 | `fk_stock_location_records_location` | `FOREIGN KEY (location_id) REFERENCES stock_locations(id)` |
 
-<a id="wms"></a>
+<a id="outbound"></a>
 
-## 4 WMS｜倉內作業
+## 4 Outbound｜倉內作業
 
-<a id="wms_shipments"></a>
+<a id="outbound_shipments"></a>
 
-### 4-1 出貨單 `wms_shipments`
+### 4-1 出貨單 `outbound_shipments`
 
 | 欄位 | 中文說明 | PostgreSQL 型別 | PK／FK | 允許 NULL | DEFAULT | Unique／Check／FK 約束 |
 | --- | --- | --- | --- | --- | --- | --- |
-| `id` | 出貨單的唯一識別碼。 | `UUID` | PK | 否 | `無` | `wms_shipments_pkey` |
+| `id` | 出貨單的唯一識別碼。 | `UUID` | PK | 否 | `無` | `outbound_shipments_pkey` |
 | `order_id` | 訂單識別碼。 | `UUID` | — | 否 | `無` | — |
 | `owner_id` | 貨主識別碼，用於區分資料與庫存歸屬。 | `UUID` | — | 否 | `無` | — |
 | `facility_id` | 設施識別碼，指定作業所屬倉儲設施。 | `UUID` | — | 否 | `無` | — |
 | `created_at` | 資料建立時間。 | `TIMESTAMPTZ` | — | 否 | `無` | — |
 | `dispatch_by` | 預定最晚出貨時間，供需求與波次排序使用。 | `TIMESTAMPTZ` | — | 否 | `無` | — |
-| `release_priority` | 出貨優先級，範圍 0–100；數值越高越優先。 | `INTEGER` | — | 否 | `無` | `ck_wms_shipments_release_priority` |
-| `status` | 出貨作業狀態，從建立、揀貨至交運或取消。 | `VARCHAR(32)` | — | 否 | `無` | `ck_wms_shipments_cancellation_matches_status`<br>`ck_wms_shipments_status` |
+| `release_priority` | 出貨優先級，範圍 0–100；數值越高越優先。 | `INTEGER` | — | 否 | `無` | `ck_outbound_shipments_release_priority` |
+| `status` | 出貨作業狀態，從建立、揀貨至交運或取消。 | `VARCHAR(32)` | — | 否 | `無` | `ck_outbound_shipments_cancellation_matches_status`<br>`ck_outbound_shipments_status` |
 | `wave_id` | 所屬出庫波次識別碼。 | `UUID` | — | 是 | `無` | — |
-| `cancellation_state` | 出貨單的取消處理狀態，與正常出庫狀態分開記錄。 | `VARCHAR(32)` | — | 是 | `無` | `ck_wms_shipments_cancellation_matches_status`<br>`ck_wms_shipments_cancellation_metadata`<br>`ck_wms_shipments_cancellation_state` |
-| `cancellation_request_id` | 取消請求識別碼，關聯不可變的取消內容。 | `UUID` | — | 是 | `無` | `ck_wms_shipments_cancellation_metadata` |
+| `cancellation_state` | 出貨單的取消處理狀態，與正常出庫狀態分開記錄。 | `VARCHAR(32)` | — | 是 | `無` | `ck_outbound_shipments_cancellation_matches_status`<br>`ck_outbound_shipments_cancellation_metadata`<br>`ck_outbound_shipments_cancellation_state` |
+| `cancellation_request_id` | 取消請求識別碼，關聯不可變的取消內容。 | `UUID` | — | 是 | `無` | `ck_outbound_shipments_cancellation_metadata` |
 | `version` | 樂觀鎖版本號，用於偵測並行更新衝突。 | `BIGINT` | — | 否 | `0` | — |
-| `cancellation_requested_at` | 提出出貨單取消請求的時間。 | `TIMESTAMPTZ` | — | 是 | `無` | `ck_wms_shipments_cancellation_metadata` |
-| `cancellation_reason` | 取消原因。 | `VARCHAR(512)` | — | 是 | `無` | `ck_wms_shipments_cancellation_metadata` |
-| `cancelled_at` | 取消完成時間；未取消時為空。 | `TIMESTAMPTZ` | — | 是 | `無` | `ck_wms_shipments_cancellation_metadata` |
-| `stock_operation_id` | 所屬或關聯的庫存作業識別碼。 | `UUID` | — | 否 | `無` | `uq_wms_shipments_stock_operation` |
+| `cancellation_requested_at` | 提出出貨單取消請求的時間。 | `TIMESTAMPTZ` | — | 是 | `無` | `ck_outbound_shipments_cancellation_metadata` |
+| `cancellation_reason` | 取消原因。 | `VARCHAR(512)` | — | 是 | `無` | `ck_outbound_shipments_cancellation_metadata` |
+| `cancelled_at` | 取消完成時間；未取消時為空。 | `TIMESTAMPTZ` | — | 是 | `無` | `ck_outbound_shipments_cancellation_metadata` |
+| `stock_operation_id` | 所屬或關聯的庫存作業識別碼。 | `UUID` | — | 否 | `無` | `uq_outbound_shipments_stock_operation` |
 
 | 約束 | 精確定義 |
 | --- | --- |
-| `ck_wms_shipments_cancellation_matches_status` | `CHECK ( cancellation_state IS NULL OR (cancellation_state = 'REQUESTED' AND status = 'CANCELLING') OR (cancellation_state = 'COMPLETED' AND status = 'CANCELLED') OR (cancellation_state = 'REJECTED' AND status = 'HANDED_OVER_TO_CARRIER'))` |
-| `ck_wms_shipments_cancellation_metadata` | `CHECK ( (cancellation_state IS NULL AND cancellation_request_id IS NULL AND cancellation_requested_at IS NULL AND cancellation_reason IS NULL AND cancelled_at IS NULL) OR (cancellation_state IN ('REQUESTED', 'REJECTED') AND cancellation_request_id IS NOT NULL AND cancellation_requested_at IS NOT NULL AND cancellation_reason IS NOT NULL AND cancelled_at IS NULL) OR (cancellation_state = 'COMPLETED' AND cancellation_request_id IS NOT NULL AND cancellation_requested_at IS NOT NULL AND cancellation_reason IS NOT NULL AND cancelled_at IS NOT NULL))` |
-| `ck_wms_shipments_cancellation_state` | `CHECK ( cancellation_state IS NULL OR cancellation_state IN ('REQUESTED', 'COMPLETED', 'REJECTED'))` |
-| `ck_wms_shipments_release_priority` | `CHECK (release_priority BETWEEN 0 AND 100)` |
-| `ck_wms_shipments_status` | `CHECK (status IN ( 'CREATED', 'WAVE_PLANNED', 'RELEASED', 'PICKING', 'PICKED', 'PACKED', 'READY_FOR_DISPATCH', 'HANDED_OVER_TO_CARRIER', 'CANCELLING', 'CANCELLED'))` |
-| `uq_wms_shipments_stock_operation` | `UNIQUE (stock_operation_id)` |
-| `wms_shipments_pkey` | `PRIMARY KEY (id)` |
+| `ck_outbound_shipments_cancellation_matches_status` | `CHECK ( cancellation_state IS NULL OR (cancellation_state = 'REQUESTED' AND status = 'CANCELLING') OR (cancellation_state = 'COMPLETED' AND status = 'CANCELLED') OR (cancellation_state = 'REJECTED' AND status = 'HANDED_OVER_TO_CARRIER'))` |
+| `ck_outbound_shipments_cancellation_metadata` | `CHECK ( (cancellation_state IS NULL AND cancellation_request_id IS NULL AND cancellation_requested_at IS NULL AND cancellation_reason IS NULL AND cancelled_at IS NULL) OR (cancellation_state IN ('REQUESTED', 'REJECTED') AND cancellation_request_id IS NOT NULL AND cancellation_requested_at IS NOT NULL AND cancellation_reason IS NOT NULL AND cancelled_at IS NULL) OR (cancellation_state = 'COMPLETED' AND cancellation_request_id IS NOT NULL AND cancellation_requested_at IS NOT NULL AND cancellation_reason IS NOT NULL AND cancelled_at IS NOT NULL))` |
+| `ck_outbound_shipments_cancellation_state` | `CHECK ( cancellation_state IS NULL OR cancellation_state IN ('REQUESTED', 'COMPLETED', 'REJECTED'))` |
+| `ck_outbound_shipments_release_priority` | `CHECK (release_priority BETWEEN 0 AND 100)` |
+| `ck_outbound_shipments_status` | `CHECK (status IN ( 'CREATED', 'WAVE_PLANNED', 'RELEASED', 'PICKING', 'PICKED', 'PACKED', 'READY_FOR_DISPATCH', 'HANDED_OVER_TO_CARRIER', 'CANCELLING', 'CANCELLED'))` |
+| `uq_outbound_shipments_stock_operation` | `UNIQUE (stock_operation_id)` |
+| `outbound_shipments_pkey` | `PRIMARY KEY (id)` |
 
-<a id="wms_shipment_lines"></a>
+<a id="outbound_shipment_lines"></a>
 
-### 4-2 出貨明細 `wms_shipment_lines`
+### 4-2 出貨明細 `outbound_shipment_lines`
 
 | 欄位 | 中文說明 | PostgreSQL 型別 | PK／FK | 允許 NULL | DEFAULT | Unique／Check／FK 約束 |
 | --- | --- | --- | --- | --- | --- | --- |
-| `move_id` | 庫存移動需求識別碼。 | `UUID` | PK | 否 | `無` | `wms_shipment_lines_pkey` |
-| `shipment_id` | 出貨單識別碼。 | `UUID` | FK | 否 | `無` | `fk_wms_shipment_lines_shipment` |
+| `move_id` | 庫存移動需求識別碼。 | `UUID` | PK | 否 | `無` | `outbound_shipment_lines_pkey` |
+| `shipment_id` | 出貨單識別碼。 | `UUID` | FK | 否 | `無` | `fk_outbound_shipment_lines_shipment` |
 | `order_line_id` | 來源訂單明細識別碼。 | `UUID` | — | 否 | `無` | — |
 | `sku_code` | 貨主範圍內的商品規格代碼，用於配貨與庫存識別。 | `VARCHAR(64)` | — | 否 | `無` | — |
-| `source_location_id` | 要去揀貨的庫位；同一筆移動分散在多個庫位時各一列。 | `UUID` | PK | 否 | `無` | `wms_shipment_lines_pkey` |
-| `quantity` | 此出貨明細的商品數量。 | `INTEGER` | — | 否 | `無` | `ck_wms_shipment_lines_quantity` |
+| `source_location_id` | 要去揀貨的庫位；同一筆移動分散在多個庫位時各一列。 | `UUID` | PK | 否 | `無` | `outbound_shipment_lines_pkey` |
+| `quantity` | 此出貨明細的商品數量。 | `INTEGER` | — | 否 | `無` | `ck_outbound_shipment_lines_quantity` |
 
 | 約束 | 精確定義 |
 | --- | --- |
-| `ck_wms_shipment_lines_quantity` | `CHECK (quantity > 0)` |
-| `wms_shipment_lines_pkey` | `PRIMARY KEY (move_id, source_location_id)` |
-| `fk_wms_shipment_lines_shipment` | `FOREIGN KEY (shipment_id) REFERENCES wms_shipments(id) ON DELETE CASCADE` |
+| `ck_outbound_shipment_lines_quantity` | `CHECK (quantity > 0)` |
+| `outbound_shipment_lines_pkey` | `PRIMARY KEY (move_id, source_location_id)` |
+| `fk_outbound_shipment_lines_shipment` | `FOREIGN KEY (shipment_id) REFERENCES outbound_shipments(id) ON DELETE CASCADE` |
 
-<a id="wms_waves"></a>
+<a id="outbound_waves"></a>
 
-### 4-3 出庫波次 `wms_waves`
+### 4-3 出庫波次 `outbound_waves`
 
 | 欄位 | 中文說明 | PostgreSQL 型別 | PK／FK | 允許 NULL | DEFAULT | Unique／Check／FK 約束 |
 | --- | --- | --- | --- | --- | --- | --- |
-| `id` | 出庫波次的唯一識別碼。 | `UUID` | PK | 否 | `無` | `wms_waves_pkey` |
+| `id` | 出庫波次的唯一識別碼。 | `UUID` | PK | 否 | `無` | `outbound_waves_pkey` |
 | `facility_id` | 設施識別碼，指定作業所屬倉儲設施。 | `UUID` | — | 否 | `無` | — |
 | `template_code` | 規劃波次所使用的模板代碼。 | `VARCHAR(128)` | — | 否 | `無` | — |
 | `dispatch_by_cutoff` | 此波次納入出貨單的出貨截止時間界線。 | `TIMESTAMPTZ` | — | 否 | `無` | — |
-| `max_shipments` | 波次允許納入的最大出貨單數。 | `INTEGER` | — | 否 | `無` | `ck_wms_waves_capacities` |
-| `max_lines` | 波次允許納入的最大明細行數。 | `INTEGER` | — | 否 | `無` | `ck_wms_waves_capacities` |
-| `max_units` | 波次允許納入的最大商品件數。 | `INTEGER` | — | 否 | `無` | `ck_wms_waves_capacities` |
+| `max_shipments` | 波次允許納入的最大出貨單數。 | `INTEGER` | — | 否 | `無` | `ck_outbound_waves_capacities` |
+| `max_lines` | 波次允許納入的最大明細行數。 | `INTEGER` | — | 否 | `無` | `ck_outbound_waves_capacities` |
+| `max_units` | 波次允許納入的最大商品件數。 | `INTEGER` | — | 否 | `無` | `ck_outbound_waves_capacities` |
 | `planned_at` | 波次完成規劃的時間。 | `TIMESTAMPTZ` | — | 否 | `無` | — |
-| `status` | 波次狀態：規劃、釋放或完成。 | `VARCHAR(32)` | — | 否 | `無` | `ck_wms_waves_status` |
-| `picking_work_count` | 波次內的揀貨工作數量。 | `INTEGER` | — | 否 | `0` | `ck_wms_waves_counts` |
-| `pick_task_count` | 波次內的揀貨任務數量。 | `INTEGER` | — | 否 | `0` | `ck_wms_waves_counts` |
+| `status` | 波次狀態：規劃、釋放或完成。 | `VARCHAR(32)` | — | 否 | `無` | `ck_outbound_waves_status` |
+| `picking_work_count` | 波次內的揀貨工作數量。 | `INTEGER` | — | 否 | `0` | `ck_outbound_waves_counts` |
+| `pick_task_count` | 波次內的揀貨任務數量。 | `INTEGER` | — | 否 | `0` | `ck_outbound_waves_counts` |
 | `version` | 樂觀鎖版本號，用於偵測並行更新衝突。 | `BIGINT` | — | 否 | `0` | — |
 
 | 約束 | 精確定義 |
 | --- | --- |
-| `ck_wms_waves_capacities` | `CHECK ( max_shipments > 0 AND max_lines > 0 AND max_units > 0)` |
-| `ck_wms_waves_counts` | `CHECK ( picking_work_count >= 0 AND pick_task_count >= 0)` |
-| `ck_wms_waves_status` | `CHECK (status IN ('PLANNED', 'RELEASED', 'COMPLETED'))` |
-| `wms_waves_pkey` | `PRIMARY KEY (id)` |
+| `ck_outbound_waves_capacities` | `CHECK ( max_shipments > 0 AND max_lines > 0 AND max_units > 0)` |
+| `ck_outbound_waves_counts` | `CHECK ( picking_work_count >= 0 AND pick_task_count >= 0)` |
+| `ck_outbound_waves_status` | `CHECK (status IN ('PLANNED', 'RELEASED', 'COMPLETED'))` |
+| `outbound_waves_pkey` | `PRIMARY KEY (id)` |
 
-<a id="wms_wave_assignments"></a>
+<a id="outbound_wave_assignments"></a>
 
-### 4-4 波次出貨分配 `wms_wave_assignments`
+### 4-4 波次出貨分配 `outbound_wave_assignments`
 
 | 欄位 | 中文說明 | PostgreSQL 型別 | PK／FK | 允許 NULL | DEFAULT | Unique／Check／FK 約束 |
 | --- | --- | --- | --- | --- | --- | --- |
-| `shipment_id` | 出貨單識別碼。 | `UUID` | PK、FK | 否 | `無` | `wms_wave_assignments_pkey`<br>`fk_wms_wave_assignments_shipment` |
-| `wave_id` | 所屬出庫波次識別碼。 | `UUID` | FK | 否 | `無` | `fk_wms_wave_assignments_wave` |
-| `line_count` | 此出貨單納入波次的明細行數。 | `INTEGER` | — | 否 | `無` | `ck_wms_wave_assignments_counts` |
-| `unit_count` | 此出貨單納入波次的商品總件數。 | `INTEGER` | — | 否 | `無` | `ck_wms_wave_assignments_counts` |
-| `release_priority` | 出貨優先級，範圍 0–100；數值越高越優先。 | `INTEGER` | — | 否 | `無` | `ck_wms_wave_assignments_priority` |
+| `shipment_id` | 出貨單識別碼。 | `UUID` | PK、FK | 否 | `無` | `outbound_wave_assignments_pkey`<br>`fk_outbound_wave_assignments_shipment` |
+| `wave_id` | 所屬出庫波次識別碼。 | `UUID` | FK | 否 | `無` | `fk_outbound_wave_assignments_wave` |
+| `line_count` | 此出貨單納入波次的明細行數。 | `INTEGER` | — | 否 | `無` | `ck_outbound_wave_assignments_counts` |
+| `unit_count` | 此出貨單納入波次的商品總件數。 | `INTEGER` | — | 否 | `無` | `ck_outbound_wave_assignments_counts` |
+| `release_priority` | 出貨優先級，範圍 0–100；數值越高越優先。 | `INTEGER` | — | 否 | `無` | `ck_outbound_wave_assignments_priority` |
 | `dispatch_by` | 預定最晚出貨時間，供需求與波次排序使用。 | `TIMESTAMPTZ` | — | 否 | `無` | — |
 
 | 約束 | 精確定義 |
 | --- | --- |
-| `ck_wms_wave_assignments_counts` | `CHECK (line_count > 0 AND unit_count > 0)` |
-| `ck_wms_wave_assignments_priority` | `CHECK (release_priority BETWEEN 0 AND 100)` |
-| `wms_wave_assignments_pkey` | `PRIMARY KEY (shipment_id)` |
-| `fk_wms_wave_assignments_shipment` | `FOREIGN KEY (shipment_id) REFERENCES wms_shipments(id)` |
-| `fk_wms_wave_assignments_wave` | `FOREIGN KEY (wave_id) REFERENCES wms_waves(id) ON DELETE CASCADE` |
+| `ck_outbound_wave_assignments_counts` | `CHECK (line_count > 0 AND unit_count > 0)` |
+| `ck_outbound_wave_assignments_priority` | `CHECK (release_priority BETWEEN 0 AND 100)` |
+| `outbound_wave_assignments_pkey` | `PRIMARY KEY (shipment_id)` |
+| `fk_outbound_wave_assignments_shipment` | `FOREIGN KEY (shipment_id) REFERENCES outbound_shipments(id)` |
+| `fk_outbound_wave_assignments_wave` | `FOREIGN KEY (wave_id) REFERENCES outbound_waves(id) ON DELETE CASCADE` |
 
-<a id="wms_picking_works"></a>
+<a id="outbound_picking_works"></a>
 
-### 4-5 揀貨工作 `wms_picking_works`
+### 4-5 揀貨工作 `outbound_picking_works`
 
 | 欄位 | 中文說明 | PostgreSQL 型別 | PK／FK | 允許 NULL | DEFAULT | Unique／Check／FK 約束 |
 | --- | --- | --- | --- | --- | --- | --- |
-| `id` | 揀貨工作的唯一識別碼。 | `UUID` | PK | 否 | `無` | `wms_picking_works_pkey` |
-| `wave_id` | 所屬出庫波次識別碼。 | `UUID` | FK | 否 | `無` | `fk_wms_picking_works_wave` |
-| `shipment_id` | 出貨單識別碼。 | `UUID` | FK | 否 | `無` | `uq_wms_picking_works_shipment`<br>`fk_wms_picking_works_shipment` |
-| `status` | 揀貨工作狀態。 | `VARCHAR(32)` | — | 否 | `無` | `ck_wms_picking_works_status` |
+| `id` | 揀貨工作的唯一識別碼。 | `UUID` | PK | 否 | `無` | `outbound_picking_works_pkey` |
+| `wave_id` | 所屬出庫波次識別碼。 | `UUID` | FK | 否 | `無` | `fk_outbound_picking_works_wave` |
+| `shipment_id` | 出貨單識別碼。 | `UUID` | FK | 否 | `無` | `uq_outbound_picking_works_shipment`<br>`fk_outbound_picking_works_shipment` |
+| `status` | 揀貨工作狀態。 | `VARCHAR(32)` | — | 否 | `無` | `ck_outbound_picking_works_status` |
 | `version` | 樂觀鎖版本號，用於偵測並行更新衝突。 | `BIGINT` | — | 否 | `0` | — |
 
 | 約束 | 精確定義 |
 | --- | --- |
-| `ck_wms_picking_works_status` | `CHECK ( status IN ('OPEN', 'IN_PROGRESS', 'EXCEPTION', 'COMPLETED', 'CANCELLED'))` |
-| `uq_wms_picking_works_shipment` | `UNIQUE (shipment_id)` |
-| `wms_picking_works_pkey` | `PRIMARY KEY (id)` |
-| `fk_wms_picking_works_shipment` | `FOREIGN KEY (shipment_id) REFERENCES wms_shipments(id)` |
-| `fk_wms_picking_works_wave` | `FOREIGN KEY (wave_id) REFERENCES wms_waves(id)` |
+| `ck_outbound_picking_works_status` | `CHECK ( status IN ('OPEN', 'IN_PROGRESS', 'EXCEPTION', 'COMPLETED', 'CANCELLED'))` |
+| `uq_outbound_picking_works_shipment` | `UNIQUE (shipment_id)` |
+| `outbound_picking_works_pkey` | `PRIMARY KEY (id)` |
+| `fk_outbound_picking_works_shipment` | `FOREIGN KEY (shipment_id) REFERENCES outbound_shipments(id)` |
+| `fk_outbound_picking_works_wave` | `FOREIGN KEY (wave_id) REFERENCES outbound_waves(id)` |
 
-<a id="wms_pick_tasks"></a>
+<a id="outbound_pick_tasks"></a>
 
-### 4-6 揀貨任務 `wms_pick_tasks`
+### 4-6 揀貨任務 `outbound_pick_tasks`
 
 | 欄位 | 中文說明 | PostgreSQL 型別 | PK／FK | 允許 NULL | DEFAULT | Unique／Check／FK 約束 |
 | --- | --- | --- | --- | --- | --- | --- |
-| `id` | 揀貨任務的唯一識別碼。 | `UUID` | PK | 否 | `無` | `wms_pick_tasks_pkey` |
+| `id` | 揀貨任務的唯一識別碼。 | `UUID` | PK | 否 | `無` | `outbound_pick_tasks_pkey` |
 | `order_line_id` | 來源訂單明細識別碼。 | `UUID` | — | 否 | `無` | — |
-| `move_id` | 庫存移動需求識別碼。 | `UUID` | — | 否 | `無` | `uq_wms_pick_tasks_move_location` |
+| `move_id` | 庫存移動需求識別碼。 | `UUID` | — | 否 | `無` | `uq_outbound_pick_tasks_move_location` |
 | `sku_code` | 貨主範圍內的商品規格代碼，用於配貨與庫存識別。 | `VARCHAR(64)` | — | 否 | `無` | — |
-| `source_location_id` | 要去揀貨的庫位；同一筆移動分散在多個庫位時各一列。 | `UUID` | — | 否 | `無` | `uq_wms_pick_tasks_move_location` |
-| `requested_quantity` | 揀貨任務要求的數量。 | `INTEGER` | — | 否 | `無` | `ck_wms_pick_tasks_quantities` |
-| `picked_quantity` | 已確認揀取的數量。 | `INTEGER` | — | 否 | `0` | `ck_wms_pick_tasks_quantities` |
-| `status` | 揀貨任務狀態。 | `VARCHAR(32)` | — | 否 | `無` | `ck_wms_pick_tasks_confirmation`<br>`ck_wms_pick_tasks_status` |
-| `confirmed_at` | 揀貨任務確認完成的時間。 | `TIMESTAMPTZ` | — | 是 | `無` | `ck_wms_pick_tasks_confirmation` |
-| `work_id` | 所屬揀貨工作識別碼。 | `UUID` | FK | 否 | `無` | `fk_wms_pick_tasks_work` |
+| `source_location_id` | 要去揀貨的庫位；同一筆移動分散在多個庫位時各一列。 | `UUID` | — | 否 | `無` | `uq_outbound_pick_tasks_move_location` |
+| `requested_quantity` | 揀貨任務要求的數量。 | `INTEGER` | — | 否 | `無` | `ck_outbound_pick_tasks_quantities` |
+| `picked_quantity` | 已確認揀取的數量。 | `INTEGER` | — | 否 | `0` | `ck_outbound_pick_tasks_quantities` |
+| `status` | 揀貨任務狀態。 | `VARCHAR(32)` | — | 否 | `無` | `ck_outbound_pick_tasks_confirmation`<br>`ck_outbound_pick_tasks_status` |
+| `confirmed_at` | 揀貨任務確認完成的時間。 | `TIMESTAMPTZ` | — | 是 | `無` | `ck_outbound_pick_tasks_confirmation` |
+| `work_id` | 所屬揀貨工作識別碼。 | `UUID` | FK | 否 | `無` | `fk_outbound_pick_tasks_work` |
 
 | 約束 | 精確定義 |
 | --- | --- |
-| `ck_wms_pick_tasks_confirmation` | `CHECK ( (status IN ('PICKED', 'SHORT_PICKED') AND confirmed_at IS NOT NULL) OR (status IN ('PENDING', 'CANCELLED') AND confirmed_at IS NULL))` |
-| `ck_wms_pick_tasks_quantities` | `CHECK ( requested_quantity > 0 AND picked_quantity BETWEEN 0 AND requested_quantity)` |
-| `ck_wms_pick_tasks_status` | `CHECK (status IN ('PENDING', 'PICKED', 'SHORT_PICKED', 'CANCELLED'))` |
-| `uq_wms_pick_tasks_move_location` | `UNIQUE (move_id, source_location_id)` |
-| `wms_pick_tasks_pkey` | `PRIMARY KEY (id)` |
-| `fk_wms_pick_tasks_work` | `FOREIGN KEY (work_id) REFERENCES wms_picking_works(id) ON DELETE CASCADE` |
+| `ck_outbound_pick_tasks_confirmation` | `CHECK ( (status IN ('PICKED', 'SHORT_PICKED') AND confirmed_at IS NOT NULL) OR (status IN ('PENDING', 'CANCELLED') AND confirmed_at IS NULL))` |
+| `ck_outbound_pick_tasks_quantities` | `CHECK ( requested_quantity > 0 AND picked_quantity BETWEEN 0 AND requested_quantity)` |
+| `ck_outbound_pick_tasks_status` | `CHECK (status IN ('PENDING', 'PICKED', 'SHORT_PICKED', 'CANCELLED'))` |
+| `uq_outbound_pick_tasks_move_location` | `UNIQUE (move_id, source_location_id)` |
+| `outbound_pick_tasks_pkey` | `PRIMARY KEY (id)` |
+| `fk_outbound_pick_tasks_work` | `FOREIGN KEY (work_id) REFERENCES outbound_picking_works(id) ON DELETE CASCADE` |
 
-<a id="wms_dispatches"></a>
+<a id="outbound_dispatches"></a>
 
-### 4-7 交運作業 `wms_dispatches`
+### 4-7 交運作業 `outbound_dispatches`
 
 | 欄位 | 中文說明 | PostgreSQL 型別 | PK／FK | 允許 NULL | DEFAULT | Unique／Check／FK 約束 |
 | --- | --- | --- | --- | --- | --- | --- |
-| `id` | 交運作業的唯一識別碼。 | `UUID` | PK | 否 | `無` | `wms_dispatches_pkey` |
-| `shipment_id` | 出貨單識別碼。 | `UUID` | FK | 否 | `無` | `uq_wms_dispatches_shipment`<br>`fk_wms_dispatches_shipment` |
-| `status` | 交運狀態，記錄包裝、待交運及交接階段。 | `VARCHAR(32)` | — | 否 | `無` | `ck_wms_dispatches_status`<br>`ck_wms_dispatches_timestamps` |
+| `id` | 交運作業的唯一識別碼。 | `UUID` | PK | 否 | `無` | `outbound_dispatches_pkey` |
+| `shipment_id` | 出貨單識別碼。 | `UUID` | FK | 否 | `無` | `uq_outbound_dispatches_shipment`<br>`fk_outbound_dispatches_shipment` |
+| `status` | 交運狀態，記錄包裝、待交運及交接階段。 | `VARCHAR(32)` | — | 否 | `無` | `ck_outbound_dispatches_status`<br>`ck_outbound_dispatches_timestamps` |
 | `packed_at` | 包裝完成時間。 | `TIMESTAMPTZ` | — | 否 | `無` | — |
-| `staged_at` | 移至待交運區的時間。 | `TIMESTAMPTZ` | — | 是 | `無` | `ck_wms_dispatches_timestamps` |
-| `handed_over_at` | 交接給承運商的時間。 | `TIMESTAMPTZ` | — | 是 | `無` | `ck_wms_dispatches_timestamps` |
+| `staged_at` | 移至待交運區的時間。 | `TIMESTAMPTZ` | — | 是 | `無` | `ck_outbound_dispatches_timestamps` |
+| `handed_over_at` | 交接給承運商的時間。 | `TIMESTAMPTZ` | — | 是 | `無` | `ck_outbound_dispatches_timestamps` |
 | `version` | 樂觀鎖版本號，用於偵測並行更新衝突。 | `BIGINT` | — | 否 | `0` | — |
 
 | 約束 | 精確定義 |
 | --- | --- |
-| `ck_wms_dispatches_status` | `CHECK (status IN ('PACKED', 'STAGED', 'HANDED_OVER', 'CANCELLED'))` |
-| `ck_wms_dispatches_timestamps` | `CHECK ( (status = 'PACKED' AND staged_at IS NULL AND handed_over_at IS NULL) OR (status = 'STAGED' AND staged_at IS NOT NULL AND handed_over_at IS NULL) OR (status = 'HANDED_OVER' AND staged_at IS NOT NULL AND handed_over_at IS NOT NULL) OR (status = 'CANCELLED' AND handed_over_at IS NULL))` |
-| `uq_wms_dispatches_shipment` | `UNIQUE (shipment_id)` |
-| `wms_dispatches_pkey` | `PRIMARY KEY (id)` |
-| `fk_wms_dispatches_shipment` | `FOREIGN KEY (shipment_id) REFERENCES wms_shipments(id)` |
+| `ck_outbound_dispatches_status` | `CHECK (status IN ('PACKED', 'STAGED', 'HANDED_OVER', 'CANCELLED'))` |
+| `ck_outbound_dispatches_timestamps` | `CHECK ( (status = 'PACKED' AND staged_at IS NULL AND handed_over_at IS NULL) OR (status = 'STAGED' AND staged_at IS NOT NULL AND handed_over_at IS NULL) OR (status = 'HANDED_OVER' AND staged_at IS NOT NULL AND handed_over_at IS NOT NULL) OR (status = 'CANCELLED' AND handed_over_at IS NULL))` |
+| `uq_outbound_dispatches_shipment` | `UNIQUE (shipment_id)` |
+| `outbound_dispatches_pkey` | `PRIMARY KEY (id)` |
+| `fk_outbound_dispatches_shipment` | `FOREIGN KEY (shipment_id) REFERENCES outbound_shipments(id)` |
 
 <a id="fulfillment"></a>
 
@@ -755,13 +755,13 @@ flowchart TD
 | `state` | 取消協調狀態：等待倉內、等待訂單、完成、拒絕或衝突。 | `VARCHAR(32)` | — | 否 | `無` | `ck_cancellation_process_state`<br>`ux_cancellation_process_active_order` |
 | `created_at` | 資料建立時間。 | `TIMESTAMPTZ` | — | 否 | `CURRENT_TIMESTAMP` | — |
 | `updated_at` | 此筆資料最後更新時間。 | `TIMESTAMPTZ` | — | 否 | `CURRENT_TIMESTAMP` | — |
-| `wms_outcome` | 倉內取消結果：已取消、無出貨單、拒絕或多張出貨單衝突。 | `VARCHAR(32)` | — | 是 | `無` | `ck_cancellation_wms_outcome` |
+| `outbound_outcome` | 倉內取消結果：已取消、無出貨單、拒絕或多張出貨單衝突。 | `VARCHAR(32)` | — | 是 | `無` | `ck_cancellation_outbound_outcome` |
 | `ordering_outcome` | 訂單取消結果：成功或拒絕；尚未收到結果時為空。 | `VARCHAR(32)` | — | 是 | `無` | `ck_cancellation_ordering_outcome` |
 
 | 約束 | 精確定義 |
 | --- | --- |
-| `ck_cancellation_process_state` | `CHECK ( state IN ('WAITING_WMS', 'WAITING_ORDERING', 'COMPLETED', 'REJECTED', 'CONFLICT'))` |
-| `ck_cancellation_wms_outcome` | `CHECK ( wms_outcome IS NULL OR wms_outcome IN ('SHIPMENT_CANCELLED', 'NO_SHIPMENT', 'REJECTED', 'MULTIPLE_SHIPMENTS'))` |
+| `ck_cancellation_process_state` | `CHECK ( state IN ('WAITING_OUTBOUND', 'WAITING_ORDERING', 'COMPLETED', 'REJECTED', 'CONFLICT'))` |
+| `ck_cancellation_outbound_outcome` | `CHECK ( outbound_outcome IS NULL OR outbound_outcome IN ('SHIPMENT_CANCELLED', 'NO_SHIPMENT', 'REJECTED', 'MULTIPLE_SHIPMENTS'))` |
 | `ck_cancellation_ordering_outcome` | `CHECK ( ordering_outcome IS NULL OR ordering_outcome IN ('SUCCEEDED', 'REJECTED'))` |
 
 <a id="messaging"></a>

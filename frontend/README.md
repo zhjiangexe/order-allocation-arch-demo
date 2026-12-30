@@ -11,7 +11,7 @@
 選單只列出有權限的貨主。驗收、上架、更正庫存、新建訂單與 DLT 依角色顯示（`usePermissions`），真正的權限由後端檢查。
 
 同一前端支援 Events 與 Temporal；
-模式由後端啟動設定決定。範圍為 allocation 正常履約，不提供取消或手動 WMS 操作。
+模式由後端啟動設定決定。範圍為 allocation 正常履約，不提供取消或手動倉庫操作。
 
 只想開啟完整系統，請見[一鍵 demo](../docs/operations/demo.md)；主機與 IDE 開發見[本機開發](../docs/development/local-development.md)。
 
@@ -84,7 +84,7 @@ npm --prefix frontend run dev -- --port 28495
 
 ## 查看履約與自動追蹤
 
-Monolith 的 `GET /demo/orders/{orderId}/fulfillment` 組合 Order、StockOperation／movement／批次與 WMS Shipment；
+Monolith 的 `GET /demo/orders/{orderId}/fulfillment` 組合 Order、StockOperation／movement／批次與 Outbound Shipment；
 Temporal 模式另帶 Workflow state。取消 API `POST /orders/{orderId}/cancellation-requests` 尚未接入前端，
 重試同一次取消請求時須原樣重送 `requestId`、`requestedAt` 與 `reason`，流程見[履約架構](../docs/architecture/fulfillment-orchestration.md#cancellation)。
 

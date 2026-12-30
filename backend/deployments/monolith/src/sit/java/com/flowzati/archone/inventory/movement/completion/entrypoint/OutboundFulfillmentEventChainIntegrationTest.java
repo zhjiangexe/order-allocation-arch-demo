@@ -3,12 +3,12 @@ package com.flowzati.archone.inventory.movement.completion.entrypoint;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.flowzati.archone.ArchoneApplication;
-import com.flowzati.archone.contracts.fulfillment.v1.FulfillmentAggregateTypes;
-import com.flowzati.archone.contracts.fulfillment.v1.FulfillmentEventDestinations;
-import com.flowzati.archone.contracts.fulfillment.v1.OutboundMovementsCompletedIntegrationEvent;
-import com.flowzati.archone.contracts.fulfillment.v1.ShipmentHandedOverIntegrationEvent;
 import com.flowzati.archone.contracts.inventory.v1.InventoryEventDestinations;
+import com.flowzati.archone.contracts.inventory.v1.OutboundMovementsCompletedIntegrationEvent;
 import com.flowzati.archone.contracts.inventory.v1.StockOperationLifecycleIntegrationEvent;
+import com.flowzati.archone.contracts.outbound.v1.OutboundAggregateTypes;
+import com.flowzati.archone.contracts.outbound.v1.OutboundEventDestinations;
+import com.flowzati.archone.contracts.outbound.v1.ShipmentHandedOverIntegrationEvent;
 import com.flowzati.archone.inventory.balance.application.store.StockQuantStore;
 import com.flowzati.archone.inventory.movement.entrypoint.messaging.MovementEventSubscriptions;
 import com.flowzati.archone.inventory.position.onhand.testsupport.StockFixtures;
@@ -44,7 +44,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 
-/** 驗證 event-driven 模式從 WMS custody handover 一路推進到 Ordering 終態。 */
+/** 驗證 event-driven 模式從 Outbound custody handover 一路推進到 Ordering 終態。 */
 @SpringBootTest(
         classes = ArchoneApplication.class,
         properties = "spring.kafka.listener.auto-startup=false",
@@ -88,7 +88,7 @@ class OutboundFulfillmentEventChainIntegrationTest {
     }
 
     @Test
-    @DisplayName("WMS 交運事件應完成庫存出庫，再由完成事件將訂單推進到 FULFILLED")
+    @DisplayName("Outbound 交運事件應完成庫存出庫，再由完成事件將訂單推進到 FULFILLED")
     void shouldCompleteTheEventDrivenOutboundChainExactlyOnce() {
         UUID orderId = UUID.randomUUID();
         UUID shipmentId = UUID.randomUUID();
@@ -164,15 +164,14 @@ class OutboundFulfillmentEventChainIntegrationTest {
         IntegrationEventPublication publication = new IntegrationEventPublication(
                 event,
                 new AggregateReference(
-                        FulfillmentAggregateTypes.SHIPMENT,
-                        event.getShipmentId().toString()),
+                        OutboundAggregateTypes.SHIPMENT, event.getShipmentId().toString()),
                 new PublicationTarget(
-                        FulfillmentEventDestinations.FULFILLMENT_HANDOFFS,
+                        OutboundEventDestinations.HANDOVER_EVENTS,
                         event.getOrderId().toString()),
                 event.getHandedOverAt());
         transport.emit(
                 MovementEventSubscriptions.SHIPMENT_HANDOVER,
-                channelMapping.transform(FulfillmentEventDestinations.FULFILLMENT_HANDOFFS),
+                channelMapping.transform(OutboundEventDestinations.HANDOVER_EVENTS),
                 new IntegrationEventMessageMapper(eventSerializer, eventNameMapping).toMessage(publication),
                 1);
     }
@@ -184,7 +183,7 @@ class OutboundFulfillmentEventChainIntegrationTest {
         """, OutboundMovementsCompletedIntegrationEvent.EVENT_TYPE);
         UUID eventId = UUID.fromString(row.get("id").toString());
         ConsumerRecord<String, String> record = new ConsumerRecord<>(
-                FulfillmentEventDestinations.FULFILLMENT_HANDOFFS,
+                InventoryEventDestinations.OUTBOUND_MOVEMENT_EVENTS,
                 0,
                 0,
                 row.get("partition_key").toString(),
@@ -201,7 +200,7 @@ class OutboundFulfillmentEventChainIntegrationTest {
                         row.get("headers").toString().getBytes(StandardCharsets.UTF_8));
         transport.emit(
                 OrderingEventSubscriptions.FULFILLMENT_COMPLETION,
-                channelMapping.transform(FulfillmentEventDestinations.FULFILLMENT_HANDOFFS),
+                channelMapping.transform(InventoryEventDestinations.OUTBOUND_MOVEMENT_EVENTS),
                 kafkaMessageMapper.map(record),
                 1);
         return eventId;

@@ -8,16 +8,16 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.flowzati.archone.contracts.cancel.v1.ShipmentCancelledIntegrationEvent;
-import com.flowzati.archone.contracts.fulfillment.v1.ShipmentHandedOverIntegrationEvent;
+import com.flowzati.archone.contracts.inventory.v1.OrderAllocationCommittedIntegrationEvent;
 import com.flowzati.archone.contracts.ordering.v1.OrderPlacedIntegrationEvent;
-import com.flowzati.archone.contracts.promising.v1.OrderAllocationCommittedIntegrationEvent;
+import com.flowzati.archone.contracts.outbound.v1.ShipmentCancelledIntegrationEvent;
+import com.flowzati.archone.contracts.outbound.v1.ShipmentHandedOverIntegrationEvent;
 import com.flowzati.archone.fulfillment.application.invocation.AssignedStockMoveLine;
 import com.flowzati.archone.fulfillment.application.invocation.RecordShipmentCancelledCommand;
 import com.flowzati.archone.fulfillment.application.invocation.RecordShipmentHandedOverCommand;
 import com.flowzati.archone.fulfillment.application.invocation.RecordStockOperationAssignedCommand;
 import com.flowzati.archone.fulfillment.application.invocation.StartOrderFulfillmentCommand;
-import com.flowzati.archone.fulfillment.application.usecase.HandleWmsCancellationOutcomeUsecase;
+import com.flowzati.archone.fulfillment.application.usecase.HandleOutboundCancellationOutcomeUsecase;
 import com.flowzati.archone.fulfillment.application.usecase.RecordOrderingCancellationOutcomeUsecase;
 import com.flowzati.archone.fulfillment.application.usecase.RecordShipmentCancelledUsecase;
 import com.flowzati.archone.fulfillment.application.usecase.RecordShipmentHandedOverUsecase;
@@ -48,7 +48,7 @@ class FulfillmentEventConsumersTest {
                         TemporalStockOperationAssignedEventConsumer.class,
                         TemporalShipmentHandedOverEventConsumer.class,
                         TemporalShipmentCancelledEventConsumer.class,
-                        EventDrivenWmsCancellationOutcomeEventConsumer.class,
+                        EventDrivenOutboundCancellationOutcomeEventConsumer.class,
                         EventDrivenOrderingCancellationOutcomeEventConsumer.class)
                 .withPropertyValues("archone.fulfillment.orchestration-mode=" + mode)
                 .withBean(IntegrationEventDispatcherFactory.class, () -> factory)
@@ -59,8 +59,8 @@ class FulfillmentEventConsumersTest {
                 .withBean(RecordShipmentHandedOverUsecase.class, () -> mock(RecordShipmentHandedOverUsecase.class))
                 .withBean(RecordShipmentCancelledUsecase.class, () -> mock(RecordShipmentCancelledUsecase.class))
                 .withBean(
-                        HandleWmsCancellationOutcomeUsecase.class,
-                        () -> mock(HandleWmsCancellationOutcomeUsecase.class))
+                        HandleOutboundCancellationOutcomeUsecase.class,
+                        () -> mock(HandleOutboundCancellationOutcomeUsecase.class))
                 .withBean(
                         RecordOrderingCancellationOutcomeUsecase.class,
                         () -> mock(RecordOrderingCancellationOutcomeUsecase.class));
@@ -70,7 +70,7 @@ class FulfillmentEventConsumersTest {
     void temporalModeOwnsTheWorkflowStartAndFactSignalSubscriptions() {
         runner("temporal").run(context -> {
             assertThat(context.getBeansOfType(IntegrationEventDispatcher.class)).hasSize(4);
-            assertThat(context).doesNotHaveBean(EventDrivenWmsCancellationOutcomeEventConsumer.class);
+            assertThat(context).doesNotHaveBean(EventDrivenOutboundCancellationOutcomeEventConsumer.class);
             verify(factory).make(eq("allocation-ordering-events"), any());
             verify(factory).make(eq("wms-fulfillment-handoff"), any());
             verify(factory).make(eq("inventory-shipment-handover"), any());

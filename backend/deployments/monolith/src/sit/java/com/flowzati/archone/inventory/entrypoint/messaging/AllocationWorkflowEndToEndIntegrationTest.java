@@ -4,11 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.flowzati.archone.ArchoneApplication;
 import com.flowzati.archone.contracts.inventory.v1.InventoryEventDestinations;
+import com.flowzati.archone.contracts.inventory.v1.OrderAllocationCommittedIntegrationEvent;
 import com.flowzati.archone.contracts.inventory.v1.StockOperationLifecycleIntegrationEvent;
 import com.flowzati.archone.contracts.ordering.v1.OrderCancelledIntegrationEvent;
 import com.flowzati.archone.contracts.ordering.v1.OrderPlacedIntegrationEvent;
-import com.flowzati.archone.contracts.promising.v1.AllocationEventDestinations;
-import com.flowzati.archone.contracts.promising.v1.OrderAllocationCommittedIntegrationEvent;
 import com.flowzati.archone.foundation.identity.IdGenerator;
 import com.flowzati.archone.inventory.allocation.entrypoint.messaging.AllocationEventSubscriptions;
 import com.flowzati.archone.inventory.balance.application.store.StockQuantStore;
@@ -141,7 +140,7 @@ class AllocationWorkflowEndToEndIntegrationTest {
                 OrderAllocationCommittedIntegrationEvent.EVENT_TYPE);
         assertThat(outbox)
                 .containsEntry("type", OrderAllocationCommittedIntegrationEvent.EVENT_TYPE)
-                .containsEntry("route", AllocationEventDestinations.ALLOCATION_EVENTS)
+                .containsEntry("route", InventoryEventDestinations.ALLOCATION_EVENTS)
                 .containsEntry("aggregateid", orderId.toString());
     }
 

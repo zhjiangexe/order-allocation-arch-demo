@@ -19,7 +19,7 @@ aggregate 或 persistence model。
 | Order Line | Ordering | Order 中一個 SKU 與數量的需求明細 | StockMove |
 | Allocation／配貨 | Inventory | 將完整需求承諾到具體可用庫存的決策與提交 | Picking |
 | Proposal | Inventory Allocation | 可丟棄、尚未提交的規劃結果 | committed reservation |
-| Stock Operation | Inventory Movement | 同一 source unit、路線與 assignment policy 下的一組 moves | WMS warehouse task |
+| Stock Operation | Inventory Movement | 同一 source unit、路線與 assignment policy 下的一組 moves | Outbound warehouse task |
 | Stock Move | Inventory Movement | 某 SKU 從 source location 到 destination location 的搬運意圖 | 實際批次明細 |
 | Stock Move Line | Inventory Movement | Move 對特定 Quant／批次的承諾與執行明細 | Order Line |
 | Stock Quant | Inventory Balance | owner、location、SKU、入庫日與效期下的物化庫存餘額 | movement history、SKU 總池 |
@@ -28,11 +28,11 @@ aggregate 或 persistence model。
 | Stock Record／庫存異動紀錄 | Inventory Balance | 現有數量每次改變時的操作人、時間、改前與改後；只能新增 | Stock Move（貨從哪裡到哪裡） |
 | Reserved | Inventory | 已被 Move Line 承諾、不可再次配置的數量 | 已揀貨 |
 | Available／ATP | Inventory | `onHand - reserved`，再套用效期等 allocation 條件後的可承諾量 | 另一個持久化餘額 |
-| Shipment | WMS | 將已承諾需求帶入倉內出庫執行的工作單元 | 運送中的 parcel |
-| Wave | WMS | 依容量與優先序分組／釋放候選倉內工作 | 釋放 inventory reservation |
-| Picking Work | WMS | 一組可執行的揀貨工作與 Pick Tasks | Allocation |
-| Handover | WMS | 貨物已由倉庫交付承運商的 terminal fact | Delivered |
-| Fulfilled | Ordering | Ordering 已記錄 Order 履約責任完成 | WMS Handover 狀態 |
+| Shipment | Outbound | 將已承諾需求帶入倉內出庫執行的工作單元 | 運送中的 parcel |
+| Wave | Outbound | 依容量與優先序分組／釋放候選倉內工作 | 釋放 inventory reservation |
+| Picking Work | Outbound | 一組可執行的揀貨工作與 Pick Tasks | Allocation |
+| Handover | Outbound | 貨物已由倉庫交付承運商的 terminal fact | Delivered |
+| Fulfilled | Ordering | Ordering 已記錄 Order 履約責任完成 | Outbound Handover 狀態 |
 | Cancellation Request | Fulfillment | 具 immutable identity、時間與原因的跨 context 協調請求 | 已取消 |
 | Cancellation Process | Fulfillment／Events | 持久化的跨 context 取消協調狀態 | Order／Shipment 狀態 |
 | Workflow Phase | Fulfillment／Temporal | durable workflow 的跨 context checkpoint | domain aggregate status |
@@ -59,10 +59,10 @@ aggregate 或 persistence model。
 | Putaway Closure／提前結束 | Inbound | 某一車的剩餘良品無法上架時，填寫原因後不再上架；不等於結案 |
 | Operational Product Profile | Logistics Data | SKU 的版本化倉儲作業屬性與硬限制，不取代 Owner ERP 的商業主檔 |
 | Operational Service Profile | Service Policy | Owner 的服務等級、SLA、核准、分批與混放等版本化作業設定 |
-| Order Submission | Outbound Fulfillment Operations | 尚待驗證／核准的履約申請；不形成正式 Order 或庫存承諾 |
-| Submission Revision | Outbound Fulfillment Operations | 同一 submission 的不可變內容版本；新版本使舊核准失效 |
-| Fulfillment Case | Outbound Fulfillment Operations | 一張正式 Order 的端到端營運案件，擁有 milestones、SLA、exceptions 與結案判定 |
-| Required Milestone | Outbound Fulfillment Operations | policy 要求 Case 結案前必須觀察到的 owner-context fact |
+| Order Submission | Order Fulfillment Operations | 尚待驗證／核准的履約申請；不形成正式 Order 或庫存承諾 |
+| Submission Revision | Order Fulfillment Operations | 同一 submission 的不可變內容版本；新版本使舊核准失效 |
+| Fulfillment Case | Order Fulfillment Operations | 一張正式 Order 的端到端營運案件，擁有 milestones、SLA、exceptions 與結案判定 |
+| Required Milestone | Order Fulfillment Operations | policy 要求 Case 結案前必須觀察到的 owner-context fact |
 | Exception Case | Fulfillment／future Work Management | 跨 context、需人工決策、威脅 SLA 或重試後仍阻塞的業務案件 |
 | Return Case | Returns | handover 後逆向流程的獨立案件；連結原 Order／Shipment，但不重開 FulfillmentCase |
 | Billable Activity | 3PL Billing | 由已發生作業事實衍生、可依 RateCard 計價的不可變活動 |

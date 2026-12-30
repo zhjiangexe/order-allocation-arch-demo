@@ -1,8 +1,8 @@
 package com.flowzati.archone.inventory.allocation.infrastructure.messaging;
 
+import com.flowzati.archone.contracts.inventory.v1.InventoryEventDestinations;
+import com.flowzati.archone.contracts.inventory.v1.OrderAllocationCommittedIntegrationEvent;
 import com.flowzati.archone.contracts.ordering.v1.OrderingAggregateTypes;
-import com.flowzati.archone.contracts.promising.v1.AllocationEventDestinations;
-import com.flowzati.archone.contracts.promising.v1.OrderAllocationCommittedIntegrationEvent;
 import com.flowzati.archone.foundation.identity.IdGenerator;
 import com.flowzati.archone.inventory.allocation.application.event.StockOperationAssigned;
 import com.flowzati.archone.inventory.allocation.application.port.StockOperationAssignedPublisher;
@@ -36,7 +36,7 @@ public class StockOperationAssignedIntegrationEventAdapter implements StockOpera
             integrationEventPublisher.publish(new IntegrationEventPublication(
                     integrationEvent,
                     new AggregateReference(OrderingAggregateTypes.ORDER, orderId.toString()),
-                    new PublicationTarget(AllocationEventDestinations.ALLOCATION_EVENTS, orderId.toString()),
+                    new PublicationTarget(InventoryEventDestinations.ALLOCATION_EVENTS, orderId.toString()),
                     event.assignedAt()));
         }
     }

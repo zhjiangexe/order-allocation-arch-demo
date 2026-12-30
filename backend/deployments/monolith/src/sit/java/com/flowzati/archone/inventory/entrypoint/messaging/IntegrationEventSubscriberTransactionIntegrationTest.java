@@ -108,10 +108,10 @@ class IntegrationEventSubscriberTransactionIntegrationTest {
                 .isEmpty();
         assertThat(applicationContext.getBeansOfType(IntegrationEventDispatcher.class))
                 .containsKeys(
-                        "cancellationWmsResultDispatcher",
+                        "cancellationOutboundResultDispatcher",
                         "cancellationOrderingResultDispatcher",
                         "orderingCancellationRequestIntegrationEventDispatcher",
-                        "wmsOrderCancellationRequestDispatcher");
+                        "outboundOrderCancellationRequestDispatcher");
     }
 
     @Test

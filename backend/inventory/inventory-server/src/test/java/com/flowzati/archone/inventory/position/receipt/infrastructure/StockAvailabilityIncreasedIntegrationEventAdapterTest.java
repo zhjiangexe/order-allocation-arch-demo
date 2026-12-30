@@ -8,7 +8,7 @@ import static org.mockito.Mockito.verify;
 import com.flowzati.archone.contracts.inventory.v1.InventoryAggregateTypes;
 import com.flowzati.archone.contracts.inventory.v1.InventoryEventDestinations;
 import com.flowzati.archone.contracts.inventory.v1.StockAvailabilityIncreasedIntegrationEvent;
-import com.flowzati.archone.contracts.stock.v1.StockContentionKey;
+import com.flowzati.archone.contracts.inventory.v1.StockContentionKey;
 import com.flowzati.archone.inventory.balance.application.event.StockAvailabilityIncreased;
 import com.flowzati.archone.inventory.balance.infrastructure.messaging.StockAvailabilityIncreasedIntegrationEventAdapter;
 import com.flowzati.archone.messaging.events.AggregateReference;
