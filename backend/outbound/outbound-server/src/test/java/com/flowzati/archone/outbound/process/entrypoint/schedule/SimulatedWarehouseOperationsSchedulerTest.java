@@ -6,6 +6,7 @@ import static org.mockito.Mockito.verify;
 
 import com.flowzati.archone.outbound.process.application.usecase.ProcessCancellingShipmentsInteractor;
 import com.flowzati.archone.outbound.process.application.usecase.ProcessDueShipmentsInteractor;
+import com.flowzati.archone.outbound.process.application.usecase.ProcessOpenPickingWorksInteractor;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 
@@ -16,6 +17,7 @@ class SimulatedWarehouseOperationsSchedulerTest {
         ApplicationContextRunner runner = new ApplicationContextRunner()
                 .withUserConfiguration(SimulatedWarehouseOperationsScheduler.class)
                 .withBean(ProcessDueShipmentsInteractor.class, () -> mock(ProcessDueShipmentsInteractor.class))
+                .withBean(ProcessOpenPickingWorksInteractor.class, () -> mock(ProcessOpenPickingWorksInteractor.class))
                 .withBean(
                         ProcessCancellingShipmentsInteractor.class,
                         () -> mock(ProcessCancellingShipmentsInteractor.class));
@@ -30,9 +32,12 @@ class SimulatedWarehouseOperationsSchedulerTest {
         ProcessDueShipmentsInteractor usecase = mock(ProcessDueShipmentsInteractor.class);
         ProcessCancellingShipmentsInteractor cancellationUsecase = mock(ProcessCancellingShipmentsInteractor.class);
 
-        new SimulatedWarehouseOperationsScheduler(usecase, cancellationUsecase).processDueShipments();
+        ProcessOpenPickingWorksInteractor pickingUsecase = mock(ProcessOpenPickingWorksInteractor.class);
+        new SimulatedWarehouseOperationsScheduler(usecase, pickingUsecase, cancellationUsecase)
+                .simulateWarehouseOperations();
 
         verify(cancellationUsecase).execute();
+        verify(pickingUsecase).execute();
         verify(usecase).execute();
     }
 }

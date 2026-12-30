@@ -10,8 +10,10 @@ public enum StockOperationState {
 
     /** 作業已確認，但至少一個搬運仍在等待庫存。 */
     CONFIRMED,
+    /** 整張單要的數量都已保留，別張單拿不到；還沒決定從哪個儲位拿。只有出貨會經過這個狀態。 */
+    RESERVED,
 
-    /** 所有需要的庫存都已鎖定，可以把 movement snapshot 交給 Outbound。 */
+    /** 已決定從哪些儲位拿哪幾批，可以產生揀貨工作。 */
     ASSIGNED,
 
     /** 作業底下的搬運均已實際完成。 */

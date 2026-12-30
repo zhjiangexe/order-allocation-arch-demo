@@ -53,11 +53,7 @@ public record ShipmentView(
                 shipment.cancellationStateValue().map(Enum::name).orElse(null),
                 shipment.lines().stream()
                         .map(line -> new ShipmentLineView(
-                                line.orderLineId(),
-                                line.moveId(),
-                                line.skuCode(),
-                                line.sourceLocationId(),
-                                line.quantity()))
+                                line.orderLineId(), line.moveId(), line.skuCode(), line.quantity()))
                         .toList(),
                 pickTasks.stream()
                         .map(task -> new PickTaskView(

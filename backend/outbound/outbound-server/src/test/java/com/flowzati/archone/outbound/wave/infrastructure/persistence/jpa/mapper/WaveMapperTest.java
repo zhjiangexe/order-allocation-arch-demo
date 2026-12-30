@@ -26,7 +26,7 @@ class WaveMapperTest {
                         new WaveAssignment(id(3), 2, 5, 80, PLANNED_AT.plusSeconds(1_800)),
                         new WaveAssignment(id(4), 1, 2, 60, PLANNED_AT.plusSeconds(2_400))),
                 PLANNED_AT);
-        wave.release(2, 3, PLANNED_AT.plusSeconds(1));
+        wave.release(PLANNED_AT.plusSeconds(1));
         wave.complete(PLANNED_AT.plusSeconds(2));
 
         Wave restored = WaveMapper.toDomain(WaveMapper.toEntity(wave));

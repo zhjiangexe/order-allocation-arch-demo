@@ -7,20 +7,26 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.when;
 
 import com.flowzati.archone.foundation.time.BusinessClock;
-import com.flowzati.archone.inventory.allocation.application.invocation.AssignNextPendingStockOperationCommand;
-import com.flowzati.archone.inventory.allocation.application.service.StockAllocationCommitService;
-import com.flowzati.archone.inventory.allocation.application.service.StockOperationAssignmentCoordinator;
-import com.flowzati.archone.inventory.allocation.application.state.AssignmentQueueKey;
+import com.flowzati.archone.inventory.allocation.application.invocation.AssignStockLocationsCommand;
+import com.flowzati.archone.inventory.allocation.application.invocation.ReserveNextStockOperationCommand;
+import com.flowzati.archone.inventory.allocation.application.service.StockAssignmentService;
+import com.flowzati.archone.inventory.allocation.application.service.StockReservationCoordinator;
+import com.flowzati.archone.inventory.allocation.application.service.StockReservationService;
+import com.flowzati.archone.inventory.allocation.application.state.ReservationQueueKey;
 import com.flowzati.archone.inventory.allocation.application.store.OwnerAllocationPolicyStore;
-import com.flowzati.archone.inventory.allocation.application.usecase.AssignNextStockOperationUsecase;
+import com.flowzati.archone.inventory.allocation.application.usecase.AssignStockLocationsUsecase;
+import com.flowzati.archone.inventory.allocation.application.usecase.ReserveNextStockOperationUsecase;
 import com.flowzati.archone.inventory.allocation.domain.enums.AllocationSequencePolicy;
 import com.flowzati.archone.inventory.allocation.domain.service.ShipCompleteFefoStockAllocationPlanner;
 import com.flowzati.archone.inventory.allocation.infrastructure.messaging.StockOperationAssignedIntegrationEventAdapter;
+import com.flowzati.archone.inventory.allocation.infrastructure.messaging.StockReservationLostIntegrationEventAdapter;
+import com.flowzati.archone.inventory.allocation.infrastructure.messaging.StockReservedIntegrationEventAdapter;
 import com.flowzati.archone.inventory.allocation.infrastructure.persistence.jdbc.store.OwnerAllocationPolicyStoreAdapter;
 import com.flowzati.archone.inventory.allocation.infrastructure.persistence.jdbc.store.StockAllocationSupplyStoreAdapter;
-import com.flowzati.archone.inventory.allocation.infrastructure.persistence.jdbc.store.StockOperationAssignmentCandidateStoreAdapter;
+import com.flowzati.archone.inventory.allocation.infrastructure.persistence.jdbc.store.StockReservationCandidateStoreAdapter;
 import com.flowzati.archone.inventory.balance.infrastructure.persistence.jpa.repository.JpaStockQuantRepository;
 import com.flowzati.archone.inventory.balance.infrastructure.persistence.jpa.store.StockQuantStoreAdapter;
+import com.flowzati.archone.inventory.movement.infrastructure.persistence.jdbc.store.CommittableStockStoreAdapter;
 import com.flowzati.archone.inventory.movement.infrastructure.persistence.jpa.repository.JpaStockMoveLineRepository;
 import com.flowzati.archone.inventory.movement.infrastructure.persistence.jpa.repository.JpaStockMoveRepository;
 import com.flowzati.archone.inventory.movement.infrastructure.persistence.jpa.repository.JpaStockOperationRepository;
@@ -39,6 +45,7 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.UUID;
+import org.assertj.core.api.ThrowableAssert;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -71,12 +78,17 @@ import org.springframework.transaction.support.TransactionTemplate;
     StockQuantStoreAdapter.class,
     StockAllocationSupplyStoreAdapter.class,
     StockOperationTypeStoreAdapter.class,
-    StockOperationAssignmentCandidateStoreAdapter.class,
+    StockReservationCandidateStoreAdapter.class,
     OwnerAllocationPolicyStoreAdapter.class,
-    StockAllocationCommitService.class,
-    AssignNextStockOperationUsecase.class,
-    StockOperationAssignmentCoordinator.class,
+    StockAssignmentService.class,
+    CommittableStockStoreAdapter.class,
     ShipCompleteFefoStockAllocationPlanner.class,
+    StockReservationService.class,
+    StockReservedIntegrationEventAdapter.class,
+    StockReservationLostIntegrationEventAdapter.class,
+    AssignStockLocationsUsecase.class,
+    ReserveNextStockOperationUsecase.class,
+    StockReservationCoordinator.class,
     StockOperationAssignedIntegrationEventAdapter.class,
     StockOperationAssignmentRollbackIntegrationTest.RepositoryConfiguration.class
 })
@@ -92,7 +104,10 @@ class StockOperationAssignmentRollbackIntegrationTest {
     private static final LocalDate TODAY = LocalDate.parse("2026-08-27");
 
     @Autowired
-    private AssignNextStockOperationUsecase assignNextStockOperationUsecase;
+    private ReserveNextStockOperationUsecase reserveNextStockOperationUsecase;
+
+    @Autowired
+    private AssignStockLocationsUsecase assignStockLocationsUsecase;
 
     @MockitoBean
     private BusinessClock businessClock;
@@ -170,12 +185,33 @@ class StockOperationAssignmentRollbackIntegrationTest {
     }
 
     @ParameterizedTest(name = "[{index}] {0}")
-    @EnumSource(AssignmentFailure.class)
-    @DisplayName("every persistence and publication failure restores the original confirmed group")
-    void rollsBackEveryAssignmentWrite(AssignmentFailure failure) {
-        AssignmentSnapshot before = snapshot();
+    @EnumSource(
+            value = WriteFailure.class,
+            names = {"MOVE_STATE", "STOCK_OPERATION_STATE", "PUBLICATION"})
+    @DisplayName("保留時任何一筆寫入或發布失敗，都回到原本的等待狀態")
+    void rollsBackEveryReservationWrite(WriteFailure failure) {
+        assertRollsBack(
+                failure,
+                () -> reserveNextStockOperationUsecase.execute(new ReserveNextStockOperationCommand(
+                        new ReservationQueueKey(OrderFixtures.OWNER_ID, OrderFixtures.FACILITY_ID, "SKU-A"))));
+    }
 
-        if (failure == AssignmentFailure.PUBLICATION) {
+    @ParameterizedTest(name = "[{index}] {0}")
+    @EnumSource(WriteFailure.class)
+    @DisplayName("指定儲位時任何一筆寫入或發布失敗，都回到原本的已保留狀態")
+    void rollsBackEveryAssignmentWrite(WriteFailure failure) {
+        assertThat(reserveNextStockOperationUsecase.execute(new ReserveNextStockOperationCommand(
+                        new ReservationQueueKey(OrderFixtures.OWNER_ID, OrderFixtures.FACILITY_ID, "SKU-A"))))
+                .isTrue();
+
+        assertRollsBack(
+                failure,
+                () -> assignStockLocationsUsecase.execute(new AssignStockLocationsCommand(STOCK_OPERATION_ID)));
+    }
+
+    private void assertRollsBack(WriteFailure failure, ThrowableAssert.ThrowingCallable action) {
+        WriteSnapshot before = snapshot();
+        if (failure == WriteFailure.PUBLICATION) {
             doThrow(new IllegalStateException(failure.constraintName()))
                     .when(eventPublisher)
                     .publish(any(IntegrationEventPublication.class));
@@ -183,17 +219,15 @@ class StockOperationAssignmentRollbackIntegrationTest {
             failure.install(jdbcTemplate);
         }
 
-        Throwable thrown =
-                catchThrowable(() -> assignNextStockOperationUsecase.execute(new AssignNextPendingStockOperationCommand(
-                        new AssignmentQueueKey(OrderFixtures.OWNER_ID, OrderFixtures.FACILITY_ID, "SKU-A"))));
+        Throwable thrown = catchThrowable(action);
 
         assertThat(thrown).isNotNull();
         assertThat(rootCause(thrown).getMessage()).contains(failure.constraintName());
         assertThat(snapshot()).isEqualTo(before);
     }
 
-    private AssignmentSnapshot snapshot() {
-        return new AssignmentSnapshot(
+    private WriteSnapshot snapshot() {
+        return new WriteSnapshot(
                 jdbcTemplate.queryForObject(
                         "SELECT state FROM stock_operations WHERE id = ?", String.class, STOCK_OPERATION_ID),
                 jdbcTemplate.queryForObject("SELECT state FROM stock_moves WHERE id = ?", String.class, MOVE_ID),
@@ -215,7 +249,7 @@ class StockOperationAssignmentRollbackIntegrationTest {
     }
 
     private void removeFailureConstraints() {
-        for (AssignmentFailure failure : AssignmentFailure.values()) {
+        for (WriteFailure failure : WriteFailure.values()) {
             failure.remove(jdbcTemplate);
         }
     }
@@ -228,22 +262,21 @@ class StockOperationAssignmentRollbackIntegrationTest {
         return current;
     }
 
-    private record AssignmentSnapshot(
+    private record WriteSnapshot(
             String pickingState, String moveState, int reservedQuantity, int moveLineCount, int outboxCount) {}
 
-    private enum AssignmentFailure {
+    private enum WriteFailure {
         COUNTER("stock_quants", "reserved_quantity = 0", "ck_test_reject_assignment_counter"),
         MOVE_LINE("stock_move_lines", "false", "ck_test_reject_assignment_move_line"),
-        MOVE_STATE("stock_moves", "state = 'CONFIRMED'", "ck_test_reject_assignment_move_state"),
-        STOCK_OPERATION_STATE(
-                "stock_operations", "state = 'CONFIRMED'", "ck_test_reject_assignment_stock_operation_state"),
+        MOVE_STATE("stock_moves", "false", "ck_test_reject_assignment_move_state"),
+        STOCK_OPERATION_STATE("stock_operations", "false", "ck_test_reject_assignment_stock_operation_state"),
         PUBLICATION(null, null, "test_reject_assignment_publication");
 
         private final String table;
         private final String predicate;
         private final String constraintName;
 
-        AssignmentFailure(String table, String predicate, String constraintName) {
+        WriteFailure(String table, String predicate, String constraintName) {
             this.table = table;
             this.predicate = predicate;
             this.constraintName = constraintName;

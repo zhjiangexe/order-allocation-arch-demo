@@ -6,19 +6,28 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.flowzati.archone.ArchoneApplication;
 import com.flowzati.archone.contracts.inventory.v1.InventoryEventDestinations;
 import com.flowzati.archone.contracts.inventory.v1.OrderAllocationCommittedIntegrationEvent;
+import com.flowzati.archone.contracts.inventory.v1.OrderStockReservationLostIntegrationEvent;
+import com.flowzati.archone.contracts.inventory.v1.OrderStockReservedIntegrationEvent;
 import com.flowzati.archone.contracts.outbound.v1.OutboundEventDestinations;
 import com.flowzati.archone.contracts.outbound.v1.ShipmentCancelledIntegrationEvent;
 import com.flowzati.archone.contracts.outbound.v1.ShipmentHandedOverIntegrationEvent;
+import com.flowzati.archone.contracts.outbound.v1.ShipmentReleasedIntegrationEvent;
 import com.flowzati.archone.messaging.api.Message;
 import com.flowzati.archone.messaging.api.MessageBuilder;
 import com.flowzati.archone.messaging.events.EventMessageHeaders;
+import com.flowzati.archone.messaging.events.IntegrationEvent;
 import com.flowzati.archone.messaging.events.IntegrationEventSerializer;
 import com.flowzati.archone.messaging.testsupport.ControllableMessageConsumerImplementation;
 import com.flowzati.archone.outbound.picking.application.store.PickingWorkStore;
 import com.flowzati.archone.outbound.picking.domain.enums.PickTaskStatus;
-import com.flowzati.archone.outbound.process.application.invocation.SimulateWarehouseOperationsCommand;
+import com.flowzati.archone.outbound.process.application.invocation.CreatePickingWorkCommand;
+import com.flowzati.archone.outbound.process.application.invocation.SimulatePickingToHandoverCommand;
+import com.flowzati.archone.outbound.process.application.invocation.SimulateWaveReleaseCommand;
+import com.flowzati.archone.outbound.process.application.usecase.CreatePickingWorkUsecase;
 import com.flowzati.archone.outbound.process.application.usecase.ProcessDueShipmentsInteractor;
-import com.flowzati.archone.outbound.process.application.usecase.SimulateWarehouseOperationsUsecase;
+import com.flowzati.archone.outbound.process.application.usecase.ProcessOpenPickingWorksInteractor;
+import com.flowzati.archone.outbound.process.application.usecase.SimulatePickingToHandoverUsecase;
+import com.flowzati.archone.outbound.process.application.usecase.SimulateWaveReleaseUsecase;
 import com.flowzati.archone.outbound.shipment.application.invocation.CancelShipmentCommand;
 import com.flowzati.archone.outbound.shipment.application.store.ShipmentStore;
 import com.flowzati.archone.outbound.shipment.application.usecase.CancelShipmentUsecase;
@@ -69,6 +78,9 @@ class OutboundFulfillmentHandoffTransactionIntegrationTest {
     private ProcessDueShipmentsInteractor processDueShipmentsInteractor;
 
     @Autowired
+    private CreatePickingWorkUsecase createPickingWork;
+
+    @Autowired
     private CancelShipmentUsecase cancelShipmentUsecase;
 
     @Autowired
@@ -78,7 +90,13 @@ class OutboundFulfillmentHandoffTransactionIntegrationTest {
     private PlatformTransactionManager transactionManager;
 
     @Autowired
-    private SimulateWarehouseOperationsUsecase simulateWarehouseOperations;
+    private ProcessOpenPickingWorksInteractor processOpenPickingWorksInteractor;
+
+    @Autowired
+    private SimulateWaveReleaseUsecase simulateWaveRelease;
+
+    @Autowired
+    private SimulatePickingToHandoverUsecase simulatePickingToHandover;
 
     @AfterEach
     void clearDatabase() {
@@ -116,37 +134,75 @@ class OutboundFulfillmentHandoffTransactionIntegrationTest {
     }
 
     @Test
-    void createsOneLinePerPickLocationAndAcceptsTheSameHandoffAgain() {
+    void createsOnePickTaskPerLocationAndAcceptsTheSameAssignmentAgain() {
         UUID stockOperationId = UUID.randomUUID();
-        UUID orderId = UUID.randomUUID();
         UUID firstLocation = UUID.randomUUID();
         UUID secondLocation = UUID.randomUUID();
-        var event = event(
-                UUID.randomUUID(),
-                stockOperationId,
-                orderId,
-                List.of(
-                        new OrderAllocationCommittedIntegrationEvent.BatchPick(UUID.randomUUID(), firstLocation, 2),
-                        new OrderAllocationCommittedIntegrationEvent.BatchPick(UUID.randomUUID(), secondLocation, 4),
-                        new OrderAllocationCommittedIntegrationEvent.BatchPick(UUID.randomUUID(), firstLocation, 1)));
-        UUID moveId = event.getMoves().getFirst().moveId();
+        var reserved = event(UUID.randomUUID(), stockOperationId, UUID.randomUUID(), 7);
+        emit(reserved);
+        UUID shipmentId = shipmentIdOf(stockOperationId);
+        release(shipmentId);
+        assertThat(count("outbound_picking_works")).isZero();
 
-        emit(event);
-        emit(copyWithEventId(event, UUID.randomUUID()));
+        var picks = List.of(
+                new OrderAllocationCommittedIntegrationEvent.BatchPick(UUID.randomUUID(), firstLocation, 2),
+                new OrderAllocationCommittedIntegrationEvent.BatchPick(UUID.randomUUID(), secondLocation, 4),
+                new OrderAllocationCommittedIntegrationEvent.BatchPick(UUID.randomUUID(), firstLocation, 1));
+        emit(assigned(reserved, picks));
+        emit(assigned(reserved, picks));
 
-        assertThat(count("outbound_shipments")).isOne();
-        assertThat(shipmentStore.findByStockOperationId(stockOperationId)).hasValueSatisfying(shipment -> {
-            assertThat(shipment.lines())
-                    .extracting(line -> line.moveId(), line -> line.sourceLocationId(), line -> line.quantity())
-                    .containsExactlyInAnyOrder(
-                            org.assertj.core.groups.Tuple.tuple(moveId, firstLocation, 3),
-                            org.assertj.core.groups.Tuple.tuple(moveId, secondLocation, 4));
+        assertThat(count("outbound_picking_works")).isOne();
+        UUID moveId = reserved.getMoves().getFirst().moveId();
+        assertThat(jdbcTemplate.queryForList("SELECT requested_quantity FROM outbound_pick_tasks", Integer.class))
+                .containsExactlyInAnyOrder(3, 4);
+        assertThat(shipmentStore.findById(shipmentId)).hasValueSatisfying(shipment -> {
+            assertThat(shipment.lines()).singleElement().satisfies(line -> {
+                assertThat(line.moveId()).isEqualTo(moveId);
+                assertThat(line.quantity()).isEqualTo(7);
+            });
             // 交運時庫存只認搬運編號，同一筆搬運不能重複出現。
             assertThat(com.flowzati.archone.outbound.dispatch.application.event.ShipmentHandedOver.from(
-                                    shipment, event.getAssignedAt())
+                                    shipment, reserved.getReservedAt())
                             .movementIds())
                     .containsExactly(moveId);
         });
+    }
+
+    @Test
+    void waitsForStockAndIsReleasedAgainAfterStockIsReservedAgain() {
+        UUID stockOperationId = UUID.randomUUID();
+        var reserved = event(UUID.randomUUID(), stockOperationId, UUID.randomUUID());
+        emit(reserved);
+        UUID shipmentId = shipmentIdOf(stockOperationId);
+        release(shipmentId);
+        UUID firstWave = shipmentStore.findById(shipmentId).orElseThrow().waveId();
+
+        var lost = new OrderStockReservationLostIntegrationEvent(
+                UUID.randomUUID(), stockOperationId, reserved.getOrderId(), PostgreSQLTestConfiguration.NOW);
+        emit(lost);
+        emit(lost);
+        assertThat(shipmentStore.findById(shipmentId))
+                .hasValueSatisfying(
+                        shipment -> assertThat(shipment.status()).isEqualTo(ShipmentStatus.WAITING_FOR_STOCK));
+        processDueShipmentsInteractor.execute();
+        assertThat(shipmentStore.findById(shipmentId))
+                .hasValueSatisfying(
+                        shipment -> assertThat(shipment.status()).isEqualTo(ShipmentStatus.WAITING_FOR_STOCK));
+
+        emit(copyWithEventId(reserved, UUID.randomUUID()));
+        release(shipmentId);
+
+        assertThat(count("outbound_shipments")).isOne();
+        assertThat(shipmentStore.findById(shipmentId)).hasValueSatisfying(shipment -> {
+            assertThat(shipment.status()).isEqualTo(ShipmentStatus.RELEASED);
+            assertThat(shipment.waveId()).isNotEqualTo(firstWave);
+        });
+        assertThat(jdbcTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM event_outbox WHERE aggregateid = ? AND type = ?",
+                        Integer.class,
+                        shipmentId.toString(),
+                        ShipmentReleasedIntegrationEvent.EVENT_TYPE))
+                .isEqualTo(2);
     }
 
     @Test
@@ -170,13 +226,18 @@ class OutboundFulfillmentHandoffTransactionIntegrationTest {
     void recoversADueShipmentFromPersistenceAndCompletesTheSimulatedWarehouseFlowOnce() {
         UUID stockOperationId = UUID.randomUUID();
         UUID orderId = UUID.randomUUID();
-        emit(event(UUID.randomUUID(), stockOperationId, orderId));
-        UUID shipmentId = shipmentStore
-                .findByStockOperationId(stockOperationId)
-                .orElseThrow()
-                .id();
+        var reserved = event(UUID.randomUUID(), stockOperationId, orderId);
+        emit(reserved);
+        UUID shipmentId = shipmentIdOf(stockOperationId);
         processDueShipmentsInteractor.execute();
         processDueShipmentsInteractor.execute();
+        processOpenPickingWorksInteractor.execute();
+        assertThat(shipmentStore.findById(shipmentId))
+                .hasValueSatisfying(shipment -> assertThat(shipment.status()).isEqualTo(ShipmentStatus.RELEASED));
+
+        emit(assigned(reserved));
+        processOpenPickingWorksInteractor.execute();
+        processOpenPickingWorksInteractor.execute();
 
         assertThat(shipmentStore.findById(shipmentId)).hasValueSatisfying(shipment -> {
             assertThat(shipment.status()).isEqualTo(ShipmentStatus.HANDED_OVER_TO_CARRIER);
@@ -185,11 +246,10 @@ class OutboundFulfillmentHandoffTransactionIntegrationTest {
                             .isNotEmpty()
                             .allMatch(task -> task.status() == PickTaskStatus.PICKED));
         });
-        assertThat(jdbcTemplate.queryForObject(
-                        "SELECT COUNT(*) FROM event_outbox WHERE aggregateid = ?",
-                        Integer.class,
-                        shipmentId.toString()))
-                .isOne();
+        assertThat(jdbcTemplate.queryForList(
+                        "SELECT type FROM event_outbox WHERE aggregateid = ?", String.class, shipmentId.toString()))
+                .containsExactlyInAnyOrder(
+                        ShipmentReleasedIntegrationEvent.EVENT_TYPE, ShipmentHandedOverIntegrationEvent.EVENT_TYPE);
     }
 
     @Test
@@ -269,9 +329,14 @@ class OutboundFulfillmentHandoffTransactionIntegrationTest {
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void concurrentCancellationAndHandoverCommitOnlyOneOutcome(boolean cancellationWins) throws Exception {
-        UUID shipmentId = createShipment();
+        UUID stockOperationId = UUID.randomUUID();
+        var reserved = event(UUID.randomUUID(), stockOperationId, UUID.randomUUID());
+        emit(reserved);
+        UUID shipmentId = shipmentIdOf(stockOperationId);
+        release(shipmentId);
+        emit(assigned(reserved));
         var cancellation = cancellationCommand(shipmentId);
-        var handover = new SimulateWarehouseOperationsCommand(shipmentId, PostgreSQLTestConfiguration.NOW);
+        var handover = new SimulatePickingToHandoverCommand(shipmentId, PostgreSQLTestConfiguration.NOW);
         var staleRead = new CountDownLatch(1);
         var winnerCommitted = new CountDownLatch(1);
 
@@ -279,6 +344,7 @@ class OutboundFulfillmentHandoffTransactionIntegrationTest {
             var loser = executor.submit(() -> new TransactionTemplate(transactionManager).executeWithoutResult(tx -> {
                 // Hold the original managed entity while the competing transaction commits a newer version.
                 assertThat(shipmentStore.findById(shipmentId)).isPresent();
+                assertThat(pickingWorkStore.findByShipmentId(shipmentId)).isPresent();
                 staleRead.countDown();
                 try {
                     assertThat(winnerCommitted.await(10, TimeUnit.SECONDS)).isTrue();
@@ -287,7 +353,7 @@ class OutboundFulfillmentHandoffTransactionIntegrationTest {
                     throw new IllegalStateException(exception);
                 }
                 if (cancellationWins) {
-                    simulateWarehouseOperations.handle(handover);
+                    simulatePickingToHandover.handle(handover);
                 } else {
                     cancelShipmentUsecase.handle(cancellation);
                 }
@@ -297,7 +363,7 @@ class OutboundFulfillmentHandoffTransactionIntegrationTest {
                 if (cancellationWins) {
                     assertThat(cancelShipmentUsecase.handle(cancellation)).isEqualTo(CancelShipmentStatus.ACCEPTED);
                 } else {
-                    assertThat(simulateWarehouseOperations.handle(handover)).isTrue();
+                    assertThat(simulatePickingToHandover.handle(handover)).isTrue();
                 }
             } finally {
                 winnerCommitted.countDown();
@@ -320,11 +386,106 @@ class OutboundFulfillmentHandoffTransactionIntegrationTest {
         assertThat(cancelShipmentUsecase.handle(cancellation))
                 .isEqualTo(cancellationWins ? CancelShipmentStatus.ALREADY_ACCEPTED : CancelShipmentStatus.REJECTED);
         assertThat(jdbcTemplate.queryForList(
-                        "SELECT type FROM event_outbox WHERE aggregateid = ?", String.class, shipmentId.toString()))
+                        "SELECT type FROM event_outbox WHERE aggregateid = ? AND type <> ?",
+                        String.class,
+                        shipmentId.toString(),
+                        ShipmentReleasedIntegrationEvent.EVENT_TYPE))
                 .containsExactly(
                         cancellationWins
                                 ? ShipmentCancelledIntegrationEvent.EVENT_TYPE
                                 : ShipmentHandedOverIntegrationEvent.EVENT_TYPE);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void cancellationNeverMixesWithAConcurrentRelease(boolean cancellationWins) throws Exception {
+        UUID shipmentId = createShipment();
+        var cancellation = cancellationCommand(shipmentId);
+
+        loseWithStaleShipment(
+                shipmentId,
+                cancellationWins ? () -> release(shipmentId) : () -> cancelShipmentUsecase.handle(cancellation),
+                cancellationWins ? () -> cancelShipmentUsecase.handle(cancellation) : () -> release(shipmentId));
+
+        assertThat(cancelShipmentUsecase.handle(cancellation))
+                .isEqualTo(cancellationWins ? CancelShipmentStatus.ALREADY_ACCEPTED : CancelShipmentStatus.ACCEPTED);
+        assertThat(shipmentStore.findById(shipmentId))
+                .hasValueSatisfying(shipment -> assertThat(shipment.status()).isEqualTo(ShipmentStatus.CANCELLED));
+        assertThat(cancellationEventCount(shipmentId)).isOne();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void cancellationNeverLeavesPickingWorkOpen(boolean cancellationWins) throws Exception {
+        UUID stockOperationId = UUID.randomUUID();
+        var reserved = event(UUID.randomUUID(), stockOperationId, UUID.randomUUID());
+        emit(reserved);
+        UUID shipmentId = shipmentIdOf(stockOperationId);
+        release(shipmentId);
+        var cancellation = cancellationCommand(shipmentId);
+        var picking = new CreatePickingWorkCommand(
+                stockOperationId,
+                List.of(new CreatePickingWorkCommand.Pick(
+                        reserved.getMoves().getFirst().orderLineId(),
+                        reserved.getMoves().getFirst().moveId(),
+                        "SKU-1",
+                        UUID.randomUUID(),
+                        3)));
+
+        loseWithStaleShipment(
+                shipmentId,
+                cancellationWins
+                        ? () -> createPickingWork.execute(picking)
+                        : () -> cancelShipmentUsecase.handle(cancellation),
+                cancellationWins
+                        ? () -> cancelShipmentUsecase.handle(cancellation)
+                        : () -> createPickingWork.execute(picking));
+
+        cancelShipmentUsecase.handle(cancellation);
+        createPickingWork.execute(picking);
+        assertThat(shipmentStore.findById(shipmentId))
+                .hasValueSatisfying(shipment -> assertThat(shipment.status()).isEqualTo(ShipmentStatus.CANCELLED));
+        assertThat(pickingWorkStore.findShipmentIdsWithOpenWork(10)).isEmpty();
+    }
+
+    /** 輸的一方先讀到舊的出貨單，等贏的一方提交後才動手；必須失敗並整筆撤回。 */
+    private void loseWithStaleShipment(UUID shipmentId, Runnable loserAction, Runnable winnerAction) throws Exception {
+        var staleRead = new CountDownLatch(1);
+        var winnerCommitted = new CountDownLatch(1);
+        try (var executor = Executors.newSingleThreadExecutor()) {
+            var loser = executor.submit(() -> new TransactionTemplate(transactionManager).executeWithoutResult(tx -> {
+                assertThat(shipmentStore.findById(shipmentId)).isPresent();
+                staleRead.countDown();
+                try {
+                    assertThat(winnerCommitted.await(10, TimeUnit.SECONDS)).isTrue();
+                } catch (InterruptedException exception) {
+                    Thread.currentThread().interrupt();
+                    throw new IllegalStateException(exception);
+                }
+                loserAction.run();
+            }));
+            try {
+                assertThat(staleRead.await(10, TimeUnit.SECONDS)).isTrue();
+                winnerAction.run();
+            } finally {
+                winnerCommitted.countDown();
+            }
+            assertThatThrownBy(() -> loser.get(10, TimeUnit.SECONDS))
+                    .hasCauseInstanceOf(OptimisticLockingFailureException.class);
+        }
+    }
+
+    private void release(UUID shipmentId) {
+        assertThat(simulateWaveRelease.handle(
+                        new SimulateWaveReleaseCommand(shipmentId, PostgreSQLTestConfiguration.NOW)))
+                .isTrue();
+    }
+
+    private UUID shipmentIdOf(UUID stockOperationId) {
+        return shipmentStore
+                .findByStockOperationId(stockOperationId)
+                .orElseThrow()
+                .id();
     }
 
     private UUID createShipment() {
@@ -349,81 +510,97 @@ class OutboundFulfillmentHandoffTransactionIntegrationTest {
                 ShipmentCancelledIntegrationEvent.EVENT_TYPE);
     }
 
+    private void emit(OrderStockReservedIntegrationEvent event) {
+        emit(event, event.getOrderId());
+    }
+
     private void emit(OrderAllocationCommittedIntegrationEvent event) {
+        emit(event, event.getOrderId());
+    }
+
+    private void emit(OrderStockReservationLostIntegrationEvent event) {
+        emit(event, event.getOrderId());
+    }
+
+    private void emit(IntegrationEvent event, UUID orderId) {
         transport.emit(
                 OutboundEventSubscriptions.FULFILLMENT_HANDOFF,
                 InventoryEventDestinations.ALLOCATION_EVENTS,
-                message(event),
+                message(event, orderId),
                 1);
     }
 
-    private Message message(OrderAllocationCommittedIntegrationEvent event) {
+    private Message message(IntegrationEvent event, UUID orderId) {
         return MessageBuilder.withPayload(serializer.serialize(event))
                 .withId(event.getEventId())
                 .withType(event.eventType())
-                .withPartitionId(event.getOrderId().toString())
-                .withMessageDate(event.getAssignedAt())
+                .withPartitionId(orderId.toString())
+                .withMessageDate(PostgreSQLTestConfiguration.NOW)
                 .withHeader(EventMessageHeaders.EVENT_TYPE, event.eventType())
                 .withHeader(EventMessageHeaders.EVENT_AGGREGATE_TYPE, "Order")
-                .withHeader(
-                        EventMessageHeaders.EVENT_AGGREGATE_ID,
-                        event.getOrderId().toString())
+                .withHeader(EventMessageHeaders.EVENT_AGGREGATE_ID, orderId.toString())
                 .withHeader(EventMessageHeaders.EVENT_CONTRACT_VERSION, "1")
                 .build();
     }
 
-    private OrderAllocationCommittedIntegrationEvent event(UUID eventId, UUID stockOperationId, UUID orderId) {
-        UUID sourceLocationId = UUID.randomUUID();
-        return event(
-                eventId,
-                stockOperationId,
-                orderId,
-                List.of(new OrderAllocationCommittedIntegrationEvent.BatchPick(
-                        UUID.randomUUID(), sourceLocationId, 3)));
+    private OrderStockReservedIntegrationEvent event(UUID eventId, UUID stockOperationId, UUID orderId) {
+        return event(eventId, stockOperationId, orderId, 3);
     }
 
-    private OrderAllocationCommittedIntegrationEvent event(
-            UUID eventId,
-            UUID stockOperationId,
-            UUID orderId,
-            List<OrderAllocationCommittedIntegrationEvent.BatchPick> batchPicks) {
-        return new OrderAllocationCommittedIntegrationEvent(
+    private OrderStockReservedIntegrationEvent event(UUID eventId, UUID stockOperationId, UUID orderId, int quantity) {
+        return new OrderStockReservedIntegrationEvent(
                 eventId,
                 stockOperationId,
                 orderId,
                 UUID.randomUUID(),
                 UUID.randomUUID(),
-                UUID.randomUUID(),
-                UUID.randomUUID(),
-                UUID.randomUUID(),
-                List.of(new OrderAllocationCommittedIntegrationEvent.AssignedMove(
-                        UUID.randomUUID(),
-                        UUID.randomUUID(),
-                        "SKU-1",
-                        batchPicks.stream()
-                                .mapToInt(OrderAllocationCommittedIntegrationEvent.BatchPick::quantity)
-                                .sum(),
-                        batchPicks)),
+                List.of(new OrderStockReservedIntegrationEvent.ReservedMove(
+                        UUID.randomUUID(), UUID.randomUUID(), "SKU-1", quantity)),
                 Instant.parse("2026-08-12T08:00:00Z"),
                 80,
                 Instant.parse("2026-08-11T01:00:00Z"));
     }
 
-    private OrderAllocationCommittedIntegrationEvent copyWithEventId(
-            OrderAllocationCommittedIntegrationEvent event, UUID eventId) {
+    private OrderAllocationCommittedIntegrationEvent assigned(OrderStockReservedIntegrationEvent reserved) {
+        return assigned(
+                reserved,
+                List.of(new OrderAllocationCommittedIntegrationEvent.BatchPick(
+                        UUID.randomUUID(),
+                        UUID.randomUUID(),
+                        reserved.getMoves().getFirst().quantity())));
+    }
+
+    private OrderAllocationCommittedIntegrationEvent assigned(
+            OrderStockReservedIntegrationEvent reserved,
+            List<OrderAllocationCommittedIntegrationEvent.BatchPick> picks) {
+        var move = reserved.getMoves().getFirst();
         return new OrderAllocationCommittedIntegrationEvent(
+                UUID.randomUUID(),
+                reserved.getStockOperationId(),
+                reserved.getOrderId(),
+                reserved.getOwnerId(),
+                reserved.getFacilityId(),
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                List.of(new OrderAllocationCommittedIntegrationEvent.AssignedMove(
+                        move.orderLineId(), move.moveId(), move.skuCode(), move.quantity(), picks)),
+                reserved.getDispatchBy(),
+                reserved.getReleasePriority(),
+                PostgreSQLTestConfiguration.NOW);
+    }
+
+    private OrderStockReservedIntegrationEvent copyWithEventId(OrderStockReservedIntegrationEvent event, UUID eventId) {
+        return new OrderStockReservedIntegrationEvent(
                 eventId,
                 event.getStockOperationId(),
                 event.getOrderId(),
                 event.getOwnerId(),
                 event.getFacilityId(),
-                event.getStockOperationTypeId(),
-                event.getSourceLocationId(),
-                event.getDestinationLocationId(),
                 event.getMoves(),
                 event.getDispatchBy(),
                 event.getReleasePriority(),
-                event.getAssignedAt());
+                event.getReservedAt());
     }
 
     private int inboxCount(UUID eventId) {

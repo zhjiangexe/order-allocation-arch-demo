@@ -13,6 +13,12 @@ public interface ShipmentStore {
 
     Optional<Shipment> findByStockOperationId(UUID stockOperationId);
 
+    /**
+     * 讀出並更新版本號，即使呼叫端沒有修改出貨單。依出貨單狀態建立其他資料時使用：同時發生的取消會有一方失敗重試，
+     * 不會在已取消的出貨單上留下工作。
+     */
+    Optional<Shipment> claimByStockOperationId(UUID stockOperationId);
+
     /** Outbound 自己持有 order-to-shipment correlation，取消流程不反查 order-promising。 */
     List<Shipment> findByOrderId(UUID orderId);
 

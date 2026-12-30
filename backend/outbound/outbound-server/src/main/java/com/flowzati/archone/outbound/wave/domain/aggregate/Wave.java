@@ -27,8 +27,6 @@ public class Wave {
     private final List<WaveAssignment> assignments;
     private final Instant plannedAt;
     private WaveStatus status;
-    private int pickingWorkCount;
-    private int pickTaskCount;
 
     private Wave(
             UUID id,
@@ -81,33 +79,20 @@ public class Wave {
             WavePlanningPolicy policy,
             List<WaveAssignment> assignments,
             Instant plannedAt,
-            WaveStatus status,
-            int pickingWorkCount,
-            int pickTaskCount) {
+            WaveStatus status) {
         Wave wave = new Wave(id, facilityId, templateCode, policy, assignments, plannedAt);
-        if (status == null || pickingWorkCount < 0 || pickTaskCount < 0) {
+        if (status == null) {
             throw new IllegalArgumentException("Persisted Wave state is invalid");
         }
         wave.status = status;
-        wave.pickingWorkCount = pickingWorkCount;
-        wave.pickTaskCount = pickTaskCount;
         return wave;
     }
 
-    public void release(int pickingWorkCount, int pickTaskCount, Instant releasedAt) {
+    public void release(Instant releasedAt) {
         requireTime(releasedAt, "Wave release time is required");
         if (status == WaveStatus.RELEASED || status == WaveStatus.COMPLETED) {
             return;
         }
-        if (pickingWorkCount < 0
-                || pickingWorkCount > assignments.size()
-                || pickTaskCount < pickingWorkCount
-                || (pickingWorkCount == 0 && pickTaskCount != 0)) {
-            throw new IllegalArgumentException(
-                    "Wave release counts must fit assignments and create at least one task per work");
-        }
-        this.pickingWorkCount = pickingWorkCount;
-        this.pickTaskCount = pickTaskCount;
         this.status = WaveStatus.RELEASED;
     }
 
@@ -188,13 +173,5 @@ public class Wave {
 
     public WaveStatus status() {
         return status;
-    }
-
-    public int pickingWorkCount() {
-        return pickingWorkCount;
-    }
-
-    public int pickTaskCount() {
-        return pickTaskCount;
     }
 }

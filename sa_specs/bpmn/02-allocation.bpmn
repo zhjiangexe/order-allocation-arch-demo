@@ -36,7 +36,7 @@
     </bpmn:exclusiveGateway>
     <bpmn:sequenceFlow id="Flow_RetryMergeToAllocate" sourceRef="Gateway_RetryMerge" targetRef="Rule_Allocate" />
     <bpmn:businessRuleTask id="Rule_Allocate" name="依佇列策略&#10;評估整單配貨" implementation="urn:archone:java-application">
-      <bpmn:documentation>業務配貨規則。owner、facility、SKU 隔離；同 SKU 加總、SHIP_COMPLETE、FEFO、需求排序。</bpmn:documentation>
+      <bpmn:documentation>業務配貨規則。owner、facility、SKU 隔離；同 SKU 加總、SHIP_COMPLETE、需求排序。</bpmn:documentation>
       <bpmn:incoming>Flow_RetryMergeToAllocate</bpmn:incoming>
       <bpmn:outgoing>Flow_AllocateToEnough</bpmn:outgoing>
     </bpmn:businessRuleTask>
@@ -50,14 +50,14 @@
       <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">allocationPossible</bpmn:conditionExpression>
     </bpmn:sequenceFlow>
     <bpmn:sequenceFlow id="Flow_EnoughToWait" name="尚不可配置" sourceRef="Gateway_Enough" targetRef="Task_Wait" />
-    <bpmn:serviceTask id="Task_Commit" name="原子提交&#10;全部預留" implementation="urn:archone:java-application">
-      <bpmn:documentation>成功一次預留全部明細；併發衝突 rollback/retry，不留部分承諾。</bpmn:documentation>
+    <bpmn:serviceTask id="Task_Commit" name="整單保留&#10;全部數量" implementation="urn:archone:java-application">
+      <bpmn:documentation>成功一次保留全部數量，還不決定儲位；併發衝突 rollback/retry，不留部分承諾。</bpmn:documentation>
       <bpmn:incoming>Flow_EnoughToCommit</bpmn:incoming>
       <bpmn:outgoing>Flow_CommitToAssigned</bpmn:outgoing>
     </bpmn:serviceTask>
     <bpmn:sequenceFlow id="Flow_CommitToAssigned" sourceRef="Task_Commit" targetRef="Event_Assigned" />
-    <bpmn:endEvent id="Event_Assigned" name="整單配置&#10;已提交">
-      <bpmn:documentation>ASSIGNED；發布 allocation fact，Ordering 另更新 ALLOCATED。</bpmn:documentation>
+    <bpmn:endEvent id="Event_Assigned" name="整單數量&#10;已保留">
+      <bpmn:documentation>RESERVED；發布已保留事實，Ordering 另更新 ALLOCATED。儲位在出貨單放行後指定。</bpmn:documentation>
       <bpmn:incoming>Flow_CommitToAssigned</bpmn:incoming>
     </bpmn:endEvent>
     <bpmn:receiveTask id="Task_Wait" name="等待重評觸發&#10;或需求取消">

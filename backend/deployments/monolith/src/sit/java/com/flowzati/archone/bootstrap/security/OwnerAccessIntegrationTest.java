@@ -123,6 +123,7 @@ class OwnerAccessIntegrationTest {
                 "/orders?ownerId=%s",
                 "/stock-operations?ownerId=%s",
                 "/stock-quants?locationId=" + OrderFixtures.LOCATION_ID + "&ownerId=%s",
+                "/committable-stock?facilityId=" + OrderFixtures.FACILITY_ID + "&ownerId=%s",
                 "/owners/%s/products",
                 "/owners/%s/facilities",
                 "/owners/%s/products/P-TEST/skus")) {

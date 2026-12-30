@@ -1,5 +1,5 @@
 import type { Catalog, CatalogSku } from './catalog';
-import type { StockBatchView, StockQuantView } from './types';
+import type { CommittableStockView, StockBatchView, StockQuantView } from './types';
 
 /**
  * 庫存頁的一列：一個規格在這個倉的全部庫存。
@@ -13,9 +13,12 @@ export interface StockLine {
   sku: CatalogSku | undefined;
   /** **含過期的批。** 倉庫裡真的有這麼多，那是物理事實。 */
   onHandQuantity: number;
-  reservedQuantity: number;
-  /** **不含過期的批。** 配貨的取批查詢是 `效期 >= 今天`，過期的批永遠配不到。 */
-  availableToPromise: number;
+  /** 已答應給訂單、還沒決定從哪個儲位拿；只看得到整座倉庫的合計，分不到批。 */
+  reservedWithoutLocation: number;
+  /** 已決定從哪些批拿的數量。 */
+  assignedQuantity: number;
+  /** 還能答應新訂單的數量，由後端算；**不含過期的批**，負數表示保留的貨已經不夠。 */
+  committableQuantity: number;
   /** 過期批的在手加總。它就是上面三個對不起來的差額。 */
   expiredQuantity: number;
   /** 依配貨會取用的順序（效期、入庫日）。這個倉沒有這個規格時是空陣列。 */
@@ -31,7 +34,7 @@ export interface StockLine {
  *
  * **列表是主檔與庫存的聯集，不是只有其中一邊：**
  *
- * - 主檔有、這個倉沒有 → 四個數字都是 0、批是空的。那些零就是「這個倉缺什麼」，而收貨鍵
+ * - 主檔有、這個倉沒有 → 五個數字都是 0、批是空的。那些零就是「這個倉缺什麼」，而收貨鍵
  *   因此到得了每一個規格。只列有貨的會讓這個倉從未放過的貨品再也進不去。
  * - 這個倉有、主檔沒有 → 仍然列出來，只是沒有品名。漏掉它等於畫面上少報了倉庫裡真實存在的
  *   貨；`Catalog.skuCodesOf` 的註解已經記著這種貨確實存在（壓測的 `HOT-SKU`）。
@@ -44,20 +47,22 @@ export function facilityStockLines(
   catalog: Catalog,
   ownerId: string,
   stock: StockQuantView,
+  committable: readonly CommittableStockView[],
 ): StockLine[] {
+  const committableBySku = new Map(committable.map((entry) => [entry.sku, entry]));
   const batchesBySku = new Map(stock.skus.map((entry) => [entry.sku, entry.batches]));
   const lines: StockLine[] = [];
 
   for (const product of catalog.productsOf(ownerId)) {
     for (const sku of catalog.skusOf(ownerId, product.productCode)) {
-      lines.push(lineOf(sku.skuCode, sku, batchesBySku.get(sku.skuCode) ?? []));
+      lines.push(lineOf(sku.skuCode, sku, batchesBySku.get(sku.skuCode) ?? [], committableBySku.get(sku.skuCode)));
       batchesBySku.delete(sku.skuCode);
     }
   }
 
   // 剩下的是有庫存但主檔查不到的。依代碼排序，好讓重查前後位置一樣。
   for (const skuCode of [...batchesBySku.keys()].sort()) {
-    lines.push(lineOf(skuCode, undefined, batchesBySku.get(skuCode) ?? []));
+    lines.push(lineOf(skuCode, undefined, batchesBySku.get(skuCode) ?? [], committableBySku.get(skuCode)));
   }
 
   return lines;
@@ -67,18 +72,15 @@ function lineOf(
   skuCode: string,
   sku: CatalogSku | undefined,
   batches: readonly StockBatchView[],
+  committable: CommittableStockView | undefined,
 ): StockLine {
   return {
     skuCode,
     sku,
     onHandQuantity: sum(batches, (batch) => batch.onHandQuantity),
-    reservedQuantity: sum(batches, (batch) => batch.reservedQuantity),
-    // 過期的批不計入可承諾——配貨永遠不會取用它們，把它們算進去的話畫面會承諾一個配貨
-    // 兌現不了的量，而「有貨卻配不到」那一刻會看起來像配貨壞了。
-    availableToPromise: sum(
-      batches.filter((batch) => !batch.expired),
-      (batch) => batch.availableToPromise,
-    ),
+    reservedWithoutLocation: committable?.reservedWithoutLocation ?? 0,
+    assignedQuantity: sum(batches, (batch) => batch.reservedQuantity),
+    committableQuantity: committable?.committableQuantity ?? 0,
     expiredQuantity: sum(
       batches.filter((batch) => batch.expired),
       (batch) => batch.onHandQuantity,

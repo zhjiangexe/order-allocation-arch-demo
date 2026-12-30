@@ -2,13 +2,11 @@ package com.flowzati.archone.inventory.allocation.domain.valueobject;
 
 import java.util.UUID;
 
-/** Immutable planning demand copied from one confirmed {@code StockMove}. */
-public record StockMoveDemand(
-        UUID moveId, Long moveVersion, String sourceLineId, int lineSequence, String skuCode, int quantity) {
+/** Immutable planning demand copied from one waiting or reserved {@code StockMove}. */
+public record StockMoveDemand(UUID moveId, String sourceLineId, int lineSequence, String skuCode, int quantity) {
 
     public StockMoveDemand {
         if (moveId == null
-                || moveVersion == null
                 || sourceLineId == null
                 || sourceLineId.isBlank()
                 || lineSequence <= 0

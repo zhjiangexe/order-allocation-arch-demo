@@ -22,7 +22,7 @@ import styles from './FulfillmentDrawer.module.css';
 
 const orderStatuses = [
   { value: 'PENDING', label: '待分配', description: '已收單，尚未完成庫存分配' },
-  { value: 'ALLOCATED', label: '已分配', description: '庫存已分配，等待倉內作業與出貨完成' },
+  { value: 'ALLOCATED', label: '已分配', description: '貨已保留，等待倉內作業與出貨完成' },
   { value: 'FULFILLED', label: '履約完成', description: '已交接承運商、完成出庫並記錄履約完成' },
   { value: 'CANCELLED', label: '已取消', description: '訂單已取消，非正常履約完成' },
 ];
@@ -165,8 +165,8 @@ export function FulfillmentDetails({ data, catalog }: { data: OrderFulfillmentVi
         <p>入列時間：{time(operation?.enqueuedAt ?? null)} · 來源儲位：{location?.name ?? operation?.fromLocationId ?? '—'}</p>
         {stock.moves.length === 0 ? <p>尚無庫存移動明細。</p> : stock.moves.map(move => <article className={styles.card} key={move.moveId}>
           <h4>第 {move.lineSequence ?? '—'} 行 · {move.skuCode} × {move.quantity}</h4>
-          <p>{operationStateLabel(move.state)} · 分配時間：{time(move.assignedAt)}</p>
-          {move.batches.length === 0 ? <p>尚未分配批次。</p> : <div className={styles.scroll}><table>
+          <p>{operationStateLabel(move.state)} · 指定儲位時間：{time(move.assignedAt)}</p>
+          {move.batches.length === 0 ? <p>尚未指定儲位。</p> : <div className={styles.scroll}><table>
             <thead><tr><th>批次識別碼</th><th>入庫日</th><th>效期</th><th>數量</th></tr></thead>
             <tbody>{move.batches.map(batch => <tr key={`${batch.stockQuantId}:${batch.locationId}`}>
               <td>{batch.stockQuantId}</td><td>{batch.inDate}</td><td>{batch.expiryDate ?? '沒有效期'}</td><td>{batch.quantity}</td>

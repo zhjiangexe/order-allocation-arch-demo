@@ -4,23 +4,29 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
-import com.flowzati.archone.inventory.allocation.application.result.StockOperationAssignmentResult;
-import com.flowzati.archone.inventory.allocation.application.service.StockAllocationCommitService;
+import com.flowzati.archone.foundation.time.BusinessClock;
+import com.flowzati.archone.inventory.allocation.application.enums.StockAssignmentOutcome;
+import com.flowzati.archone.inventory.allocation.application.result.StockLocationAssignment;
+import com.flowzati.archone.inventory.allocation.application.service.StockAssignmentService;
+import com.flowzati.archone.inventory.allocation.application.service.StockReservationService;
 import com.flowzati.archone.inventory.allocation.application.store.OwnerAllocationPolicyStore;
-import com.flowzati.archone.inventory.allocation.application.store.StockAllocationSupplyStore;
 import com.flowzati.archone.inventory.allocation.domain.enums.AllocationSequencePolicy;
 import com.flowzati.archone.inventory.allocation.domain.service.ShipCompleteFefoStockAllocationPlanner;
-import com.flowzati.archone.inventory.allocation.domain.valueobject.StockAllocationProposal;
 import com.flowzati.archone.inventory.allocation.infrastructure.messaging.StockOperationAssignedIntegrationEventAdapter;
+import com.flowzati.archone.inventory.allocation.infrastructure.messaging.StockReservationLostIntegrationEventAdapter;
+import com.flowzati.archone.inventory.allocation.infrastructure.messaging.StockReservedIntegrationEventAdapter;
 import com.flowzati.archone.inventory.allocation.infrastructure.persistence.jdbc.store.OwnerAllocationPolicyStoreAdapter;
 import com.flowzati.archone.inventory.allocation.infrastructure.persistence.jdbc.store.StockAllocationSupplyStoreAdapter;
-import com.flowzati.archone.inventory.allocation.infrastructure.persistence.jdbc.store.StockOperationAssignmentCandidateStoreAdapter;
+import com.flowzati.archone.inventory.allocation.infrastructure.persistence.jdbc.store.StockReservationCandidateStoreAdapter;
 import com.flowzati.archone.inventory.allocation.planning.testsupport.StockOperationDemandFactory;
 import com.flowzati.archone.inventory.balance.infrastructure.persistence.jpa.repository.JpaStockQuantRepository;
 import com.flowzati.archone.inventory.balance.infrastructure.persistence.jpa.store.StockQuantStoreAdapter;
 import com.flowzati.archone.inventory.movement.application.store.StockMoveStore;
 import com.flowzati.archone.inventory.movement.application.store.StockOperationStore;
+import com.flowzati.archone.inventory.movement.domain.enums.StockOperationState;
+import com.flowzati.archone.inventory.movement.infrastructure.persistence.jdbc.store.CommittableStockStoreAdapter;
 import com.flowzati.archone.inventory.movement.infrastructure.persistence.jpa.repository.JpaStockMoveLineRepository;
 import com.flowzati.archone.inventory.movement.infrastructure.persistence.jpa.repository.JpaStockMoveRepository;
 import com.flowzati.archone.inventory.movement.infrastructure.persistence.jpa.repository.JpaStockOperationRepository;
@@ -40,7 +46,8 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
-import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -48,6 +55,7 @@ import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.RepeatedTest;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
@@ -76,9 +84,14 @@ import org.springframework.transaction.support.TransactionTemplate;
     StockQuantStoreAdapter.class,
     StockAllocationSupplyStoreAdapter.class,
     StockOperationTypeStoreAdapter.class,
-    StockOperationAssignmentCandidateStoreAdapter.class,
+    StockReservationCandidateStoreAdapter.class,
     OwnerAllocationPolicyStoreAdapter.class,
-    StockAllocationCommitService.class,
+    StockAssignmentService.class,
+    CommittableStockStoreAdapter.class,
+    ShipCompleteFefoStockAllocationPlanner.class,
+    StockReservationService.class,
+    StockReservedIntegrationEventAdapter.class,
+    StockReservationLostIntegrationEventAdapter.class,
     StockOperationAssignedIntegrationEventAdapter.class,
     StockOperationAssignmentConcurrencyIntegrationTest.RepositoryConfiguration.class
 })
@@ -97,16 +110,19 @@ class StockOperationAssignmentConcurrencyIntegrationTest {
     private static final LocalDate TODAY = LocalDate.parse("2026-08-27");
 
     @Autowired
-    private StockAllocationCommitService allocationCommitter;
+    private StockReservationService stockReservationService;
+
+    @Autowired
+    private StockAssignmentService stockAssignmentService;
+
+    @MockitoBean
+    private BusinessClock businessClock;
 
     @Autowired
     private StockOperationStore stockOperationStore;
 
     @Autowired
     private StockMoveStore stockMoveStore;
-
-    @Autowired
-    private StockAllocationSupplyStore stockAllocationSupplyStore;
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
@@ -122,6 +138,8 @@ class StockOperationAssignmentConcurrencyIntegrationTest {
 
     @BeforeEach
     void prepareDatabase() {
+        when(businessClock.today()).thenReturn(TODAY);
+        when(businessClock.instant()).thenReturn(ASSIGNED_AT);
         clearScenario();
         OrderFixtures.seedCatalog(jdbcTemplate, OrderFixtures.OWNER_ID, "SKU-HOT");
         ownerAllocationPolicyStore.save(OrderFixtures.OWNER_ID, AllocationSequencePolicy.FIFO);
@@ -133,133 +151,123 @@ class StockOperationAssignmentConcurrencyIntegrationTest {
     }
 
     @Test
-    @DisplayName("duplicate attempts on one operation make one transition and reconstruct the loser")
+    @DisplayName("同一張單同時收到兩次放行，只指定一次儲位，兩次都回同一份結果")
     void assignsOneOperationExactlyOnce() throws Exception {
         seedGroup(EARLIER_OPERATION, EARLIER_MOVE, uuid(51), EARLIER_TIME);
         seedQuant(3);
-        StockAllocationProposal proposal = proposalFor(EARLIER_OPERATION);
+        assertThat(reserve(EARLIER_OPERATION)).isTrue();
 
-        List<AttemptResult> attempts = runTogether(
-                () -> transactionTemplate.execute(commitTx -> allocationCommitter.commit(proposal, TODAY, ASSIGNED_AT)),
-                () -> transactionTemplate.execute(
-                        commitTx -> allocationCommitter.commit(proposal, TODAY, ASSIGNED_AT)));
+        List<StockLocationAssignment> results =
+                runTogether(() -> assign(EARLIER_OPERATION), () -> assign(EARLIER_OPERATION));
 
-        assertThat(attempts).allSatisfy(attempt -> {
-            assertThat(attempt.failure()).isNull();
-            assertThat(attempt.result()).isNotNull();
-            assertThat(attempt.result().stockOperationId()).isEqualTo(EARLIER_OPERATION);
-            assertThat(attempt.result().assignedAt()).isEqualTo(ASSIGNED_AT);
-        });
+        assertThat(results.getFirst()).isEqualTo(results.getLast());
+        assertThat(results.getFirst().outcome()).isEqualTo(StockAssignmentOutcome.ASSIGNED);
         assertAssignedExactlyOnce(EARLIER_OPERATION, 3);
-        verify(eventPublisher, times(1)).publish(org.mockito.ArgumentMatchers.any(IntegrationEventPublication.class));
     }
 
-    @Test
-    @DisplayName("two planned hot-SKU operations cannot reserve the same scarce stock twice")
-    void allowsOnlyOnePlannedOperationToReserveScarceStock() throws Exception {
-        seedGroup(EARLIER_OPERATION, EARLIER_MOVE, uuid(51), EARLIER_TIME);
-        seedGroup(LATER_OPERATION, LATER_MOVE, uuid(52), LATER_TIME);
-        seedQuant(3);
-        StockAllocationProposal earlierProposal = proposalFor(EARLIER_OPERATION);
-        StockAllocationProposal laterProposal = proposalFor(LATER_OPERATION);
+    @RepeatedTest(20)
+    @DisplayName("兩張單同時搶最後 10 箱，只有一張保留成功，另一張完整留在等待")
+    void reservesTheLastStockForOnlyOneOperation() throws Exception {
+        seedGroup(EARLIER_OPERATION, EARLIER_MOVE, uuid(51), EARLIER_TIME, 10);
+        seedGroup(LATER_OPERATION, LATER_MOVE, uuid(52), LATER_TIME, 10);
+        seedQuant(10);
 
-        List<AttemptResult> attempts = runTogether(
-                () -> transactionTemplate.execute(
-                        commitTx -> allocationCommitter.commit(earlierProposal, TODAY, ASSIGNED_AT)),
-                () -> transactionTemplate.execute(
-                        commitTx -> allocationCommitter.commit(laterProposal, TODAY, ASSIGNED_AT)));
+        List<Boolean> reserved = runTogether(() -> reserve(EARLIER_OPERATION), () -> reserve(LATER_OPERATION));
 
-        var successful =
-                attempts.stream().filter(attempt -> attempt.failure() == null).toList();
-        assertThat(successful).hasSize(1);
-        var winner = successful.getFirst().result().stockOperationId();
-        var loser = winner.equals(EARLIER_OPERATION) ? LATER_OPERATION : EARLIER_OPERATION;
-        assertAssignedExactlyOnce(winner, 3);
-        assertThat(jdbcTemplate.queryForObject("SELECT state FROM stock_operations WHERE id = ?", String.class, loser))
-                .isEqualTo("CONFIRMED");
-        assertThat(jdbcTemplate.queryForObject(
-                        "SELECT state FROM stock_moves WHERE stock_operation_id = ?", String.class, loser))
-                .isEqualTo("CONFIRMED");
-        assertThat(jdbcTemplate.queryForObject(
-                        "SELECT count(*) FROM stock_move_lines line JOIN stock_moves move ON move.id = line.move_id WHERE move.stock_operation_id = ?",
-                        Integer.class,
-                        loser))
+        assertThat(reserved).containsExactlyInAnyOrder(true, false);
+        UUID winner = reserved.getFirst() ? EARLIER_OPERATION : LATER_OPERATION;
+        UUID loser = reserved.getFirst() ? LATER_OPERATION : EARLIER_OPERATION;
+        assertStates(winner, "RESERVED");
+        assertStates(loser, "CONFIRMED");
+        assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM stock_move_lines", Integer.class))
                 .isZero();
         verify(eventPublisher, times(1)).publish(org.mockito.ArgumentMatchers.any(IntegrationEventPublication.class));
     }
 
+    @RepeatedTest(20)
+    @DisplayName("一張單正在指定儲位時，另一張單不能把同一批貨再答應一次")
+    void doesNotPromiseStockThatIsBeingAssigned() throws Exception {
+        seedGroup(EARLIER_OPERATION, EARLIER_MOVE, uuid(51), EARLIER_TIME);
+        seedGroup(LATER_OPERATION, LATER_MOVE, uuid(52), LATER_TIME);
+        seedQuant(3);
+        assertThat(reserve(EARLIER_OPERATION)).isTrue();
+
+        List<Object> results = runTogether(() -> assign(EARLIER_OPERATION).outcome(), () -> reserve(LATER_OPERATION));
+
+        assertThat(results).containsExactly(StockAssignmentOutcome.ASSIGNED, false);
+        assertAssignedExactlyOnce(EARLIER_OPERATION, 3);
+        assertStates(LATER_OPERATION, "CONFIRMED");
+    }
+
     @Test
-    @DisplayName("locking an operation loaded before another transaction commits detects a stale managed entity")
+    @DisplayName("交易開始時讀到的單已被別人指定，必須失敗而不是用舊資料寫回")
     void rejectsAnOperationLoadedBeforeConcurrentAssignment() throws Exception {
         seedGroup(EARLIER_OPERATION, EARLIER_MOVE, uuid(51), EARLIER_TIME);
         seedQuant(3);
-        var proposal = proposalFor(EARLIER_OPERATION);
+        assertThat(reserve(EARLIER_OPERATION)).isTrue();
         var executor = Executors.newSingleThreadExecutor();
         try {
             Throwable failure = catchThrowable(() -> transactionTemplate.executeWithoutResult(ignored -> {
-                var before = stockOperationStore.findById(EARLIER_OPERATION).orElseThrow();
-                assertThat(before.state())
-                        .isEqualTo(com.flowzati.archone.inventory.movement.domain.enums.StockOperationState.CONFIRMED);
+                assertThat(stockOperationStore
+                                .findById(EARLIER_OPERATION)
+                                .orElseThrow()
+                                .state())
+                        .isEqualTo(StockOperationState.RESERVED);
                 try {
                     // This future returns only after the other thread's transaction has committed.
-                    executor.submit(() -> transactionTemplate.execute(
-                                    commitTx -> allocationCommitter.commit(proposal, TODAY, ASSIGNED_AT)))
-                            .get(10, TimeUnit.SECONDS);
+                    executor.submit(() -> assign(EARLIER_OPERATION)).get(10, TimeUnit.SECONDS);
                 } catch (Exception exception) {
                     throw new AssertionError("Concurrent assignment did not commit", exception);
                 }
-                transactionTemplate.execute(
-                        commitTx -> allocationCommitter.commit(proposal, TODAY, ASSIGNED_AT.plusSeconds(1)));
+                assign(EARLIER_OPERATION);
             }));
             assertThat(failure).isInstanceOf(org.springframework.dao.OptimisticLockingFailureException.class);
-            // Once A has rolled back, a fresh transaction can reconstruct B's committed assignment.
-            var replay = transactionTemplate.execute(
-                    commitTx -> allocationCommitter.commit(proposal, TODAY, ASSIGNED_AT.plusSeconds(2)));
-            assertThat(replay.stockOperationId()).isEqualTo(EARLIER_OPERATION);
-            assertThat(replay.assignedAt()).isEqualTo(ASSIGNED_AT);
+            assertThat(assign(EARLIER_OPERATION).outcome()).isEqualTo(StockAssignmentOutcome.ASSIGNED);
             assertAssignedExactlyOnce(EARLIER_OPERATION, 3);
-            verify(eventPublisher, times(1))
-                    .publish(org.mockito.ArgumentMatchers.any(IntegrationEventPublication.class));
         } finally {
             executor.shutdownNow();
         }
     }
 
     @Test
-    void commitsPlannedOperationDespiteNewUrgentDemandAndSettingChange() throws Exception {
+    @DisplayName("已保留的貨不會被後來更急的單拿走，貨主改排序設定也一樣")
+    void keepsTheReservationDespiteNewUrgentDemandAndSettingChange() {
         ownerAllocationPolicyStore.save(OrderFixtures.OWNER_ID, AllocationSequencePolicy.DISPATCH_DATE_FIRST);
         seedGroup(EARLIER_OPERATION, EARLIER_MOVE, uuid(51), EARLIER_TIME);
         seedQuant(3);
-        var proposal = proposalFor(EARLIER_OPERATION);
+        assertThat(reserve(EARLIER_OPERATION)).isTrue();
         seedGroup(LATER_OPERATION, LATER_MOVE, uuid(52), LATER_TIME);
         jdbcTemplate.update(
                 "UPDATE stock_operations SET dispatch_by = ? WHERE id = ?",
                 Timestamp.from(EARLIER_TIME),
                 LATER_OPERATION);
-        var executor = Executors.newSingleThreadExecutor();
-        try {
-            executor.submit(() ->
-                            ownerAllocationPolicyStore.save(OrderFixtures.OWNER_ID, AllocationSequencePolicy.FIFO))
-                    .get(10, TimeUnit.SECONDS);
-            assertThat(ownerAllocationPolicyStore.find(OrderFixtures.OWNER_ID))
-                    .isEqualTo(AllocationSequencePolicy.FIFO);
-            transactionTemplate.execute(commitTx -> allocationCommitter.commit(proposal, TODAY, ASSIGNED_AT));
-            assertAssignedExactlyOnce(EARLIER_OPERATION, 3);
-        } finally {
-            executor.shutdownNow();
-        }
+        ownerAllocationPolicyStore.save(OrderFixtures.OWNER_ID, AllocationSequencePolicy.FIFO);
+
+        assertThat(reserve(LATER_OPERATION)).isFalse();
+        assertThat(assign(EARLIER_OPERATION).outcome()).isEqualTo(StockAssignmentOutcome.ASSIGNED);
+        assertAssignedExactlyOnce(EARLIER_OPERATION, 3);
     }
 
-    private StockAllocationProposal proposalFor(UUID stockOperationId) {
-        var operation = stockOperationStore.findById(stockOperationId).orElseThrow();
-        var moves = stockMoveStore.findOrderedByStockOperationId(stockOperationId);
-        var demand = StockOperationDemandFactory.from(OrderFixtures.FACILITY_ID, operation, moves);
-        var supply = stockAllocationSupplyStore.findBySku(
-                OrderFixtures.OWNER_ID, OrderFixtures.FACILITY_ID, demand.skuCodes(), TODAY);
-        return new ShipCompleteFefoStockAllocationPlanner().plan(demand, supply);
+    private boolean reserve(UUID stockOperationId) {
+        return Boolean.TRUE.equals(transactionTemplate.execute(ignored -> {
+            var operation = stockOperationStore.findById(stockOperationId).orElseThrow();
+            var moves = stockMoveStore.findOrderedByStockOperationId(stockOperationId);
+            return stockReservationService
+                    .reserve(StockOperationDemandFactory.from(OrderFixtures.FACILITY_ID, operation, moves))
+                    .isEmpty();
+        }));
+    }
+
+    private StockLocationAssignment assign(UUID stockOperationId) {
+        return transactionTemplate.execute(
+                ignored -> stockAssignmentService.assign(stockOperationId, TODAY, ASSIGNED_AT));
     }
 
     private void seedGroup(UUID stockOperationId, UUID moveId, UUID sourceLineId, Instant enqueuedAt) {
+        seedGroup(stockOperationId, moveId, sourceLineId, enqueuedAt, 3);
+    }
+
+    private void seedGroup(UUID stockOperationId, UUID moveId, UUID sourceLineId, Instant enqueuedAt, int quantity) {
         transactionTemplate.executeWithoutResult(ignored -> {
             jdbcTemplate.update(
                     """
@@ -282,7 +290,7 @@ class StockOperationAssignmentConcurrencyIntegrationTest {
             INSERT INTO stock_moves
                 (id, stock_operation_id, owner_id, sku_code, from_location_id, to_location_id,
                  source_line_id, line_sequence, demand_quantity, state, created_at, assigned_at, version)
-            VALUES (?, ?, ?, 'SKU-HOT', ?, ?, ?, 1, 3, 'CONFIRMED', ?, NULL, 0)
+            VALUES (?, ?, ?, 'SKU-HOT', ?, ?, ?, 1, ?, 'CONFIRMED', ?, NULL, 0)
             """,
                     moveId,
                     stockOperationId,
@@ -290,6 +298,7 @@ class StockOperationAssignmentConcurrencyIntegrationTest {
                     OrderFixtures.LOCATION_ID,
                     MovementFixtures.CUSTOMERS_LOCATION_ID,
                     sourceLineId.toString(),
+                    quantity,
                     Timestamp.from(enqueuedAt));
         });
     }
@@ -325,31 +334,31 @@ class StockOperationAssignmentConcurrencyIntegrationTest {
                 .isEqualTo(quantity);
     }
 
-    private List<AttemptResult> runTogether(AssignmentCall first, AssignmentCall second) throws Exception {
-        CountDownLatch ready = new CountDownLatch(2);
-        CountDownLatch start = new CountDownLatch(1);
-        ExecutorService executor = Executors.newFixedThreadPool(2);
-        try {
-            Future<AttemptResult> firstFuture = executor.submit(() -> invokeTogether(first, ready, start));
-            Future<AttemptResult> secondFuture = executor.submit(() -> invokeTogether(second, ready, start));
-            assertThat(ready.await(5, TimeUnit.SECONDS)).isTrue();
-            start.countDown();
-            return List.of(firstFuture.get(15, TimeUnit.SECONDS), secondFuture.get(15, TimeUnit.SECONDS));
-        } finally {
-            start.countDown();
-            executor.shutdownNow();
-        }
+    private void assertStates(UUID stockOperationId, String state) {
+        assertThat(jdbcTemplate.queryForObject(
+                        "SELECT state FROM stock_operations WHERE id = ?", String.class, stockOperationId))
+                .isEqualTo(state);
+        assertThat(jdbcTemplate.queryForObject(
+                        "SELECT state FROM stock_moves WHERE stock_operation_id = ?", String.class, stockOperationId))
+                .isEqualTo(state);
     }
 
-    private static AttemptResult invokeTogether(AssignmentCall call, CountDownLatch ready, CountDownLatch start)
-            throws InterruptedException {
-        ready.countDown();
-        if (!start.await(5, TimeUnit.SECONDS)) {
-            return new AttemptResult(null, new IllegalStateException("Concurrent assignment start timed out"));
+    private static <T> List<T> runTogether(Callable<? extends T> first, Callable<? extends T> second) throws Exception {
+        CyclicBarrier start = new CyclicBarrier(2);
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        try {
+            Future<T> firstResult = executor.submit(() -> {
+                start.await(5, TimeUnit.SECONDS);
+                return first.call();
+            });
+            Future<T> secondResult = executor.submit(() -> {
+                start.await(5, TimeUnit.SECONDS);
+                return second.call();
+            });
+            return List.of(firstResult.get(15, TimeUnit.SECONDS), secondResult.get(15, TimeUnit.SECONDS));
+        } finally {
+            executor.shutdownNow();
         }
-        StockOperationAssignmentResult[] result = new StockOperationAssignmentResult[1];
-        Throwable failure = catchThrowable(() -> result[0] = call.execute());
-        return new AttemptResult(result[0], failure);
     }
 
     private void clearScenario() {
@@ -361,13 +370,6 @@ class StockOperationAssignmentConcurrencyIntegrationTest {
             jdbcTemplate.execute("DELETE FROM stock_operations");
             jdbcTemplate.execute("DELETE FROM stock_quants");
         });
-    }
-
-    private record AttemptResult(StockOperationAssignmentResult result, Throwable failure) {}
-
-    @FunctionalInterface
-    private interface AssignmentCall {
-        StockOperationAssignmentResult execute();
     }
 
     private static UUID uuid(int seed) {

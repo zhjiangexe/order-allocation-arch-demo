@@ -92,7 +92,6 @@
             "orderLineId": "01a084f0-ff13-725a-8038-726312494b86",
             "moveId": "01a084f1-0053-7989-bed6-c721e4a6e49e",
             "skuCode": "E2E-EVT-HAPPY",
-            "sourceLocationId": "00000000-0000-0000-0000-000000000021",
             "quantity": 3
           }
         ],
@@ -208,7 +207,6 @@
             "orderLineId": "01a084f2-af2b-7a1c-a220-cc0e929559df",
             "moveId": "01a084f2-b409-78f1-9141-60aa9d61d594",
             "skuCode": "E2E-TMP-HAPPY",
-            "sourceLocationId": "00000000-0000-0000-0000-000000000021",
             "quantity": 4
           }
         ],

@@ -4,6 +4,8 @@ import com.flowzati.archone.contracts.fulfillment.v1.OrderingCancellationRequest
 import com.flowzati.archone.contracts.fulfillment.v1.OutboundCancellationRequestedIntegrationEvent;
 import com.flowzati.archone.contracts.inbound.v1.PutawayConfirmedIntegrationEvent;
 import com.flowzati.archone.contracts.inventory.v1.OrderAllocationCommittedIntegrationEvent;
+import com.flowzati.archone.contracts.inventory.v1.OrderStockReservationLostIntegrationEvent;
+import com.flowzati.archone.contracts.inventory.v1.OrderStockReservedIntegrationEvent;
 import com.flowzati.archone.contracts.inventory.v1.OutboundMovementsCompletedIntegrationEvent;
 import com.flowzati.archone.contracts.inventory.v1.StockAvailabilityIncreasedIntegrationEvent;
 import com.flowzati.archone.contracts.inventory.v1.StockOperationLifecycleIntegrationEvent;
@@ -14,6 +16,7 @@ import com.flowzati.archone.contracts.ordering.v1.OrderingCancellationRequestRes
 import com.flowzati.archone.contracts.outbound.v1.OutboundCancellationRequestResolvedIntegrationEvent;
 import com.flowzati.archone.contracts.outbound.v1.ShipmentCancelledIntegrationEvent;
 import com.flowzati.archone.contracts.outbound.v1.ShipmentHandedOverIntegrationEvent;
+import com.flowzati.archone.contracts.outbound.v1.ShipmentReleasedIntegrationEvent;
 import com.flowzati.archone.messaging.events.IntegrationEventNameMapping;
 import com.flowzati.archone.messaging.events.MapBasedIntegrationEventNameMapping;
 import org.springframework.context.annotation.Bean;
@@ -82,6 +85,18 @@ public class IntegrationEventContractConfiguration {
                         PutawayConfirmedIntegrationEvent.class,
                         PutawayConfirmedIntegrationEvent.EVENT_TYPE,
                         PutawayConfirmedIntegrationEvent.CONTRACT_VERSION)
+                .map(
+                        OrderStockReservedIntegrationEvent.class,
+                        OrderStockReservedIntegrationEvent.EVENT_TYPE,
+                        OrderStockReservedIntegrationEvent.CONTRACT_VERSION)
+                .map(
+                        OrderStockReservationLostIntegrationEvent.class,
+                        OrderStockReservationLostIntegrationEvent.EVENT_TYPE,
+                        OrderStockReservationLostIntegrationEvent.CONTRACT_VERSION)
+                .map(
+                        ShipmentReleasedIntegrationEvent.class,
+                        ShipmentReleasedIntegrationEvent.EVENT_TYPE,
+                        ShipmentReleasedIntegrationEvent.CONTRACT_VERSION)
                 .build();
     }
 }

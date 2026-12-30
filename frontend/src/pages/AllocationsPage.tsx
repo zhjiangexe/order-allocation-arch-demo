@@ -80,7 +80,7 @@ export function AllocationsPage() {
         {loading ? '載入中…' : '重新整理佇列'}
       </button>
     </header>
-    <p>等待分配的出庫作業（已確認，待分配）。等待可能來自庫存、批次條件或前序需求，並不一定是缺貨。</p>
+    <p>等待分配的出庫作業（已確認，待分配）。等待可能來自庫存、批次條件或前序需求，並不一定是缺貨。派工時貨不夠而退回的作業也會回到這裡。</p>
     <p>最多載入 {LIMIT} 筆；篩選僅套用已載入資料，不代表全量搜尋或全域配貨順位。</p>
     <div className={styles.filters}>
       <label>設施<Select value={filters.facilityId ?? ''} onValueChange={value => changeFilter('facilityId', value)}>

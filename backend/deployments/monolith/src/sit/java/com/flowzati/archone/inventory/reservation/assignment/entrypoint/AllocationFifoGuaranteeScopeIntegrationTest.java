@@ -8,7 +8,9 @@ import com.flowzati.archone.foundation.identity.IdGenerator;
 import com.flowzati.archone.inventory.allocation.application.store.OwnerAllocationPolicyStore;
 import com.flowzati.archone.inventory.allocation.domain.enums.AllocationSequencePolicy;
 import com.flowzati.archone.inventory.balance.application.store.StockQuantStore;
+import com.flowzati.archone.inventory.movement.application.result.CommittableStockView;
 import com.flowzati.archone.inventory.movement.application.usecase.ConfirmStockReceiptUsecase;
+import com.flowzati.archone.inventory.movement.application.usecase.ListCommittableStockUsecase;
 import com.flowzati.archone.inventory.position.onhand.testsupport.StockFixtures;
 import com.flowzati.archone.ordering.application.store.OrderStore;
 import com.flowzati.archone.ordering.domain.enums.OrderStatus;
@@ -76,6 +78,9 @@ class AllocationFifoGuaranteeScopeIntegrationTest {
     private StockQuantStore stockQuantStore;
 
     @Autowired
+    private ListCommittableStockUsecase listCommittableStockUsecase;
+
+    @Autowired
     private JdbcTemplate jdbcTemplate;
 
     @AfterEach
@@ -106,7 +111,7 @@ class AllocationFifoGuaranteeScopeIntegrationTest {
         receive(FIRST_AVAILABILITY_INCREASE);
 
         assertThat(statusOf(queuedOrderId)).isEqualTo(OrderStatus.PENDING);
-        assertThat(availableToPromise(stockQuantId)).isEqualTo(FIRST_AVAILABILITY_INCREASE);
+        assertThat(committable()).isEqualTo(FIRST_AVAILABILITY_INCREASE);
 
         // Step 3：此時一張全新的訂單到達，需求 10。即使 ATP 足夠，它仍須先看相同
         // owner/location/SKU 的 waiting head。
@@ -115,7 +120,7 @@ class AllocationFifoGuaranteeScopeIntegrationTest {
         // Step 4：新單也進 waiting queue，30 件不被後到需求取走。
         assertThat(statusOf(newOrderId)).isEqualTo(OrderStatus.PENDING);
         assertThat(statusOf(queuedOrderId)).isEqualTo(OrderStatus.PENDING);
-        assertThat(availableToPromise(stockQuantId)).isEqualTo(FIRST_AVAILABILITY_INCREASE);
+        assertThat(committable()).isEqualTo(FIRST_AVAILABILITY_INCREASE);
 
         // Step 5：再補 70，兩次補貨合計正好 100——恰好是舊單的需求量。
         receive(SECOND_AVAILABILITY_INCREASE);
@@ -123,7 +128,7 @@ class AllocationFifoGuaranteeScopeIntegrationTest {
         // Step 6：舊單先取得完整 100 件；新單繼續等待，不會因 arrival gap 插隊。
         assertThat(statusOf(queuedOrderId)).isEqualTo(OrderStatus.ALLOCATED);
         assertThat(statusOf(newOrderId)).isEqualTo(OrderStatus.PENDING);
-        assertThat(availableToPromise(stockQuantId)).isZero();
+        assertThat(committable()).isZero();
     }
 
     private UUID seedQueuedOrder() {
@@ -159,8 +164,12 @@ class AllocationFifoGuaranteeScopeIntegrationTest {
         return orderStore.findById(orderId).orElseThrow().getStatus();
     }
 
-    private int availableToPromise(UUID stockQuantId) {
-        return stockQuantStore.findById(stockQuantId).orElseThrow().availableToPromise();
+    /** 還能答應新訂單的數量：倉庫現貨扣掉已保留與已指定的。 */
+    private int committable() {
+        return listCommittableStockUsecase.list(OrderFixtures.OWNER_ID, OrderFixtures.FACILITY_ID).stream()
+                .filter(stock -> stock.skuCode().equals(SKU))
+                .mapToInt(CommittableStockView::committableQuantity)
+                .sum();
     }
 
     private com.flowzati.archone.testsupport.AllocationOutcomeDrain outcomeDrain() {

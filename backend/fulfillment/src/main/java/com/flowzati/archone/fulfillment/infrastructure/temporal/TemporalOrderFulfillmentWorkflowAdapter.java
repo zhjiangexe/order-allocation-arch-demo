@@ -5,15 +5,17 @@ import static io.temporal.api.enums.v1.WorkflowIdReusePolicy.WORKFLOW_ID_REUSE_P
 
 import com.flowzati.archone.fulfillment.application.invocation.RecordShipmentCancelledCommand;
 import com.flowzati.archone.fulfillment.application.invocation.RecordShipmentHandedOverCommand;
-import com.flowzati.archone.fulfillment.application.invocation.RecordStockOperationAssignedCommand;
+import com.flowzati.archone.fulfillment.application.invocation.RecordShipmentReleasedCommand;
+import com.flowzati.archone.fulfillment.application.invocation.RecordStockReservedCommand;
 import com.flowzati.archone.fulfillment.application.invocation.StartOrderFulfillmentCommand;
 import com.flowzati.archone.fulfillment.application.port.OrderFulfillmentWorkflowPort;
 import com.flowzati.archone.orchestration.contract.workflow.order.OrderFulfillmentWorkflow;
-import com.flowzati.archone.orchestration.contract.workflow.order.invocation.AssignedStockMove;
 import com.flowzati.archone.orchestration.contract.workflow.order.invocation.OrderFulfillmentInput;
+import com.flowzati.archone.orchestration.contract.workflow.order.invocation.ReservedStockMove;
 import com.flowzati.archone.orchestration.contract.workflow.order.invocation.ShipmentCancelledInput;
 import com.flowzati.archone.orchestration.contract.workflow.order.invocation.ShipmentHandedOverToCarrierInput;
-import com.flowzati.archone.orchestration.contract.workflow.order.invocation.StockOperationAssignedInput;
+import com.flowzati.archone.orchestration.contract.workflow.order.invocation.ShipmentReleasedInput;
+import com.flowzati.archone.orchestration.contract.workflow.order.invocation.StockReservedInput;
 import io.temporal.client.WorkflowClient;
 import io.temporal.client.WorkflowExecutionAlreadyStarted;
 import io.temporal.client.WorkflowOptions;
@@ -50,24 +52,27 @@ public class TemporalOrderFulfillmentWorkflowAdapter implements OrderFulfillment
     }
 
     @Override
-    public void stockOperationAssigned(RecordStockOperationAssignedCommand command) {
+    public void stockReserved(RecordStockReservedCommand command) {
         workflow(command.orderId())
-                .stockOperationAssigned(new StockOperationAssignedInput(
+                .stockReserved(new StockReservedInput(
                         command.stockOperationId(),
                         command.orderId(),
                         command.ownerId(),
                         command.facilityId(),
                         command.moves().stream()
-                                .map(line -> new AssignedStockMove(
-                                        line.orderLineId(),
-                                        line.moveId(),
-                                        line.skuCode(),
-                                        line.sourceLocationId(),
-                                        line.quantity()))
+                                .map(line -> new ReservedStockMove(
+                                        line.orderLineId(), line.moveId(), line.skuCode(), line.quantity()))
                                 .toList(),
                         command.dispatchBy(),
                         command.releasePriority(),
-                        command.assignedAt()));
+                        command.reservedAt()));
+    }
+
+    @Override
+    public void shipmentReleased(RecordShipmentReleasedCommand command) {
+        workflow(command.orderId())
+                .shipmentReleased(
+                        new ShipmentReleasedInput(command.orderId(), command.shipmentId(), command.releasedAt()));
     }
 
     @Override

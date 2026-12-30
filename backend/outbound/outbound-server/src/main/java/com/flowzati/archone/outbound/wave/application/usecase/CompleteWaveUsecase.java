@@ -37,7 +37,8 @@ public class CompleteWaveUsecase {
             Shipment shipment = shipmentStore
                     .findById(assignment.shipmentId())
                     .orElseThrow(() -> new IllegalStateException("Shipment not found: " + assignment.shipmentId()));
-            if (shipment.status() == ShipmentStatus.CANCELLED) {
+            // 取消，或因貨不夠離開這個波次的出貨單，不再由這個波次等待。
+            if (shipment.status() == ShipmentStatus.CANCELLED || !wave.id().equals(shipment.waveId())) {
                 continue;
             }
             boolean terminal = pickingWorkStore

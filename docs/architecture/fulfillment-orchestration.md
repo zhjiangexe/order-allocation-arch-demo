@@ -1,6 +1,6 @@
 # Fulfillment orchestration current architecture
 
-更新日期：2026-09-26
+更新日期：2026-12-30
 
 Fulfillment orchestration 協調 Ordering、Inventory 與 Outbound 的長時間流程。它決定下一步呼叫誰、等待哪個結果及如何
 處理取消，但不接管各 bounded context 的 business truth。
@@ -31,7 +31,7 @@ facts；差別只在跨 context coordination 的保存與推進方式。
 
 - 收單事件啟動 `OrderFulfillmentWorkflow`；每一筆上架紀錄啟動一條 `PutawayStockUpdateWorkflow`，見[入庫設計](inbound.md#兩種模式)。
 - Workflow 透過 Activities 呼叫各 context 的既有 application boundary。
-- Allocation、handover 與 cancellation outcome 經 event bridge 轉成 Signals。
+- 已保留、已放行、已指定儲位、保留失效、交運與取消結果，經 event bridge 轉成 Signals。
 - Workflow history 保存 coordination checkpoint；Activity 仍必須冪等，business transaction 仍由 owner context
   控制。
 - Temporal 模式仍依賴 Kafka／Outbox 傳遞 canonical business facts。
@@ -68,7 +68,7 @@ Events 與 Temporal 可以保存不同 coordination state，但不能形成兩�
 | 啟動 | `OrderPlaced` consumer 推進事件鏈 | `OrderPlaced` 啟動 workflow | 相同 Order identity 只啟動一條有效流程 |
 | Command delivery | Consumer 正規化後呼叫 use case | Activity 呼叫相同 application boundary | 相同 command validation、transaction 與 authorization |
 | Progress feedback | 下一個 terminal event 觸發 consumer | terminal event bridge 送出 Signal | 只接受 owner context 發布的 canonical fact |
-| 等待庫存 | Operation 留在 `CONFIRMED`，等待 availability event | Workflow 等待 assignment Signal | 不建立部分 `SHIP_COMPLETE` 承諾，也不把 timeout 當拒絕 |
+| 等待庫存 | Operation 留在 `CONFIRMED`，等待 availability event | Workflow 等待保留、放行與指定儲位的 Signal | 不建立部分 `SHIP_COMPLETE` 承諾，也不把 timeout 當拒絕 |
 | 取消 | Persisted cancellation process manager | Workflow Update、Activities 與 Signals | 相同 request identity、合法終態、衝突與人工調查結果 |
 | Retry／replay | Inbox、stable message ID 與 business identity | Workflow replay 與 idempotent Activity | 不重複建立 Order、reservation、Shipment 或 terminal publication |
 | Technical failure | rollback 後 retry／DLT | Activity retry 或 workflow 保持等待 | 不把 unknown／timeout 翻譯成 business rejection |
@@ -95,15 +95,19 @@ Mode 是 deployment-wide 選擇，不是逐單 feature flag。切換前必須同
 
 ```text
 Order placed
-  → Inventory registers StockOperation and requests allocation
-  → wait for committed assignment
-  → Outbound creates and executes Shipment
+  → Inventory registers StockOperation and reserves quantity
+  → Outbound creates Shipment; Ordering records allocated
+  → wait for Shipment release
+  → Inventory assigns stock locations
+  → Outbound creates picking work and executes Shipment
   → wait for Shipment handover
   → Inventory completes outbound movements
   → Ordering records fulfillment
 ```
 
-- 缺貨時 operation 維持 confirmed，等待可用量增加後重新配置。
+- 缺貨時 operation 維持 confirmed，等待可用量增加後重新保留。
+- 放行後才發現貨不夠時，operation 退回 confirmed，Shipment 改為 `WAITING_FOR_STOCK`；重新保留後沿用同一張 Shipment，再等一次放行。
+- 放行與取消同時發生時，以 Shipment 先提交的結果為準；取消後才送到的放行不會指定儲位。
 - Outbound 內部 wave、pick、pack、stage 由 Outbound 自行推進，orchestrator 不鏡像其細部狀態。
 - Handover 是 Outbound terminal fact，不是 Delivered；Inventory 完成出庫後，Ordering 才記錄 fulfilled。
 

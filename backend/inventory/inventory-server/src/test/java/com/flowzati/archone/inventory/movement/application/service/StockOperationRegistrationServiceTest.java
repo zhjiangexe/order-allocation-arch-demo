@@ -99,6 +99,7 @@ class StockOperationRegistrationServiceTest {
         StockOperation existing = existingPicking(command);
         List<StockMove> existingMoves = existingMoves(command, 1);
         existingMoves.forEach(move -> move.assign(ENQUEUED_AT.plusSeconds(1)));
+        existing.reserve();
         existing.assign();
         when(stockOperationStore.findBySource(command.source())).thenReturn(Optional.of(existing));
         when(stockMoveStore.findOrderedByStockOperationId(STOCK_OPERATION_ID)).thenReturn(existingMoves);

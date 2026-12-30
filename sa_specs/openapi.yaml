@@ -240,6 +240,36 @@ paths:
                 $ref: "#/components/schemas/StockQuantResponse"
         "400":
           $ref: "#/components/responses/Problem"
+  /committable-stock:
+    get:
+      operationId: listCommittableStock
+      summary: 查詢倉庫內各商品已保留與還能答應的數量
+      tags:
+        - Inventory
+      parameters:
+        - name: ownerId
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: facilityId
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: 只列出有庫存或有訂單保留的商品，依 SKU 排序。
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/CommittableStockResponse"
+        "400":
+          $ref: "#/components/responses/Problem"
   /stock-operations:
     get:
       operationId: listConfirmedStockOperations
@@ -1699,9 +1729,28 @@ components:
           type: string
           enum:
             - CONFIRMED
+            - RESERVED
             - ASSIGNED
             - DONE
             - CANCELLED
+    CommittableStockResponse:
+      type: object
+      required:
+        - sku
+        - reservedWithoutLocation
+        - committableQuantity
+      properties:
+        sku:
+          type: string
+        reservedWithoutLocation:
+          type: integer
+          format: int32
+          minimum: 0
+          description: 已保留給訂單、還沒指定儲位的數量。
+        committableQuantity:
+          type: integer
+          format: int32
+          description: 還能答應新訂單的數量；保留的貨過期而不夠時是負數。
     StockOperationBatch:
       type: object
       required:
@@ -1764,6 +1813,7 @@ components:
           type: string
           enum:
             - CONFIRMED
+            - RESERVED
             - ASSIGNED
             - DONE
             - CANCELLED

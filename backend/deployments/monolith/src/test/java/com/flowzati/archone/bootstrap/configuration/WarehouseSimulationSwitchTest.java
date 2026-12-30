@@ -5,6 +5,7 @@ import static org.mockito.Mockito.mock;
 
 import com.flowzati.archone.outbound.process.application.usecase.ProcessCancellingShipmentsInteractor;
 import com.flowzati.archone.outbound.process.application.usecase.ProcessDueShipmentsInteractor;
+import com.flowzati.archone.outbound.process.application.usecase.ProcessOpenPickingWorksInteractor;
 import com.flowzati.archone.outbound.process.entrypoint.schedule.SimulatedWarehouseOperationsScheduler;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -18,6 +19,7 @@ class WarehouseSimulationSwitchTest {
     private final ApplicationContextRunner application = new ApplicationContextRunner()
             .withInitializer(new ConfigDataApplicationContextInitializer())
             .withBean(ProcessDueShipmentsInteractor.class, () -> mock(ProcessDueShipmentsInteractor.class))
+            .withBean(ProcessOpenPickingWorksInteractor.class, () -> mock(ProcessOpenPickingWorksInteractor.class))
             .withBean(
                     ProcessCancellingShipmentsInteractor.class, () -> mock(ProcessCancellingShipmentsInteractor.class))
             .withUserConfiguration(SimulatedWarehouseOperationsScheduler.class);

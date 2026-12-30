@@ -12,6 +12,8 @@ import com.flowzati.archone.contracts.fulfillment.v1.FulfillmentEventDestination
 import com.flowzati.archone.contracts.fulfillment.v1.OrderingCancellationRequestedIntegrationEvent;
 import com.flowzati.archone.contracts.inventory.v1.InventoryEventDestinations;
 import com.flowzati.archone.contracts.inventory.v1.OrderAllocationCommittedIntegrationEvent;
+import com.flowzati.archone.contracts.inventory.v1.OrderStockReservationLostIntegrationEvent;
+import com.flowzati.archone.contracts.inventory.v1.OrderStockReservedIntegrationEvent;
 import com.flowzati.archone.contracts.inventory.v1.OutboundMovementsCompletedIntegrationEvent;
 import com.flowzati.archone.contracts.inventory.v1.StockAvailabilityIncreasedIntegrationEvent;
 import com.flowzati.archone.contracts.ordering.v1.OrderCancelledIntegrationEvent;
@@ -19,11 +21,14 @@ import com.flowzati.archone.contracts.ordering.v1.OrderPlacedIntegrationEvent;
 import com.flowzati.archone.contracts.ordering.v1.OrderingEventDestinations;
 import com.flowzati.archone.contracts.outbound.v1.OutboundEventDestinations;
 import com.flowzati.archone.contracts.outbound.v1.ShipmentHandedOverIntegrationEvent;
+import com.flowzati.archone.contracts.outbound.v1.ShipmentReleasedIntegrationEvent;
 import com.flowzati.archone.inventory.allocation.application.usecase.AllocateOrderUsecase;
-import com.flowzati.archone.inventory.allocation.application.usecase.AssignNextStockOperationUsecase;
+import com.flowzati.archone.inventory.allocation.application.usecase.AssignStockLocationsUsecase;
+import com.flowzati.archone.inventory.allocation.application.usecase.ReserveNextStockOperationUsecase;
 import com.flowzati.archone.inventory.allocation.entrypoint.messaging.AllocationEventSubscriptions;
 import com.flowzati.archone.inventory.allocation.entrypoint.messaging.AllocationInventoryAvailabilityEventConsumer;
 import com.flowzati.archone.inventory.allocation.entrypoint.messaging.AllocationOrderPlacedEventConsumer;
+import com.flowzati.archone.inventory.allocation.entrypoint.messaging.AllocationShipmentReleasedEventConsumer;
 import com.flowzati.archone.inventory.movement.application.usecase.CancelSourceStockMovementsUsecase;
 import com.flowzati.archone.inventory.movement.application.usecase.CompleteOutboundMovementsUsecase;
 import com.flowzati.archone.inventory.movement.entrypoint.messaging.AllocationOrderCancellationEventConsumer;
@@ -44,9 +49,11 @@ import com.flowzati.archone.ordering.entrypoint.messaging.OrderingAllocationResu
 import com.flowzati.archone.ordering.entrypoint.messaging.OrderingCancellationRequestEventConsumer;
 import com.flowzati.archone.ordering.entrypoint.messaging.OrderingEventSubscriptions;
 import com.flowzati.archone.ordering.entrypoint.messaging.OrderingFulfillmentCompletionEventConsumer;
+import com.flowzati.archone.outbound.process.application.usecase.CreatePickingWorkUsecase;
+import com.flowzati.archone.outbound.process.entrypoint.messaging.OutboundFulfillmentHandoffEventConsumer;
 import com.flowzati.archone.outbound.shipment.application.usecase.CreateShipmentUsecase;
+import com.flowzati.archone.outbound.shipment.application.usecase.HoldShipmentForStockUsecase;
 import com.flowzati.archone.outbound.shipment.entrypoint.messaging.OutboundEventSubscriptions;
-import com.flowzati.archone.outbound.shipment.entrypoint.messaging.OutboundFulfillmentHandoffEventConsumer;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
@@ -54,13 +61,13 @@ import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 class IntegrationEventWiringTest {
 
     @Test
-    void declaresStableMappingsAndEightExplicitTramShapedSubscriptions() {
+    void declaresStableMappingsAndNineExplicitTramShapedSubscriptions() {
         IntegrationEventDispatcherFactory factory = factory();
 
         contextRunner(factory).run(context -> {
             assertThat(context).hasSingleBean(IntegrationEventNameMapping.class);
             assertThat(context).doesNotHaveBean(IntegrationEventHandlers.class);
-            assertThat(context.getBeansOfType(IntegrationEventDispatcher.class)).hasSize(8);
+            assertThat(context.getBeansOfType(IntegrationEventDispatcher.class)).hasSize(9);
 
             IntegrationEventNameMapping mapping = context.getBean(IntegrationEventNameMapping.class);
             IntegrationEventDeserializer deserializer = mock(IntegrationEventDeserializer.class);
@@ -75,7 +82,7 @@ class IntegrationEventWiringTest {
                 .run(context -> {
                     assertThat(context).doesNotHaveBean(IntegrationEventHandlers.class);
                     assertThat(context.getBeansOfType(IntegrationEventDispatcher.class))
-                            .hasSize(8);
+                            .hasSize(9);
                 });
     }
 
@@ -89,6 +96,7 @@ class IntegrationEventWiringTest {
                     assertThat(context).doesNotHaveBean(OrderingFulfillmentCompletionEventConsumer.class);
                     assertThat(context).doesNotHaveBean(OrderingCancellationRequestEventConsumer.class);
                     assertThat(context).doesNotHaveBean(AllocationOrderPlacedEventConsumer.class);
+                    assertThat(context).doesNotHaveBean(AllocationShipmentReleasedEventConsumer.class);
                     // Allocation projection、Order cancellation 與 availability reconciliation 仍是一般事件 consumer。
                     assertThat(context.getBeansOfType(IntegrationEventDispatcher.class))
                             .hasSize(3);
@@ -118,6 +126,7 @@ class IntegrationEventWiringTest {
                         OrderingAllocationResultEventConsumer.class,
                         AllocationOrderPlacedEventConsumer.class,
                         AllocationOrderCancellationEventConsumer.class,
+                        AllocationShipmentReleasedEventConsumer.class,
                         AllocationInventoryAvailabilityEventConsumer.class,
                         OutboundFulfillmentHandoffEventConsumer.class,
                         ShipmentHandoverEventConsumer.class,
@@ -126,7 +135,10 @@ class IntegrationEventWiringTest {
                 .withBean(RecordOrderAllocationUsecase.class, () -> mock(RecordOrderAllocationUsecase.class))
                 .withBean(AllocateOrderUsecase.class, () -> mock(AllocateOrderUsecase.class))
                 .withBean(CancelSourceStockMovementsUsecase.class, () -> mock(CancelSourceStockMovementsUsecase.class))
-                .withBean(AssignNextStockOperationUsecase.class, () -> mock(AssignNextStockOperationUsecase.class))
+                .withBean(ReserveNextStockOperationUsecase.class, () -> mock(ReserveNextStockOperationUsecase.class))
+                .withBean(AssignStockLocationsUsecase.class, () -> mock(AssignStockLocationsUsecase.class))
+                .withBean(CreatePickingWorkUsecase.class, () -> mock(CreatePickingWorkUsecase.class))
+                .withBean(HoldShipmentForStockUsecase.class, () -> mock(HoldShipmentForStockUsecase.class))
                 .withBean(CreateShipmentUsecase.class, () -> mock(CreateShipmentUsecase.class))
                 .withBean(CompleteOutboundMovementsUsecase.class, () -> mock(CompleteOutboundMovementsUsecase.class))
                 .withBean(IntegrationEventPublisher.class, () -> mock(IntegrationEventPublisher.class))
@@ -157,7 +169,7 @@ class IntegrationEventWiringTest {
         assertThat(new IntegrationEventDispatcher(deserializer, orderingHandlers.getValue(), mapping, event -> {}))
                 .matches(dispatcher -> dispatcher.supports(
                         InventoryEventDestinations.ALLOCATION_EVENTS,
-                        OrderAllocationCommittedIntegrationEvent.EVENT_TYPE,
+                        OrderStockReservedIntegrationEvent.EVENT_TYPE,
                         EventMessageHeaders.INITIAL_CONTRACT_VERSION));
 
         ArgumentCaptor<IntegrationEventHandlers> orderLifecycleHandlers =
@@ -201,6 +213,25 @@ class IntegrationEventWiringTest {
                 .matches(dispatcher -> dispatcher.supports(
                         InventoryEventDestinations.ALLOCATION_EVENTS,
                         OrderAllocationCommittedIntegrationEvent.EVENT_TYPE,
+                        EventMessageHeaders.INITIAL_CONTRACT_VERSION));
+
+        for (String eventType : java.util.List.of(
+                OrderStockReservedIntegrationEvent.EVENT_TYPE, OrderStockReservationLostIntegrationEvent.EVENT_TYPE)) {
+            assertThat(new IntegrationEventDispatcher(
+                            deserializer, fulfillmentHandlers.getValue(), mapping, event -> {}))
+                    .matches(dispatcher -> dispatcher.supports(
+                            InventoryEventDestinations.ALLOCATION_EVENTS,
+                            eventType,
+                            EventMessageHeaders.INITIAL_CONTRACT_VERSION));
+        }
+
+        ArgumentCaptor<IntegrationEventHandlers> releaseHandlers =
+                ArgumentCaptor.forClass(IntegrationEventHandlers.class);
+        verify(factory).make(eq(AllocationEventSubscriptions.SHIPMENT_RELEASES), releaseHandlers.capture());
+        assertThat(new IntegrationEventDispatcher(deserializer, releaseHandlers.getValue(), mapping, event -> {}))
+                .matches(dispatcher -> dispatcher.supports(
+                        OutboundEventDestinations.SHIPMENT_EVENTS,
+                        ShipmentReleasedIntegrationEvent.EVENT_TYPE,
                         EventMessageHeaders.INITIAL_CONTRACT_VERSION));
 
         ArgumentCaptor<IntegrationEventHandlers> handoverHandlers =

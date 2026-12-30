@@ -2,9 +2,9 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useLocation } from 'react-router';
 
 import type { Catalog } from '../api/catalog';
-import { getStockInFacility, listStockRecords } from '../api/stock';
+import { getStockInFacility, listCommittableStock, listStockRecords } from '../api/stock';
 import { facilityStockLines, type StockLine } from '../api/stockLines';
-import type { StockBatchView, StockQuantView, StockRecordView } from '../api/types';
+import type { CommittableStockView, StockBatchView, StockQuantView, StockRecordView } from '../api/types';
 import { usePermissions } from '../auth/AuthGate';
 import { DataTable } from '../components/DataTable';
 import { Select, SelectOption } from '../components/Select';
@@ -42,7 +42,7 @@ export function StockPage() {
 
 function FacilityStock({ ownerId, facilityId, catalog }: { ownerId: string; facilityId: string; catalog: Catalog }) {
   const { correctStock, createInboundOrder } = usePermissions();
-  const { stock, records, error, reload } = useFacilityStock(ownerId, facilityId);
+  const { stock, committable, records, error, reload } = useFacilityStock(ownerId, facilityId);
   const [correcting, setCorrecting] = useState<{ line: StockLine; batch: StockBatchView } | null>(null);
   const locations = catalog.locationsOf(facilityId);
   const locationName = (locationId: string) => locations.find(location => location.locationId === locationId)?.name ?? locationId;
@@ -57,7 +57,7 @@ function FacilityStock({ ownerId, facilityId, catalog }: { ownerId: string; faci
     {error ? <p role="alert">庫存載入失敗：{error} <button type="button" onClick={reload}>重試</button></p> : null}
     {!stock ? error ? null : <p role="status">載入庫存中…</p> : <>
       <section className={styles.box}>
-        <StockTable lines={facilityStockLines(catalog, ownerId, stock)} locationName={locationName}
+        <StockTable lines={facilityStockLines(catalog, ownerId, stock, committable)} locationName={locationName}
           onCorrect={correctStock ? (line, batch) => setCorrecting({ line, batch }) : undefined}
           supplyLink={createInboundOrder ? line => (line.sku
             ? <NewOrderLink draft={{ ownerId, facilityId, quantities: { [line.skuCode]: '' } }} /> : null) : undefined} />
@@ -93,14 +93,16 @@ function StockHistory({ records, productName, locationName }: {
 }
 
 function useFacilityStock(ownerId: string, facilityId: string) {
-  const [state, setState] = useState<{ stock: StockQuantView | null; records: StockRecordView[]; error: string | null }>(
-    { stock: null, records: [], error: null });
+  const [state, setState] = useState<{
+    stock: StockQuantView | null; committable: CommittableStockView[]; records: StockRecordView[]; error: string | null;
+  }>({ stock: null, committable: [], records: [], error: null });
   const [version, setVersion] = useState(0);
   const reload = useCallback(() => setVersion(current => current + 1), []);
   useEffect(() => {
     const controller = new AbortController();
-    Promise.all([getStockInFacility(ownerId, facilityId, controller.signal), listStockRecords(ownerId, facilityId, controller.signal)])
-      .then(([stock, records]) => { if (!controller.signal.aborted) setState({ stock, records, error: null }); })
+    Promise.all([getStockInFacility(ownerId, facilityId, controller.signal), listCommittableStock(ownerId, facilityId, controller.signal),
+      listStockRecords(ownerId, facilityId, controller.signal)])
+      .then(([stock, committable, records]) => { if (!controller.signal.aborted) setState({ stock, committable, records, error: null }); })
       .catch((cause: unknown) => {
         if (!controller.signal.aborted) setState(previous => ({ ...previous, error: cause instanceof Error ? cause.message : String(cause) }));
       });

@@ -1,6 +1,7 @@
 package com.flowzati.archone.outbound.shipment.application.result;
 
+import com.flowzati.archone.outbound.picking.application.result.PickTaskView;
 import java.util.UUID;
 
-/** Shipment 保存的 assigned movement 快照。 */
-public record ShipmentLineView(UUID orderLineId, UUID moveId, String skuCode, UUID sourceLocationId, int quantity) {}
+/** 出貨單要出的一筆商品；儲位見 {@link PickTaskView}。 */
+public record ShipmentLineView(UUID orderLineId, UUID moveId, String skuCode, int quantity) {}

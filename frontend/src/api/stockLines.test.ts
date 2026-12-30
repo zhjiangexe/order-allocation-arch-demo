@@ -85,11 +85,12 @@ function held(skus: StockQuantView['skus']): StockQuantView {
 }
 
 describe('facilityStockLines', () => {
-  it('列出該貨主的每一個規格，這個倉沒有的四個數字都是 0', () => {
+  it('列出該貨主的每一個規格，這個倉沒有的五個數字都是 0', () => {
     const lines = facilityStockLines(
       catalog(),
       OWNER_ID,
       held([{ sku: 'SKU-TEA-500', batches: [batch({ onHandQuantity: 10, availableToPromise: 10 })] }]),
+      [],
     );
 
     // 那些零就是「這個倉缺什麼」，而收貨鍵因此到得了每一個規格。只列有貨的會讓這個倉從未
@@ -99,8 +100,9 @@ describe('facilityStockLines', () => {
     expect(empty).toHaveLength(2);
     for (const line of empty) {
       expect(line.onHandQuantity).toBe(0);
-      expect(line.reservedQuantity).toBe(0);
-      expect(line.availableToPromise).toBe(0);
+      expect(line.reservedWithoutLocation).toBe(0);
+      expect(line.assignedQuantity).toBe(0);
+      expect(line.committableQuantity).toBe(0);
       expect(line.expiredQuantity).toBe(0);
       expect(line.batches).toHaveLength(0);
     }
@@ -112,6 +114,7 @@ describe('facilityStockLines', () => {
       OWNER_ID,
       // 刻意讓最後一款有最多貨——若排序跟著數量走，它會跑到第一個。
       held([{ sku: 'SKU-COFFEE', batches: [batch({ onHandQuantity: 999, availableToPromise: 999 })] }]),
+      [],
     );
 
     // 收貨的結果要手動重查才看得到，排序一旦跟著數量走，你補的那一列就會跳走——而重查的
@@ -139,20 +142,22 @@ describe('facilityStockLines', () => {
           ],
         },
       ]),
+      [{ sku: 'SKU-TEA-500', reservedWithoutLocation: 15, committableQuantity: 35 }],
     );
 
     const tea = lines.find((line) => line.skuCode === 'SKU-TEA-500');
     expect(tea).toMatchObject({
       onHandQuantity: 155,
-      reservedQuantity: 80,
-      availableToPromise: 50,
+      reservedWithoutLocation: 15,
+      assignedQuantity: 80,
+      committableQuantity: 35,
       expiredQuantity: 25,
     });
-    // 三個數字對不起來正是重點：多出來的 25 件出不了貨。合得起來的版本會讓可承諾說謊。
-    expect(tea!.onHandQuantity - tea!.reservedQuantity - tea!.availableToPromise).toBe(25);
+    // 數字對不起來正是重點：多出來的 25 件出不了貨。合得起來的版本會讓可承諾說謊。
+    expect(tea!.onHandQuantity - tea!.reservedWithoutLocation - tea!.assignedQuantity - tea!.committableQuantity).toBe(25);
   });
 
-  it('沒有過期批時三個數字對得起來', () => {
+  it('沒有過期批時數字對得起來', () => {
     const lines = facilityStockLines(
       catalog(),
       OWNER_ID,
@@ -166,12 +171,14 @@ describe('facilityStockLines', () => {
           ],
         },
       ]),
+      [{ sku: 'SKU-TEA-500', reservedWithoutLocation: 15, committableQuantity: 35 }],
     );
 
     expect(lines.find((line) => line.skuCode === 'SKU-TEA-500')).toMatchObject({
       onHandQuantity: 130,
-      reservedQuantity: 80,
-      availableToPromise: 50,
+      reservedWithoutLocation: 15,
+      assignedQuantity: 80,
+      committableQuantity: 35,
       expiredQuantity: 0,
     });
   });
@@ -181,6 +188,7 @@ describe('facilityStockLines', () => {
       catalog(),
       OWNER_ID,
       held([{ sku: 'HOT-SKU', batches: [batch({ onHandQuantity: 500, availableToPromise: 500 })] }]),
+      [],
     );
 
     // 漏掉它等於畫面上少報了倉庫裡真實存在的貨。壓測用的貨就是這樣——有庫存、沒主檔。
@@ -199,6 +207,7 @@ describe('facilityStockLines', () => {
       catalog(),
       OWNER_ID,
       held([{ sku: 'SKU-TEA-500', batches: [near, far] }]),
+      [],
     );
 
     // 那個順序就是配貨會取用的順序，而 tie-break 一路排到 id——前端重現不了，只能照抄。
@@ -206,7 +215,7 @@ describe('facilityStockLines', () => {
   });
 
   it('這個倉什麼都沒放時仍列出全部規格', () => {
-    const lines = facilityStockLines(catalog(), OWNER_ID, held([]));
+    const lines = facilityStockLines(catalog(), OWNER_ID, held([]), []);
 
     // 空倉是正常答案，而且那正是新倉上線時的狀態——最需要收貨的時候。
     expect(lines).toHaveLength(3);

@@ -19,6 +19,7 @@ import com.flowzati.archone.inventory.movement.domain.entity.StockMoveLine;
 import com.flowzati.archone.inventory.movement.domain.entity.StockOperationType;
 import com.flowzati.archone.inventory.movement.domain.enums.MovementAssignmentPolicy;
 import com.flowzati.archone.inventory.movement.domain.enums.StockOperationDirection;
+import com.flowzati.archone.inventory.movement.domain.enums.StockOperationState;
 import com.flowzati.archone.inventory.movement.domain.valueobject.StockOperationSource;
 import com.flowzati.archone.logisticsdata.application.store.FacilityStore;
 import com.flowzati.archone.logisticsdata.application.store.OwnerStore;
@@ -428,7 +429,7 @@ public class DevSeedDataInitializer implements ApplicationRunner {
                 today.minusMonths(2),
                 today.plusMonths(9),
                 20,
-                5);
+                0);
     }
 
     private void seedOrders() {
@@ -436,7 +437,7 @@ public class DevSeedDataInitializer implements ApplicationRunner {
             return;
         }
 
-        // 甲貨主：一張已配到貨的單，連同它的預留
+        // 甲貨主：一張數量已保留、還沒指定儲位的單。庫存頁的「已保留，還沒指定儲位」由它顯示
         Order partiallyReservedOrder = allocatedOrder(
                 PARTIALLY_RESERVED_ORDER_ID,
                 PARTIALLY_RESERVED_LINE_ID,
@@ -447,9 +448,12 @@ public class DevSeedDataInitializer implements ApplicationRunner {
                 5);
         orderStore.save(partiallyReservedOrder);
         seedMovementGroup(
-                uuid(501), 411, partiallyReservedOrder, NORTH_OUTBOUND_TYPE_ID, NORTH_STOCK_LOCATION_ID, true);
-        UUID partiallyReservedMove = uuid(411);
-        moveLine(uuid(421), partiallyReservedMove, PARTIALLY_RESERVED_STOCK_QUANT_ID, 5);
+                uuid(501),
+                411,
+                partiallyReservedOrder,
+                NORTH_OUTBOUND_TYPE_ID,
+                NORTH_STOCK_LOCATION_ID,
+                StockOperationState.RESERVED);
 
         // 甲貨主：一張需求跨兩批的單。80 件 = 近效期 60 + 中效期 20，因此有兩筆預留。
         // 這是「多批取用」與「一條行對多筆預留」在種子裡唯一的證據——少了它，跨批那條路徑
@@ -463,7 +467,13 @@ public class DevSeedDataInitializer implements ApplicationRunner {
                 AVAILABLE_SKU,
                 80);
         orderStore.save(spanningOrder);
-        seedMovementGroup(uuid(502), 412, spanningOrder, NORTH_OUTBOUND_TYPE_ID, NORTH_STOCK_LOCATION_ID, true);
+        seedMovementGroup(
+                uuid(502),
+                412,
+                spanningOrder,
+                NORTH_OUTBOUND_TYPE_ID,
+                NORTH_STOCK_LOCATION_ID,
+                StockOperationState.ASSIGNED);
         // **一條行對兩條明細**——「多批取用」在種子裡唯一的證據。少了它，跨批那條路徑只有
         // 測試看得到，畫面上看不到。
         UUID spanningMove = uuid(412);
@@ -485,7 +495,13 @@ public class DevSeedDataInitializer implements ApplicationRunner {
                 EMPTY_SKU,
                 2);
         orderStore.save(backordered);
-        seedMovementGroup(uuid(503), 413, backordered, SOUTH_OUTBOUND_TYPE_ID, SOUTH_STOCK_LOCATION_ID, false);
+        seedMovementGroup(
+                uuid(503),
+                413,
+                backordered,
+                SOUTH_OUTBOUND_TYPE_ID,
+                SOUTH_STOCK_LOCATION_ID,
+                StockOperationState.CONFIRMED);
 
         // 乙貨主：一張跨兩個 SKU 的缺貨單。SKU-AVAILABLE 在同一個倉有 50 件、要 5 件；
         // SKU-EMPTY 一件都沒有、要 3 件。整張因此掛帳，而那 50 件一件都不會被鎖住。
@@ -500,7 +516,8 @@ public class DevSeedDataInitializer implements ApplicationRunner {
                         OrderLine.create(BASKET_PLENTIFUL_LINE_ID, 1, SECOND_OWNER_ID, AVAILABLE_SKU, 5),
                         OrderLine.create(BASKET_SHORT_LINE_ID, 2, SECOND_OWNER_ID, EMPTY_SKU, 3)));
         orderStore.save(basket);
-        seedMovementGroup(uuid(504), 414, basket, SOUTH_OUTBOUND_TYPE_ID, SOUTH_STOCK_LOCATION_ID, false);
+        seedMovementGroup(
+                uuid(504), 414, basket, SOUTH_OUTBOUND_TYPE_ID, SOUTH_STOCK_LOCATION_ID, StockOperationState.CONFIRMED);
         // 兩條 moves 都維持 CONFIRMED 且沒有 move lines：任一行不足時，充足行也不會先被預留。
     }
 
@@ -644,7 +661,7 @@ public class DevSeedDataInitializer implements ApplicationRunner {
             Order order,
             UUID stockOperationTypeId,
             UUID fromLocationId,
-            boolean assigned) {
+            StockOperationState state) {
         StockOperation operation = StockOperation.confirmedStockConsumption(
                 stockOperationId,
                 stockOperationTypeId,
@@ -657,7 +674,10 @@ public class DevSeedDataInitializer implements ApplicationRunner {
                 order.getReceivedAt(),
                 order.getDeliveryTerms().dispatchBy(),
                 order.getDeliveryTerms().releasePriority());
-        if (assigned) {
+        if (state != StockOperationState.CONFIRMED) {
+            operation.reserve();
+        }
+        if (state == StockOperationState.ASSIGNED) {
             operation.assign();
         }
         stockOperationStore.save(operation);
@@ -676,7 +696,10 @@ public class DevSeedDataInitializer implements ApplicationRunner {
                     lineSequence.getAndIncrement(),
                     line.getQuantity(),
                     order.getReceivedAt());
-            if (assigned) {
+            if (state != StockOperationState.CONFIRMED) {
+                move.reserve();
+            }
+            if (state == StockOperationState.ASSIGNED) {
                 move.assign(PARTIALLY_RESERVED_AT);
             }
             stockMoveStore.save(move);

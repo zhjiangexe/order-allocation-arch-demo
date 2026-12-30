@@ -94,6 +94,11 @@ public final class MovementFixtures {
         return inTransaction(jdbcTemplate, transaction -> seedPicking(transaction, order, "CONFIRMED"));
     }
 
+    /** 一張數量已保留、還沒指定儲位的單。 */
+    public static UUID seedReservedPicking(JdbcTemplate jdbcTemplate, Order order) {
+        return inTransaction(jdbcTemplate, transaction -> seedPicking(transaction, order, "RESERVED"));
+    }
+
     /** 一張已進入 assignment queue 的單：訂單 source 與 canonical confirmed movements。 */
     public static Order saveConfirmedPickingOrder(OrderStore orderStore, JdbcTemplate jdbcTemplate, Order order) {
         orderStore.save(order);
@@ -256,6 +261,14 @@ public final class MovementFixtures {
          ORDER BY move_line.quantity DESC, move_line.stock_quant_id
         """,
                 (rs, rowNum) -> new HeldQuantity(rs.getObject("stock_quant_id", UUID.class), rs.getInt("quantity")),
+                orderId.toString());
+    }
+
+    /** 這張單對應的庫存作業編號。 */
+    public static UUID stockOperationIdOf(JdbcTemplate jdbcTemplate, UUID orderId) {
+        return jdbcTemplate.queryForObject(
+                "SELECT id FROM stock_operations WHERE source_type = 'ORDER' AND source_id = ?",
+                UUID.class,
                 orderId.toString());
     }
 

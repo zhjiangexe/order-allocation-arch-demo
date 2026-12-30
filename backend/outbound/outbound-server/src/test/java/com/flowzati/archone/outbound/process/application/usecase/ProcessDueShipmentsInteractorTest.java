@@ -6,7 +6,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.flowzati.archone.foundation.time.BusinessClock;
-import com.flowzati.archone.outbound.process.application.invocation.SimulateWarehouseOperationsCommand;
+import com.flowzati.archone.outbound.process.application.invocation.SimulateWaveReleaseCommand;
 import com.flowzati.archone.outbound.shipment.application.store.ShipmentStore;
 import java.time.Duration;
 import java.time.Instant;
@@ -20,7 +20,7 @@ class ProcessDueShipmentsInteractorTest {
     private static final Instant NOW = Instant.parse("2026-08-20T01:00:10Z");
 
     private final ShipmentStore shipmentStore = mock(ShipmentStore.class);
-    private final SimulateWarehouseOperationsUsecase simulator = mock(SimulateWarehouseOperationsUsecase.class);
+    private final SimulateWaveReleaseUsecase simulator = mock(SimulateWaveReleaseUsecase.class);
     private final BusinessClock appClock = mock(BusinessClock.class);
 
     @Test
@@ -32,8 +32,8 @@ class ProcessDueShipmentsInteractorTest {
 
         usecase().execute();
 
-        verify(simulator).handle(new SimulateWarehouseOperationsCommand(first, NOW));
-        verify(simulator).handle(new SimulateWarehouseOperationsCommand(second, NOW));
+        verify(simulator).handle(new SimulateWaveReleaseCommand(first, NOW));
+        verify(simulator).handle(new SimulateWaveReleaseCommand(second, NOW));
     }
 
     @Test
@@ -44,11 +44,11 @@ class ProcessDueShipmentsInteractorTest {
         when(shipmentStore.findCreatedAtOrBefore(NOW.minusSeconds(10), 25)).thenReturn(List.of(conflicted, following));
         doThrow(new OptimisticLockingFailureException("conflict"))
                 .when(simulator)
-                .handle(new SimulateWarehouseOperationsCommand(conflicted, NOW));
+                .handle(new SimulateWaveReleaseCommand(conflicted, NOW));
 
         usecase().execute();
 
-        verify(simulator).handle(new SimulateWarehouseOperationsCommand(following, NOW));
+        verify(simulator).handle(new SimulateWaveReleaseCommand(following, NOW));
     }
 
     private ProcessDueShipmentsInteractor usecase() {

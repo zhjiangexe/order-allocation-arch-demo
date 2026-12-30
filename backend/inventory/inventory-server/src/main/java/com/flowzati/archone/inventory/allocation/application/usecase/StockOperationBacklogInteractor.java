@@ -1,9 +1,9 @@
 package com.flowzati.archone.inventory.allocation.application.usecase;
 
 import com.flowzati.archone.foundation.time.BusinessClock;
-import com.flowzati.archone.inventory.allocation.application.invocation.AssignNextPendingStockOperationCommand;
-import com.flowzati.archone.inventory.allocation.application.state.AssignmentQueueKey;
-import com.flowzati.archone.inventory.allocation.application.store.StockOperationAssignmentBacklogStore;
+import com.flowzati.archone.inventory.allocation.application.invocation.ReserveNextStockOperationCommand;
+import com.flowzati.archone.inventory.allocation.application.state.ReservationQueueKey;
+import com.flowzati.archone.inventory.allocation.application.store.StockReservationBacklogStore;
 import java.util.ArrayList;
 import java.util.List;
 import org.slf4j.Logger;
@@ -16,41 +16,41 @@ public class StockOperationBacklogInteractor {
 
     private static final Logger log = LoggerFactory.getLogger(StockOperationBacklogInteractor.class);
 
-    private final StockOperationAssignmentBacklogStore stockOperationAssignmentBacklogStore;
-    private final AssignNextStockOperationUsecase assignNextStockOperationUsecase;
+    private final StockReservationBacklogStore reservationBacklogStore;
+    private final ReserveNextStockOperationUsecase reserveNextStockOperationUsecase;
     private final BusinessClock appClock;
     private static final int PAGE_SIZE = 200;
 
     public StockOperationBacklogInteractor(
-            StockOperationAssignmentBacklogStore stockOperationAssignmentBacklogStore,
-            AssignNextStockOperationUsecase assignNextStockOperationUsecase,
+            StockReservationBacklogStore reservationBacklogStore,
+            ReserveNextStockOperationUsecase reserveNextStockOperationUsecase,
             BusinessClock appClock) {
-        this.stockOperationAssignmentBacklogStore = stockOperationAssignmentBacklogStore;
-        this.assignNextStockOperationUsecase = assignNextStockOperationUsecase;
+        this.reservationBacklogStore = reservationBacklogStore;
+        this.reserveNextStockOperationUsecase = reserveNextStockOperationUsecase;
         this.appClock = appClock;
     }
 
     public void execute() {
-        AssignmentQueueKey cursor = null;
+        ReservationQueueKey cursor = null;
         var today = appClock.today();
         while (true) {
-            List<AssignmentQueueKey> queueKeys =
-                    stockOperationAssignmentBacklogStore.findQueueKeysWithAvailableStock(today, PAGE_SIZE, cursor);
+            List<ReservationQueueKey> queueKeys =
+                    reservationBacklogStore.findQueueKeysWithAvailableStock(today, PAGE_SIZE, cursor);
             if (queueKeys.isEmpty()) {
                 return;
             }
-            assignInFairRounds(queueKeys);
+            reserveInFairRounds(queueKeys);
             // Keyset pagination remains valid even when successful queues disappear.
             cursor = queueKeys.getLast();
         }
     }
 
-    private void assignInFairRounds(List<AssignmentQueueKey> initialQueueKeys) {
-        List<AssignmentQueueKey> activeQueueKeys = initialQueueKeys;
+    private void reserveInFairRounds(List<ReservationQueueKey> initialQueueKeys) {
+        List<ReservationQueueKey> activeQueueKeys = initialQueueKeys;
         while (!activeQueueKeys.isEmpty()) {
-            List<AssignmentQueueKey> nextRound = new ArrayList<>(activeQueueKeys.size());
-            for (AssignmentQueueKey queueKey : activeQueueKeys) {
-                if (tryAssign(queueKey)) {
+            List<ReservationQueueKey> nextRound = new ArrayList<>(activeQueueKeys.size());
+            for (ReservationQueueKey queueKey : activeQueueKeys) {
+                if (tryReserve(queueKey)) {
                     nextRound.add(queueKey);
                 }
             }
@@ -58,18 +58,16 @@ public class StockOperationBacklogInteractor {
         }
     }
 
-    private boolean tryAssign(AssignmentQueueKey queueKey) {
+    private boolean tryReserve(ReservationQueueKey queueKey) {
         try {
-            return assignNextStockOperationUsecase
-                    .execute(new AssignNextPendingStockOperationCommand(queueKey))
-                    .isPresent();
+            return reserveNextStockOperationUsecase.execute(new ReserveNextStockOperationCommand(queueKey));
         } catch (RuntimeException exception) {
             log.atError()
                     .addKeyValue("ownerId", queueKey.ownerId())
                     .addKeyValue("facilityId", queueKey.facilityId())
                     .addKeyValue("sku", queueKey.skuCode())
                     .setCause(exception)
-                    .log("Pending operation assignment failed; deferred until the next run");
+                    .log("Pending operation reservation failed; deferred until the next run");
             return false;
         }
     }

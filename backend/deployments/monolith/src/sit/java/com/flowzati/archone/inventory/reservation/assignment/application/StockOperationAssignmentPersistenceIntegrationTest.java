@@ -1,31 +1,43 @@
 package com.flowzati.archone.inventory.reservation.assignment.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
-import com.flowzati.archone.inventory.allocation.application.service.StockAllocationCommitService;
+import com.flowzati.archone.contracts.inventory.v1.OrderAllocationCommittedIntegrationEvent;
+import com.flowzati.archone.contracts.inventory.v1.OrderStockReservationLostIntegrationEvent;
+import com.flowzati.archone.contracts.inventory.v1.OrderStockReservedIntegrationEvent;
+import com.flowzati.archone.foundation.time.BusinessClock;
+import com.flowzati.archone.inventory.allocation.application.enums.StockAssignmentOutcome;
+import com.flowzati.archone.inventory.allocation.application.result.StockOperationAssignmentResult;
+import com.flowzati.archone.inventory.allocation.application.service.StockAssignmentService;
+import com.flowzati.archone.inventory.allocation.application.service.StockReservationService;
 import com.flowzati.archone.inventory.allocation.application.store.OwnerAllocationPolicyStore;
-import com.flowzati.archone.inventory.allocation.application.store.StockAllocationSupplyStore;
 import com.flowzati.archone.inventory.allocation.domain.enums.AllocationSequencePolicy;
 import com.flowzati.archone.inventory.allocation.domain.service.ShipCompleteFefoStockAllocationPlanner;
 import com.flowzati.archone.inventory.allocation.infrastructure.messaging.StockOperationAssignedIntegrationEventAdapter;
+import com.flowzati.archone.inventory.allocation.infrastructure.messaging.StockReservationLostIntegrationEventAdapter;
+import com.flowzati.archone.inventory.allocation.infrastructure.messaging.StockReservedIntegrationEventAdapter;
 import com.flowzati.archone.inventory.allocation.infrastructure.persistence.jdbc.store.OwnerAllocationPolicyStoreAdapter;
 import com.flowzati.archone.inventory.allocation.infrastructure.persistence.jdbc.store.StockAllocationSupplyStoreAdapter;
-import com.flowzati.archone.inventory.allocation.infrastructure.persistence.jdbc.store.StockOperationAssignmentCandidateStoreAdapter;
+import com.flowzati.archone.inventory.allocation.infrastructure.persistence.jdbc.store.StockReservationCandidateStoreAdapter;
 import com.flowzati.archone.inventory.allocation.planning.testsupport.StockOperationDemandFactory;
 import com.flowzati.archone.inventory.balance.infrastructure.persistence.jdbc.store.StockRecordStoreAdapter;
 import com.flowzati.archone.inventory.balance.infrastructure.persistence.jpa.repository.JpaStockQuantRepository;
 import com.flowzati.archone.inventory.balance.infrastructure.persistence.jpa.store.StockQuantStoreAdapter;
 import com.flowzati.archone.inventory.movement.application.invocation.CompleteOutboundMovementsCommand;
 import com.flowzati.archone.inventory.movement.application.invocation.ReleaseStockOperationCommand;
+import com.flowzati.archone.inventory.movement.application.result.CommittableStockView;
 import com.flowzati.archone.inventory.movement.application.service.StockOperationReleaseService;
+import com.flowzati.archone.inventory.movement.application.store.CommittableStockStore;
 import com.flowzati.archone.inventory.movement.application.store.StockMoveStore;
 import com.flowzati.archone.inventory.movement.application.store.StockOperationStore;
 import com.flowzati.archone.inventory.movement.application.usecase.CompleteOutboundMovementsUsecase;
 import com.flowzati.archone.inventory.movement.application.usecase.ReleaseStockOperationUsecase;
 import com.flowzati.archone.inventory.movement.infrastructure.messaging.StockOperationCompletedIntegrationEventAdapter;
 import com.flowzati.archone.inventory.movement.infrastructure.messaging.StockOperationLifecycleChangedIntegrationEventAdapter;
+import com.flowzati.archone.inventory.movement.infrastructure.persistence.jdbc.store.CommittableStockStoreAdapter;
 import com.flowzati.archone.inventory.movement.infrastructure.persistence.jpa.repository.JpaStockMoveLineRepository;
 import com.flowzati.archone.inventory.movement.infrastructure.persistence.jpa.repository.JpaStockMoveRepository;
 import com.flowzati.archone.inventory.movement.infrastructure.persistence.jpa.repository.JpaStockOperationRepository;
@@ -34,6 +46,7 @@ import com.flowzati.archone.inventory.movement.infrastructure.persistence.jpa.st
 import com.flowzati.archone.inventory.movement.infrastructure.persistence.jpa.store.StockMoveStoreAdapter;
 import com.flowzati.archone.inventory.movement.infrastructure.persistence.jpa.store.StockOperationStoreAdapter;
 import com.flowzati.archone.inventory.movement.infrastructure.persistence.jpa.store.StockOperationTypeStoreAdapter;
+import com.flowzati.archone.messaging.events.IntegrationEvent;
 import com.flowzati.archone.messaging.events.IntegrationEventPublication;
 import com.flowzati.archone.messaging.events.IntegrationEventPublisher;
 import com.flowzati.archone.testsupport.MovementFixtures;
@@ -44,10 +57,12 @@ import java.sql.Date;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
@@ -73,9 +88,14 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
     StockRecordStoreAdapter.class,
     StockAllocationSupplyStoreAdapter.class,
     StockOperationTypeStoreAdapter.class,
-    StockOperationAssignmentCandidateStoreAdapter.class,
+    StockReservationCandidateStoreAdapter.class,
     OwnerAllocationPolicyStoreAdapter.class,
-    StockAllocationCommitService.class,
+    StockAssignmentService.class,
+    CommittableStockStoreAdapter.class,
+    ShipCompleteFefoStockAllocationPlanner.class,
+    StockReservationService.class,
+    StockReservedIntegrationEventAdapter.class,
+    StockReservationLostIntegrationEventAdapter.class,
     StockOperationAssignedIntegrationEventAdapter.class,
     StockOperationLifecycleChangedIntegrationEventAdapter.class,
     StockOperationCompletedIntegrationEventAdapter.class,
@@ -99,7 +119,13 @@ class StockOperationAssignmentPersistenceIntegrationTest {
     private static final LocalDate TODAY = LocalDate.parse("2026-08-27");
 
     @Autowired
-    private StockAllocationCommitService allocationCommitter;
+    private StockReservationService stockReservationService;
+
+    @Autowired
+    private StockAssignmentService stockAssignmentService;
+
+    @MockitoBean
+    private BusinessClock businessClock;
 
     @Autowired
     private ReleaseStockOperationUsecase releaseOperation;
@@ -114,7 +140,7 @@ class StockOperationAssignmentPersistenceIntegrationTest {
     private StockMoveStore stockMoveStore;
 
     @Autowired
-    private StockAllocationSupplyStore stockAllocationSupplyStore;
+    private CommittableStockStore committableStockStore;
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
@@ -130,6 +156,8 @@ class StockOperationAssignmentPersistenceIntegrationTest {
 
     @BeforeEach
     void seedConfirmedGroupAndStock() {
+        when(businessClock.today()).thenReturn(TODAY);
+        when(businessClock.instant()).thenReturn(ASSIGNED_AT);
         OrderFixtures.seedCatalog(jdbcTemplate, OrderFixtures.OWNER_ID, "SKU-A");
         ownerAllocationPolicyStore.save(OrderFixtures.OWNER_ID, AllocationSequencePolicy.FIFO);
         jdbcTemplate.update(
@@ -165,14 +193,9 @@ class StockOperationAssignmentPersistenceIntegrationTest {
                 OrderFixtures.FACILITY_ID);
         jdbcTemplate.update("UPDATE stock_quants SET location_id = ? WHERE id = ?", secondLocation, QUANT_2);
         entityManager.clear();
-        var operation = stockOperationStore.findById(STOCK_OPERATION_ID).orElseThrow();
-        var demand = StockOperationDemandFactory.from(
-                OrderFixtures.FACILITY_ID, operation, stockMoveStore.findOrderedByStockOperationId(STOCK_OPERATION_ID));
-        var supply = stockAllocationSupplyStore.findBySku(
-                OrderFixtures.OWNER_ID, OrderFixtures.FACILITY_ID, demand.skuCodes(), TODAY);
-        var proposal = new ShipCompleteFefoStockAllocationPlanner().plan(demand, supply);
+        assertThat(reserve()).isTrue();
 
-        var committed = allocationCommitter.commit(proposal, TODAY, ASSIGNED_AT);
+        var committed = assign(ASSIGNED_AT);
         entityManager.flush();
         jdbcTemplate.execute("SET CONSTRAINTS ALL IMMEDIATE");
 
@@ -182,20 +205,15 @@ class StockOperationAssignmentPersistenceIntegrationTest {
                         org.assertj.core.groups.Tuple.tuple(QUANT_1, OrderFixtures.LOCATION_ID, 2),
                         org.assertj.core.groups.Tuple.tuple(QUANT_1, OrderFixtures.LOCATION_ID, 1),
                         org.assertj.core.groups.Tuple.tuple(QUANT_2, secondLocation, 3));
-        assertThat(allocationCommitter.commit(proposal, TODAY, ASSIGNED_AT)).isEqualTo(committed);
+        assertThat(assign(ASSIGNED_AT)).isEqualTo(committed);
     }
 
     @Test
     @DisplayName("assigns the existing group once and reconstructs a retry from retained move lines")
     void assignsAndReconstructsWithoutDoubleReservation() {
-        var operation = stockOperationStore.findById(STOCK_OPERATION_ID).orElseThrow();
-        var moves = stockMoveStore.findOrderedByStockOperationId(STOCK_OPERATION_ID);
-        var demand = StockOperationDemandFactory.from(OrderFixtures.FACILITY_ID, operation, moves);
-        var supply = stockAllocationSupplyStore.findBySku(
-                OrderFixtures.OWNER_ID, OrderFixtures.FACILITY_ID, demand.skuCodes(), TODAY);
-        var proposal = new ShipCompleteFefoStockAllocationPlanner().plan(demand, supply);
+        assertThat(reserve()).isTrue();
 
-        var committed = allocationCommitter.commit(proposal, TODAY, ASSIGNED_AT);
+        var committed = assign(ASSIGNED_AT);
         entityManager.flush();
         jdbcTemplate.execute("SET CONSTRAINTS ALL IMMEDIATE");
 
@@ -220,7 +238,7 @@ class StockOperationAssignmentPersistenceIntegrationTest {
         assertThat(reservedQuantity()).isEqualTo(6);
 
         ownerAllocationPolicyStore.save(OrderFixtures.OWNER_ID, AllocationSequencePolicy.DISPATCH_DATE_FIRST);
-        var replay = allocationCommitter.commit(proposal, TODAY, ASSIGNED_AT.plusSeconds(30));
+        var replay = assign(ASSIGNED_AT.plusSeconds(30));
         entityManager.flush();
 
         assertThat(replay).isEqualTo(committed);
@@ -231,19 +249,20 @@ class StockOperationAssignmentPersistenceIntegrationTest {
                         Integer.class,
                         STOCK_OPERATION_ID))
                 .isEqualTo(3);
-        verify(eventPublisher, times(1)).publish(org.mockito.ArgumentMatchers.any(IntegrationEventPublication.class));
+        // 放行事件重送時再發布一次相同結果，讓 Outbound 補齊揀貨工作。
+        assertThat(publishedEvents())
+                .extracting(IntegrationEvent::eventType)
+                .containsExactly(
+                        OrderStockReservedIntegrationEvent.EVENT_TYPE,
+                        OrderAllocationCommittedIntegrationEvent.EVENT_TYPE,
+                        OrderAllocationCommittedIntegrationEvent.EVENT_TYPE);
     }
 
     @Test
     @DisplayName("release removes current detail and returns the same operation and moves to confirmed")
     void releasesTheAssignedGroupWithoutReplacingMovementIdentity() {
-        var operation = stockOperationStore.findById(STOCK_OPERATION_ID).orElseThrow();
-        var moves = stockMoveStore.findOrderedByStockOperationId(STOCK_OPERATION_ID);
-        var demand = StockOperationDemandFactory.from(OrderFixtures.FACILITY_ID, operation, moves);
-        var supply = stockAllocationSupplyStore.findBySku(
-                OrderFixtures.OWNER_ID, OrderFixtures.FACILITY_ID, demand.skuCodes(), TODAY);
-        var proposal = new ShipCompleteFefoStockAllocationPlanner().plan(demand, supply);
-        allocationCommitter.commit(proposal, TODAY, ASSIGNED_AT);
+        assertThat(reserve()).isTrue();
+        assign(ASSIGNED_AT);
         entityManager.flush();
         entityManager.clear();
 
@@ -284,13 +303,8 @@ class StockOperationAssignmentPersistenceIntegrationTest {
     @Test
     @DisplayName("completion consumes physical stock and retains exact move-line execution evidence")
     void completesTheAssignedGroupAndRetainsMoveLines() {
-        var operation = stockOperationStore.findById(STOCK_OPERATION_ID).orElseThrow();
-        var moves = stockMoveStore.findOrderedByStockOperationId(STOCK_OPERATION_ID);
-        var demand = StockOperationDemandFactory.from(OrderFixtures.FACILITY_ID, operation, moves);
-        var supply = stockAllocationSupplyStore.findBySku(
-                OrderFixtures.OWNER_ID, OrderFixtures.FACILITY_ID, demand.skuCodes(), TODAY);
-        var proposal = new ShipCompleteFefoStockAllocationPlanner().plan(demand, supply);
-        allocationCommitter.commit(proposal, TODAY, ASSIGNED_AT);
+        assertThat(reserve()).isTrue();
+        assign(ASSIGNED_AT);
         entityManager.flush();
         entityManager.clear();
 
@@ -334,6 +348,93 @@ class StockOperationAssignmentPersistenceIntegrationTest {
                         java.util.List.of(MOVE_1, MOVE_2),
                         ASSIGNED_AT.plusSeconds(120))))
                 .isFalse();
+    }
+
+    @Test
+    @DisplayName("保留只答應數量：庫存列的已指定數量不變，也沒有搬運明細")
+    void reservesQuantitiesWithoutChoosingLocations() {
+        assertThat(reserve()).isTrue();
+        entityManager.flush();
+        jdbcTemplate.execute("SET CONSTRAINTS ALL IMMEDIATE");
+
+        assertThat(operationState()).isEqualTo("RESERVED");
+        assertThat(reservedQuantity()).isZero();
+        assertThat(committableStockStore.findInFacility(OrderFixtures.OWNER_ID, OrderFixtures.FACILITY_ID, TODAY))
+                .containsExactly(new CommittableStockView("SKU-A", 6, 2));
+    }
+
+    @Test
+    @DisplayName("保留後才進來、效期更早的貨，派工時先拿")
+    void usesEarlierExpiringStockThatArrivedAfterTheReservation() {
+        assertThat(reserve()).isTrue();
+        UUID newcomer = uuid(23);
+        insertQuant(newcomer, LocalDate.parse("2026-08-28"), 6);
+
+        var assignment = assign(ASSIGNED_AT);
+        entityManager.flush();
+
+        assertThat(assignment.moves().stream().flatMap(move -> move.moveLines().stream()))
+                .allSatisfy(line -> assertThat(line.stockQuantId()).isEqualTo(newcomer));
+    }
+
+    @Test
+    @DisplayName("保留後貨到期：整張退回等待，補貨後重新保留並能指定儲位")
+    void returnsToWaitingWhenReservedStockExpiresAndRecoversAfterRestock() {
+        assertThat(reserve()).isTrue();
+        LocalDate later = LocalDate.parse("2026-09-15");
+        when(businessClock.today()).thenReturn(later);
+
+        assertThat(stockAssignmentService
+                        .assign(STOCK_OPERATION_ID, later, ASSIGNED_AT)
+                        .outcome())
+                .isEqualTo(StockAssignmentOutcome.WAITING_FOR_STOCK);
+        entityManager.flush();
+        jdbcTemplate.execute("SET CONSTRAINTS ALL IMMEDIATE");
+        jdbcTemplate.execute("SET CONSTRAINTS ALL DEFERRED");
+        assertThat(operationState()).isEqualTo("CONFIRMED");
+        assertThat(reservedQuantity()).isZero();
+        assertThat(publishedEvents().getLast()).isInstanceOf(OrderStockReservationLostIntegrationEvent.class);
+        assertThat(reserve()).isFalse();
+
+        insertQuant(uuid(24), LocalDate.parse("2026-12-01"), 1);
+        assertThat(reserve()).isTrue();
+        assertThat(stockAssignmentService
+                        .assign(STOCK_OPERATION_ID, later, ASSIGNED_AT)
+                        .outcome())
+                .isEqualTo(StockAssignmentOutcome.ASSIGNED);
+        entityManager.flush();
+        assertThat(operationState()).isEqualTo("ASSIGNED");
+    }
+
+    private boolean reserve() {
+        var operation = stockOperationStore.findById(STOCK_OPERATION_ID).orElseThrow();
+        var moves = stockMoveStore.findOrderedByStockOperationId(STOCK_OPERATION_ID);
+        boolean reserved = stockReservationService
+                .reserve(StockOperationDemandFactory.from(OrderFixtures.FACILITY_ID, operation, moves))
+                .isEmpty();
+        entityManager.flush();
+        return reserved;
+    }
+
+    private StockOperationAssignmentResult assign(Instant assignedAt) {
+        return stockAssignmentService
+                .assign(STOCK_OPERATION_ID, TODAY, assignedAt)
+                .assignment()
+                .orElseThrow();
+    }
+
+    private String operationState() {
+        return jdbcTemplate.queryForObject(
+                "SELECT state FROM stock_operations WHERE id = ?", String.class, STOCK_OPERATION_ID);
+    }
+
+    private List<IntegrationEvent> publishedEvents() {
+        ArgumentCaptor<IntegrationEventPublication> published =
+                ArgumentCaptor.forClass(IntegrationEventPublication.class);
+        verify(eventPublisher, atLeastOnce()).publish(published.capture());
+        return published.getAllValues().stream()
+                .map(IntegrationEventPublication::event)
+                .toList();
     }
 
     private void insertMove(UUID moveId, UUID sourceLineId, int sequence, int quantity) {

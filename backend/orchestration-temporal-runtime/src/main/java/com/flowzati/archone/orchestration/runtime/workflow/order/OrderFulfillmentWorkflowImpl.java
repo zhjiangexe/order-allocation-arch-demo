@@ -1,5 +1,7 @@
 package com.flowzati.archone.orchestration.runtime.workflow.order;
 
+import com.flowzati.archone.orchestration.contract.activity.inventory.AssignStockLocationsActivityInput;
+import com.flowzati.archone.orchestration.contract.activity.inventory.AssignStockLocationsActivityResult;
 import com.flowzati.archone.orchestration.contract.activity.inventory.CompleteOutboundMovementsActivityInput;
 import com.flowzati.archone.orchestration.contract.activity.inventory.InventoryAllocationActivities;
 import com.flowzati.archone.orchestration.contract.activity.inventory.InventoryMovementActivities;
@@ -11,16 +13,19 @@ import com.flowzati.archone.orchestration.contract.activity.ordering.OrderActivi
 import com.flowzati.archone.orchestration.contract.activity.ordering.RecordOrderFulfillmentActivityInput;
 import com.flowzati.archone.orchestration.contract.activity.outbound.CancelShipmentActivityInput;
 import com.flowzati.archone.orchestration.contract.activity.outbound.CancelShipmentActivityStatus;
+import com.flowzati.archone.orchestration.contract.activity.outbound.CreatePickingWorkActivityInput;
+import com.flowzati.archone.orchestration.contract.activity.outbound.HoldShipmentForStockActivityInput;
 import com.flowzati.archone.orchestration.contract.activity.outbound.ReleaseToWarehouseActivityInput;
 import com.flowzati.archone.orchestration.contract.activity.outbound.ReleaseToWarehouseActivityResult;
 import com.flowzati.archone.orchestration.contract.activity.outbound.ShipmentActivities;
 import com.flowzati.archone.orchestration.contract.workflow.order.OrderFulfillmentWorkflow;
-import com.flowzati.archone.orchestration.contract.workflow.order.invocation.AssignedStockMove;
 import com.flowzati.archone.orchestration.contract.workflow.order.invocation.CancellationRequestInput;
 import com.flowzati.archone.orchestration.contract.workflow.order.invocation.OrderFulfillmentInput;
+import com.flowzati.archone.orchestration.contract.workflow.order.invocation.ReservedStockMove;
 import com.flowzati.archone.orchestration.contract.workflow.order.invocation.ShipmentCancelledInput;
 import com.flowzati.archone.orchestration.contract.workflow.order.invocation.ShipmentHandedOverToCarrierInput;
-import com.flowzati.archone.orchestration.contract.workflow.order.invocation.StockOperationAssignedInput;
+import com.flowzati.archone.orchestration.contract.workflow.order.invocation.ShipmentReleasedInput;
+import com.flowzati.archone.orchestration.contract.workflow.order.invocation.StockReservedInput;
 import com.flowzati.archone.orchestration.contract.workflow.order.result.CancellationRequestResult;
 import com.flowzati.archone.orchestration.contract.workflow.order.result.CancellationRequestStatus;
 import com.flowzati.archone.orchestration.contract.workflow.order.result.OrderFulfillmentOutcome;
@@ -41,7 +46,7 @@ import java.util.UUID;
  * Internal Pick, Pack, and Stage operations are not mirrored here. Signals carry facts produced later by people,
  * equipment, or external systems.
  *
- * <p>Each execution supports one assigned stock operation and one Shipment. Split shipments or warehouse reassignment
+ * <p>Each execution supports one stock operation and one Shipment. Split shipments or warehouse reassignment
  * require an explicit fulfillment attempt or multi-Shipment completion policy, rather than overwriting stored state.
  */
 public final class OrderFulfillmentWorkflowImpl implements OrderFulfillmentWorkflow {
@@ -61,7 +66,7 @@ public final class OrderFulfillmentWorkflowImpl implements OrderFulfillmentWorkf
 
     private final OrderFulfillmentInput workflowInput;
     private final WorkflowProgress progress;
-    private final StockOperationAssignmentState assignmentState;
+    private final StockReservationState reservationState;
     private final ShipmentState shipmentState;
     private final CancellationState cancellationState;
 
@@ -71,7 +76,7 @@ public final class OrderFulfillmentWorkflowImpl implements OrderFulfillmentWorkf
     @WorkflowInit
     public OrderFulfillmentWorkflowImpl(OrderFulfillmentInput input) {
         this.workflowInput = input;
-        this.assignmentState = new StockOperationAssignmentState();
+        this.reservationState = new StockReservationState();
         this.shipmentState = new ShipmentState();
         this.cancellationState = new CancellationState();
         this.progress = new WorkflowProgress();
@@ -80,37 +85,30 @@ public final class OrderFulfillmentWorkflowImpl implements OrderFulfillmentWorkf
     @Override
     public void execute(OrderFulfillmentInput input) {
         String processId = Workflow.getInfo().getWorkflowId();
-        assignmentState.markRequested();
+        reservationState.markRequested();
 
         // Stage 1 - 訂單配貨
         enterPhase(OrderFulfillmentPhase.ALLOCATION);
         inventoryAllocationActivities.requestAllocation(new RequestAllocationActivityInput(
                 processId, workflowInput.orderId(), workflowInput.orderReceivedAt()));
 
-        Workflow.await(() -> assignmentState.isCommitted() || cancellationState.isRequested());
-
+        Workflow.await(() -> reservationState.isReserved() || cancellationState.isRequested());
         if (cancellationState.isRequested()) {
             CancellationRequestInput request = cancellationState.request();
             cancelOrderActivityAndFinish(processId, request, Instant.ofEpochMilli(Workflow.currentTimeMillis()));
             return;
         }
 
-        StockOperationAssignedInput assignment = assignmentState.assignmentSnapshot();
-
         // Stage 2 - 倉儲備貨
         enterPhase(OrderFulfillmentPhase.WAREHOUSE_EXECUTION);
-
-        // Create or retrieve the Shipment and correlate any Signals received before the Activity response.
-        ReleaseToWarehouseActivityResult released =
-                shipmentActivities.releaseToWarehouse(new ReleaseToWarehouseActivityInput(processId, assignment));
-        shipmentState.recordCreated(released.shipmentId());
-
+        prepareShipmentUntilPickable(processId);
         // Wait for a cancellation request that needs action or a Signal confirming carrier handover.
         Workflow.await(() -> cancellationState.isRequested() || shipmentState.hasHandover());
 
         // Request Outbound cancellation only while handover remains unconfirmed.
         if (cancellationState.isRequested() && !shipmentState.hasHandover()) {
-            requestShipmentCancellationActivity(processId, released.shipmentId(), cancellationState.request());
+            requestShipmentCancellationActivity(
+                    processId, shipmentState.shipmentIdOrNull(), cancellationState.request());
         }
 
         // Wait for a Signal confirming cancellation or handover.
@@ -127,9 +125,11 @@ public final class OrderFulfillmentWorkflowImpl implements OrderFulfillmentWorkf
         inventoryMovementActivities.completeOutboundMovements(new CompleteOutboundMovementsActivityInput(
                 processId,
                 workflowInput.orderId(),
-                assignment.stockOperationId(),
+                reservationState.stockOperationId(),
                 shipmentState.shipmentIdOrNull(),
-                assignment.moves().stream().map(AssignedStockMove::moveId).toList(),
+                reservationState.latest().moves().stream()
+                        .map(ReservedStockMove::moveId)
+                        .toList(),
                 shipmentState.terminalAtOrNull()));
 
         // Stage 4 - 完成履約
@@ -143,14 +143,64 @@ public final class OrderFulfillmentWorkflowImpl implements OrderFulfillmentWorkf
         markFinished(OrderFulfillmentOutcome.FULFILLMENT_COMPLETED);
     }
 
+    /**
+     * 建立出貨單，等它放行後指定儲位並產生揀貨工作。指定時貨不夠就停止派工，等重新保留後再走一次。
+     * 任何等待期間收到取消要求就返回，由主流程處理取消。
+     */
+    private void prepareShipmentUntilPickable(String processId) {
+        while (true) {
+            StockReservedInput reservation = reservationState.latest();
+            ReleaseToWarehouseActivityResult created =
+                    shipmentActivities.releaseToWarehouse(new ReleaseToWarehouseActivityInput(processId, reservation));
+            shipmentState.recordCreated(created.shipmentId());
+
+            Workflow.await(() -> cancellationState.isRequested() || shipmentState.hasPendingRelease());
+            if (cancellationState.isRequested()) {
+                return;
+            }
+            shipmentState.markReleaseHandled();
+
+            AssignStockLocationsActivityResult assignment = inventoryAllocationActivities.assignStockLocations(
+                    new AssignStockLocationsActivityInput(processId, reservation.stockOperationId()));
+            switch (assignment.status()) {
+                case ASSIGNED -> {
+                    shipmentActivities.createPickingWork(new CreatePickingWorkActivityInput(
+                            processId, reservation.stockOperationId(), assignment.moves()));
+                    return;
+                }
+                case WAITING_FOR_STOCK -> {
+                    reservationState.markLost(reservation);
+                    shipmentActivities.holdShipmentForStock(
+                            new HoldShipmentForStockActivityInput(processId, reservation.stockOperationId()));
+                }
+                case CLOSED ->
+                    throw WorkflowFailures.invariantViolation(
+                            "Stock operation was closed before its Shipment was picked");
+            }
+
+            Workflow.await(() -> cancellationState.isRequested() || reservationState.isReserved());
+            if (cancellationState.isRequested()) {
+                return;
+            }
+        }
+    }
+
     @Override
-    public void stockOperationAssigned(StockOperationAssignedInput assignment) {
-        if (!workflowInput.orderId().equals(assignment.orderId())
+    public void stockReserved(StockReservedInput reservation) {
+        if (!workflowInput.orderId().equals(reservation.orderId())
                 || cancellationState.hasRequest()
-                || !assignmentState.canReceiveAssignment()) {
+                || !reservationState.isRequested()) {
             return;
         }
-        assignmentState.recordAssigned(assignment);
+        reservationState.recordReserved(reservation);
+    }
+
+    @Override
+    public void shipmentReleased(ShipmentReleasedInput release) {
+        if (!workflowInput.orderId().equals(release.orderId())) {
+            return;
+        }
+        shipmentState.recordReleased(release.shipmentId(), release.releasedAt());
     }
 
     @Override
@@ -215,12 +265,12 @@ public final class OrderFulfillmentWorkflowImpl implements OrderFulfillmentWorkf
         return new OrderFulfillmentSnapshot(
                 workflowInput.orderId(),
                 progress.phase(),
-                assignmentState.state(),
+                reservationState.state(),
                 cancellationState.state(),
                 cancellationState.requestIdOrNull(),
                 cancellationState.requestedAtOrNull(),
                 progress.outcome(),
-                assignmentState.stockOperationId(),
+                reservationState.stockOperationId(),
                 shipmentState.shipmentIdOrNull(),
                 shipmentState.terminalStatusOrNull(),
                 shipmentState.terminalAtOrNull(),

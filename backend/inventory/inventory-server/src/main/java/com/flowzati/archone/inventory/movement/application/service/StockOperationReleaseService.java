@@ -40,7 +40,7 @@ public class StockOperationReleaseService {
     }
 
     /**
-     * 釋放一張 ASSIGNED 作業的全部預留，但不發布事件；由呼叫端決定要發布「釋放」或「取消」。
+     * 釋放一張作業已保留或已指定的全部庫存，但不發布事件；由呼叫端決定要發布「釋放」或「取消」。
      *
      * @return 釋放前的作業快照；作業已是 CONFIRMED（沒有預留可釋放）時為 empty
      */
@@ -65,6 +65,16 @@ public class StockOperationReleaseService {
             operationComposite.requireNoMoveLines("Confirmed stock operation must not retain move lines");
             return Optional.empty();
         }
+        if (operation.state() == StockOperationState.RESERVED) {
+            operationComposite.requireHomogeneous(
+                    StockOperationState.RESERVED,
+                    MoveState.RESERVED,
+                    "Reserved stock operation requires every stock move to be reserved");
+            operationComposite.requireNoMoveLines("Reserved stock operation must not retain move lines");
+            StockOperationLifecycleSnapshot snapshot = operationComposite.lifecycleSnapshot(occurredAt);
+            returnToWaiting(operationComposite);
+            return Optional.of(snapshot);
+        }
         operationComposite.requireHomogeneous(
                 StockOperationState.ASSIGNED,
                 MoveState.ASSIGNED,
@@ -74,17 +84,21 @@ public class StockOperationReleaseService {
 
         MoveQuantAllocationSet allocationSet = MoveQuantAllocationSet.fromMoveLines(operationComposite.lines());
         List<StockQuant> stockQuants = allocationSet.validateAndOrder(
-                stockQuantStore.lockByIds(allocationSet.stockQuantIds()), operationComposite, null, false);
+                stockQuantStore.lockByIds(allocationSet.stockQuantIds()), operationComposite);
 
         stockQuants.forEach(stockQuant -> {
             stockQuant.release(allocationSet.quantityForStockQuant(stockQuant.getId()));
             stockQuantStore.save(stockQuant);
         });
         stockMoveLineStore.deleteByMoveIds(operationComposite.moveIds());
-        operationComposite.moves().forEach(StockMove::unassign);
-        stockMoveStore.saveAll(operationComposite.moves());
-        operation.unassign();
-        stockOperationStore.save(operation);
+        returnToWaiting(operationComposite);
         return Optional.of(snapshot);
+    }
+
+    private void returnToWaiting(StockOperationComposite operationComposite) {
+        operationComposite.moves().forEach(StockMove::release);
+        stockMoveStore.saveAll(operationComposite.moves());
+        operationComposite.operation().release();
+        stockOperationStore.save(operationComposite.operation());
     }
 }

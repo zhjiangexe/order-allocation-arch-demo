@@ -11,8 +11,8 @@
 | 圖 | Process ID | 起訖與範圍 |
 | --- | --- | --- |
 | 01 | Process_Fulfillment | 建單請求至正常 FULFILLED；配貨需求已取消時停止主線。倉內取消例外分列 04、06 |
-| 02 | Process_Allocation | 訂單需求至 ASSIGNED 或已確認取消；可長時間等待 |
-| 03 | Process_Warehouse | 已提交配置至 HANDED_OVER_TO_CARRIER，僅正常倉內路徑 |
+| 02 | Process_Allocation | 訂單需求至 RESERVED 或已確認取消；可長時間等待 |
+| 03 | Process_Warehouse | 數量已保留至 HANDED_OVER_TO_CARRIER，僅正常倉內路徑 |
 | 04 | Process_Cancellation | 合法取消請求首次受理至協調結果；以 Events process manager 為具體基準 |
 | 05 | Process_StockReceipt | 收貨請求至成功提交、冪等回覆或業務拒絕 |
 | 06 | Process_StockCancellation | 已收到 OrderCancelled 事實至庫存取消結果 |
@@ -37,8 +37,8 @@
 
 1. 上游送出建單請求，Ordering 驗證並建立訂單。
 2. Inventory 建立出庫作業與明細、評估整單配置。
-3. 庫存足夠且符合需求排序時，在一次配置交易內提交所有預留；不足則停留 CONFIRMED。
-4. 已提交的配置事實使 Ordering 記錄 ALLOCATED，並推進 Outbound 出庫。兩個反應不以圖面強制為固定先後，Ordering 的 ALLOCATED 更新不畫成 Outbound 的同步前置呼叫。
+3. 庫存足夠且符合需求排序時，在一次交易內保留整張單的數量；不足則停留 CONFIRMED。此時還不決定從哪個儲位拿。
+4. 已保留的事實使 Ordering 記錄 ALLOCATED，並推進 Outbound 出庫。兩個反應不以圖面強制為固定先後，Ordering 的 ALLOCATED 更新不畫成 Outbound 的同步前置呼叫。
 5. Outbound 建立 Shipment，執行正常倉內作業並確認交運。
 6. Inventory 依交運事實完成出庫移動，扣減 onHand 與 reserved。
 7. Ordering 在出庫完成後記錄 FULFILLED。此狀態不等於客戶已簽收。
@@ -50,7 +50,7 @@
 - 需求依 owner、facility、SKU 隔離；同 SKU 多行先加總。
 - SHIP_COMPLETE 要求整張訂單的全部需求可滿足才預留，不能先占用其中一行。
 - 需求排序由貨主策略決定：FIFO 或 DISPATCH_DATE_FIRST；預設為 DISPATCH_DATE_FIRST。
-- 批次挑選採 FEFO，排除不可配置的過期庫存；效期相同時再依入庫順序。
+- 批次在出貨單放行後才挑選，採 FEFO，排除不可配置的過期庫存；效期相同時再依入庫順序。
 - 不符合配置條件時不建立部分預留，持久化需求等待可用量或相關條件改變。
 - 收貨、預留釋放及 reconciliation 可促成重新評估；等待不是持續持有資料庫鎖，也不是把收貨交易延長到所有訂單配完。
 - 等待活動是持久化需求與重評機制的分析抽象。取消確認後退出；單純送出取消請求並不足以宣告退出。
@@ -58,12 +58,13 @@
 
 ### 3-3 倉內正常出庫（圖 03）
 
-建立 Shipment → 規劃 Wave → Release Wave／產生 PickingWork 與 PickTask → 確認各筆揀貨 → 完成 Wave → Pack → Stage → handover。
+建立 Shipment → 規劃 Wave → Release Wave → Inventory 指定儲位 → 產生 PickingWork 與 PickTask → 確認各筆揀貨 → 完成 Wave → Pack → Stage → handover。
 
-倉內作業由模擬排程執行，波次至交運在同一交易完成：
+倉內作業由模擬排程分兩次執行：先放行波次；庫存指定儲位並產生揀貨工作後，再完成揀貨至交運。
 
 - 服務任務表示系統自動處理；人工操作介面不在本階段範圍內。
-- 中間狀態在同一交易內推進，外部不一定能逐一觀察。
+- 揀貨至交運在同一交易內推進，外部不一定能逐一觀察。
+- 指定儲位時貨已不夠，Shipment 改為 WAITING_FOR_STOCK 並離開波次；重新保留後再排入新的波次。
 - 同一張 Shipment 已被取消或已由其他執行者處理時，模擬器不應再次推進 CREATED 路徑。
 - 承運商交接由 Outbound 記錄；未串接承運商 API、簽收回傳或物流追蹤。
 - 倉內取消條件見第 4-2 節；已取消的 Shipment 不能沿圖 03 繼續交運。
@@ -106,7 +107,7 @@
 | Shipment 數量 | 0 | NO_SHIPMENT |
 | Shipment 數量 | 1 | 依 Shipment 狀態處理 |
 | Shipment 數量 | 大於 1 | MULTIPLE_SHIPMENTS，協調端記錄衝突 |
-| Shipment 狀態 | CREATED、WAVE_PLANNED、RELEASED | 可直接取消 |
+| Shipment 狀態 | CREATED、WAITING_FOR_STOCK、WAVE_PLANNED、RELEASED | 可直接取消 |
 | Shipment 狀態 | 尚未交運的其餘可取消作業階段 | CANCELLING，等待取消完成處理 |
 | Shipment 狀態 | HANDED_OVER_TO_CARRIER | REJECTED |
 | 請求重送 | 同請求、同內容 | 回報既有取消結果，不重複處理 |
@@ -119,7 +120,8 @@
 | StockOperation | 處理 |
 | --- | --- |
 | 不存在／已 CANCELLED | 不重複異動 |
-| CONFIRMED | 取消未配置需求，無預留可釋放 |
+| CONFIRMED | 取消等待中的需求，沒有數量要釋放 |
+| RESERVED | 取消並空出已保留的數量；還沒指定儲位，不必等倉內確認 |
 | ASSIGNED | 保存可信的外部取消確認 checkpoint，釋放預留與 move lines，再取消 operation／moves |
 | DONE | NOT_CANCELLABLE，不逆轉已完成出庫 |
 

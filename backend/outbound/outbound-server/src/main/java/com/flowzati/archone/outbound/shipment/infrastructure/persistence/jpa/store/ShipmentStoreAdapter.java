@@ -38,6 +38,12 @@ public class ShipmentStoreAdapter implements ShipmentStore {
     }
 
     @Override
+    @Transactional
+    public Optional<Shipment> claimByStockOperationId(UUID stockOperationId) {
+        return repository.claimByStockOperationId(stockOperationId).map(ShipmentMapper::toDomain);
+    }
+
+    @Override
     @Transactional(readOnly = true)
     public List<Shipment> findByOrderId(UUID orderId) {
         return repository.findByOrderIdOrderByCreatedAtAscIdAsc(orderId).stream()

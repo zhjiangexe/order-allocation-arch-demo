@@ -5,10 +5,18 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.flowzati.archone.ArchoneApplication;
 import com.flowzati.archone.contracts.inventory.v1.InventoryEventDestinations;
 import com.flowzati.archone.contracts.inventory.v1.OrderAllocationCommittedIntegrationEvent;
+import com.flowzati.archone.contracts.inventory.v1.OrderStockReservedIntegrationEvent;
 import com.flowzati.archone.contracts.inventory.v1.StockOperationLifecycleIntegrationEvent;
 import com.flowzati.archone.contracts.ordering.v1.OrderCancelledIntegrationEvent;
 import com.flowzati.archone.contracts.ordering.v1.OrderPlacedIntegrationEvent;
 import com.flowzati.archone.foundation.identity.IdGenerator;
+import com.flowzati.archone.foundation.time.BusinessClock;
+import com.flowzati.archone.inventory.allocation.application.enums.StockAssignmentOutcome;
+import com.flowzati.archone.inventory.allocation.application.invocation.AssignStockLocationsCommand;
+import com.flowzati.archone.inventory.allocation.application.store.StockReservationBacklogStore;
+import com.flowzati.archone.inventory.allocation.application.usecase.AssignStockLocationsUsecase;
+import com.flowzati.archone.inventory.allocation.application.usecase.ReserveNextStockOperationUsecase;
+import com.flowzati.archone.inventory.allocation.application.usecase.StockOperationBacklogInteractor;
 import com.flowzati.archone.inventory.allocation.entrypoint.messaging.AllocationEventSubscriptions;
 import com.flowzati.archone.inventory.balance.application.store.StockQuantStore;
 import com.flowzati.archone.inventory.movement.application.invocation.ConfirmStockReceiptCommand;
@@ -68,6 +76,18 @@ class AllocationWorkflowEndToEndIntegrationTest {
     private ReleaseStockOperationUsecase releaseStockOperationUsecase;
 
     @Autowired
+    private AssignStockLocationsUsecase assignStockLocationsUsecase;
+
+    @Autowired
+    private StockReservationBacklogStore reservationBacklogStore;
+
+    @Autowired
+    private ReserveNextStockOperationUsecase reserveNextStockOperationUsecase;
+
+    @Autowired
+    private BusinessClock businessClock;
+
+    @Autowired
     private JdbcTemplate jdbcTemplate;
 
     @AfterEach
@@ -102,7 +122,7 @@ class AllocationWorkflowEndToEndIntegrationTest {
         UUID allocationOutcomeEventId = jdbcTemplate.queryForObject(
                 "SELECT id FROM event_outbox WHERE type = ? ORDER BY timestamp",
                 UUID.class,
-                OrderAllocationCommittedIntegrationEvent.EVENT_TYPE);
+                OrderStockReservedIntegrationEvent.EVENT_TYPE);
         assertThat(tableCount("event_outbox")).isOne();
 
         // 配貨只寫自己的表並發事件；訂單狀態由 ordering 收到那則事件後才推進。SIT 沒有
@@ -126,6 +146,15 @@ class AllocationWorkflowEndToEndIntegrationTest {
                 .isOne();
         assertThat(orderStore.findById(orderId))
                 .hasValueSatisfying(order -> assertThat(order.getStatus()).isEqualTo(OrderStatus.ALLOCATED));
+        // 收單時只答應數量，還沒決定從哪個儲位拿。
+        assertThat(MovementFixtures.moveStatesOf(jdbcTemplate, orderId)).containsExactly("RESERVED");
+        assertThat(heldBy(orderId)).isEmpty();
+        assertThat(stockQuantStore.findById(stockQuantId))
+                .hasValueSatisfying(
+                        pool -> assertThat(pool.getReservedQuantity()).isZero());
+
+        assignLocations(orderId);
+
         assertThat(stockQuantStore.findById(stockQuantId))
                 .hasValueSatisfying(
                         pool -> assertThat(pool.getReservedQuantity()).isEqualTo(3));
@@ -133,7 +162,6 @@ class AllocationWorkflowEndToEndIntegrationTest {
             assertThat(held.stockQuantId()).isEqualTo(stockQuantId);
             assertThat(held.quantity()).isEqualTo(3);
         });
-        // 搬運在收單那一刻就建好了，這裡是它被轉成已鎖定。
         assertThat(MovementFixtures.moveStatesOf(jdbcTemplate, orderId)).containsExactly("ASSIGNED");
         Map<String, Object> outbox = jdbcTemplate.queryForMap(
                 "SELECT type, route, aggregateid FROM event_outbox WHERE type = ?",
@@ -215,6 +243,7 @@ class AllocationWorkflowEndToEndIntegrationTest {
                 orderId.toString());
         UUID moveId = jdbcTemplate.queryForObject(
                 "SELECT id FROM stock_moves WHERE stock_operation_id = ?", UUID.class, stockOperationId);
+        assignLocations(orderId);
 
         assertThat(releaseStockOperationUsecase.execute(
                         new ReleaseStockOperationCommand(stockOperationId, PostgreSQLTestConfiguration.NOW)))
@@ -234,6 +263,7 @@ class AllocationWorkflowEndToEndIntegrationTest {
                 .containsEntry("quantity", "3");
 
         consumer.consume(new OrderPlacedIntegrationEvent(UUID.randomUUID(), orderId, receivedAt));
+        assignLocations(orderId);
 
         assertThat(stockQuantStore.findById(stockQuantId))
                 .hasValueSatisfying(
@@ -267,6 +297,8 @@ class AllocationWorkflowEndToEndIntegrationTest {
 
         assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM stock_receipt_requests", Integer.class))
                 .isEqualTo(1);
+        assignLocations(firstOrderId);
+
         assertThat(orderStore.findById(firstOrderId))
                 .hasValueSatisfying(order -> assertThat(order.getStatus()).isEqualTo(OrderStatus.ALLOCATED));
         assertThat(orderStore.findById(secondOrderId))
@@ -280,7 +312,7 @@ class AllocationWorkflowEndToEndIntegrationTest {
         assertThat(jdbcTemplate.queryForObject(
                         "SELECT COUNT(*) FROM event_outbox WHERE type = ?",
                         Integer.class,
-                        OrderAllocationCommittedIntegrationEvent.EVENT_TYPE))
+                        OrderStockReservedIntegrationEvent.EVENT_TYPE))
                 .isOne();
     }
 
@@ -321,6 +353,8 @@ class AllocationWorkflowEndToEndIntegrationTest {
 
         receive("SKU-FIFO", 3);
         outcomeDrain().drain();
+
+        assignLocations(liveOrderId);
 
         assertThat(orderStore.findById(cancelledOrderId))
                 .hasValueSatisfying(order -> assertThat(order.getStatus()).isEqualTo(OrderStatus.CANCELLED));
@@ -383,6 +417,7 @@ class AllocationWorkflowEndToEndIntegrationTest {
         OrderPlacedIntegrationEvent event = new OrderPlacedIntegrationEvent(UUID.randomUUID(), orderId, receivedAt);
         consumer.consume(event);
         assertThat(outcomeDrain().drain()).isPositive();
+        assignLocations(orderId);
 
         assertThat(orderStore.findById(orderId))
                 .hasValueSatisfying(order -> assertThat(order.getStatus()).isEqualTo(OrderStatus.ALLOCATED));
@@ -425,6 +460,7 @@ class AllocationWorkflowEndToEndIntegrationTest {
         OrderPlacedIntegrationEvent event = new OrderPlacedIntegrationEvent(UUID.randomUUID(), orderId, receivedAt);
         consumer.consume(event);
         assertThat(outcomeDrain().drain()).isPositive();
+        assignLocations(orderId);
 
         // roadmap 曾記載一支缺 DISTINCT 的佇列查詢，會讓同一張單出現兩次而扣兩次量。取代它的
         // 兩段式查詢在結構上排除了這件事——但那是副作用而非目標，所以要有一支測試明確守著。
@@ -466,6 +502,38 @@ class AllocationWorkflowEndToEndIntegrationTest {
 
     private Order backorderedOrder(UUID orderId, String sku, int quantity, Instant backorderedAt) {
         return OrderFixtures.backorderedOrder(orderId, sku, quantity, backorderedAt.minusSeconds(1), backorderedAt);
+    }
+
+    @Test
+    @DisplayName("取消還沒指定儲位的單，下一次巡檢就把數量讓給等貨的單")
+    void shouldGiveReservedQuantityToTheNextOrderAfterCancellation() throws Exception {
+        UUID firstOrderId = IdGenerator.nextId();
+        UUID secondOrderId = IdGenerator.nextId();
+        Instant receivedAt = PostgreSQLTestConfiguration.NOW.minusSeconds(4);
+        stockQuantStore.save(StockFixtures.unexpiredBatch(UUID.randomUUID(), "SKU-FIFO", 3, 0));
+        for (UUID orderId : java.util.List.of(firstOrderId, secondOrderId)) {
+            orderStore.save(OrderFixtures.pendingOrder(orderId, "SKU-FIFO", 3, receivedAt));
+            consumer.consume(new OrderPlacedIntegrationEvent(UUID.randomUUID(), orderId, receivedAt));
+        }
+        assertThat(MovementFixtures.moveStatesOf(jdbcTemplate, firstOrderId)).containsExactly("RESERVED");
+        assertThat(MovementFixtures.moveStatesOf(jdbcTemplate, secondOrderId)).containsExactly("CONFIRMED");
+
+        consumer.consume(
+                new OrderCancelledIntegrationEvent(UUID.randomUUID(), firstOrderId, PostgreSQLTestConfiguration.NOW));
+        new StockOperationBacklogInteractor(reservationBacklogStore, reserveNextStockOperationUsecase, businessClock)
+                .execute();
+
+        assertThat(MovementFixtures.moveStatesOf(jdbcTemplate, firstOrderId)).containsExactly("CANCELLED");
+        assertThat(MovementFixtures.moveStatesOf(jdbcTemplate, secondOrderId)).containsExactly("RESERVED");
+    }
+
+    /** 出貨單放行後，庫存才決定從哪些儲位拿。 */
+    private void assignLocations(UUID orderId) {
+        assertThat(assignStockLocationsUsecase
+                        .execute(new AssignStockLocationsCommand(
+                                MovementFixtures.stockOperationIdOf(jdbcTemplate, orderId)))
+                        .outcome())
+                .isEqualTo(StockAssignmentOutcome.ASSIGNED);
     }
 
     private void receive(String sku, int quantity) {

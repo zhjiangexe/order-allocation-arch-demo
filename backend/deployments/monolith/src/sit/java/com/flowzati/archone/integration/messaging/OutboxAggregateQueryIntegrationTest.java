@@ -3,7 +3,7 @@ package com.flowzati.archone.integration.messaging;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.flowzati.archone.ArchoneApplication;
-import com.flowzati.archone.contracts.inventory.v1.OrderAllocationCommittedIntegrationEvent;
+import com.flowzati.archone.contracts.inventory.v1.OrderStockReservedIntegrationEvent;
 import com.flowzati.archone.contracts.ordering.v1.OrderPlacedIntegrationEvent;
 import com.flowzati.archone.contracts.ordering.v1.OrderingAggregateTypes;
 import com.flowzati.archone.inventory.balance.application.store.StockQuantStore;
@@ -97,8 +97,7 @@ class OutboxAggregateQueryIntegrationTest {
                 .hasValueSatisfying(order -> assertThat(order.getStatus()).isEqualTo(OrderStatus.ALLOCATED));
 
         assertThat(eventTypesFor(orderId))
-                .containsExactly(
-                        OrderPlacedIntegrationEvent.EVENT_TYPE, OrderAllocationCommittedIntegrationEvent.EVENT_TYPE);
+                .containsExactly(OrderPlacedIntegrationEvent.EVENT_TYPE, OrderStockReservedIntegrationEvent.EVENT_TYPE);
     }
 
     @Test

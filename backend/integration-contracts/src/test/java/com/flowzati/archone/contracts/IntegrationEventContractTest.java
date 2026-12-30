@@ -7,6 +7,8 @@ import com.flowzati.archone.contracts.fulfillment.v1.OrderingCancellationRequest
 import com.flowzati.archone.contracts.fulfillment.v1.OutboundCancellationRequestedIntegrationEvent;
 import com.flowzati.archone.contracts.inbound.v1.PutawayConfirmedIntegrationEvent;
 import com.flowzati.archone.contracts.inventory.v1.OrderAllocationCommittedIntegrationEvent;
+import com.flowzati.archone.contracts.inventory.v1.OrderStockReservationLostIntegrationEvent;
+import com.flowzati.archone.contracts.inventory.v1.OrderStockReservedIntegrationEvent;
 import com.flowzati.archone.contracts.inventory.v1.OutboundMovementsCompletedIntegrationEvent;
 import com.flowzati.archone.contracts.inventory.v1.StockAvailabilityIncreasedIntegrationEvent;
 import com.flowzati.archone.contracts.inventory.v1.StockOperationLifecycleIntegrationEvent;
@@ -17,6 +19,7 @@ import com.flowzati.archone.contracts.ordering.v1.OrderingCancellationRequestRes
 import com.flowzati.archone.contracts.outbound.v1.OutboundCancellationRequestResolvedIntegrationEvent;
 import com.flowzati.archone.contracts.outbound.v1.ShipmentCancelledIntegrationEvent;
 import com.flowzati.archone.contracts.outbound.v1.ShipmentHandedOverIntegrationEvent;
+import com.flowzati.archone.contracts.outbound.v1.ShipmentReleasedIntegrationEvent;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -144,7 +147,10 @@ class IntegrationEventContractTest {
                 OrderingCancellationRequestResolvedIntegrationEvent.EVENT_TYPE,
                 ShipmentHandedOverIntegrationEvent.EVENT_TYPE,
                 OutboundMovementsCompletedIntegrationEvent.EVENT_TYPE,
-                PutawayConfirmedIntegrationEvent.EVENT_TYPE);
+                PutawayConfirmedIntegrationEvent.EVENT_TYPE,
+                OrderStockReservedIntegrationEvent.EVENT_TYPE,
+                OrderStockReservationLostIntegrationEvent.EVENT_TYPE,
+                ShipmentReleasedIntegrationEvent.EVENT_TYPE);
 
         assertThat(eventTypes)
                 .containsExactly(
@@ -161,7 +167,10 @@ class IntegrationEventContractTest {
                         "OrderingCancellationRequestResolvedIntegrationEvent",
                         "ShipmentHandedOverIntegrationEvent",
                         "OutboundMovementsCompletedIntegrationEvent",
-                        "PutawayConfirmedIntegrationEvent");
+                        "PutawayConfirmedIntegrationEvent",
+                        "OrderStockReservedIntegrationEvent",
+                        "OrderStockReservationLostIntegrationEvent",
+                        "ShipmentReleasedIntegrationEvent");
         assertThat(eventTypes).doesNotHaveDuplicates();
         assertThat(List.of(
                         OrderPlacedIntegrationEvent.CONTRACT_VERSION,
@@ -177,7 +186,10 @@ class IntegrationEventContractTest {
                         OrderingCancellationRequestResolvedIntegrationEvent.CONTRACT_VERSION,
                         ShipmentHandedOverIntegrationEvent.CONTRACT_VERSION,
                         OutboundMovementsCompletedIntegrationEvent.CONTRACT_VERSION,
-                        PutawayConfirmedIntegrationEvent.CONTRACT_VERSION))
+                        PutawayConfirmedIntegrationEvent.CONTRACT_VERSION,
+                        OrderStockReservedIntegrationEvent.CONTRACT_VERSION,
+                        OrderStockReservationLostIntegrationEvent.CONTRACT_VERSION,
+                        ShipmentReleasedIntegrationEvent.CONTRACT_VERSION))
                 .containsOnly(1);
     }
 }

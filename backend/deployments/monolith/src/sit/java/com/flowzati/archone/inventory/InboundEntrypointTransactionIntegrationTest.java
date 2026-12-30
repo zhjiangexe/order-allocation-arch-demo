@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.flowzati.archone.ArchoneApplication;
-import com.flowzati.archone.contracts.inventory.v1.OrderAllocationCommittedIntegrationEvent;
+import com.flowzati.archone.contracts.inventory.v1.OrderStockReservedIntegrationEvent;
 import com.flowzati.archone.contracts.inventory.v1.StockAvailabilityIncreasedIntegrationEvent;
 import com.flowzati.archone.contracts.inventory.v1.StockReceiptConfirmedIntegrationEvent;
 import com.flowzati.archone.contracts.ordering.v1.OrderCancelledIntegrationEvent;
@@ -97,10 +97,10 @@ class InboundEntrypointTransactionIntegrationTest {
         outcomeDrain().drain();
         assertThat(orderStore.findById(orderId))
                 .hasValueSatisfying(order -> assertThat(order.getStatus()).isEqualTo(OrderStatus.ALLOCATED));
-        // Canonical operation、move 與 reservation 必須在 assignment transaction 後一致。
+        // 收單時只保留數量，還沒決定從哪一批拿。
         assertThat(count("stock_operations")).isOne();
-        assertThat(MovementFixtures.moveStatesOf(jdbcTemplate, orderId)).containsExactly("ASSIGNED");
-        assertThat(MovementFixtures.heldBy(jdbcTemplate, orderId)).hasSize(1);
+        assertThat(MovementFixtures.moveStatesOf(jdbcTemplate, orderId)).containsExactly("RESERVED");
+        assertThat(MovementFixtures.heldBy(jdbcTemplate, orderId)).isEmpty();
         assertThat(count("event_outbox")).isOne();
     }
 
@@ -219,14 +219,11 @@ class InboundEntrypointTransactionIntegrationTest {
 
         assertThat(inboxClaimExists(AllocationEventSubscriptions.INVENTORY_AVAILABILITY, availabilityEventId))
                 .isTrue();
-        assertThat(stockQuantStore.findById(stockQuantId))
-                .hasValueSatisfying(
-                        pool -> assertThat(pool.getReservedQuantity()).isEqualTo(3));
-        assertThat(MovementFixtures.moveStatesOf(jdbcTemplate, orderId)).containsExactly("ASSIGNED");
+        assertThat(MovementFixtures.moveStatesOf(jdbcTemplate, orderId)).containsExactly("RESERVED");
         assertThat(jdbcTemplate.queryForObject(
                         "SELECT COUNT(*) FROM event_outbox WHERE type = ?",
                         Integer.class,
-                        OrderAllocationCommittedIntegrationEvent.EVENT_TYPE))
+                        OrderStockReservedIntegrationEvent.EVENT_TYPE))
                 .isOne();
         outcomeDrain().drain();
         assertThat(orderStore.findById(orderId))
@@ -251,14 +248,14 @@ class InboundEntrypointTransactionIntegrationTest {
                 UUID.class,
                 StockAvailabilityIncreasedIntegrationEvent.EVENT_TYPE);
 
-        // 明確在 canonical move-line persistence 注入失敗；既有 inbound line 已完成，constraint 只拒絕新列。
+        // 在保留寫入時注入失敗。
         jdbcTemplate.execute(
-                "ALTER TABLE stock_move_lines ADD CONSTRAINT ck_test_reject_new_move_line CHECK (false) NOT VALID");
+                "ALTER TABLE stock_moves ADD CONSTRAINT ck_test_reject_reservation CHECK (state <> 'RESERVED')");
         try {
             assertThatThrownBy(() -> inventoryDrain().drain())
                     .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
         } finally {
-            jdbcTemplate.execute("ALTER TABLE stock_move_lines DROP CONSTRAINT ck_test_reject_new_move_line");
+            jdbcTemplate.execute("ALTER TABLE stock_moves DROP CONSTRAINT ck_test_reject_reservation");
         }
 
         assertThat(inboxClaimExists(AllocationEventSubscriptions.INVENTORY_AVAILABILITY, availabilityEventId))

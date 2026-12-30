@@ -151,24 +151,43 @@ public class StockOperation {
                 null);
     }
 
+    /** 整張單要的數量都答應了；儲位等派工時再決定。 */
+    public boolean reserve() {
+        if (state == StockOperationState.RESERVED) {
+            return false;
+        }
+        if (direction == StockOperationDirection.INBOUND) {
+            throw new IllegalStateException("An inbound operation does not reserve stock");
+        }
+        if (state != StockOperationState.CONFIRMED) {
+            throw new IllegalStateException("Only a confirmed operation can be reserved, was " + state);
+        }
+        state = StockOperationState.RESERVED;
+        return true;
+    }
+
+    /** 出貨要先保留才能指定儲位；收貨不佔用既有庫存，因此沒有保留這一步。 */
     public boolean assign() {
         if (state == StockOperationState.ASSIGNED) {
             return false;
         }
-        if (state != StockOperationState.CONFIRMED) {
-            throw new IllegalStateException("Only a confirmed operation can be assigned, was " + state);
+        StockOperationState required = direction == StockOperationDirection.INBOUND
+                ? StockOperationState.CONFIRMED
+                : StockOperationState.RESERVED;
+        if (state != required) {
+            throw new IllegalStateException("Only a " + required + " operation can be assigned, was " + state);
         }
         state = StockOperationState.ASSIGNED;
         return true;
     }
 
-    /** Releases a still-reversible reservation so the same operation can compete for stock again. */
-    public boolean unassign() {
+    /** 放掉已保留或已指定的庫存，回到等待，可以重新保留。 */
+    public boolean release() {
         if (state == StockOperationState.CONFIRMED) {
             return false;
         }
-        if (state != StockOperationState.ASSIGNED) {
-            throw new IllegalStateException("Only an assigned operation can be unassigned, was " + state);
+        if (state != StockOperationState.RESERVED && state != StockOperationState.ASSIGNED) {
+            throw new IllegalStateException("Only a reserved or assigned operation can be released, was " + state);
         }
         state = StockOperationState.CONFIRMED;
         return true;

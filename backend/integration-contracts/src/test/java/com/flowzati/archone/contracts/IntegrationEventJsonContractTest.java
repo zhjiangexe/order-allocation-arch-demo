@@ -6,6 +6,8 @@ import com.flowzati.archone.contracts.fulfillment.v1.OrderingCancellationRequest
 import com.flowzati.archone.contracts.fulfillment.v1.OutboundCancellationRequestedIntegrationEvent;
 import com.flowzati.archone.contracts.inbound.v1.PutawayConfirmedIntegrationEvent;
 import com.flowzati.archone.contracts.inventory.v1.OrderAllocationCommittedIntegrationEvent;
+import com.flowzati.archone.contracts.inventory.v1.OrderStockReservationLostIntegrationEvent;
+import com.flowzati.archone.contracts.inventory.v1.OrderStockReservedIntegrationEvent;
 import com.flowzati.archone.contracts.inventory.v1.OutboundMovementsCompletedIntegrationEvent;
 import com.flowzati.archone.contracts.inventory.v1.StockAvailabilityIncreasedIntegrationEvent;
 import com.flowzati.archone.contracts.inventory.v1.StockOperationLifecycleIntegrationEvent;
@@ -17,6 +19,7 @@ import com.flowzati.archone.contracts.ordering.v1.OrderingEventDestinations;
 import com.flowzati.archone.contracts.outbound.v1.OutboundCancellationRequestResolvedIntegrationEvent;
 import com.flowzati.archone.contracts.outbound.v1.ShipmentCancelledIntegrationEvent;
 import com.flowzati.archone.contracts.outbound.v1.ShipmentHandedOverIntegrationEvent;
+import com.flowzati.archone.contracts.outbound.v1.ShipmentReleasedIntegrationEvent;
 import com.flowzati.archone.messaging.events.IntegrationEvent;
 import java.io.InputStream;
 import java.time.Instant;
@@ -171,6 +174,29 @@ class IntegrationEventJsonContractTest {
                                 80,
                                 OCCURRED_AT),
                         OrderAllocationCommittedIntegrationEvent.class),
+                Arguments.of(
+                        "order-stock-reserved-v1.json",
+                        new OrderStockReservedIntegrationEvent(
+                                EVENT_ID,
+                                ALLOCATION_ID,
+                                ORDER_ID,
+                                OWNER_ID,
+                                FACILITY_ID,
+                                java.util.List.of(new OrderStockReservedIntegrationEvent.ReservedMove(
+                                        ORDER_LINE_ID, MOVE_ID, "SKU-1", 3)),
+                                OCCURRED_AT.plusSeconds(3600),
+                                80,
+                                OCCURRED_AT),
+                        OrderStockReservedIntegrationEvent.class),
+                Arguments.of(
+                        "order-stock-reservation-lost-v1.json",
+                        new OrderStockReservationLostIntegrationEvent(EVENT_ID, ALLOCATION_ID, ORDER_ID, OCCURRED_AT),
+                        OrderStockReservationLostIntegrationEvent.class),
+                Arguments.of(
+                        "shipment-released-v1.json",
+                        new ShipmentReleasedIntegrationEvent(
+                                EVENT_ID, SHIPMENT_ID, ALLOCATION_ID, ORDER_ID, OCCURRED_AT),
+                        ShipmentReleasedIntegrationEvent.class),
                 Arguments.of(
                         "shipment-cancelled-v1.json",
                         new ShipmentCancelledIntegrationEvent(

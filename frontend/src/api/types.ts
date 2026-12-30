@@ -252,6 +252,15 @@ export interface StockOperationView {
   }>;
 }
 
+/** 一個商品在一座倉庫裡，已答應給訂單與還能答應的數量。 */
+export interface CommittableStockView {
+  sku: string;
+  /** 已保留給訂單、還沒決定從哪個儲位拿。 */
+  reservedWithoutLocation: number;
+  /** 保留的貨過期而不夠時是負數，表示還缺多少。 */
+  committableQuantity: number;
+}
+
 export interface ShipmentView {
   shipmentId: string;
   stockOperationId: string;
@@ -272,7 +281,6 @@ export interface ShipmentView {
     orderLineId: string;
     moveId: string;
     skuCode: string;
-    sourceLocationId: string;
     quantity: number;
   }>;
   pickTasks: Array<{

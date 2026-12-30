@@ -8,20 +8,23 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.flowzati.archone.contracts.inventory.v1.OrderAllocationCommittedIntegrationEvent;
+import com.flowzati.archone.contracts.inventory.v1.OrderStockReservedIntegrationEvent;
 import com.flowzati.archone.contracts.ordering.v1.OrderPlacedIntegrationEvent;
 import com.flowzati.archone.contracts.outbound.v1.ShipmentCancelledIntegrationEvent;
 import com.flowzati.archone.contracts.outbound.v1.ShipmentHandedOverIntegrationEvent;
-import com.flowzati.archone.fulfillment.application.invocation.AssignedStockMoveLine;
+import com.flowzati.archone.contracts.outbound.v1.ShipmentReleasedIntegrationEvent;
 import com.flowzati.archone.fulfillment.application.invocation.RecordShipmentCancelledCommand;
 import com.flowzati.archone.fulfillment.application.invocation.RecordShipmentHandedOverCommand;
-import com.flowzati.archone.fulfillment.application.invocation.RecordStockOperationAssignedCommand;
+import com.flowzati.archone.fulfillment.application.invocation.RecordShipmentReleasedCommand;
+import com.flowzati.archone.fulfillment.application.invocation.RecordStockReservedCommand;
+import com.flowzati.archone.fulfillment.application.invocation.ReservedStockMoveLine;
 import com.flowzati.archone.fulfillment.application.invocation.StartOrderFulfillmentCommand;
 import com.flowzati.archone.fulfillment.application.usecase.HandleOutboundCancellationOutcomeUsecase;
 import com.flowzati.archone.fulfillment.application.usecase.RecordOrderingCancellationOutcomeUsecase;
 import com.flowzati.archone.fulfillment.application.usecase.RecordShipmentCancelledUsecase;
 import com.flowzati.archone.fulfillment.application.usecase.RecordShipmentHandedOverUsecase;
-import com.flowzati.archone.fulfillment.application.usecase.RecordStockOperationAssignedUsecase;
+import com.flowzati.archone.fulfillment.application.usecase.RecordShipmentReleasedUsecase;
+import com.flowzati.archone.fulfillment.application.usecase.RecordStockReservedUsecase;
 import com.flowzati.archone.fulfillment.application.usecase.StartOrderFulfillmentUsecase;
 import com.flowzati.archone.messaging.events.IntegrationEventDispatcher;
 import com.flowzati.archone.messaging.events.IntegrationEventDispatcherFactory;
@@ -45,7 +48,8 @@ class FulfillmentEventConsumersTest {
         return new ApplicationContextRunner()
                 .withUserConfiguration(
                         TemporalOrderPlacedEventConsumer.class,
-                        TemporalStockOperationAssignedEventConsumer.class,
+                        TemporalStockReservedEventConsumer.class,
+                        TemporalShipmentReleasedEventConsumer.class,
                         TemporalShipmentHandedOverEventConsumer.class,
                         TemporalShipmentCancelledEventConsumer.class,
                         EventDrivenOutboundCancellationOutcomeEventConsumer.class,
@@ -53,9 +57,8 @@ class FulfillmentEventConsumersTest {
                 .withPropertyValues("archone.fulfillment.orchestration-mode=" + mode)
                 .withBean(IntegrationEventDispatcherFactory.class, () -> factory)
                 .withBean(StartOrderFulfillmentUsecase.class, () -> mock(StartOrderFulfillmentUsecase.class))
-                .withBean(
-                        RecordStockOperationAssignedUsecase.class,
-                        () -> mock(RecordStockOperationAssignedUsecase.class))
+                .withBean(RecordStockReservedUsecase.class, () -> mock(RecordStockReservedUsecase.class))
+                .withBean(RecordShipmentReleasedUsecase.class, () -> mock(RecordShipmentReleasedUsecase.class))
                 .withBean(RecordShipmentHandedOverUsecase.class, () -> mock(RecordShipmentHandedOverUsecase.class))
                 .withBean(RecordShipmentCancelledUsecase.class, () -> mock(RecordShipmentCancelledUsecase.class))
                 .withBean(
@@ -69,10 +72,11 @@ class FulfillmentEventConsumersTest {
     @Test
     void temporalModeOwnsTheWorkflowStartAndFactSignalSubscriptions() {
         runner("temporal").run(context -> {
-            assertThat(context.getBeansOfType(IntegrationEventDispatcher.class)).hasSize(4);
+            assertThat(context.getBeansOfType(IntegrationEventDispatcher.class)).hasSize(5);
             assertThat(context).doesNotHaveBean(EventDrivenOutboundCancellationOutcomeEventConsumer.class);
             verify(factory).make(eq("allocation-ordering-events"), any());
             verify(factory).make(eq("wms-fulfillment-handoff"), any());
+            verify(factory).make(eq("inventory-shipment-releases"), any());
             verify(factory).make(eq("inventory-shipment-handover"), any());
             verify(factory).make(eq("temporal-shipment-cancellation"), any());
         });
@@ -99,46 +103,48 @@ class FulfillmentEventConsumersTest {
     }
 
     @Test
-    void stockOperationAssignmentCarriesTheSourceLocationOnEveryLine() {
-        RecordStockOperationAssignedUsecase usecase = mock(RecordStockOperationAssignedUsecase.class);
+    void stockReservationIsRecorded() {
+        RecordStockReservedUsecase usecase = mock(RecordStockReservedUsecase.class);
         UUID stockOperationId = UUID.randomUUID();
         UUID ownerId = UUID.randomUUID();
         UUID facilityId = UUID.randomUUID();
-        UUID sourceLocationId = UUID.randomUUID();
         UUID orderLineId = UUID.randomUUID();
         UUID moveId = UUID.randomUUID();
-        var event = new OrderAllocationCommittedIntegrationEvent(
-                UUID.randomUUID(),
-                stockOperationId,
-                ORDER_ID,
-                ownerId,
-                facilityId,
-                UUID.randomUUID(),
-                sourceLocationId,
-                UUID.randomUUID(),
-                List.of(new OrderAllocationCommittedIntegrationEvent.AssignedMove(
-                        orderLineId,
-                        moveId,
-                        "SKU-1",
-                        3,
-                        List.of(new OrderAllocationCommittedIntegrationEvent.BatchPick(
-                                UUID.randomUUID(), sourceLocationId, 3)))),
-                AT.plusSeconds(3600),
-                80,
-                AT);
 
-        new TemporalStockOperationAssignedEventConsumer(usecase).onStockOperationAssigned(event);
-
-        verify(usecase)
-                .execute(new RecordStockOperationAssignedCommand(
+        new TemporalStockReservedEventConsumer(usecase)
+                .onStockReserved(new OrderStockReservedIntegrationEvent(
+                        UUID.randomUUID(),
                         stockOperationId,
                         ORDER_ID,
                         ownerId,
                         facilityId,
-                        List.of(new AssignedStockMoveLine(orderLineId, moveId, "SKU-1", sourceLocationId, 3)),
+                        List.of(new OrderStockReservedIntegrationEvent.ReservedMove(orderLineId, moveId, "SKU-1", 3)),
                         AT.plusSeconds(3600),
                         80,
                         AT));
+
+        verify(usecase)
+                .execute(new RecordStockReservedCommand(
+                        stockOperationId,
+                        ORDER_ID,
+                        ownerId,
+                        facilityId,
+                        List.of(new ReservedStockMoveLine(orderLineId, moveId, "SKU-1", 3)),
+                        AT.plusSeconds(3600),
+                        80,
+                        AT));
+    }
+
+    @Test
+    void shipmentReleaseIsRecorded() {
+        RecordShipmentReleasedUsecase usecase = mock(RecordShipmentReleasedUsecase.class);
+        UUID shipmentId = UUID.randomUUID();
+
+        new TemporalShipmentReleasedEventConsumer(usecase)
+                .onShipmentReleased(new ShipmentReleasedIntegrationEvent(
+                        UUID.randomUUID(), shipmentId, UUID.randomUUID(), ORDER_ID, AT));
+
+        verify(usecase).execute(new RecordShipmentReleasedCommand(ORDER_ID, shipmentId, AT));
     }
 
     @Test

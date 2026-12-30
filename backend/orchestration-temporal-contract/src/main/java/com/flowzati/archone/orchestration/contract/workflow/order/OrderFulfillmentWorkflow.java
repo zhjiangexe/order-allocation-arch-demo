@@ -4,7 +4,8 @@ import com.flowzati.archone.orchestration.contract.workflow.order.invocation.Can
 import com.flowzati.archone.orchestration.contract.workflow.order.invocation.OrderFulfillmentInput;
 import com.flowzati.archone.orchestration.contract.workflow.order.invocation.ShipmentCancelledInput;
 import com.flowzati.archone.orchestration.contract.workflow.order.invocation.ShipmentHandedOverToCarrierInput;
-import com.flowzati.archone.orchestration.contract.workflow.order.invocation.StockOperationAssignedInput;
+import com.flowzati.archone.orchestration.contract.workflow.order.invocation.ShipmentReleasedInput;
+import com.flowzati.archone.orchestration.contract.workflow.order.invocation.StockReservedInput;
 import com.flowzati.archone.orchestration.contract.workflow.order.result.CancellationRequestResult;
 import com.flowzati.archone.orchestration.contract.workflow.order.result.OrderFulfillmentSnapshot;
 import io.temporal.workflow.QueryMethod;
@@ -37,9 +38,13 @@ public interface OrderFulfillmentWorkflow {
     @WorkflowMethod(name = WORKFLOW_TYPE)
     void execute(OrderFulfillmentInput input);
 
-    /** 接收可交給 Outbound 的 canonical assigned stock-operation snapshot。 */
-    @SignalMethod(name = "stockOperationAssigned")
-    void stockOperationAssigned(StockOperationAssignedInput assignment);
+    /** 庫存已保留整張訂單的數量，可以建立出貨單；退回等待後重新保留會再收到。 */
+    @SignalMethod(name = "stockReserved")
+    void stockReserved(StockReservedInput reservation);
+
+    /** 出貨單已放行，可以決定從哪些儲位拿貨。 */
+    @SignalMethod(name = "shipmentReleased")
+    void shipmentReleased(ShipmentReleasedInput release);
 
     /**
      * 接收 {@code ShipmentHandedOverToCarrierInput} 業務事實；Workflow 隨後要求 Stock context

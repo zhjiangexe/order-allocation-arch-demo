@@ -35,6 +35,7 @@ beforeEach(() => {
     { skuId: 's2', ownerId: OWNER.ownerId, productCode: 'P-TEA', skuCode: 'TEA-900', specName: '十二入', weightGram: 6240 }]);
   vi.spyOn(inbound, 'listUserNames').mockResolvedValue([{ userId: 'user', displayName: '王小明' }]);
   vi.spyOn(stock, 'listStockRecords').mockResolvedValue([]);
+  vi.spyOn(stock, 'listCommittableStock').mockResolvedValue([{ sku: 'TEA-500', reservedWithoutLocation: 2, committableQuantity: 5 }]);
   vi.spyOn(stock, 'getStockInFacility').mockResolvedValue({ skus: [{ sku: 'TEA-500', batches: [batch(),
     batch({ stockQuantId: 'quant-2', locationId: 'location-2', expiryDate: '2026-01-31', onHandQuantity: 4, reservedQuantity: 0, availableToPromise: 4, expired: true })] }] });
 });
@@ -55,13 +56,20 @@ describe('StockPage', () => {
   it('只有一個倉庫時直接列出全部儲位；過期的算在手、不算可承諾，沒有庫存的商品也列出', async () => {
     open();
     const summary = (await screen.findByRole('button', { name: /TEA-500/ })).closest('tr')!;
-    expect(within(summary).getAllByRole('cell').slice(1, 5).map(cell => cell.textContent)).toEqual(['14', '3', '7', '4']);
+    expect(within(summary).getAllByRole('cell').slice(1, 6).map(cell => cell.textContent)).toEqual(['14', '2', '3', '5', '4']);
     expect(screen.getByRole('button', { name: /TEA-900/ })).toBeInTheDocument();
     expect(stock.getStockInFacility).toHaveBeenCalledWith('owner-1', 'facility-1', expect.anything());
 
     await userEvent.click(screen.getByRole('button', { name: /TEA-500/ }));
     expect(screen.getByRole('cell', { name: '一號儲位' })).toBeInTheDocument();
     expect(screen.getByRole('cell', { name: '二號儲位' }).closest('tr')).toHaveTextContent('已過期');
+  });
+
+  it('保留的貨過期而不夠時，可承諾顯示缺多少', async () => {
+    vi.spyOn(stock, 'listCommittableStock').mockResolvedValue([{ sku: 'TEA-500', reservedWithoutLocation: 10, committableQuantity: -3 }]);
+    open();
+    const summary = (await screen.findByRole('button', { name: /TEA-500/ })).closest('tr')!;
+    expect(within(summary).getByRole('cell', { name: '缺 3' })).toBeInTheDocument();
   });
 
   it('更正數量：不能少於已保留的；失敗後重送用同一個編號', async () => {

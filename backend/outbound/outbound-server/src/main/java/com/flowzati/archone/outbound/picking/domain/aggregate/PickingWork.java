@@ -9,7 +9,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
-/** Wave release 後交給現場執行的 picking aggregate；第一版一張 Shipment 對一個 PickingWork。 */
+/** 儲位決定後交給現場執行的 picking aggregate；第一版一張 Shipment 對一個 PickingWork。 */
 public class PickingWork {
 
     private final UUID id;

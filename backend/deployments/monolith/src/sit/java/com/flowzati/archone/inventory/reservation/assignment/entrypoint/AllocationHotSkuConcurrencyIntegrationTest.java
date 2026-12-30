@@ -3,7 +3,7 @@ package com.flowzati.archone.inventory.reservation.assignment.entrypoint;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.flowzati.archone.ArchoneApplication;
-import com.flowzati.archone.contracts.inventory.v1.OrderAllocationCommittedIntegrationEvent;
+import com.flowzati.archone.contracts.inventory.v1.OrderStockReservedIntegrationEvent;
 import com.flowzati.archone.contracts.ordering.v1.OrderPlacedIntegrationEvent;
 import com.flowzati.archone.foundation.identity.IdGenerator;
 import com.flowzati.archone.inventory.balance.application.store.StockQuantStore;
@@ -16,6 +16,7 @@ import com.flowzati.archone.testsupport.SitDatabase;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
@@ -52,10 +53,7 @@ import org.springframework.test.context.ActiveProfiles;
         properties = "spring.kafka.listener.auto-startup=false",
         webEnvironment = SpringBootTest.WebEnvironment.NONE)
 @ActiveProfiles("test")
-@Import({
-    PostgreSQLTestConfiguration.class,
-    AllocationHotSkuConcurrencyIntegrationTest.FirstWaveConflictConfiguration.class
-})
+@Import({PostgreSQLTestConfiguration.class, AllocationHotSkuConcurrencyIntegrationTest.FirstWaveConfiguration.class})
 class AllocationHotSkuConcurrencyIntegrationTest {
 
     private static final String HOT_SKU = "HOT-SKU";
@@ -79,11 +77,11 @@ class AllocationHotSkuConcurrencyIntegrationTest {
     private JdbcTemplate jdbcTemplate;
 
     @Autowired
-    private FirstWaveConflictSynchronizer conflictSynchronizer;
+    private FirstWaveSynchronizer firstWaveSynchronizer;
 
     @AfterEach
     void clearDatabase() {
-        conflictSynchronizer.reset();
+        firstWaveSynchronizer.reset();
         SitDatabase.clear(jdbcTemplate);
     }
 
@@ -119,12 +117,9 @@ class AllocationHotSkuConcurrencyIntegrationTest {
         // （模擬 Kafka 的 at-least-once redelivery）。若仍收斂不了才視為測試失敗。
         redeliverUntilConverged(exhaustedAfterWave);
 
-        // Step 4：佐證「真的發生過至少一次 optimistic-lock conflict」。只有 10 筆可成功進入
-        // commit；committer 呼叫次數超過 10 代表至少一個 stale plan 曾與 winner 競爭後重試。
-        // FirstWaveConflictSynchronizer 已經讓最先抵達的兩筆一定會撞在一起，所以這個斷言必過。
-        assertThat(conflictSynchronizer.invocations())
-                .as("至少一次重試代表 first-wave synchronization gate 觸發了真實的 optimistic-lock conflict")
-                .isGreaterThan(ON_HAND_QUANTITY);
+        // Step 4：佐證真的有人搶輸。只有 10 張單拿得到貨；走到保留這一步的次數超過 10，代表有單在
+        // 庫存列的鎖上排隊，拿到鎖後才發現貨已被答應完。FirstWaveSynchronizer 讓最先抵達的兩筆同時去搶鎖。
+        assertThat(firstWaveSynchronizer.invocations()).isGreaterThan(ON_HAND_QUANTITY);
 
         // Step 5：所有事件都已經有確定結果，對帳持久化狀態，確認沒有超賣、遺失事件或重複 reservation。
         assertReconciledState(stockQuantId);
@@ -234,43 +229,16 @@ class AllocationHotSkuConcurrencyIntegrationTest {
         assertThat(allocatedCount).isEqualTo(ON_HAND_QUANTITY);
         assertThat(backorderedCount).isEqualTo(TOTAL_ORDERS - ON_HAND_QUANTITY);
 
-        // 2) 鎖定結果：明細筆數、總量都要精確等於庫存數，且 source order 不重複——
-        //    這是直接偵測「超賣」與「同一張訂單被重複建立 reservation」的斷言。
-        // 「還有效」不再是一個狀態欄位——**明細存在就代表鎖著**，釋放是刪除那一列。因此三個
-        // 查詢都不帶條件；少了那個 WHERE 正是這次遷移在這裡的全部內容。
-        //
-        // 區域變數仍叫 reservation：命名收斂集中在第四個 change，這裡動它會讓「斷言一字未改」
-        // 這件事變得難以核對。
-        // **只數為需求鎖住的那些明細。** 入庫走搬運之後，stock_move_lines 同時是收貨的紀錄——
-        // 不篩的話補進來的每一批都會被算成一筆預留。判準是 assigned outbound operation 的 ORDER
-        // source trace；收貨 movement 沒有 source document。
-        Integer activeReservationCount = jdbcTemplate.queryForObject("""
-        SELECT count(*)
-          FROM stock_move_lines ml
-          JOIN stock_moves m ON m.id = ml.move_id
-          JOIN stock_operations p ON p.id = m.stock_operation_id
-         WHERE p.source_type = 'ORDER'
-           AND m.state = 'ASSIGNED'
-        """, Integer.class);
-        Integer activeReservationQuantity = jdbcTemplate.queryForObject("""
-        SELECT coalesce(sum(ml.quantity), 0)
-          FROM stock_move_lines ml
-          JOIN stock_moves m ON m.id = ml.move_id
-          JOIN stock_operations p ON p.id = m.stock_operation_id
-         WHERE p.source_type = 'ORDER'
-           AND m.state = 'ASSIGNED'
-        """, Integer.class);
-        Integer distinctReservedOrders = jdbcTemplate.queryForObject("""
-        SELECT count(DISTINCT p.source_id)
-          FROM stock_move_lines ml
-          JOIN stock_moves m ON m.id = ml.move_id
-          JOIN stock_operations p ON p.id = m.stock_operation_id
-         WHERE p.source_type = 'ORDER'
-           AND m.state = 'ASSIGNED'
-        """, Integer.class);
-        assertThat(activeReservationCount).isEqualTo(ON_HAND_QUANTITY);
-        assertThat(activeReservationQuantity).isEqualTo(ON_HAND_QUANTITY);
-        assertThat(distinctReservedOrders).isEqualTo(ON_HAND_QUANTITY);
+        // 2) 保留結果：張數、總量都要精確等於庫存數，且一張單只保留一次——這是直接偵測「超賣」的斷言。
+        Map<String, Object> reserved = jdbcTemplate.queryForMap("""
+        SELECT count(DISTINCT operation.source_id) AS orders, coalesce(sum(move.demand_quantity), 0) AS quantity
+          FROM stock_moves move
+          JOIN stock_operations operation ON operation.id = move.stock_operation_id
+         WHERE operation.source_type = 'ORDER'
+           AND move.state = 'RESERVED'
+        """);
+        assertThat(reserved).containsEntry("orders", (long) ON_HAND_QUANTITY).containsEntry("quantity", (long)
+                ON_HAND_QUANTITY);
 
         // 3a) **庫存必須集中在單一批次。**
         //
@@ -284,11 +252,10 @@ class AllocationHotSkuConcurrencyIntegrationTest {
                 .withFailMessage("熱點庫存必須只有一列，實際有 %d 列——競爭已被分散，這支測試不再測到" + "真實的樂觀鎖衝突", batchCount)
                 .isEqualTo(1);
 
-        // 3b) StockQuant 結果：on-hand 不變、reserved 等於庫存、ATP 歸零——三個數字彼此要一致。
+        // 3b) 收單只答應數量，不動庫存列。
         assertThat(stockQuantStore.findById(stockQuantId)).hasValueSatisfying(pool -> {
             assertThat(pool.getOnHandQuantity()).isEqualTo(ON_HAND_QUANTITY);
-            assertThat(pool.getReservedQuantity()).isEqualTo(ON_HAND_QUANTITY);
-            assertThat(pool.availableToPromise()).isZero();
+            assertThat(pool.getReservedQuantity()).isZero();
         });
 
         // 4) Inbox 結果：1,000 個下單事件都要有一筆 claim，代表沒有事件被靜默遺失，
@@ -307,7 +274,7 @@ class AllocationHotSkuConcurrencyIntegrationTest {
         Integer orderingClaims = jdbcTemplate.queryForObject(
                 "SELECT count(*) FROM event_inbox WHERE event_type = ?",
                 Integer.class,
-                OrderAllocationCommittedIntegrationEvent.EVENT_TYPE);
+                OrderStockReservedIntegrationEvent.EVENT_TYPE);
         assertThat(orderingClaims).isEqualTo(ON_HAND_QUANTITY);
 
         // 5) 每次成功配置只發布一則 canonical event；Ordering 與 Outbound 各自 fan out 消費。
@@ -315,7 +282,7 @@ class AllocationHotSkuConcurrencyIntegrationTest {
         Integer allocatedOutboxCount = jdbcTemplate.queryForObject(
                 "SELECT count(*) FROM event_outbox WHERE type = ?",
                 Integer.class,
-                OrderAllocationCommittedIntegrationEvent.EVENT_TYPE);
+                OrderStockReservedIntegrationEvent.EVENT_TYPE);
         assertThat(outboxCount).isEqualTo(ON_HAND_QUANTITY);
         assertThat(allocatedOutboxCount).isEqualTo(ON_HAND_QUANTITY);
     }
@@ -325,37 +292,30 @@ class AllocationHotSkuConcurrencyIntegrationTest {
     }
 
     @TestConfiguration(proxyBeanMethods = false)
-    static class FirstWaveConflictConfiguration {
+    static class FirstWaveConfiguration {
 
         @Bean
-        FirstWaveConflictSynchronizer firstWaveConflictSynchronizer() {
-            return new FirstWaveConflictSynchronizer();
+        FirstWaveSynchronizer firstWaveSynchronizer() {
+            return new FirstWaveSynchronizer();
         }
     }
 
-    /**
-     * Test-only interceptor：讓最先抵達的兩個 allocation attempt 在都讀到同一版 StockQuant 後
-     * 才同時釋放，逼出一次真實的 JPA optimistic-lock conflict，而不是注入合成例外。
-     */
+    /** 讓最先抵達的兩張單同時走到保留這一步，一起搶同一列庫存的鎖。 */
     @Aspect
-    static class FirstWaveConflictSynchronizer {
+    static class FirstWaveSynchronizer {
 
         private final AtomicInteger invocations = new AtomicInteger();
         private volatile CountDownLatch firstWaveGate = new CountDownLatch(2);
 
-        // 這個 pointcut 卡在 planner 與 canonical assignment transaction 之間。兩個 attempt
-        // 都已依同一份可用量產生 proposal，放行後由 operation → moves → quants 的鎖序與 revalidation
-        // 決定 winner；loser 必須重試或收斂成 shortage，不能重複 reservation。
+        // 卡在保留之前：兩張單都還沒鎖庫存列，放行後由資料庫的鎖決定先後。
         //
-        // **切點是字串，指錯不會編譯失敗，只會靜默匹配不到任何東西**——那時每一條斷言都仍然
-        // 執行，只是重試次數變成 0。元件改名或搬家時，這一行必須跟著改。
+        // **切點是字串，指錯不會編譯失敗，只會靜默匹配不到任何東西**——那時
+        // 上面「超過 10 次」的斷言會失敗。元件改名或搬家時，這一行必須跟著改。
         @Around("execution(* com.flowzati.archone.inventory.allocation.application.service."
-                + "StockAllocationCommitService.commit(..))")
+                + "StockReservationService.reserve(..))")
         public Object synchronizeFirstWave(ProceedingJoinPoint joinPoint) throws Throwable {
             int invocation = invocations.incrementAndGet();
-            // 只有可行 proposal 才會進 coordinator。第 1、2 次呼叫被攔下來同步，第 3 次以後直接放行，
-            // 避免把整批競爭者
-            // 都卡在同一個屏障上而在 connection pool 後面死鎖。
+            // 只攔第 1、2 次；整批都攔的話，會卡在連線數的上限上互相等待。
             if (invocation <= 2) {
                 CountDownLatch gate = firstWaveGate;
                 gate.countDown();

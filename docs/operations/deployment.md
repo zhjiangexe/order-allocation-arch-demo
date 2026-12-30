@@ -69,6 +69,16 @@ V19、V20 會改資料表、事件 topic 與事件名稱，新舊版本不能同
 舊 topic 是 `promising.allocation-events`、`promising.fulfillment-handoffs`、`wms.shipment-events`，確認不再需要後可自行刪除。
 示範與開發環境可以直接清除資料重建。
 
+### 升級到 V22
+
+V21、V22 把配貨分成「保留數量」與「指定儲位」，新舊版本不能同時執行：
+
+1. 停止收單，確認 `event_outbox` 已全部送出，consumer lag 為 0。
+2. Temporal 模式：等所有履約流程完成或取消；新版無法接續舊流程。
+3. 停止所有舊版 app，執行 migration，再啟動新版 app 並恢復收單。
+
+Events 模式中，升級前已配好儲位的訂單不必先出完貨；升級後放行時會沿用原本的儲位。
+
 ## Microservice
 
 ### 打包

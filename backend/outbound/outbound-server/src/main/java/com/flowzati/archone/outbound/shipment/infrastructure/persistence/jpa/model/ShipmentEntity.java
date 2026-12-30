@@ -74,7 +74,7 @@ public class ShipmentEntity {
 
     @OneToMany(cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
     @JoinColumn(name = "shipment_id", nullable = false)
-    @OrderBy("orderLineId ASC, id.sourceLocationId ASC")
+    @OrderBy("orderLineId ASC, moveId ASC")
     private List<ShipmentLineEntity> lines = new ArrayList<>();
 
     @Version

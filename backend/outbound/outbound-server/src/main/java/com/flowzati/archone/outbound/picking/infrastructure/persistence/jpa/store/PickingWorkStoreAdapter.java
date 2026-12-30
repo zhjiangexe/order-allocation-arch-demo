@@ -2,11 +2,14 @@ package com.flowzati.archone.outbound.picking.infrastructure.persistence.jpa.sto
 
 import com.flowzati.archone.outbound.picking.application.store.PickingWorkStore;
 import com.flowzati.archone.outbound.picking.domain.aggregate.PickingWork;
+import com.flowzati.archone.outbound.picking.domain.enums.PickingWorkStatus;
 import com.flowzati.archone.outbound.picking.infrastructure.persistence.jpa.mapper.PickingWorkMapper;
 import com.flowzati.archone.outbound.picking.infrastructure.persistence.jpa.model.PickingWorkEntity;
 import com.flowzati.archone.outbound.picking.infrastructure.persistence.jpa.repository.JpaPickingWorkRepository;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -29,6 +32,15 @@ public class PickingWorkStoreAdapter implements PickingWorkStore {
     @Transactional(readOnly = true)
     public Optional<PickingWork> findByPickTaskId(UUID pickTaskId) {
         return repository.findByPickTaskId(pickTaskId).map(PickingWorkMapper::toDomain);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<UUID> findShipmentIdsWithOpenWork(int limit) {
+        if (limit <= 0) {
+            throw new IllegalArgumentException("Open PickingWork limit must be positive");
+        }
+        return repository.findShipmentIdsByStatus(PickingWorkStatus.OPEN, PageRequest.of(0, limit));
     }
 
     @Override

@@ -1,7 +1,7 @@
 package com.flowzati.archone.ordering.entrypoint.messaging;
 
 import com.flowzati.archone.contracts.inventory.v1.InventoryEventDestinations;
-import com.flowzati.archone.contracts.inventory.v1.OrderAllocationCommittedIntegrationEvent;
+import com.flowzati.archone.contracts.inventory.v1.OrderStockReservedIntegrationEvent;
 import com.flowzati.archone.messaging.autoconfigure.ConditionalOnIntegrationEventConsumption;
 import com.flowzati.archone.messaging.events.IntegrationEventDispatcher;
 import com.flowzati.archone.messaging.events.IntegrationEventDispatcherFactory;
@@ -12,7 +12,7 @@ import com.flowzati.archone.ordering.application.usecase.RecordOrderAllocationUs
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
-/** Tram-style consumer for allocation results projected into Ordering. */
+/** 庫存保留整張單的數量後，訂單就算已分配；從哪個儲位拿是倉內的事，訂單不需要知道。 */
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnIntegrationEventConsumption
 public class OrderingAllocationResultEventConsumer {
@@ -28,15 +28,13 @@ public class OrderingAllocationResultEventConsumer {
             IntegrationEventDispatcherFactory factory) {
         IntegrationEventHandlers handlers = IntegrationEventHandlersBuilder.forDestination(
                         InventoryEventDestinations.ALLOCATION_EVENTS)
-                .onEvent(
-                        OrderAllocationCommittedIntegrationEvent.class,
-                        envelope -> onStockOperationAssigned(envelope.event()))
+                .onEvent(OrderStockReservedIntegrationEvent.class, envelope -> onStockReserved(envelope.event()))
                 .build();
         return factory.make(OrderingEventSubscriptions.ALLOCATION_RESULTS, handlers);
     }
 
-    void onStockOperationAssigned(OrderAllocationCommittedIntegrationEvent event) {
+    void onStockReserved(OrderStockReservedIntegrationEvent event) {
         recordOrderAllocationUsecase.execute(
-                new RecordOrderAllocationCommand(event.getOrderId(), event.getAssignedAt()));
+                new RecordOrderAllocationCommand(event.getOrderId(), event.getReservedAt()));
     }
 }

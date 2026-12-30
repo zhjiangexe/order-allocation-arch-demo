@@ -10,14 +10,12 @@ import static org.mockito.Mockito.when;
 import com.flowzati.archone.foundation.error.ApplicationConflictException;
 import com.flowzati.archone.foundation.time.BusinessClock;
 import com.flowzati.archone.inventory.allocation.application.invocation.AllocateOrderCommand;
-import com.flowzati.archone.inventory.allocation.application.service.StockAllocationCommitService;
-import com.flowzati.archone.inventory.allocation.application.service.StockOperationAssignmentCoordinator;
+import com.flowzati.archone.inventory.allocation.application.service.StockReservationCoordinator;
+import com.flowzati.archone.inventory.allocation.application.service.StockReservationService;
 import com.flowzati.archone.inventory.allocation.application.usecase.AllocateOrderUsecase;
-import com.flowzati.archone.inventory.allocation.domain.service.ShipCompleteFefoStockAllocationPlanner;
-import com.flowzati.archone.inventory.allocation.infrastructure.messaging.StockOperationAssignedIntegrationEventAdapter;
+import com.flowzati.archone.inventory.allocation.infrastructure.messaging.StockReservedIntegrationEventAdapter;
 import com.flowzati.archone.inventory.allocation.infrastructure.persistence.jdbc.store.OwnerAllocationPolicyStoreAdapter;
-import com.flowzati.archone.inventory.allocation.infrastructure.persistence.jdbc.store.StockAllocationSupplyStoreAdapter;
-import com.flowzati.archone.inventory.allocation.infrastructure.persistence.jdbc.store.StockOperationAssignmentCandidateStoreAdapter;
+import com.flowzati.archone.inventory.allocation.infrastructure.persistence.jdbc.store.StockReservationCandidateStoreAdapter;
 import com.flowzati.archone.inventory.allocation.infrastructure.persistence.jpa.repository.JpaOrderAllocationSourceRepository;
 import com.flowzati.archone.inventory.allocation.infrastructure.persistence.jpa.store.OrderStockMovementStoreAdapter;
 import com.flowzati.archone.inventory.balance.infrastructure.persistence.jpa.repository.JpaStockQuantRepository;
@@ -28,6 +26,7 @@ import com.flowzati.archone.inventory.movement.domain.aggregate.StockOperationCa
 import com.flowzati.archone.inventory.movement.domain.enums.MovementAssignmentPolicy;
 import com.flowzati.archone.inventory.movement.domain.enums.StockOperationCancellationState;
 import com.flowzati.archone.inventory.movement.domain.valueobject.StockOperationSource;
+import com.flowzati.archone.inventory.movement.infrastructure.persistence.jdbc.store.CommittableStockStoreAdapter;
 import com.flowzati.archone.inventory.movement.infrastructure.persistence.jpa.repository.JpaStockMoveLineRepository;
 import com.flowzati.archone.inventory.movement.infrastructure.persistence.jpa.repository.JpaStockMoveRepository;
 import com.flowzati.archone.inventory.movement.infrastructure.persistence.jpa.repository.JpaStockOperationCancellationRepository;
@@ -80,13 +79,12 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
     StockOperationTypeStoreAdapter.class,
     OrderStockMovementStoreAdapter.class,
     StockOperationRegistrationService.class,
-    StockOperationAssignmentCandidateStoreAdapter.class,
+    StockReservationCandidateStoreAdapter.class,
     OwnerAllocationPolicyStoreAdapter.class,
-    StockAllocationSupplyStoreAdapter.class,
-    ShipCompleteFefoStockAllocationPlanner.class,
-    StockAllocationCommitService.class,
-    StockOperationAssignedIntegrationEventAdapter.class,
-    StockOperationAssignmentCoordinator.class,
+    StockReservationService.class,
+    CommittableStockStoreAdapter.class,
+    StockReservedIntegrationEventAdapter.class,
+    StockReservationCoordinator.class,
     AllocateOrderUsecase.class,
     StockOperationCancellationStoreAdapter.class,
     StockMovementRegistrationPersistenceIntegrationTest.RepositoryConfiguration.class
@@ -276,13 +274,11 @@ class StockMovementRegistrationPersistenceIntegrationTest {
             doNothing().when(eventPublisher).publish(any(IntegrationEventPublication.class));
             allocateOrder.execute(new AllocateOrderCommand(ORDER_ID));
             assertThat(jdbcTemplate.queryForObject("SELECT state FROM stock_operations", String.class))
-                    .isEqualTo("ASSIGNED");
+                    .isEqualTo("RESERVED");
             assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM stock_moves", Long.class))
                     .isEqualTo(2);
             assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM stock_move_lines", Long.class))
-                    .isEqualTo(2);
-            assertThat(jdbcTemplate.queryForObject("SELECT SUM(reserved_quantity) FROM stock_quants", Long.class))
-                    .isEqualTo(5);
+                    .isZero();
         } finally {
             SitDatabase.clear(jdbcTemplate);
         }
@@ -339,7 +335,7 @@ class StockMovementRegistrationPersistenceIntegrationTest {
         allocateOrder.execute(new AllocateOrderCommand(ORDER_ID));
         entityManager.flush();
         assertThat(jdbcTemplate.queryForObject(
-                        "SELECT SUM(reserved_quantity) FROM stock_quants WHERE owner_id = ?",
+                        "SELECT SUM(demand_quantity) FROM stock_moves WHERE owner_id = ? AND state = 'RESERVED'",
                         Integer.class,
                         OrderFixtures.OWNER_ID))
                 .isEqualTo(5);

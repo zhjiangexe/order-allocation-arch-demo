@@ -17,7 +17,7 @@ class ShipmentMapperTest {
     void roundTripsTheCompleteShipmentAggregateGraph() {
         UUID shipmentId = id(1);
         UUID waveId = id(2);
-        ShipmentLine line = new ShipmentLine(id(3), id(4), "SKU-A", id(5), 3);
+        ShipmentLine line = new ShipmentLine(id(3), id(4), "SKU-A", 3);
         Shipment shipment = Shipment.create(
                 shipmentId, id(6), id(7), id(8), id(9), List.of(line), CREATED_AT.plusSeconds(3_600), 80, CREATED_AT);
         shipment.assignToWave(waveId, CREATED_AT.plusSeconds(1));

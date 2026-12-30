@@ -16,9 +16,9 @@ skinparam dpi 140
 title 訂單履約\n簡化活動圖
 
 start
-partition "階段 1 - 庫存分配" {
+partition "階段 1 - 保留數量" {
   :ALLOCATION\nrequestAllocation Activity;
-  :等待分配承諾\n或取消請求;
+  :等待整張單的數量已保留\n或取消請求;
   if (收到取消請求？) then (是)
     :cancelOrderActivityAndFinish()\n使用 Workflow.currentTimeMillis();
     stop
@@ -26,8 +26,21 @@ partition "階段 1 - 庫存分配" {
   endif
 }
 partition "階段 2 - 倉內執行" {
-  :WAREHOUSE_EXECUTION\nreleaseToWarehouse Activity;
-  :記錄出貨作業識別\n並關聯提前到達的 Signal;
+  :WAREHOUSE_EXECUTION;
+  repeat
+    :releaseToWarehouse Activity\n建立或重新排入出貨單;
+    :等待出貨單放行\n或取消請求;
+    :assignStockLocations Activity\n指定儲位;
+    if (貨還夠？) then (是)
+      :createPickingWork Activity;
+    else (否)
+      :holdShipmentForStock Activity\n等待重新保留;
+    endif
+  repeat while (還沒產生揀貨工作？) is (是) not (否)
+  note right
+    任何等待期間收到取消請求，
+    就離開迴圈並進入下方的取消處理。
+  end note
   :等待取消請求或承運商交接;
   if (收到取消請求\n且尚未確認交接？) then (是)
     :requestShipmentCancellationActivity();

@@ -28,6 +28,24 @@ class ShipmentStateTest {
     }
 
     @Test
+    void handlesEachReleaseOnce() {
+        ShipmentState state = new ShipmentState();
+        state.recordReleased(SHIPMENT_ID, OCCURRED_AT);
+        assertThat(state.hasPendingRelease()).isFalse();
+
+        state.recordCreated(SHIPMENT_ID);
+        assertThat(state.hasPendingRelease()).isTrue();
+
+        state.markReleaseHandled();
+        state.recordReleased(SHIPMENT_ID, OCCURRED_AT);
+        state.recordReleased(UUID.randomUUID(), OCCURRED_AT.plusSeconds(1));
+        assertThat(state.hasPendingRelease()).isFalse();
+
+        state.recordReleased(SHIPMENT_ID, OCCURRED_AT.plusSeconds(2));
+        assertThat(state.hasPendingRelease()).isTrue();
+    }
+
+    @Test
     void correlatesATerminalFactReportedAfterShipmentCreation() {
         ShipmentState state = new ShipmentState();
         state.recordCreated(SHIPMENT_ID);

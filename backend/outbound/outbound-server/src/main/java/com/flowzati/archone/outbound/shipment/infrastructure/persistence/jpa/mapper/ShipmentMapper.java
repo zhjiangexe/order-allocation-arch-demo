@@ -65,16 +65,10 @@ public final class ShipmentMapper {
     }
 
     private static ShipmentLine toDomain(ShipmentLineEntity entity) {
-        return new ShipmentLine(
-                entity.getOrderLineId(),
-                entity.getMoveId(),
-                entity.getSkuCode(),
-                entity.getSourceLocationId(),
-                entity.getQuantity());
+        return new ShipmentLine(entity.getOrderLineId(), entity.getMoveId(), entity.getSkuCode(), entity.getQuantity());
     }
 
     private static ShipmentLineEntity toEntity(ShipmentLine line) {
-        return new ShipmentLineEntity(
-                line.orderLineId(), line.moveId(), line.skuCode(), line.sourceLocationId(), line.quantity());
+        return new ShipmentLineEntity(line.orderLineId(), line.moveId(), line.skuCode(), line.quantity());
     }
 }

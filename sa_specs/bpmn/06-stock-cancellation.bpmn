@@ -39,7 +39,7 @@
     <bpmn:sequenceFlow id="Flow_OperationToConfirm" name="ASSIGNED" sourceRef="Gateway_Operation" targetRef="Task_Confirm">
       <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">operationAssigned</bpmn:conditionExpression>
     </bpmn:sequenceFlow>
-    <bpmn:sequenceFlow id="Flow_OperationToCancelWaiting" name="CONFIRMED" sourceRef="Gateway_Operation" targetRef="Task_CancelWaiting">
+    <bpmn:sequenceFlow id="Flow_OperationToCancelWaiting" name="CONFIRMED／&#10;RESERVED" sourceRef="Gateway_Operation" targetRef="Task_CancelWaiting">
       <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">operationConfirmed</bpmn:conditionExpression>
     </bpmn:sequenceFlow>
     <bpmn:sequenceFlow id="Flow_OperationToDone" name="DONE" sourceRef="Gateway_Operation" targetRef="Event_Done">
@@ -58,8 +58,8 @@
       <bpmn:outgoing>Flow_ReleaseToReleaseMerge</bpmn:outgoing>
     </bpmn:serviceTask>
     <bpmn:sequenceFlow id="Flow_ReleaseToReleaseMerge" sourceRef="Task_Release" targetRef="Gateway_ReleaseMerge" />
-    <bpmn:serviceTask id="Task_CancelWaiting" name="取消未配置&#10;出庫需求" implementation="urn:archone:java-application">
-      <bpmn:documentation>CONFIRMED 無預留可釋放。</bpmn:documentation>
+    <bpmn:serviceTask id="Task_CancelWaiting" name="取消未指定儲位&#10;出庫需求" implementation="urn:archone:java-application">
+      <bpmn:documentation>CONFIRMED 沒有數量要釋放；RESERVED 改狀態後數量即空出。</bpmn:documentation>
       <bpmn:incoming>Flow_OperationToCancelWaiting</bpmn:incoming>
       <bpmn:outgoing>Flow_CancelWaitingToReleaseMerge</bpmn:outgoing>
     </bpmn:serviceTask>
@@ -155,7 +155,7 @@
         <di:waypoint x="451" y="290" />
         <di:waypoint x="567" y="290" />
         <bpmndi:BPMNLabel>
-          <dc:Bounds x="459" y="272" width="75" height="14" />
+          <dc:Bounds x="459" y="258" width="82" height="28" />
         </bpmndi:BPMNLabel>
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="BPMNEdge_Flow_OperationToDone" bpmnElement="Flow_OperationToDone">

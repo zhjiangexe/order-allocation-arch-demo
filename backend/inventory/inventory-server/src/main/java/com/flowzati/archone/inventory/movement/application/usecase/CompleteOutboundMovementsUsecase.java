@@ -134,7 +134,7 @@ public class CompleteOutboundMovementsUsecase {
     private List<StockRecordChange> consumeReservedStock(StockOperationComposite operationComposite) {
         MoveQuantAllocationSet allocationSet = MoveQuantAllocationSet.fromMoveLines(operationComposite.lines());
         List<StockQuant> stockQuants = allocationSet.validateAndOrder(
-                stockQuantStore.lockByIds(allocationSet.stockQuantIds()), operationComposite, null, false);
+                stockQuantStore.lockByIds(allocationSet.stockQuantIds()), operationComposite);
         List<StockRecordChange> changes = new ArrayList<>();
         stockQuants.forEach(stockQuant -> {
             changes.add(stockQuant.consume(allocationSet.quantityForStockQuant(stockQuant.getId())));

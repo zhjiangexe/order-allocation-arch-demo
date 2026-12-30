@@ -58,7 +58,8 @@ flowchart TB
         Pending[建立訂單 PENDING]
         Allocate{可整單配貨？}
         Waiting[需求保持 CONFIRMED]
-        Assigned[一次預留全部需求 ASSIGNED]
+        Reserved[一次保留全部數量 RESERVED]
+        Assigned[出貨單放行後指定儲位 ASSIGNED]
         Warehouse[Outbound 揀貨、包裝與交運]
         Done[扣減庫存 DONE、完成履約 FULFILLED]
         Reject[拒絕請求並回報原因]
@@ -66,7 +67,8 @@ flowchart TB
         Validate -->|通過| Pending --> Allocate
         Validate -->|失敗| Reject
         Allocate -->|不足| Waiting
-        Allocate -->|充足| Assigned --> Warehouse --> Done
+        Allocate -->|充足| Reserved --> Assigned --> Warehouse --> Done
+        Assigned -. 放行時貨已不夠 .-> Waiting
         Waiting -. 條件改變後重評 .-> Allocate
         StockReceipt -. 可用量增加 .-> Waiting
     end
@@ -141,9 +143,12 @@ stateDiagram-v2
 ```mermaid
 stateDiagram-v2
     [*] --> CONFIRMED
-    CONFIRMED --> ASSIGNED: 全需求可配與原子預留
+    CONFIRMED --> RESERVED: 整張單數量足夠
+    RESERVED --> ASSIGNED: 出貨單放行，指定儲位
+    RESERVED --> CONFIRMED: 放行時貨已不夠
     ASSIGNED --> DONE: Shipment 交運後完成出庫
-    CONFIRMED --> CANCELLED: 取消未預留需求
+    CONFIRMED --> CANCELLED: 取消等待中的需求
+    RESERVED --> CANCELLED: 取消並空出數量
     ASSIGNED --> CANCELLED: 外部取消確認後釋放預留
     DONE --> [*]
     CANCELLED --> [*]
@@ -151,9 +156,10 @@ stateDiagram-v2
 
 | 庫存／倉儲事實 | 說明與防呆 |
 | --- | --- |
-| StockOperation 與 StockMove | 均使用 `CONFIRMED / ASSIGNED / DONE / CANCELLED`；同 operation 的 moves 狀態須一致 |
-| 預留與實扣 | `ASSIGNED` 增加 reserved；交運後 `DONE` 扣減 on-hand 並結清 reserved；取消釋放預留，不能當成已出庫退貨 |
+| StockOperation 與 StockMove | 均使用 `CONFIRMED / RESERVED / ASSIGNED / DONE / CANCELLED`；同 operation 的 moves 狀態須一致 |
+| 保留與實扣 | `RESERVED` 只答應數量，還不決定儲位；`ASSIGNED` 才增加批次的 reserved；交運後 `DONE` 扣減 on-hand 並結清 reserved；取消釋放預留，不能當成已出庫退貨 |
 | 一段式收貨 | 在同一交易建立並完成 inbound operation／move／批次，增加 on-hand；不等待 outbound 配貨完成才回應 |
 | Shipment 正常路徑 | `CREATED → WAVE_PLANNED → RELEASED → PICKING → PICKED → PACKED → READY_FOR_DISPATCH → HANDED_OVER_TO_CARRIER`；實作也允許 `RELEASED → PICKED` |
+| Shipment 等待補貨 | 放行後貨已不夠時為 `WAITING_FOR_STOCK`；補貨並重新保留後，沿用同一張 Shipment 再排入波次 |
 | Shipment 取消 | 尚未交運時可能直接 `CANCELLED`，或經 `CANCELLING` 等待倉內確認；交運後拒絕 |
 | 缺貨 | 維持 `PENDING`／`CONFIRMED`；沒有自行新增的 `SHORTAGE` 或 `FAILED` 狀態 |

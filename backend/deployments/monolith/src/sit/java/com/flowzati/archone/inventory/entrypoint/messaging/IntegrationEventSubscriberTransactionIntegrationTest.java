@@ -24,6 +24,7 @@ import com.flowzati.archone.messaging.observation.MessagingObservationTags;
 import com.flowzati.archone.messaging.producer.jdbc.MessageHeadersCodec;
 import com.flowzati.archone.messaging.testsupport.ControllableMessageConsumerImplementation;
 import com.flowzati.archone.ordering.application.store.OrderStore;
+import com.flowzati.archone.testsupport.MovementFixtures;
 import com.flowzati.archone.testsupport.OrderFixtures;
 import com.flowzati.archone.testsupport.PostgreSQLTestConfiguration;
 import com.flowzati.archone.testsupport.SitDatabase;
@@ -137,10 +138,12 @@ class IntegrationEventSubscriberTransactionIntegrationTest {
         assertThat(inboxCount(eventId)).isOne();
         assertThat(count("stock_operations")).isOne();
         assertThat(count("stock_moves")).isOne();
-        assertThat(count("stock_move_lines")).isOne();
+        // 收單時只保留數量，還沒決定從哪一批拿。
+        assertThat(MovementFixtures.moveStatesOf(jdbcTemplate, orderId)).containsExactly("RESERVED");
+        assertThat(count("stock_move_lines")).isZero();
         assertThat(stockQuantStore.findById(stockQuantId))
                 .hasValueSatisfying(
-                        pool -> assertThat(pool.getReservedQuantity()).isEqualTo(3));
+                        pool -> assertThat(pool.getReservedQuantity()).isZero());
         assertThat(count("event_outbox")).isOne();
     }
 

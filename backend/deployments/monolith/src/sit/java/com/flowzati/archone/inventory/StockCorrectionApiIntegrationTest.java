@@ -171,6 +171,29 @@ class StockCorrectionApiIntegrationTest {
     }
 
     @Test
+    @DisplayName("數量已答應給訂單、還沒指定儲位時，更正後不能少於已答應的數量")
+    void keepsQuantityPromisedWithoutLocation() {
+        MovementFixtures.seedReservedPicking(
+                jdbcTemplate,
+                OrderFixtures.pendingOrder(
+                        IdGenerator.nextId(), "SKU-1", 10, PostgreSQLTestConfiguration.NOW.minusSeconds(1)));
+
+        for (ResponseEntity<String> rejected : List.of(
+                correctQuantity(IdGenerator.nextId(), 100, 9, "重新點數"),
+                correctExpiry(IdGenerator.nextId(), 91, LocalDate.of(2020, 1, 1)))) {
+            assertThat(status(rejected)).isEqualTo(422);
+            assertThat(field(rejected, "code")).isEqualTo("INVENTORY_STOCK_RESERVED");
+        }
+        assertThat(count("stock_records")).isZero();
+
+        // 換儲位不會讓倉庫變少，所以全部都能更正。
+        assertThat(status(correctLocation(IdGenerator.nextId(), 100, SECOND_LOCATION_ID)))
+                .isEqualTo(200);
+        assertThat(totalOnHand()).isEqualTo(100);
+        assertConsistent();
+    }
+
+    @Test
     @DisplayName("沒有效期的商品可以更正儲位並併成一批，但沒有效期可以更正")
     void correctsStockWithoutExpiryDate() {
         jdbcTemplate.update("DELETE FROM stock_quants");

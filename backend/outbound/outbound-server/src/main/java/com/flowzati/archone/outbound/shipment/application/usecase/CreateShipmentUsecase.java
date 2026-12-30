@@ -12,7 +12,7 @@ import java.util.Set;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** 建立尚未 release 的 Shipment demand；PickTask 必須等 Wave Release 才建立。 */
+/** 庫存保留後建立出貨單；因貨不夠而等待的出貨單，重新保留後也由這裡回到可排波次。 */
 @Service
 public class CreateShipmentUsecase {
 
@@ -30,9 +30,16 @@ public class CreateShipmentUsecase {
     public CreateShipmentResult handle(CreateShipmentCommand command) {
         Shipment shipment = shipmentStore
                 .findByStockOperationId(command.stockOperationId())
-                .map(existing -> requireSameSnapshot(existing, command))
+                .map(existing -> resume(requireSameSnapshot(existing, command)))
                 .orElseGet(() -> create(command));
         return new CreateShipmentResult(shipment.id());
+    }
+
+    private Shipment resume(Shipment existing) {
+        if (existing.resumeAfterStockReserved()) {
+            shipmentStore.save(existing);
+        }
+        return existing;
     }
 
     private Shipment requireSameSnapshot(Shipment existing, CreateShipmentCommand command) {
@@ -42,8 +49,7 @@ public class CreateShipmentUsecase {
                 && existing.facilityId().equals(command.facilityId())
                 && Set.copyOf(existing.lines()).equals(Set.copyOf(expectedLines))
                 && existing.dispatchBy().equals(command.dispatchBy())
-                && existing.releasePriority() == command.releasePriority()
-                && existing.createdAt().equals(command.createdAt());
+                && existing.releasePriority() == command.releasePriority();
         if (!same) {
             throw new ApplicationConflictException(
                     ShipmentApplicationErrorCode.STOCK_OPERATION_SNAPSHOT_CONFLICT,
@@ -71,8 +77,7 @@ public class CreateShipmentUsecase {
 
     private static List<ShipmentLine> shipmentLines(CreateShipmentCommand command) {
         return command.lines().stream()
-                .map(line -> new ShipmentLine(
-                        line.orderLineId(), line.moveId(), line.skuCode(), line.sourceLocationId(), line.quantity()))
+                .map(line -> new ShipmentLine(line.orderLineId(), line.moveId(), line.skuCode(), line.quantity()))
                 .toList();
     }
 }

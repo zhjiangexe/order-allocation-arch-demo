@@ -1,7 +1,7 @@
 package com.flowzati.archone.inventory.allocation.application.usecase;
 
 import com.flowzati.archone.inventory.allocation.application.invocation.AllocateOrderCommand;
-import com.flowzati.archone.inventory.allocation.application.service.StockOperationAssignmentCoordinator;
+import com.flowzati.archone.inventory.allocation.application.service.StockReservationCoordinator;
 import com.flowzati.archone.inventory.allocation.application.store.OrderStockMovementStore;
 import com.flowzati.archone.inventory.movement.application.invocation.RegisterStockOperationCommand;
 import com.flowzati.archone.inventory.movement.application.result.StockOperationRegistrationResult;
@@ -27,12 +27,12 @@ public class AllocateOrderUsecase {
 
     private final OrderStockMovementStore orderSource;
     private final StockOperationRegistrationService stockOperationRegistrationService;
-    private final StockOperationAssignmentCoordinator assignmentCoordinator;
+    private final StockReservationCoordinator assignmentCoordinator;
 
     public AllocateOrderUsecase(
             OrderStockMovementStore orderSource,
             StockOperationRegistrationService stockOperationRegistrationService,
-            StockOperationAssignmentCoordinator assignmentCoordinator) {
+            StockReservationCoordinator assignmentCoordinator) {
         this.orderSource = orderSource;
         this.stockOperationRegistrationService = stockOperationRegistrationService;
         this.assignmentCoordinator = assignmentCoordinator;
@@ -54,6 +54,6 @@ public class AllocateOrderUsecase {
         StockOperationRegistrationResult registered = stockOperationRegistrationService.register(source.get());
 
         // 3. 只嘗試這組 movement；前單阻擋或缺貨時保留 CONFIRMED，等待日後喚醒。
-        assignmentCoordinator.tryAssign(registered.operation().id());
+        assignmentCoordinator.tryReserve(registered.operation().id());
     }
 }

@@ -9,6 +9,10 @@ import static io.temporal.api.enums.v1.WorkflowIdReusePolicy.WORKFLOW_ID_REUSE_P
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.flowzati.archone.orchestration.contract.activity.inventory.AssignStockLocationsActivityInput;
+import com.flowzati.archone.orchestration.contract.activity.inventory.AssignStockLocationsActivityResult;
+import com.flowzati.archone.orchestration.contract.activity.inventory.AssignStockLocationsActivityStatus;
+import com.flowzati.archone.orchestration.contract.activity.inventory.AssignedStockMove;
 import com.flowzati.archone.orchestration.contract.activity.inventory.CompleteOutboundMovementsActivityInput;
 import com.flowzati.archone.orchestration.contract.activity.inventory.ConfirmStockReceiptActivityInput;
 import com.flowzati.archone.orchestration.contract.activity.inventory.InventoryAllocationActivities;
@@ -21,16 +25,19 @@ import com.flowzati.archone.orchestration.contract.activity.ordering.OrderActivi
 import com.flowzati.archone.orchestration.contract.activity.ordering.RecordOrderFulfillmentActivityInput;
 import com.flowzati.archone.orchestration.contract.activity.outbound.CancelShipmentActivityInput;
 import com.flowzati.archone.orchestration.contract.activity.outbound.CancelShipmentActivityStatus;
+import com.flowzati.archone.orchestration.contract.activity.outbound.CreatePickingWorkActivityInput;
+import com.flowzati.archone.orchestration.contract.activity.outbound.HoldShipmentForStockActivityInput;
 import com.flowzati.archone.orchestration.contract.activity.outbound.ReleaseToWarehouseActivityInput;
 import com.flowzati.archone.orchestration.contract.activity.outbound.ReleaseToWarehouseActivityResult;
 import com.flowzati.archone.orchestration.contract.activity.outbound.ShipmentActivities;
 import com.flowzati.archone.orchestration.contract.workflow.order.OrderFulfillmentWorkflow;
-import com.flowzati.archone.orchestration.contract.workflow.order.invocation.AssignedStockMove;
 import com.flowzati.archone.orchestration.contract.workflow.order.invocation.CancellationRequestInput;
 import com.flowzati.archone.orchestration.contract.workflow.order.invocation.OrderFulfillmentInput;
+import com.flowzati.archone.orchestration.contract.workflow.order.invocation.ReservedStockMove;
 import com.flowzati.archone.orchestration.contract.workflow.order.invocation.ShipmentCancelledInput;
 import com.flowzati.archone.orchestration.contract.workflow.order.invocation.ShipmentHandedOverToCarrierInput;
-import com.flowzati.archone.orchestration.contract.workflow.order.invocation.StockOperationAssignedInput;
+import com.flowzati.archone.orchestration.contract.workflow.order.invocation.ShipmentReleasedInput;
+import com.flowzati.archone.orchestration.contract.workflow.order.invocation.StockReservedInput;
 import com.flowzati.archone.orchestration.contract.workflow.order.result.CancellationRequestResult;
 import com.flowzati.archone.orchestration.contract.workflow.order.result.CancellationRequestStatus;
 import com.flowzati.archone.orchestration.contract.workflow.order.result.OrderFulfillmentAllocationState;
@@ -100,10 +107,11 @@ public class OrderFulfillmentWorkflowTest {
         CompletableFuture<Void> result =
                 WorkflowClient.execute(workflow::execute, new OrderFulfillmentInput(orderId, now));
 
-        StockOperationAssignedInput allocation = stockOperationAssignment(orderId, now, now.plus(Duration.ofDays(1)));
+        StockReservedInput allocation = stockReservation(orderId, now, now.plus(Duration.ofDays(1)));
         awaitAllocationRequest();
-        workflow.stockOperationAssigned(allocation);
+        workflow.stockReserved(allocation);
         Instant handoverAt = now.plusSeconds(3);
+        release(workflow, orderId, now());
         workflow.shipmentHandedOverToCarrier(new ShipmentHandedOverToCarrierInput(orderId, shipmentId, handoverAt));
 
         result.get(5, TimeUnit.SECONDS);
@@ -114,7 +122,7 @@ public class OrderFulfillmentWorkflowTest {
         assertThat(workflow.state().allocationState()).isEqualTo(OrderFulfillmentAllocationState.COMMITTED);
         assertThat(recording.allocationRequests).hasSize(1);
         assertThat(recording.shipmentCreations).hasSize(1);
-        assertThat(recording.shipmentCreations.getFirst().assignment()).isEqualTo(allocation);
+        assertThat(recording.shipmentCreations.getFirst().reservation()).isEqualTo(allocation);
         assertThat(recording.outboundCompletions).singleElement().satisfies(completion -> {
             assertThat(completion.orderId()).isEqualTo(orderId);
             assertThat(completion.stockOperationId()).isEqualTo(allocation.stockOperationId());
@@ -128,7 +136,12 @@ public class OrderFulfillmentWorkflowTest {
             assertThat(completion.fulfilledAt()).isEqualTo(handoverAt);
         });
         assertThat(recording.calls)
-                .containsSubsequence("createShipment", "completeOutboundMovements", "recordOrderFulfillment");
+                .containsSubsequence(
+                        "createShipment",
+                        "assignStockLocations",
+                        "createPickingWork",
+                        "completeOutboundMovements",
+                        "recordOrderFulfillment");
         replay(orderId);
     }
 
@@ -144,10 +157,11 @@ public class OrderFulfillmentWorkflowTest {
                 WorkflowClient.execute(workflow::execute, new OrderFulfillmentInput(orderId, now));
         try {
             awaitAllocationRequest();
-            workflow.stockOperationAssigned(stockOperationAssignment(orderId, now, now.plus(Duration.ofDays(1))));
+            workflow.stockReserved(stockReservation(orderId, now, now.plus(Duration.ofDays(1))));
             awaitShipmentCreation();
             assertThat(workflow.state().phase()).isEqualTo(OrderFulfillmentPhase.WAREHOUSE_EXECUTION);
             assertThat(workflow.state().allocationState()).isEqualTo(OrderFulfillmentAllocationState.COMMITTED);
+            release(workflow, orderId, now());
             workflow.shipmentHandedOverToCarrier(
                     new ShipmentHandedOverToCarrierInput(orderId, recording.shipmentId, now.plusSeconds(3)));
             assertThat(workflow.state().phase()).isEqualTo(OrderFulfillmentPhase.WAREHOUSE_EXECUTION);
@@ -189,8 +203,9 @@ public class OrderFulfillmentWorkflowTest {
                 WorkflowClient.execute(workflow::execute, new OrderFulfillmentInput(orderId, now));
 
         awaitAllocationRequest();
-        StockOperationAssignedInput allocation = stockOperationAssignment(orderId, now, now.plus(Duration.ofDays(1)));
-        workflow.stockOperationAssigned(allocation);
+        StockReservedInput allocation = stockReservation(orderId, now, now.plus(Duration.ofDays(1)));
+        workflow.stockReserved(allocation);
+        release(workflow, orderId, now());
         workflow.shipmentHandedOverToCarrier(
                 new ShipmentHandedOverToCarrierInput(orderId, shipmentId, now.plusSeconds(3)));
 
@@ -227,9 +242,10 @@ public class OrderFulfillmentWorkflowTest {
         assertThat(recording.orderCompletions).isEmpty();
 
         Instant replenishedAt = now();
-        StockOperationAssignedInput allocation =
-                stockOperationAssignment(orderId, replenishedAt, replenishedAt.plus(Duration.ofDays(1)));
-        workflow.stockOperationAssigned(allocation);
+        StockReservedInput allocation =
+                stockReservation(orderId, replenishedAt, replenishedAt.plus(Duration.ofDays(1)));
+        workflow.stockReserved(allocation);
+        release(workflow, orderId, now());
         workflow.shipmentHandedOverToCarrier(
                 new ShipmentHandedOverToCarrierInput(orderId, shipmentId, replenishedAt.plusSeconds(3)));
 
@@ -250,11 +266,12 @@ public class OrderFulfillmentWorkflowTest {
         CompletableFuture<Void> result =
                 WorkflowClient.execute(workflow::execute, new OrderFulfillmentInput(orderId, now));
         awaitAllocationRequest();
-        StockOperationAssignedInput allocation = stockOperationAssignment(orderId, now, now.plus(Duration.ofDays(1)));
+        StockReservedInput allocation = stockReservation(orderId, now, now.plus(Duration.ofDays(1)));
 
-        workflow.stockOperationAssigned(allocation);
+        workflow.stockReserved(allocation);
         awaitShipmentCreation();
-        workflow.stockOperationAssigned(allocation);
+        workflow.stockReserved(allocation);
+        release(workflow, orderId, now());
         workflow.shipmentHandedOverToCarrier(
                 new ShipmentHandedOverToCarrierInput(orderId, shipmentId, now.plusSeconds(3)));
         recording.shipmentCreationGate.countDown();
@@ -265,7 +282,7 @@ public class OrderFulfillmentWorkflowTest {
     }
 
     @Test
-    protected void failsWorkflowWhenConflictingStockOperationAssignmentArrives() throws Exception {
+    protected void failsWorkflowWhenConflictingStockReservationArrives() throws Exception {
         UUID orderId = UUID.randomUUID();
         recording.shipmentCreationGate = new CountDownLatch(1);
         Instant now = now();
@@ -274,16 +291,15 @@ public class OrderFulfillmentWorkflowTest {
         CompletableFuture<Void> result =
                 WorkflowClient.execute(workflow::execute, new OrderFulfillmentInput(orderId, now));
         awaitAllocationRequest();
-        workflow.stockOperationAssigned(stockOperationAssignment(orderId, now, now.plus(Duration.ofDays(1))));
+        workflow.stockReserved(stockReservation(orderId, now, now.plus(Duration.ofDays(1))));
         awaitShipmentCreation();
 
         try {
-            workflow.stockOperationAssigned(
-                    stockOperationAssignment(orderId, now.plusSeconds(1), now.plus(Duration.ofDays(1))));
+            workflow.stockReserved(stockReservation(orderId, now.plusSeconds(1), now.plus(Duration.ofDays(1))));
 
             assertThatThrownBy(() -> result.get(5, TimeUnit.SECONDS))
                     .hasRootCauseInstanceOf(ApplicationFailure.class)
-                    .hasStackTraceContaining("conflicting stock operation assignment facts");
+                    .hasStackTraceContaining("conflicting stock reservation facts");
         } finally {
             recording.shipmentCreationGate.countDown();
         }
@@ -425,8 +441,8 @@ public class OrderFulfillmentWorkflowTest {
                     new CancellationRequestInput(UUID.randomUUID(), orderId, requestedAt, "Customer request"));
             allocationCompletedAt = now();
             // This fact can reach Ordering while the allocation Activity response is still pending.
-            workflow.stockOperationAssigned(
-                    stockOperationAssignment(orderId, allocationCompletedAt, allocationCompletedAt.plusSeconds(3600)));
+            workflow.stockReserved(
+                    stockReservation(orderId, allocationCompletedAt, allocationCompletedAt.plusSeconds(3600)));
         } finally {
             recording.allocationRequestGate.countDown();
         }
@@ -454,7 +470,7 @@ public class OrderFulfillmentWorkflowTest {
         CompletableFuture<Void> result =
                 WorkflowClient.execute(workflow::execute, new OrderFulfillmentInput(orderId, now));
         awaitAllocationRequest();
-        workflow.stockOperationAssigned(stockOperationAssignment(orderId, now, now.plus(Duration.ofDays(1))));
+        workflow.stockReserved(stockReservation(orderId, now, now.plus(Duration.ofDays(1))));
         try {
             assertThat(recording.shipmentCreationRetryStarted.await(5, TimeUnit.SECONDS))
                     .isTrue();
@@ -521,7 +537,7 @@ public class OrderFulfillmentWorkflowTest {
         OrderFulfillmentWorkflow workflow = newWorkflow(orderId);
         var result = WorkflowClient.execute(workflow::execute, new OrderFulfillmentInput(orderId, now));
         awaitAllocationRequest();
-        workflow.stockOperationAssigned(stockOperationAssignment(orderId, now, now.plus(Duration.ofDays(1))));
+        workflow.stockReserved(stockReservation(orderId, now, now.plus(Duration.ofDays(1))));
         awaitShipmentCreation();
         workflow.requestCancellation(
                 new CancellationRequestInput(requestId, orderId, now.plusSeconds(1), "Customer request"));
@@ -558,7 +574,7 @@ public class OrderFulfillmentWorkflowTest {
         CompletableFuture<Void> result =
                 WorkflowClient.execute(workflow::execute, new OrderFulfillmentInput(orderId, now));
         awaitAllocationRequest();
-        workflow.stockOperationAssigned(stockOperationAssignment(orderId, now, now.plus(Duration.ofDays(1))));
+        workflow.stockReserved(stockReservation(orderId, now, now.plus(Duration.ofDays(1))));
         awaitShipmentCreation();
 
         workflow.requestCancellation(
@@ -595,7 +611,7 @@ public class OrderFulfillmentWorkflowTest {
         CompletableFuture<Void> result =
                 WorkflowClient.execute(workflow::execute, new OrderFulfillmentInput(orderId, now));
         awaitAllocationRequest();
-        workflow.stockOperationAssigned(stockOperationAssignment(orderId, now, now.plus(Duration.ofDays(1))));
+        workflow.stockReserved(stockReservation(orderId, now, now.plus(Duration.ofDays(1))));
         awaitShipmentCreation();
 
         CancellationRequestInput request =
@@ -632,7 +648,7 @@ public class OrderFulfillmentWorkflowTest {
         CompletableFuture<Void> result =
                 WorkflowClient.execute(workflow::execute, new OrderFulfillmentInput(orderId, now));
         awaitAllocationRequest();
-        workflow.stockOperationAssigned(stockOperationAssignment(orderId, now, now.plus(Duration.ofDays(1))));
+        workflow.stockReserved(stockReservation(orderId, now, now.plus(Duration.ofDays(1))));
         awaitShipmentCreation();
         workflow.requestCancellation(
                 new CancellationRequestInput(requestId, orderId, now.plusSeconds(2), "Dispatch deadline policy"));
@@ -660,7 +676,7 @@ public class OrderFulfillmentWorkflowTest {
         CompletableFuture<Void> result =
                 WorkflowClient.execute(workflow::execute, new OrderFulfillmentInput(orderId, now));
         awaitAllocationRequest();
-        workflow.stockOperationAssigned(stockOperationAssignment(orderId, now, now.plus(Duration.ofDays(1))));
+        workflow.stockReserved(stockReservation(orderId, now, now.plus(Duration.ofDays(1))));
         awaitShipmentCreation();
 
         workflow.requestCancellation(new CancellationRequestInput(
@@ -689,11 +705,12 @@ public class OrderFulfillmentWorkflowTest {
         CompletableFuture<Void> result =
                 WorkflowClient.execute(workflow::execute, new OrderFulfillmentInput(orderId, now));
         awaitAllocationRequest();
-        workflow.stockOperationAssigned(stockOperationAssignment(orderId, now, now.plus(Duration.ofDays(1))));
+        workflow.stockReserved(stockReservation(orderId, now, now.plus(Duration.ofDays(1))));
         awaitShipmentCreation();
 
         CancellationRequestResult acknowledgement = workflow.requestCancellation(new CancellationRequestInput(
                 requestId, orderId, now.plusSeconds(2), "Customer requested cancellation"));
+        release(workflow, orderId, now());
         workflow.shipmentHandedOverToCarrier(
                 new ShipmentHandedOverToCarrierInput(orderId, shipmentId, now.plusSeconds(3)));
         recording.shipmentCreationGate.countDown();
@@ -719,9 +736,10 @@ public class OrderFulfillmentWorkflowTest {
         CompletableFuture<Void> result =
                 WorkflowClient.execute(workflow::execute, new OrderFulfillmentInput(orderId, now));
         awaitAllocationRequest();
-        workflow.stockOperationAssigned(stockOperationAssignment(orderId, now, now.plus(Duration.ofDays(1))));
+        workflow.stockReserved(stockReservation(orderId, now, now.plus(Duration.ofDays(1))));
         awaitShipmentCreation();
 
+        release(workflow, orderId, now());
         workflow.shipmentHandedOverToCarrier(
                 new ShipmentHandedOverToCarrierInput(orderId, UUID.randomUUID(), now.plusSeconds(3)));
         recording.shipmentCreationGate.countDown();
@@ -746,12 +764,13 @@ public class OrderFulfillmentWorkflowTest {
         CompletableFuture<Void> result =
                 WorkflowClient.execute(workflow::execute, new OrderFulfillmentInput(orderId, now));
         awaitAllocationRequest();
-        workflow.stockOperationAssigned(stockOperationAssignment(orderId, now, now.plus(Duration.ofDays(1))));
+        workflow.stockReserved(stockReservation(orderId, now, now.plus(Duration.ofDays(1))));
         awaitShipmentCreation();
         workflow.requestCancellation(new CancellationRequestInput(
                 requestId, orderId, now.plusSeconds(2), "Customer requested cancellation"));
         awaitShipmentCancellationRequest();
 
+        release(workflow, orderId, now());
         workflow.shipmentHandedOverToCarrier(
                 new ShipmentHandedOverToCarrierInput(orderId, shipmentId, now.plusSeconds(3)));
 
@@ -777,8 +796,9 @@ public class OrderFulfillmentWorkflowTest {
         CompletableFuture<Void> result =
                 WorkflowClient.execute(workflow::execute, new OrderFulfillmentInput(orderId, now));
         awaitAllocationRequest();
-        workflow.stockOperationAssigned(stockOperationAssignment(orderId, now, now.plus(Duration.ofDays(1))));
+        workflow.stockReserved(stockReservation(orderId, now, now.plus(Duration.ofDays(1))));
         awaitShipmentCreation();
+        release(workflow, orderId, now());
         workflow.shipmentHandedOverToCarrier(
                 new ShipmentHandedOverToCarrierInput(orderId, shipmentId, now.plusSeconds(3)));
         awaitOutboundCompletion();
@@ -809,12 +829,12 @@ public class OrderFulfillmentWorkflowTest {
         Instant now = now();
         Instant dispatchBy = now.plus(Duration.ofHours(1));
         OrderFulfillmentWorkflow workflow = newWorkflow(orderId);
-        StockOperationAssignedInput allocation = stockOperationAssignment(orderId, now, dispatchBy);
+        StockReservedInput allocation = stockReservation(orderId, now, dispatchBy);
 
         CompletableFuture<Void> result =
                 WorkflowClient.execute(workflow::execute, new OrderFulfillmentInput(orderId, now));
         awaitAllocationRequest();
-        workflow.stockOperationAssigned(allocation);
+        workflow.stockReserved(allocation);
         awaitShipmentCreation();
 
         environment.sleep(Duration.ofHours(2));
@@ -839,6 +859,154 @@ public class OrderFulfillmentWorkflowTest {
         assertThat(recording.orderCancellations).hasSize(1);
         assertThat(recording.outboundCompletions).isEmpty();
         assertThat(recording.orderCompletions).isEmpty();
+    }
+
+    @Test
+    protected void assignsLocationsOnlyAfterRelease() throws Exception {
+        UUID orderId = UUID.randomUUID();
+        Instant now = now();
+        OrderFulfillmentWorkflow workflow = newWorkflow(orderId);
+        CompletableFuture<Void> result =
+                WorkflowClient.execute(workflow::execute, new OrderFulfillmentInput(orderId, now));
+        awaitAllocationRequest();
+        StockReservedInput reservation = stockReservation(orderId, now, now.plus(Duration.ofDays(1)));
+        workflow.stockReserved(reservation);
+        awaitShipmentCreation();
+
+        environment.sleep(Duration.ofDays(1));
+        assertThat(recording.calls).doesNotContain("assignStockLocations", "createPickingWork");
+
+        Instant releasedAt = now();
+        release(workflow, orderId, releasedAt);
+        release(workflow, orderId, releasedAt);
+        awaitCall("createPickingWork");
+        release(workflow, orderId, releasedAt);
+        assertThat(recording.pickingWorks).singleElement().satisfies(work -> {
+            assertThat(work.stockOperationId()).isEqualTo(reservation.stockOperationId());
+            assertThat(work.moves()).containsExactlyElementsOf(recording.assignedMoves);
+        });
+
+        workflow.shipmentHandedOverToCarrier(
+                new ShipmentHandedOverToCarrierInput(orderId, recording.shipmentId, now().plusSeconds(3)));
+        result.get(5, TimeUnit.SECONDS);
+        assertThat(recording.calls).containsOnlyOnce("assignStockLocations", "createPickingWork");
+        replay(orderId);
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
+    void holdsTheShipmentAndStartsAgainAfterStockIsReservedAgain(boolean reservedBeforeHoldCompletes) throws Exception {
+        UUID orderId = UUID.randomUUID();
+        Instant now = now();
+        recording.shortages.set(1);
+        recording.holdGate = new CountDownLatch(reservedBeforeHoldCompletes ? 1 : 0);
+        OrderFulfillmentWorkflow workflow = newWorkflow(orderId);
+        CompletableFuture<Void> result =
+                WorkflowClient.execute(workflow::execute, new OrderFulfillmentInput(orderId, now));
+        awaitAllocationRequest();
+        StockReservedInput first = stockReservation(orderId, now, now.plus(Duration.ofDays(1)));
+        workflow.stockReserved(first);
+        release(workflow, orderId, now.plusSeconds(1));
+        awaitCall("holdShipmentForStock");
+        assertThat(workflow.state().allocationState()).isEqualTo(OrderFulfillmentAllocationState.REQUESTED);
+
+        StockReservedInput again = new StockReservedInput(
+                first.stockOperationId(),
+                orderId,
+                first.ownerId(),
+                first.facilityId(),
+                first.moves(),
+                first.dispatchBy(),
+                first.releasePriority(),
+                now.plusSeconds(60));
+        workflow.stockReserved(again);
+        recording.holdGate.countDown();
+        release(workflow, orderId, now.plusSeconds(70));
+        awaitCall("createPickingWork");
+        workflow.shipmentHandedOverToCarrier(
+                new ShipmentHandedOverToCarrierInput(orderId, recording.shipmentId, now.plusSeconds(80)));
+        result.get(5, TimeUnit.SECONDS);
+
+        assertThat(recording.shipmentCreations)
+                .extracting(ReleaseToWarehouseActivityInput::reservation)
+                .containsExactly(first, again);
+        assertThat(recording.calls)
+                .containsSubsequence(
+                        "createShipment",
+                        "assignStockLocations",
+                        "holdShipmentForStock",
+                        "createShipment",
+                        "assignStockLocations",
+                        "createPickingWork");
+        assertThat(workflow.state().outcome()).isEqualTo(FULFILLMENT_COMPLETED);
+        replay(orderId);
+    }
+
+    @Test
+    protected void cancelsAShipmentThatWaitsForStock() throws Exception {
+        UUID orderId = UUID.randomUUID();
+        UUID requestId = UUID.randomUUID();
+        Instant now = now();
+        recording.shortages.set(1);
+        OrderFulfillmentWorkflow workflow = newWorkflow(orderId);
+        CompletableFuture<Void> result =
+                WorkflowClient.execute(workflow::execute, new OrderFulfillmentInput(orderId, now));
+        awaitAllocationRequest();
+        workflow.stockReserved(stockReservation(orderId, now, now.plus(Duration.ofDays(1))));
+        release(workflow, orderId, now.plusSeconds(1));
+        awaitCall("holdShipmentForStock");
+
+        workflow.requestCancellation(
+                new CancellationRequestInput(requestId, orderId, now.plusSeconds(2), "Customer request"));
+        awaitShipmentCancellationRequest();
+        workflow.shipmentCancelled(
+                new ShipmentCancelledInput(orderId, recording.shipmentId, requestId, now.plusSeconds(3)));
+        result.get(5, TimeUnit.SECONDS);
+
+        assertThat(workflow.state().outcome()).isEqualTo(ORDER_CANCELLED);
+        assertThat(recording.calls).doesNotContain("createPickingWork");
+        replay(orderId);
+    }
+
+    @Test
+    protected void cancellationDuringLocationAssignmentStillCancelsTheShipment() throws Exception {
+        UUID orderId = UUID.randomUUID();
+        UUID requestId = UUID.randomUUID();
+        Instant now = now();
+        recording.assignmentGate = new CountDownLatch(1);
+        OrderFulfillmentWorkflow workflow = newWorkflow(orderId);
+        CompletableFuture<Void> result =
+                WorkflowClient.execute(workflow::execute, new OrderFulfillmentInput(orderId, now));
+        awaitAllocationRequest();
+        workflow.stockReserved(stockReservation(orderId, now, now.plus(Duration.ofDays(1))));
+        release(workflow, orderId, now.plusSeconds(1));
+        awaitCall("assignStockLocations");
+        try {
+            workflow.requestCancellation(
+                    new CancellationRequestInput(requestId, orderId, now.plusSeconds(2), "Customer request"));
+            assertThat(recording.shipmentCancellations).isEmpty();
+        } finally {
+            recording.assignmentGate.countDown();
+        }
+        awaitShipmentCancellationRequest();
+        workflow.shipmentCancelled(
+                new ShipmentCancelledInput(orderId, recording.shipmentId, requestId, now.plusSeconds(3)));
+        result.get(5, TimeUnit.SECONDS);
+
+        assertThat(workflow.state().outcome()).isEqualTo(ORDER_CANCELLED);
+        assertThat(recording.calls)
+                .containsSubsequence("assignStockLocations", "requestShipmentCancellation", "cancelOrder");
+        replay(orderId);
+    }
+
+    private void release(OrderFulfillmentWorkflow workflow, UUID orderId, Instant releasedAt) {
+        workflow.shipmentReleased(new ShipmentReleasedInput(orderId, recording.shipmentId, releasedAt));
+    }
+
+    private void awaitCall(String call) {
+        org.awaitility.Awaitility.await()
+                .atMost(Duration.ofSeconds(5))
+                .untilAsserted(() -> assertThat(recording.calls).contains(call));
     }
 
     private OrderFulfillmentWorkflow newWorkflow(UUID orderId) {
@@ -887,23 +1055,28 @@ public class OrderFulfillmentWorkflowTest {
                 .isTrue();
     }
 
-    private static StockOperationAssignedInput stockOperationAssignment(
-            UUID orderId, Instant assignedAt, Instant dispatchBy) {
-        return new StockOperationAssignedInput(
+    private static StockReservedInput stockReservation(UUID orderId, Instant reservedAt, Instant dispatchBy) {
+        return new StockReservedInput(
                 UUID.randomUUID(),
                 orderId,
                 UUID.randomUUID(),
                 UUID.randomUUID(),
-                List.of(new AssignedStockMove(UUID.randomUUID(), UUID.randomUUID(), "SKU-1", UUID.randomUUID(), 2)),
+                List.of(new ReservedStockMove(UUID.randomUUID(), UUID.randomUUID(), "SKU-1", 2)),
                 dispatchBy,
                 50,
-                assignedAt);
+                reservedAt);
     }
 
     private static final class WorkflowRecording {
         private volatile UUID shipmentId = UUID.randomUUID();
         private volatile CountDownLatch allocationRequestGate = new CountDownLatch(0);
         private volatile CountDownLatch shipmentCreationGate = new CountDownLatch(0);
+        private volatile CountDownLatch assignmentGate = new CountDownLatch(0);
+        private volatile CountDownLatch holdGate = new CountDownLatch(0);
+        private final AtomicInteger shortages = new AtomicInteger();
+        private final List<AssignedStockMove> assignedMoves =
+                List.of(new AssignedStockMove(UUID.randomUUID(), UUID.randomUUID(), "SKU-1", UUID.randomUUID(), 2));
+        private final List<CreatePickingWorkActivityInput> pickingWorks = new CopyOnWriteArrayList<>();
         private volatile CountDownLatch outboundCompletionGate = new CountDownLatch(0);
         private volatile CountDownLatch orderCompletionGate = new CountDownLatch(0);
         private final CountDownLatch orderCompletionStarted = new CountDownLatch(1);
@@ -955,6 +1128,29 @@ public class OrderFulfillmentWorkflowTest {
                 Thread.currentThread().interrupt();
                 throw new IllegalStateException("Allocation request was interrupted", exception);
             }
+        }
+
+        @Override
+        public AssignStockLocationsActivityResult assignStockLocations(AssignStockLocationsActivityInput input) {
+            recording.calls.add("assignStockLocations");
+            awaitGate(recording.assignmentGate);
+            if (recording.shortages.getAndUpdate(count -> Math.max(0, count - 1)) > 0) {
+                return new AssignStockLocationsActivityResult(
+                        AssignStockLocationsActivityStatus.WAITING_FOR_STOCK, List.of());
+            }
+            return new AssignStockLocationsActivityResult(
+                    AssignStockLocationsActivityStatus.ASSIGNED, recording.assignedMoves);
+        }
+    }
+
+    private static void awaitGate(CountDownLatch gate) {
+        try {
+            if (!gate.await(5, TimeUnit.SECONDS)) {
+                throw new IllegalStateException("Timed out waiting for the test gate");
+            }
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("Activity was interrupted", exception);
         }
     }
 
@@ -1039,6 +1235,18 @@ public class OrderFulfillmentWorkflowTest {
                 throw new IllegalStateException("Shipment creation was interrupted", exception);
             }
             return new ReleaseToWarehouseActivityResult(recording.shipmentId);
+        }
+
+        @Override
+        public void createPickingWork(CreatePickingWorkActivityInput input) {
+            recording.pickingWorks.add(input);
+            recording.calls.add("createPickingWork");
+        }
+
+        @Override
+        public void holdShipmentForStock(HoldShipmentForStockActivityInput input) {
+            recording.calls.add("holdShipmentForStock");
+            awaitGate(recording.holdGate);
         }
 
         @Override

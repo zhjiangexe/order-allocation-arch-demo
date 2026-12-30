@@ -17,7 +17,9 @@ aggregate 或 persistence model。
 | Product Record／商品異動紀錄 | Logistics Data | 每次新增或修改商品與規格的操作人、時間、改前與改後、原因；只能新增 | Stock Record（現有數量的改變） |
 | Order | Ordering | 由 Ordering 管理生命週期的正式履約需求 | StockOperation、Shipment |
 | Order Line | Ordering | Order 中一個 SKU 與數量的需求明細 | StockMove |
-| Allocation／配貨 | Inventory | 將完整需求承諾到具體可用庫存的決策與提交 | Picking |
+| Allocation／配貨 | Inventory | 讓完整需求取得可用庫存，分成 Reservation 與 Location Assignment 兩步 | Picking |
+| Reservation／保留 | Inventory | 收單時答應整張單的數量，還不決定從哪個儲位拿；狀態為 `RESERVED` | 指定儲位 |
+| Location Assignment／指定儲位 | Inventory | 出貨單放行後，決定從哪些儲位的哪一批拿；狀態為 `ASSIGNED` | 揀貨 |
 | Proposal | Inventory Allocation | 可丟棄、尚未提交的規劃結果 | committed reservation |
 | Stock Operation | Inventory Movement | 同一 source unit、路線與 assignment policy 下的一組 moves | Outbound warehouse task |
 | Stock Move | Inventory Movement | 某 SKU 從 source location 到 destination location 的搬運意圖 | 實際批次明細 |

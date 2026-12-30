@@ -6,6 +6,8 @@
 - Decision register: DEC-004
 - Quality scenarios: QA-001、QA-002、QA-006、QA-009
 
+承諾時機由 [ADR-0007](0007-reserve-before-assigning-locations.md) 修訂：先保留數量，放行時才建立 move lines。
+
 ## Context and forces
 
 3PL Inventory 必須同時回答需求意圖、批次／quant 承諾、現有餘額與 warehouse execution 結果。若只以 Order line 或

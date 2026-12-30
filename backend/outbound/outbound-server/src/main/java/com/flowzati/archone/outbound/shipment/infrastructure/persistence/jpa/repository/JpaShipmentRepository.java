@@ -2,18 +2,24 @@ package com.flowzati.archone.outbound.shipment.infrastructure.persistence.jpa.re
 
 import com.flowzati.archone.outbound.shipment.domain.enums.ShipmentStatus;
 import com.flowzati.archone.outbound.shipment.infrastructure.persistence.jpa.model.ShipmentEntity;
+import jakarta.persistence.LockModeType;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface JpaShipmentRepository extends JpaRepository<ShipmentEntity, UUID> {
 
     Optional<ShipmentEntity> findByStockOperationId(UUID stockOperationId);
+
+    @Lock(LockModeType.OPTIMISTIC_FORCE_INCREMENT)
+    @Query("select shipment from ShipmentEntity shipment where shipment.stockOperationId = :stockOperationId")
+    Optional<ShipmentEntity> claimByStockOperationId(@Param("stockOperationId") UUID stockOperationId);
 
     List<ShipmentEntity> findByOrderIdOrderByCreatedAtAscIdAsc(UUID orderId);
 

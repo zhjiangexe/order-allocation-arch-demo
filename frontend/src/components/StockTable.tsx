@@ -11,8 +11,8 @@ import styles from './StockTable.module.css';
  * <p>順序照傳進來的，**不重排**。那是主檔的款 → 規格順序，而且刻意不隨數量變動，更正之後那一列
  * 才不會跳走。
  *
- * <p>**在手含過期、可承諾不含。** 在手是物理事實，可承諾是配貨真的兌現得了的量；差額由「已過期」
- * 那一欄解釋。該貨主的每一個規格都在，這個倉沒有的顯示 0——那些零就是這個倉缺什麼。
+ * <p>**在手含過期、可承諾不含。** 在手是物理事實，可承諾是還能答應新訂單的量；差額由
+ * 「已保留」「已指定」與「已過期」三欄解釋。該貨主的每一個規格都在，這個倉沒有的顯示 0——那些零就是這個倉缺什麼。
  *
  * @param onCorrect 目前使用者不能更正時不傳
  * @param supplyLink 每個規格補貨的入口；不能建立入庫單時不傳
@@ -45,7 +45,8 @@ export function StockTable({ lines, locationName, onCorrect, supplyLink }: {
           <tr>
             <th>貨品</th>
             <th className={styles.numberCell}>在手</th>
-            <th className={styles.numberCell}>已預留</th>
+            <th className={styles.numberCell}>已保留，還沒指定儲位</th>
+            <th className={styles.numberCell}>已指定儲位</th>
             <th className={styles.numberCell}>可承諾</th>
             <th className={styles.numberCell}>已過期</th>
             <th />
@@ -73,8 +74,11 @@ export function StockTable({ lines, locationName, onCorrect, supplyLink }: {
                 </button>
               </td>
               <td className={styles.numberCell}>{line.onHandQuantity}</td>
-              <td className={styles.numberCell}>{line.reservedQuantity}</td>
-              <td className={styles.numberCell}>{line.availableToPromise}</td>
+              <td className={styles.numberCell}>{line.reservedWithoutLocation}</td>
+              <td className={styles.numberCell}>{line.assignedQuantity}</td>
+              <td className={styles.numberCell}>
+                {line.committableQuantity < 0 ? `缺 ${-line.committableQuantity}` : line.committableQuantity}
+              </td>
               {/* 在手與可承諾對不起來時，差額就在這裡——那正是要報廢還是要進貨的分歧點。 */}
               <td className={`${styles.numberCell} ${line.expiredQuantity > 0 ? styles.expiredCell : ''}`}>
                 {line.expiredQuantity}
@@ -85,7 +89,7 @@ export function StockTable({ lines, locationName, onCorrect, supplyLink }: {
             </tr>
             {expanded.has(line.skuCode) ? (
               <tr>
-                <td colSpan={6} className={styles.batchCell}>
+                <td colSpan={7} className={styles.batchCell}>
                   <BatchTable batches={line.batches} locationName={locationName}
                     onCorrect={onCorrect && (batch => onCorrect(line, batch))} />
                 </td>
@@ -104,7 +108,7 @@ export function StockTable({ lines, locationName, onCorrect, supplyLink }: {
  * <p>過期的列**顯示出來並標記**，不是濾掉：倉庫裡真的有那些貨，而「有貨但出不了」與「什麼都
  * 沒有」要引導出不同的動作（報廢 vs 進貨）。
  *
- * <p>沒有「為什麼不能配」這一欄——「已過期」與「可承諾」合起來就分得出是過期還是被預留光，
+ * <p>沒有「為什麼不能配」這一欄——「已過期」與「未指定」合起來就分得出是過期還是被指定光，
  * 第三個欄位只是轉述。
  *
  * <p>順序照後端給的，**不重排**。那就是配貨會取用的順序，而 tie-break 一路排到批的識別碼——
@@ -129,8 +133,8 @@ function BatchTable({ batches, locationName, onCorrect }: {
           <th>入庫日</th>
           <th>效期</th>
           <th className={styles.numberCell}>在手</th>
-          <th className={styles.numberCell}>已預留</th>
-          <th className={styles.numberCell}>可承諾</th>
+          <th className={styles.numberCell}>已指定</th>
+          <th className={styles.numberCell}>未指定</th>
           <th>狀態</th>
           {onCorrect ? <th /> : null}
         </tr>
@@ -148,7 +152,7 @@ function BatchTable({ batches, locationName, onCorrect }: {
               {batch.expired ? (
                 <span className={styles.expiredTag}>已過期</span>
               ) : batch.availableToPromise === 0 ? (
-                <span className={styles.exhaustedTag}>已預留完</span>
+                <span className={styles.exhaustedTag}>已指定完</span>
               ) : (
                 <span className={styles.usableTag}>可配</span>
               )}

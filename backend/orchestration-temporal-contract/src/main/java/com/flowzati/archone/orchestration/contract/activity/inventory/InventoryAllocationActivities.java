@@ -11,10 +11,14 @@ public interface InventoryAllocationActivities {
     String TASK_QUEUE = "order-promising-activities";
 
     /**
-     * 要求開始或冪等重送訂單配貨。返回只代表 command 已執行；最終 assigned stock-operation
-     * snapshot 仍由 {@code stockOperationAssigned} Signal 回報。implementation 以 Order 的
-     * {@code ORDER/orderId/PRIMARY} source unit 為冪等鍵；已指派的 operation 不得再次 reserve 或發布 completion。
+     * 要求保留整張訂單的數量，可冪等重送。返回只代表 command 已執行；保留成功由 {@code stockReserved}
+     * Signal 回報。implementation 以 Order 的
+     * {@code ORDER/orderId/PRIMARY} source unit 為冪等鍵；已保留的 operation 不得再次保留。
      */
     @ActivityMethod(name = "RequestOrderAllocation")
     void requestAllocation(RequestAllocationActivityInput input);
+
+    /** 出貨單放行後決定從哪些儲位拿貨。可冪等重送：已決定過就回傳同一份結果。 */
+    @ActivityMethod(name = "AssignStockLocations")
+    AssignStockLocationsActivityResult assignStockLocations(AssignStockLocationsActivityInput input);
 }

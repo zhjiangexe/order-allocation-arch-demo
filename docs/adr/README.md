@@ -28,10 +28,11 @@ library patch version 與可逆 local implementation choice 不建立 ADR。
 | --- | --- | --- | --- |
 | [ADR-0001：Modular monolith boundary](0001-modular-monolith-boundary.md) | `Accepted — Current` | DEC-001／OPEN-006 | Modifiability、deployment simplicity |
 | [ADR-0002：Transactional Outbox／Inbox](0002-transactional-outbox-inbox.md) | `Accepted — Current` | DEC-005 | Consistency、idempotency、recoverability |
-| [ADR-0003：Inventory commitment model](0003-inventory-commitment-model.md) | `Accepted — Current` | DEC-004 | Inventory integrity、concurrency |
+| [ADR-0003：Inventory commitment model](0003-inventory-commitment-model.md) | `Accepted — Current`；由 ADR-0007 修訂 | DEC-004 | Inventory integrity、concurrency |
 | [ADR-0004：Dual orchestration drivers](0004-dual-orchestration-drivers.md) | `Accepted — Current strategy` | OPEN-001 | Recoverability、modifiability、parity |
 | [ADR-0005：Outbound Fulfillment Operations](0005-outbound-fulfillment-operations.md) | `Accepted — Target`；由 ADR-0006 修訂 | DEC-001／DEC-003 | Operability、traceability、domain clarity |
 | [ADR-0006：Outbound 管貨、Order Fulfillment 管單](0006-outbound-and-order-fulfillment-boundaries.md) | `Accepted — Target` | DEC-001／DEC-003／DEC-004／DEC-006／OPEN-002 | Traceability、operability、modifiability |
+| [ADR-0007：收單時保留數量，放行時才指定儲位](0007-reserve-before-assigning-locations.md) | `Accepted — Current` | DEC-004 | Inventory integrity、concurrency |
 
 ## Template
 

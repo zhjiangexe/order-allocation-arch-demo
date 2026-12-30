@@ -82,6 +82,7 @@ public class ApiSecurityConfiguration {
                                 "/demo/orders/*/fulfillment",
                                 "/stock-operations",
                                 "/stock-quants",
+                                "/committable-stock",
                                 "/stock-records",
                                 "/owners/**",
                                 "/facilities/*/locations")

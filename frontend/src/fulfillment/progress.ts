@@ -8,8 +8,8 @@ export interface FulfillmentProgress {
 }
 
 const orderStates = ['PENDING', 'ALLOCATED', 'FULFILLED', 'CANCELLED'];
-const operationStates = ['CONFIRMED', 'ASSIGNED', 'DONE', 'CANCELLED'];
-const shipmentStates = ['CREATED', 'WAVE_PLANNED', 'RELEASED', 'PICKING', 'PICKED', 'PACKED',
+const operationStates = ['CONFIRMED', 'RESERVED', 'ASSIGNED', 'DONE', 'CANCELLED'];
+const shipmentStates = ['CREATED', 'WAITING_FOR_STOCK', 'WAVE_PLANNED', 'RELEASED', 'PICKING', 'PICKED', 'PACKED',
   'READY_FOR_DISPATCH', 'HANDED_OVER_TO_CARRIER', 'CANCELLING', 'CANCELLED'];
 
 export function fulfillmentProgress(view: OrderFulfillmentView): FulfillmentProgress {
@@ -48,6 +48,10 @@ export function fulfillmentProgress(view: OrderFulfillmentView): FulfillmentProg
   if (order.status === 'FULFILLED' || operation?.state === 'DONE' || (stock && !sourceMatches)) {
     return result('unconfirmed', false, '尚無法確認完成，等待關聯資料一致');
   }
-  return result('waiting', false, operation?.state === 'CONFIRMED'
-    ? '等待分配；請核對庫存與批次狀態' : '履約進行中');
+  if (operation?.state === 'CONFIRMED') {
+    return result('waiting', false, related.some(s => s.status === 'WAITING_FOR_STOCK')
+      ? '保留的貨已不夠，等待補貨後重新保留' : '等待分配；請核對庫存與批次狀態');
+  }
+  return result('waiting', false, operation?.state === 'RESERVED'
+    ? '已保留數量，派工時才決定從哪個儲位拿' : '履約進行中');
 }

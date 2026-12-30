@@ -79,13 +79,14 @@ erDiagram
 | 跨 context correlation | `stock_operations.source_id`、`outbound_shipments.order_id`、`outbound_shipments.stock_operation_id`、`orders.fulfilled_by_shipment_id`、`cancellation_processes.order_id` 沒有相應跨 context DB FK；不能在 ERD 冒稱有實體 FK |
 | 批次唯一身分 | owner + location + SKU + in_date + expiry_date；相同 SKU 在不同貨主或庫位完全分開；沒有效期的商品 expiry_date 為 NULL，同一天入庫視為同一批（`NULLS NOT DISTINCT`） |
 | 可承諾量 | Domain／API 的 `availableToPromise` 為 `on_hand_quantity - reserved_quantity`，過期批也保留此差額；配貨 SQL 另以 `expiry_date IS NULL OR expiry_date >= today` 排除過期批。讀取端須同看 `expired`，不存第三個可變餘額 |
+| 還能答應的數量 | 以貨主＋倉庫＋SKU 即時計算：未過期的現貨 − 已指定儲位 − `RESERVED` 移動的需求量；由 `GET /committable-stock` 查詢 |
 
 ### 1-2 倉內作業
 
 ```mermaid
 erDiagram
     outbound_shipments ||--o{ outbound_shipment_lines : lines
-    outbound_shipments ||--o| outbound_wave_assignments : assignment
+    outbound_shipments ||--o{ outbound_wave_assignments : assignment
     outbound_waves ||--o{ outbound_wave_assignments : groups
     outbound_shipments ||--o| outbound_picking_works : work
     outbound_waves ||--o{ outbound_picking_works : release
@@ -107,8 +108,8 @@ erDiagram
         bigint version
     }
     outbound_wave_assignments {
+        uuid wave_id PK,FK
         uuid shipment_id PK,FK
-        uuid wave_id FK
     }
     outbound_pick_tasks {
         uuid id PK
@@ -139,7 +140,7 @@ erDiagram
 | owner_allocation_policies | Inventory 配貨設定 | 缺省使用 `DISPATCH_DATE_FIRST` |
 | stock_records、stock_record_changes | Inventory 庫存異動紀錄，只能新增 | 收貨帶入入庫單與上架的人；更正由倉庫人員提出 |
 | stock_receipt_requests、stock_operation_cancellations | Inventory 冪等與取消協調紀錄 | receiptId／取消 correlation 由呼叫端或流程傳入 |
-| outbound_* | Outbound 倉內執行 | 已配貨事實建立 Shipment；simulation driver 現行自動推進 |
+| outbound_* | Outbound 倉內執行 | 已保留事實建立 Shipment，已指定儲位後建立揀貨工作；simulation driver 現行自動推進 |
 | cancellation_processes | Fulfillment（Events 模式） | 外部不可變 request、Outbound 與 Ordering outcome |
 | event_outbox、event_inbox | 共用 messaging infrastructure | publication／subscriber 消費事實；不是另一份可人工編輯的業務狀態 |
 
@@ -162,7 +163,7 @@ View 的逐欄型別與來源見 [資料字典：stock_order_movement_sources](0
 | 防呆條件 | 實作位置 | 失敗處置 |
 | --- | --- | --- |
 | operation 至少一個 move，所有 move state 與 operation 一致 | 作業一致性延遲約束 | deferred constraint trigger 在交易結束時拋 `check_violation` |
-| CONFIRMED／CANCELLED 不可有 move lines；ASSIGNED／DONE 的 line 總量等於 demand | 同上 | 整筆交易回滾 |
+| CONFIRMED／RESERVED／CANCELLED 不可有 move lines；ASSIGNED／DONE 的 line 總量等於 demand | 同上 | 整筆交易回滾 |
 | pool.reserved = 引用該批的 ASSIGNED move lines 數量加總 | 預留守恆延遲約束 | 整筆回滾，不能只改 pool 數字 |
 | reserved 介於 0 與 on-hand | 庫存批次 CHECK 與餘額規則 | DB CHECK 或領域檢核拒絕 |
 | 取消／履約時間與 correlation 合法 | 訂單狀態規則與部分資料庫關聯 CHECK | Domain 拒絕；不可假設 DB 已限制 orders.status 全部列舉 |
@@ -186,6 +187,7 @@ View 的逐欄型別與來源見 [資料字典：stock_order_movement_sources](0
 | `CREATE UNIQUE INDEX uq_stock_operations_source_unit ON stock_operations (source_type, source_id, allocation_unit_key) WHERE (source_type IS NOT NULL);` | `stock_operations` |
 | `CREATE INDEX idx_stock_moves_confirmed_operation_sku ON stock_moves (stock_operation_id, sku_code) WHERE ((state)::TEXT = 'CONFIRMED'::TEXT);` | `stock_moves` |
 | `CREATE INDEX idx_stock_moves_operation_ordered ON stock_moves (stock_operation_id, line_sequence, id);` | `stock_moves` |
+| `CREATE INDEX idx_stock_moves_reserved_sku ON stock_moves (owner_id, sku_code, stock_operation_id) WHERE state = 'RESERVED';` | `stock_moves` |
 | `CREATE UNIQUE INDEX uq_stock_moves_operation_line_sequence ON stock_moves (stock_operation_id, line_sequence) WHERE (line_sequence IS NOT NULL);` | `stock_moves` |
 | `CREATE UNIQUE INDEX uq_stock_moves_operation_source_line ON stock_moves (stock_operation_id, source_line_id) WHERE (source_line_id IS NOT NULL);` | `stock_moves` |
 | `CREATE INDEX idx_stock_moves_correction ON stock_moves (correction_id) WHERE correction_id IS NOT NULL;` | `stock_moves` |
@@ -199,7 +201,7 @@ View 的逐欄型別與來源見 [資料字典：stock_order_movement_sources](0
 | `CREATE INDEX idx_outbound_shipments_order ON outbound_shipments (order_id, created_at, id);` | `outbound_shipments` |
 | `CREATE INDEX idx_outbound_shipments_wave_candidates ON outbound_shipments (facility_id, release_priority DESC, dispatch_by, created_at, id) WHERE ((status)::TEXT = 'CREATED'::TEXT);` | `outbound_shipments` |
 | `CREATE INDEX idx_outbound_shipment_lines_shipment ON outbound_shipment_lines (shipment_id, order_line_id);` | `outbound_shipment_lines` |
-| `CREATE INDEX idx_outbound_wave_assignments_wave ON outbound_wave_assignments (wave_id, shipment_id);` | `outbound_wave_assignments` |
+| `CREATE INDEX idx_outbound_picking_works_open ON outbound_picking_works (id) WHERE status = 'OPEN';` | `outbound_picking_works` |
 | `CREATE INDEX idx_outbound_pick_tasks_work ON outbound_pick_tasks (work_id, id);` | `outbound_pick_tasks` |
 | `CREATE INDEX idx_inbound_orders_recent ON inbound_orders (created_at DESC, id DESC);` | `inbound_orders` |
 | `CREATE INDEX idx_inbound_orders_external_order_no ON inbound_orders (owner_id, external_order_no);` | `inbound_orders` |

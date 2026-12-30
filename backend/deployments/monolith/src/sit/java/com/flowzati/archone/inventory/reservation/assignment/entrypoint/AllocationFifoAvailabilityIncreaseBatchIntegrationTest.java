@@ -3,16 +3,18 @@ package com.flowzati.archone.inventory.reservation.assignment.entrypoint;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.flowzati.archone.ArchoneApplication;
-import com.flowzati.archone.contracts.inventory.v1.OrderAllocationCommittedIntegrationEvent;
+import com.flowzati.archone.contracts.inventory.v1.OrderStockReservedIntegrationEvent;
 import com.flowzati.archone.foundation.identity.IdGenerator;
 import com.flowzati.archone.foundation.time.BusinessClock;
 import com.flowzati.archone.inventory.allocation.application.store.OwnerAllocationPolicyStore;
-import com.flowzati.archone.inventory.allocation.application.store.StockOperationAssignmentBacklogStore;
-import com.flowzati.archone.inventory.allocation.application.usecase.AssignNextStockOperationUsecase;
+import com.flowzati.archone.inventory.allocation.application.store.StockReservationBacklogStore;
+import com.flowzati.archone.inventory.allocation.application.usecase.ReserveNextStockOperationUsecase;
 import com.flowzati.archone.inventory.allocation.application.usecase.StockOperationBacklogInteractor;
 import com.flowzati.archone.inventory.allocation.domain.enums.AllocationSequencePolicy;
 import com.flowzati.archone.inventory.balance.application.store.StockQuantStore;
+import com.flowzati.archone.inventory.movement.application.result.CommittableStockView;
 import com.flowzati.archone.inventory.movement.application.usecase.ConfirmStockReceiptUsecase;
+import com.flowzati.archone.inventory.movement.application.usecase.ListCommittableStockUsecase;
 import com.flowzati.archone.inventory.position.onhand.testsupport.StockFixtures;
 import com.flowzati.archone.ordering.application.store.OrderStore;
 import com.flowzati.archone.ordering.domain.aggregate.Order;
@@ -23,6 +25,7 @@ import com.flowzati.archone.testsupport.PostgreSQLTestConfiguration;
 import com.flowzati.archone.testsupport.SitDatabase;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
@@ -76,10 +79,10 @@ class AllocationFifoAvailabilityIncreaseBatchIntegrationTest {
     private StockOperationBacklogInteractor stockOperationBacklogInteractor;
 
     @Autowired
-    private StockOperationAssignmentBacklogStore stockOperationAssignmentBacklogStore;
+    private StockReservationBacklogStore reservationBacklogStore;
 
     @Autowired
-    private AssignNextStockOperationUsecase assignNextStockOperationUsecase;
+    private ReserveNextStockOperationUsecase reserveNextStockOperationUsecase;
 
     @Autowired
     private BusinessClock appClock;
@@ -89,6 +92,9 @@ class AllocationFifoAvailabilityIncreaseBatchIntegrationTest {
 
     @Autowired
     private StockQuantStore stockQuantStore;
+
+    @Autowired
+    private ListCommittableStockUsecase listCommittableStockUsecase;
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
@@ -107,7 +113,7 @@ class AllocationFifoAvailabilityIncreaseBatchIntegrationTest {
         // test profile 刻意不建立／啟動 production scheduler bean，避免背景 tick 介入；本 SIT
         // 直接建立同一個 entrypoint 並明確驅動每一輪，production condition 另由 unit test 保護。
         stockOperationBacklogInteractor = new StockOperationBacklogInteractor(
-                stockOperationAssignmentBacklogStore, assignNextStockOperationUsecase, appClock);
+                reservationBacklogStore, reserveNextStockOperationUsecase, appClock);
         OrderFixtures.seedCatalog(jdbcTemplate, OrderFixtures.OWNER_ID, "FIFO-SKU");
         ownerAllocationPolicyStore.save(OrderFixtures.OWNER_ID, AllocationSequencePolicy.FIFO);
     }
@@ -140,10 +146,9 @@ class AllocationFifoAvailabilityIncreaseBatchIntegrationTest {
                 new ExpectedSnapshot(
                         /* allocated */ FITTING_ORDERS_BEFORE_BLOCKER,
                         /* backordered */ TOTAL_ORDERS - FITTING_ORDERS_BEFORE_BLOCKER,
-                        /* reservationCount */ FITTING_ORDERS_BEFORE_BLOCKER,
-                        /* reservationQuantity */ FIRST_AVAILABILITY_INCREASE,
+                        /* reservedOrders */ FITTING_ORDERS_BEFORE_BLOCKER,
+                        /* reservedQuantity */ FIRST_AVAILABILITY_INCREASE,
                         /* onHand */ FIRST_AVAILABILITY_INCREASE,
-                        /* reserved */ FIRST_AVAILABILITY_INCREASE,
                         /* inboxCount */ 2,
                         /* outboxAllocatedCount */ FITTING_ORDERS_BEFORE_BLOCKER));
         assertThat(statusOf(queue.firstOrderId())).isEqualTo(OrderStatus.ALLOCATED);
@@ -163,10 +168,9 @@ class AllocationFifoAvailabilityIncreaseBatchIntegrationTest {
                 new ExpectedSnapshot(
                         /* allocated */ TOTAL_ORDERS,
                         /* backordered */ 0,
-                        /* reservationCount */ TOTAL_ORDERS,
-                        /* reservationQuantity */ totalAvailableIncrease,
+                        /* reservedOrders */ TOTAL_ORDERS,
+                        /* reservedQuantity */ totalAvailableIncrease,
                         /* onHand */ totalAvailableIncrease,
-                        /* reserved */ totalAvailableIncrease,
                         /* inboxCount */ 4,
                         /* outboxAllocatedCount */ TOTAL_ORDERS));
         assertThat(statusOf(queue.firstOrderId())).isEqualTo(OrderStatus.ALLOCATED);
@@ -197,9 +201,7 @@ class AllocationFifoAvailabilityIncreaseBatchIntegrationTest {
                 .isZero();
         assertThat(statusOf(blockerOrderId)).isEqualTo(OrderStatus.PENDING);
         // 庫存一件都沒被動用：head-of-line blocking 不是「跳過去配小單」。
-        assertThat(stockQuantStore.findById(stockQuantId))
-                .hasValueSatisfying(
-                        pool -> assertThat(pool.getReservedQuantity()).isZero());
+        assertThat(committable()).isEqualTo(BLOCKER_QUANTITY - 1);
     }
 
     @Test
@@ -274,6 +276,14 @@ class AllocationFifoAvailabilityIncreaseBatchIntegrationTest {
         return orderStore.findById(orderId).orElseThrow().getStatus();
     }
 
+    /** 還能答應新訂單的數量：倉庫現貨扣掉已保留與已指定的。 */
+    private int committable() {
+        return listCommittableStockUsecase.list(OrderFixtures.OWNER_ID, OrderFixtures.FACILITY_ID).stream()
+                .filter(stock -> stock.skuCode().equals(FIFO_SKU))
+                .mapToInt(CommittableStockView::committableQuantity)
+                .sum();
+    }
+
     private void assertReconciledState(UUID stockQuantId, ExpectedSnapshot expected) {
         // 配貨只寫自己的表並發事件；訂單狀態由 ordering 收到那則事件後才推進。SIT 沒有
         // Debezium，所以先自己把 outbox 的配貨結果餵回去——production 裡是 Kafka 做這件事。
@@ -293,49 +303,27 @@ class AllocationFifoAvailabilityIncreaseBatchIntegrationTest {
         assertThat(allocatedCount).isEqualTo(expected.allocated());
         assertThat(backorderedCount).isEqualTo(expected.backordered());
 
-        // 2) 鎖定結果：明細筆數、總量都要精確等於這個階段累積補貨量，且 order_id 不重複。
-        // 「還有效」不再是一個狀態欄位——**明細存在就代表鎖著**，釋放是刪除那一列。因此三個
-        // 查詢都不帶條件；少了那個 WHERE 正是這次遷移在這裡的全部內容。
-        //
-        // 區域變數仍叫 reservation：命名收斂集中在第四個 change，這裡動它會讓「斷言一字未改」
-        // 這件事變得難以核對。
-        // **只數為需求鎖住的那些明細。** 入庫走搬運之後，stock_move_lines 同時是收貨的紀錄——
-        // 不篩的話補進來的每一批都會被算成一筆預留。判準是「這條明細背後有訂單行」，那正是
-        // 「為某張單鎖的」的定義；收貨的搬運沒有訂單行。
-        Integer activeReservationCount = jdbcTemplate.queryForObject("""
-        SELECT count(*)
-          FROM stock_move_lines ml
-          JOIN stock_moves m ON m.id = ml.move_id
-          JOIN stock_operations p ON p.id = m.stock_operation_id
-         WHERE p.source_type IS NOT NULL
-           AND m.state = 'ASSIGNED'
-        """, Integer.class);
-        Integer activeReservationQuantity = jdbcTemplate.queryForObject("""
-        SELECT coalesce(sum(ml.quantity), 0)
-          FROM stock_move_lines ml
-          JOIN stock_moves m ON m.id = ml.move_id
-          JOIN stock_operations p ON p.id = m.stock_operation_id
-         WHERE p.source_type IS NOT NULL
-           AND m.state = 'ASSIGNED'
-        """, Integer.class);
-        Integer distinctReservedOrders = jdbcTemplate.queryForObject("""
-        SELECT count(DISTINCT p.source_id)
-          FROM stock_move_lines ml
-          JOIN stock_moves m ON m.id = ml.move_id
-          JOIN stock_operations p ON p.id = m.stock_operation_id
-         WHERE p.source_type IS NOT NULL
-           AND m.state = 'ASSIGNED'
-        """, Integer.class);
-        assertThat(activeReservationCount).isEqualTo(expected.reservationCount());
-        assertThat(activeReservationQuantity).isEqualTo(expected.reservationQuantity());
-        assertThat(distinctReservedOrders).isEqualTo(expected.reservationCount());
+        // 2) 保留結果：張數、總量都要精確等於這個階段累積補貨量，且一張單只保留一次。
+        Map<String, Object> reserved = jdbcTemplate.queryForMap("""
+        SELECT count(*) AS moves,
+               count(DISTINCT operation.source_id) AS orders,
+               coalesce(sum(move.demand_quantity), 0) AS quantity
+          FROM stock_moves move
+          JOIN stock_operations operation ON operation.id = move.stock_operation_id
+         WHERE operation.source_type = 'ORDER'
+           AND move.state = 'RESERVED'
+        """);
+        assertThat(reserved)
+                .containsEntry("moves", (long) expected.reservedOrders())
+                .containsEntry("orders", (long) expected.reservedOrders())
+                .containsEntry("quantity", (long) expected.reservedQuantity());
 
-        // 3) StockQuant 結果：on-hand 等於累積補貨量、reserved 全部用完、ATP 歸零。
+        // 3) 庫存結果：在手等於累積補貨量，全部答應出去，但還沒有指定任何一批。
         assertThat(stockQuantStore.findById(stockQuantId)).hasValueSatisfying(pool -> {
             assertThat(pool.getOnHandQuantity()).isEqualTo(expected.onHand());
-            assertThat(pool.getReservedQuantity()).isEqualTo(expected.reserved());
-            assertThat(pool.availableToPromise()).isZero();
+            assertThat(pool.getReservedQuantity()).isZero();
         });
+        assertThat(committable()).isZero();
 
         // 4) Inbox 結果：收貨命令與 availability 事件各 claim 一次；Scheduler 沒有 transport
         //    message，因此不寫 Inbox。
@@ -352,12 +340,12 @@ class AllocationFifoAvailabilityIncreaseBatchIntegrationTest {
         assertThat(inboxCount).isGreaterThanOrEqualTo(expected.inboxCount());
         assertThat(duplicateInboxClaims).isZero();
 
-        // 5) Outbox 結果：只有被配置的訂單各發一筆 OrderAllocationCommittedIntegrationEvent，這個測試
+        // 5) Outbox 結果：只有被配置的訂單各發一筆 OrderStockReservedIntegrationEvent，這個測試
         //    情境全程只由 StockMove.CONFIRMED 表達待配貨，不發布額外的缺貨訂單事件。
         Integer allocatedOutboxCount = jdbcTemplate.queryForObject(
                 "SELECT count(*) FROM event_outbox WHERE type = ?",
                 Integer.class,
-                OrderAllocationCommittedIntegrationEvent.EVENT_TYPE);
+                OrderStockReservedIntegrationEvent.EVENT_TYPE);
         assertThat(allocatedOutboxCount).isEqualTo(expected.outboxAllocatedCount());
     }
 
@@ -384,7 +372,7 @@ class AllocationFifoAvailabilityIncreaseBatchIntegrationTest {
         return jdbcTemplate.queryForObject(
                 "SELECT count(*) FROM event_outbox WHERE type = ?",
                 Integer.class,
-                OrderAllocationCommittedIntegrationEvent.EVENT_TYPE);
+                OrderStockReservedIntegrationEvent.EVENT_TYPE);
     }
 
     /** FIFO 佇列中三個關鍵位置的 orderId，用來做不依賴聚合數字的精準身分驗證。 */
@@ -394,10 +382,9 @@ class AllocationFifoAvailabilityIncreaseBatchIntegrationTest {
     private record ExpectedSnapshot(
             int allocated,
             int backordered,
-            int reservationCount,
-            int reservationQuantity,
+            int reservedOrders,
+            int reservedQuantity,
             int onHand,
-            int reserved,
             int inboxCount,
             int outboxAllocatedCount) {}
 

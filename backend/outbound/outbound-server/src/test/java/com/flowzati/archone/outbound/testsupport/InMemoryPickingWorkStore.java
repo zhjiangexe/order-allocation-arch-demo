@@ -2,7 +2,9 @@ package com.flowzati.archone.outbound.testsupport;
 
 import com.flowzati.archone.outbound.picking.application.store.PickingWorkStore;
 import com.flowzati.archone.outbound.picking.domain.aggregate.PickingWork;
+import com.flowzati.archone.outbound.picking.domain.enums.PickingWorkStatus;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -24,6 +26,15 @@ public class InMemoryPickingWorkStore implements PickingWorkStore {
                 .filter(work ->
                         work.pickTasks().stream().anyMatch(task -> task.id().equals(pickTaskId)))
                 .findFirst();
+    }
+
+    @Override
+    public List<UUID> findShipmentIdsWithOpenWork(int limit) {
+        return works.values().stream()
+                .filter(work -> work.status() == PickingWorkStatus.OPEN)
+                .map(PickingWork::shipmentId)
+                .limit(limit)
+                .toList();
     }
 
     @Override

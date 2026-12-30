@@ -313,7 +313,7 @@ flowchart TD
 | `expiry_date` | 批次有效期限；配貨時排除已過期批次。沒有效期的商品為空。 | `DATE` | — | 是 | `無` | `uq_stock_quants_batch` |
 | `location_usage` | 庫存批次的庫位用途，固定為 INTERNAL。 | `VARCHAR(32)` | FK（複合） | 否 | `'INTERNAL'::VARCHAR` | `ck_stock_quants_location_usage_internal`<br>`fk_stock_quants_internal_location` |
 | `on_hand_quantity` | 目前在手數量，包含已預留但尚未出庫的數量。 | `INTEGER` | — | 否 | `無` | `ck_stock_quants_on_hand_non_negative`<br>`ck_stock_quants_reserved_not_above_on_hand` |
-| `reserved_quantity` | 已配置給出庫需求、尚未實際扣帳的預留數量。 | `INTEGER` | — | 否 | `0` | `ck_stock_quants_reserved_non_negative`<br>`ck_stock_quants_reserved_not_above_on_hand` |
+| `reserved_quantity` | 已指定給出庫需求、尚未實際扣帳的數量；不含只保留數量、還沒指定儲位的需求。 | `INTEGER` | — | 否 | `0` | `ck_stock_quants_reserved_non_negative`<br>`ck_stock_quants_reserved_not_above_on_hand` |
 | `version` | 樂觀鎖版本號，用於偵測並行更新衝突。 | `BIGINT` | — | 否 | `0` | — |
 | `updated_at` | 此筆資料最後更新時間。 | `TIMESTAMPTZ` | — | 否 | `CURRENT_TIMESTAMP` | — |
 
@@ -378,7 +378,7 @@ flowchart TD
 | `to_location_id` | 庫存移動的目的庫位。 | `UUID` | FK | 否 | `無` | `fk_stock_operations_to_location` |
 | `dispatch_by` | 預定最晚出貨時間，供需求與波次排序使用。 | `TIMESTAMPTZ` | — | 是 | `無` | `ck_stock_operations_scheduling_by_direction` |
 | `release_priority` | 出貨優先級，範圍 0–100；數值越高越優先。 | `INTEGER` | — | 是 | `無` | `ck_stock_operations_scheduling_by_direction` |
-| `state` | 庫存作業狀態：CONFIRMED、ASSIGNED、DONE、CANCELLED。 | `VARCHAR(32)` | — | 否 | `'CONFIRMED'::VARCHAR` | `ck_stock_operations_state` |
+| `state` | 庫存作業狀態：CONFIRMED 等待、RESERVED 已保留數量、ASSIGNED 已指定儲位、DONE、CANCELLED。 | `VARCHAR(32)` | — | 否 | `'CONFIRMED'::VARCHAR` | `ck_stock_operations_state` |
 | `version` | 樂觀鎖版本號，用於偵測並行更新衝突。 | `BIGINT` | — | 否 | `0` | — |
 | `direction` | 作業方向：入庫 INBOUND 或出庫 OUTBOUND。 | `VARCHAR(32)` | — | 是 | `無` | `ck_stock_operations_direction`<br>`ck_stock_operations_scheduling_by_direction`<br>`ck_stock_operations_source_identity` |
 | `source_type` | 外部需求的來源類型。 | `VARCHAR(32)` | — | 是 | `無` | `ck_stock_operations_source_identity`<br>`ck_stock_operations_source_type`<br>`uq_stock_operations_source_unit` |
@@ -393,7 +393,7 @@ flowchart TD
 | `ck_stock_operations_scheduling_by_direction` | `CHECK ( direction IS NULL OR (direction = 'INBOUND' AND dispatch_by IS NULL AND release_priority IS NULL) OR (direction IN ('OUTBOUND', 'INTERNAL') AND dispatch_by IS NOT NULL AND release_priority BETWEEN 0 AND 100) )` |
 | `ck_stock_operations_source_identity` | `CHECK ( (direction = 'OUTBOUND' AND source_type IS NOT NULL AND btrim(source_id) <> '' AND btrim(allocation_unit_key) <> '' AND policy_code = 'SHIP_COMPLETE' AND enqueued_at IS NOT NULL) OR (direction IS DISTINCT FROM 'OUTBOUND' AND source_type IS NULL AND source_id IS NULL AND allocation_unit_key IS NULL AND policy_code IS NULL AND enqueued_at IS NULL) )` |
 | `ck_stock_operations_source_type` | `CHECK ( source_type IS NULL OR source_type IN ('ORDER', 'TRANSFER', 'REPLENISHMENT', 'PRODUCTION', 'MANUAL') )` |
-| `ck_stock_operations_state` | `CHECK (state IN ('CONFIRMED', 'ASSIGNED', 'DONE', 'CANCELLED'))` |
+| `ck_stock_operations_state` | `CHECK (state IN ('CONFIRMED', 'RESERVED', 'ASSIGNED', 'DONE', 'CANCELLED'))` |
 | `stock_operations_pkey` | `PRIMARY KEY (id)` |
 | `fk_stock_operations_from_location` | `FOREIGN KEY (from_location_id) REFERENCES stock_locations(id)` |
 | `fk_stock_operations_owner` | `FOREIGN KEY (owner_id) REFERENCES owners(id)` |
@@ -416,19 +416,19 @@ flowchart TD
 | `demand_quantity` | 此筆庫存移動需要滿足的數量。 | `INTEGER` | — | 否 | `無` | `ck_stock_moves_demand_quantity_positive` |
 | `state` | 庫存移動狀態，須與所屬作業一致。 | `VARCHAR(32)` | — | 否 | `無` | `ck_stock_moves_assigned_at`<br>`ck_stock_moves_state` |
 | `created_at` | 資料建立時間。 | `TIMESTAMPTZ` | — | 否 | `CURRENT_TIMESTAMP` | — |
-| `assigned_at` | 需求完成批次配置的時間。 | `TIMESTAMPTZ` | — | 是 | `無` | `ck_stock_moves_assigned_at` |
+| `assigned_at` | 指定儲位與批次的時間；只保留數量時為空。 | `TIMESTAMPTZ` | — | 是 | `無` | `ck_stock_moves_assigned_at` |
 | `version` | 樂觀鎖版本號，用於偵測並行更新衝突。 | `BIGINT` | — | 否 | `0` | — |
 | `source_line_id` | 來源業務明細的識別值。 | `VARCHAR(255)` | — | 是 | `無` | `ck_stock_moves_source_line_identity`<br>`uq_stock_moves_operation_source_line` |
 | `line_sequence` | 作業內的明細排序序號。 | `INTEGER` | — | 是 | `無` | `ck_stock_moves_source_line_identity`<br>`uq_stock_moves_operation_line_sequence` |
 
 | 約束 | 精確定義 |
 | --- | --- |
-| `ck_stock_moves_assigned_at` | `CHECK ( (state = 'CONFIRMED' AND assigned_at IS NULL) OR (state <> 'CONFIRMED' AND (state = 'CANCELLED' OR assigned_at IS NOT NULL)) )` |
+| `ck_stock_moves_assigned_at` | `CHECK ( (state IN ('CONFIRMED', 'RESERVED') AND assigned_at IS NULL) OR (state IN ('ASSIGNED', 'DONE') AND assigned_at IS NOT NULL) OR state = 'CANCELLED' )` |
 | `ck_stock_moves_demand_quantity_positive` | `CHECK (demand_quantity > 0)` |
 | `ck_stock_moves_origin` | `CHECK (num_nonnulls(stock_operation_id, correction_id) = 1)` |
 | `ck_stock_moves_correction_done` | `CHECK (correction_id IS NULL OR state = 'DONE')` |
 | `ck_stock_moves_source_line_identity` | `CHECK ( (source_line_id IS NULL AND line_sequence IS NULL) OR (btrim(source_line_id) <> '' AND line_sequence > 0) )` |
-| `ck_stock_moves_state` | `CHECK (state IN ('CONFIRMED', 'ASSIGNED', 'DONE', 'CANCELLED'))` |
+| `ck_stock_moves_state` | `CHECK (state IN ('CONFIRMED', 'RESERVED', 'ASSIGNED', 'DONE', 'CANCELLED'))` |
 | `stock_moves_pkey` | `PRIMARY KEY (id)` |
 | `fk_stock_moves_from_location` | `FOREIGN KEY (from_location_id) REFERENCES stock_locations(id)` |
 | `fk_stock_moves_sku` | `FOREIGN KEY (owner_id, sku_code) REFERENCES skus(owner_id, sku_code)` |
@@ -600,7 +600,7 @@ flowchart TD
 | `ck_outbound_shipments_cancellation_metadata` | `CHECK ( (cancellation_state IS NULL AND cancellation_request_id IS NULL AND cancellation_requested_at IS NULL AND cancellation_reason IS NULL AND cancelled_at IS NULL) OR (cancellation_state IN ('REQUESTED', 'REJECTED') AND cancellation_request_id IS NOT NULL AND cancellation_requested_at IS NOT NULL AND cancellation_reason IS NOT NULL AND cancelled_at IS NULL) OR (cancellation_state = 'COMPLETED' AND cancellation_request_id IS NOT NULL AND cancellation_requested_at IS NOT NULL AND cancellation_reason IS NOT NULL AND cancelled_at IS NOT NULL))` |
 | `ck_outbound_shipments_cancellation_state` | `CHECK ( cancellation_state IS NULL OR cancellation_state IN ('REQUESTED', 'COMPLETED', 'REJECTED'))` |
 | `ck_outbound_shipments_release_priority` | `CHECK (release_priority BETWEEN 0 AND 100)` |
-| `ck_outbound_shipments_status` | `CHECK (status IN ( 'CREATED', 'WAVE_PLANNED', 'RELEASED', 'PICKING', 'PICKED', 'PACKED', 'READY_FOR_DISPATCH', 'HANDED_OVER_TO_CARRIER', 'CANCELLING', 'CANCELLED'))` |
+| `ck_outbound_shipments_status` | `CHECK (status IN ( 'CREATED', 'WAITING_FOR_STOCK', 'WAVE_PLANNED', 'RELEASED', 'PICKING', 'PICKED', 'PACKED', 'READY_FOR_DISPATCH', 'HANDED_OVER_TO_CARRIER', 'CANCELLING', 'CANCELLED'))` |
 | `uq_outbound_shipments_stock_operation` | `UNIQUE (stock_operation_id)` |
 | `outbound_shipments_pkey` | `PRIMARY KEY (id)` |
 
@@ -614,13 +614,12 @@ flowchart TD
 | `shipment_id` | 出貨單識別碼。 | `UUID` | FK | 否 | `無` | `fk_outbound_shipment_lines_shipment` |
 | `order_line_id` | 來源訂單明細識別碼。 | `UUID` | — | 否 | `無` | — |
 | `sku_code` | 貨主範圍內的商品規格代碼，用於配貨與庫存識別。 | `VARCHAR(64)` | — | 否 | `無` | — |
-| `source_location_id` | 要去揀貨的庫位；同一筆移動分散在多個庫位時各一列。 | `UUID` | PK | 否 | `無` | `outbound_shipment_lines_pkey` |
 | `quantity` | 此出貨明細的商品數量。 | `INTEGER` | — | 否 | `無` | `ck_outbound_shipment_lines_quantity` |
 
 | 約束 | 精確定義 |
 | --- | --- |
 | `ck_outbound_shipment_lines_quantity` | `CHECK (quantity > 0)` |
-| `outbound_shipment_lines_pkey` | `PRIMARY KEY (move_id, source_location_id)` |
+| `outbound_shipment_lines_pkey` | `PRIMARY KEY (move_id)` |
 | `fk_outbound_shipment_lines_shipment` | `FOREIGN KEY (shipment_id) REFERENCES outbound_shipments(id) ON DELETE CASCADE` |
 
 <a id="outbound_waves"></a>
@@ -638,14 +637,11 @@ flowchart TD
 | `max_units` | 波次允許納入的最大商品件數。 | `INTEGER` | — | 否 | `無` | `ck_outbound_waves_capacities` |
 | `planned_at` | 波次完成規劃的時間。 | `TIMESTAMPTZ` | — | 否 | `無` | — |
 | `status` | 波次狀態：規劃、釋放或完成。 | `VARCHAR(32)` | — | 否 | `無` | `ck_outbound_waves_status` |
-| `picking_work_count` | 波次內的揀貨工作數量。 | `INTEGER` | — | 否 | `0` | `ck_outbound_waves_counts` |
-| `pick_task_count` | 波次內的揀貨任務數量。 | `INTEGER` | — | 否 | `0` | `ck_outbound_waves_counts` |
 | `version` | 樂觀鎖版本號，用於偵測並行更新衝突。 | `BIGINT` | — | 否 | `0` | — |
 
 | 約束 | 精確定義 |
 | --- | --- |
 | `ck_outbound_waves_capacities` | `CHECK ( max_shipments > 0 AND max_lines > 0 AND max_units > 0)` |
-| `ck_outbound_waves_counts` | `CHECK ( picking_work_count >= 0 AND pick_task_count >= 0)` |
 | `ck_outbound_waves_status` | `CHECK (status IN ('PLANNED', 'RELEASED', 'COMPLETED'))` |
 | `outbound_waves_pkey` | `PRIMARY KEY (id)` |
 
@@ -656,7 +652,7 @@ flowchart TD
 | 欄位 | 中文說明 | PostgreSQL 型別 | PK／FK | 允許 NULL | DEFAULT | Unique／Check／FK 約束 |
 | --- | --- | --- | --- | --- | --- | --- |
 | `shipment_id` | 出貨單識別碼。 | `UUID` | PK、FK | 否 | `無` | `outbound_wave_assignments_pkey`<br>`fk_outbound_wave_assignments_shipment` |
-| `wave_id` | 所屬出庫波次識別碼。 | `UUID` | FK | 否 | `無` | `fk_outbound_wave_assignments_wave` |
+| `wave_id` | 所屬出庫波次識別碼。 | `UUID` | PK、FK | 否 | `無` | `outbound_wave_assignments_pkey`<br>`fk_outbound_wave_assignments_wave` |
 | `line_count` | 此出貨單納入波次的明細行數。 | `INTEGER` | — | 否 | `無` | `ck_outbound_wave_assignments_counts` |
 | `unit_count` | 此出貨單納入波次的商品總件數。 | `INTEGER` | — | 否 | `無` | `ck_outbound_wave_assignments_counts` |
 | `release_priority` | 出貨優先級，範圍 0–100；數值越高越優先。 | `INTEGER` | — | 否 | `無` | `ck_outbound_wave_assignments_priority` |
@@ -666,7 +662,7 @@ flowchart TD
 | --- | --- |
 | `ck_outbound_wave_assignments_counts` | `CHECK (line_count > 0 AND unit_count > 0)` |
 | `ck_outbound_wave_assignments_priority` | `CHECK (release_priority BETWEEN 0 AND 100)` |
-| `outbound_wave_assignments_pkey` | `PRIMARY KEY (shipment_id)` |
+| `outbound_wave_assignments_pkey` | `PRIMARY KEY (wave_id, shipment_id)` |
 | `fk_outbound_wave_assignments_shipment` | `FOREIGN KEY (shipment_id) REFERENCES outbound_shipments(id)` |
 | `fk_outbound_wave_assignments_wave` | `FOREIGN KEY (wave_id) REFERENCES outbound_waves(id) ON DELETE CASCADE` |
 

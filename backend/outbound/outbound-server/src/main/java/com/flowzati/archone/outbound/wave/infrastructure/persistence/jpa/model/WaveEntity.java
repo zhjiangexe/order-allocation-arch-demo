@@ -51,15 +51,9 @@ public class WaveEntity {
     @Column(nullable = false)
     private WaveStatus status;
 
-    @Column(name = "picking_work_count", nullable = false)
-    private int pickingWorkCount;
-
-    @Column(name = "pick_task_count", nullable = false)
-    private int pickTaskCount;
-
     @OneToMany(cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
-    @JoinColumn(name = "wave_id", nullable = false)
-    @OrderBy("shipmentId ASC")
+    @JoinColumn(name = "wave_id", nullable = false, insertable = false, updatable = false)
+    @OrderBy("id.shipmentId ASC")
     private List<WaveAssignmentEntity> assignments = new ArrayList<>();
 
     @Version
@@ -138,22 +132,6 @@ public class WaveEntity {
 
     public void setStatus(WaveStatus status) {
         this.status = status;
-    }
-
-    public int getPickingWorkCount() {
-        return pickingWorkCount;
-    }
-
-    public void setPickingWorkCount(int pickingWorkCount) {
-        this.pickingWorkCount = pickingWorkCount;
-    }
-
-    public int getPickTaskCount() {
-        return pickTaskCount;
-    }
-
-    public void setPickTaskCount(int pickTaskCount) {
-        this.pickTaskCount = pickTaskCount;
     }
 
     public List<WaveAssignmentEntity> getAssignments() {

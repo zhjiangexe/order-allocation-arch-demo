@@ -3,8 +3,8 @@ package com.flowzati.archone.orchestration.contract.activity.outbound;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.flowzati.archone.orchestration.contract.workflow.order.invocation.AssignedStockMove;
-import com.flowzati.archone.orchestration.contract.workflow.order.invocation.StockOperationAssignedInput;
+import com.flowzati.archone.orchestration.contract.workflow.order.invocation.ReservedStockMove;
+import com.flowzati.archone.orchestration.contract.workflow.order.invocation.StockReservedInput;
 import com.google.protobuf.ByteString;
 import io.temporal.activity.ActivityMethod;
 import io.temporal.api.common.v1.Payload;
@@ -28,10 +28,10 @@ class ShipmentActivitiesContractTest {
     }
 
     private static final UUID ID = UUID.fromString("00000000-0000-7000-8000-000000000001");
-    private static final String LEGACY_INPUT_JSON = """
+    private static final String INPUT_JSON = """
             {
               "processId": "process-1",
-              "assignment": {
+              "reservation": {
                 "stockOperationId": "%1$s",
                 "orderId": "%1$s",
                 "ownerId": "%1$s",
@@ -40,12 +40,11 @@ class ShipmentActivitiesContractTest {
                   "orderLineId": "%1$s",
                   "moveId": "%1$s",
                   "skuCode": "SKU-1",
-                  "sourceLocationId": "%1$s",
                   "quantity": 3
                 }],
                 "dispatchBy": "2026-08-24T12:00:00Z",
                 "releasePriority": 80,
-                "assignedAt": "2026-08-24T10:00:00Z"
+                "reservedAt": "2026-08-24T10:00:00Z"
               }
             }
             """.formatted(ID);
@@ -59,25 +58,23 @@ class ShipmentActivitiesContractTest {
     }
 
     @Test
-    void readsAndWritesTheExistingShipmentCreationInputPayload() throws Exception {
+    void readsAndWritesTheShipmentCreationInputPayload() throws Exception {
         ReleaseToWarehouseActivityInput input = DefaultDataConverter.STANDARD_INSTANCE.fromPayload(
-                jsonPayload(LEGACY_INPUT_JSON),
-                ReleaseToWarehouseActivityInput.class,
-                ReleaseToWarehouseActivityInput.class);
+                jsonPayload(INPUT_JSON), ReleaseToWarehouseActivityInput.class, ReleaseToWarehouseActivityInput.class);
 
         assertThat(input)
                 .isEqualTo(new ReleaseToWarehouseActivityInput(
                         "process-1",
-                        new StockOperationAssignedInput(
+                        new StockReservedInput(
                                 ID,
                                 ID,
                                 ID,
                                 ID,
-                                List.of(new AssignedStockMove(ID, ID, "SKU-1", ID, 3)),
+                                List.of(new ReservedStockMove(ID, ID, "SKU-1", 3)),
                                 Instant.parse("2026-08-24T12:00:00Z"),
                                 80,
                                 Instant.parse("2026-08-24T10:00:00Z"))));
-        assertSerializedJson(input, LEGACY_INPUT_JSON);
+        assertSerializedJson(input, INPUT_JSON);
     }
 
     @Test

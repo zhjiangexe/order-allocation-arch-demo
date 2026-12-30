@@ -51,12 +51,11 @@ public class Shipment {
             throw new IllegalArgumentException("Shipment requires shipment, picking, order, owner and facility IDs");
         }
         if (lines == null || lines.isEmpty()) {
-            throw new IllegalArgumentException("Shipment requires assigned movement lines");
+            throw new IllegalArgumentException("Shipment requires movement lines");
         }
-        Set<List<UUID>> picks = new HashSet<>();
-        if (lines.stream()
-                .anyMatch(line -> line == null || !picks.add(List.of(line.moveId(), line.sourceLocationId())))) {
-            throw new IllegalArgumentException("Shipment requires one non-null line per move and location");
+        Set<UUID> moveIds = new HashSet<>();
+        if (lines.stream().anyMatch(line -> line == null || !moveIds.add(line.moveId()))) {
+            throw new IllegalArgumentException("Shipment requires one non-null line per move");
         }
         if (createdAt == null || dispatchBy == null) {
             throw new IllegalArgumentException("Shipment requires creation time and dispatch deadline");
@@ -146,13 +145,14 @@ public class Shipment {
         status = ShipmentStatus.WAVE_PLANNED;
     }
 
-    public void releaseToWave(UUID waveId, Instant releasedAt) {
+    /** @return 是否由這次呼叫放行；重送時為 {@code false} */
+    public boolean releaseToWave(UUID waveId, Instant releasedAt) {
         requireTime(releasedAt, "Release time is required");
         if (hasPassedRelease()) {
             if (!this.waveId.equals(waveId)) {
                 throw new IllegalStateException("Shipment was already released by another Wave");
             }
-            return;
+            return false;
         }
         requireStatus(ShipmentStatus.WAVE_PLANNED, "Only a Wave-planned Shipment can be released");
         if (waveId == null) {
@@ -161,15 +161,38 @@ public class Shipment {
         if (!waveId.equals(this.waveId)) {
             throw new IllegalStateException("Shipment can only be released by its assigned Wave");
         }
-        this.waveId = waveId;
         status = ShipmentStatus.RELEASED;
+        return true;
+    }
+
+    /**
+     * 放行後才知道貨不夠：離開波次等待補貨。還沒有揀貨工作，因此沒有現場作業要收回。
+     *
+     * @return 是否由這次呼叫改成等待；其他狀態（例如已取消）不變
+     */
+    public boolean holdForStock() {
+        if (status != ShipmentStatus.RELEASED) {
+            return false;
+        }
+        waveId = null;
+        status = ShipmentStatus.WAITING_FOR_STOCK;
+        return true;
+    }
+
+    /** 補到貨並重新保留後，可以再排進波次；不在等待時不變。 */
+    public boolean resumeAfterStockReserved() {
+        if (status != ShipmentStatus.WAITING_FOR_STOCK) {
+            return false;
+        }
+        status = ShipmentStatus.CREATED;
+        return true;
     }
 
     /** Command 可能重送；已越過 release checkpoint 就視為冪等成功。 */
     private boolean hasPassedRelease() {
         return switch (status) {
             case RELEASED, PICKING, PICKED, PACKED, READY_FOR_DISPATCH, HANDED_OVER_TO_CARRIER -> true;
-            case CREATED, WAVE_PLANNED, CANCELLING, CANCELLED -> false;
+            case CREATED, WAITING_FOR_STOCK, WAVE_PLANNED, CANCELLING, CANCELLED -> false;
         };
     }
 
@@ -253,6 +276,7 @@ public class Shipment {
             return CancelShipmentStatus.REJECTED;
         }
         if (status != ShipmentStatus.CREATED
+                && status != ShipmentStatus.WAITING_FOR_STOCK
                 && status != ShipmentStatus.WAVE_PLANNED
                 && status != ShipmentStatus.RELEASED) {
             status = ShipmentStatus.CANCELLING;

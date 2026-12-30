@@ -20,11 +20,13 @@ class StockOperationTest {
     private static final Instant DISPATCH_BY = Instant.parse("2026-08-01T08:00:00Z");
 
     @Test
-    @DisplayName("作業單建立即確認，配貨後可執行，完成後不得取消")
+    @DisplayName("作業單建立即確認，保留並指定儲位後可執行，完成後不得取消")
     void followsTheReachableWarehouseLifecycle() {
         StockOperation operation = confirmedOperation();
 
         assertThat(operation.state()).isEqualTo(StockOperationState.CONFIRMED);
+        assertThat(operation.reserve()).isTrue();
+        assertThat(operation.state()).isEqualTo(StockOperationState.RESERVED);
         assertThat(operation.assign()).isTrue();
         assertThat(operation.state()).isEqualTo(StockOperationState.ASSIGNED);
         assertThat(operation.complete()).isTrue();
@@ -35,13 +37,17 @@ class StockOperationTest {
     }
 
     @Test
-    @DisplayName("等待庫存或已配貨的作業單都可以取消")
+    @DisplayName("等待、已保留或已指定的作業單都可以取消")
     void cancelsBeforeCompletion() {
         StockOperation waiting = confirmedOperation();
+        StockOperation reserved = confirmedOperation();
+        reserved.reserve();
         StockOperation ready = confirmedOperation();
+        ready.reserve();
         ready.assign();
 
         assertThat(waiting.cancel()).isTrue();
+        assertThat(reserved.cancel()).isTrue();
         assertThat(ready.cancel()).isTrue();
         assertThat(waiting.state()).isEqualTo(StockOperationState.CANCELLED);
         assertThat(ready.state()).isEqualTo(StockOperationState.CANCELLED);
@@ -56,20 +62,36 @@ class StockOperationTest {
     }
 
     @Test
-    @DisplayName("釋放 reservation 只讓 ASSIGNED 作業回到 CONFIRMED")
-    void unassignsOnlyReversibleOperation() {
+    @DisplayName("出貨必須先保留數量才能指定儲位")
+    void requiresReservationBeforeOutboundAssignment() {
         StockOperation operation = confirmedOperation();
 
-        assertThat(operation.unassign()).isFalse();
-        operation.assign();
-        assertThat(operation.unassign()).isTrue();
+        assertThatThrownBy(operation::assign).isInstanceOf(IllegalStateException.class);
+        assertThat(operation.reserve()).isTrue();
+        assertThat(operation.reserve()).isFalse();
+        assertThat(operation.assign()).isTrue();
+        assertThatThrownBy(operation::reserve).isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    @DisplayName("已保留或已指定的作業都可以退回等待，完成後不行")
+    void releasesBeforeCompletion() {
+        StockOperation operation = confirmedOperation();
+
+        assertThat(operation.release()).isFalse();
+        operation.reserve();
+        assertThat(operation.release()).isTrue();
         assertThat(operation.state()).isEqualTo(StockOperationState.CONFIRMED);
 
+        operation.reserve();
+        operation.assign();
+        assertThat(operation.release()).isTrue();
+        assertThat(operation.state()).isEqualTo(StockOperationState.CONFIRMED);
+
+        operation.reserve();
         operation.assign();
         operation.complete();
-        assertThatThrownBy(operation::unassign)
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("Only an assigned operation");
+        assertThatThrownBy(operation::release).isInstanceOf(IllegalStateException.class);
     }
 
     @Test
@@ -81,7 +103,7 @@ class StockOperationTest {
         StockOperation drifted =
                 canonicalOperation(IdGenerator.nextId(), StockOperationSource.primaryOrder("ORDER-1"), 51);
 
-        original.assign();
+        original.reserve();
 
         assertThat(original.source()).isEqualTo(StockOperationSource.primaryOrder("ORDER-1"));
         assertThat(original.assignmentPolicy()).isEqualTo(MovementAssignmentPolicy.SHIP_COMPLETE);

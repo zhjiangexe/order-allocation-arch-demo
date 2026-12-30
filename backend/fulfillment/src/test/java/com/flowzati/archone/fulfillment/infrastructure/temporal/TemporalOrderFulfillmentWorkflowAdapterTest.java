@@ -7,15 +7,17 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.flowzati.archone.fulfillment.application.invocation.AssignedStockMoveLine;
 import com.flowzati.archone.fulfillment.application.invocation.RecordShipmentCancelledCommand;
 import com.flowzati.archone.fulfillment.application.invocation.RecordShipmentHandedOverCommand;
-import com.flowzati.archone.fulfillment.application.invocation.RecordStockOperationAssignedCommand;
+import com.flowzati.archone.fulfillment.application.invocation.RecordShipmentReleasedCommand;
+import com.flowzati.archone.fulfillment.application.invocation.RecordStockReservedCommand;
+import com.flowzati.archone.fulfillment.application.invocation.ReservedStockMoveLine;
 import com.flowzati.archone.orchestration.contract.workflow.order.OrderFulfillmentWorkflow;
-import com.flowzati.archone.orchestration.contract.workflow.order.invocation.AssignedStockMove;
+import com.flowzati.archone.orchestration.contract.workflow.order.invocation.ReservedStockMove;
 import com.flowzati.archone.orchestration.contract.workflow.order.invocation.ShipmentCancelledInput;
 import com.flowzati.archone.orchestration.contract.workflow.order.invocation.ShipmentHandedOverToCarrierInput;
-import com.flowzati.archone.orchestration.contract.workflow.order.invocation.StockOperationAssignedInput;
+import com.flowzati.archone.orchestration.contract.workflow.order.invocation.ShipmentReleasedInput;
+import com.flowzati.archone.orchestration.contract.workflow.order.invocation.StockReservedInput;
 import io.temporal.client.WorkflowClient;
 import io.temporal.client.WorkflowOptions;
 import java.time.Instant;
@@ -44,35 +46,44 @@ class TemporalOrderFulfillmentWorkflowAdapterTest {
     }
 
     @Test
-    void signalsStockOperationAssignment() {
+    void signalsStockReservation() {
         givenWorkflow();
         UUID stockOperationId = UUID.randomUUID();
         UUID ownerId = UUID.randomUUID();
         UUID facilityId = UUID.randomUUID();
         UUID orderLineId = UUID.randomUUID();
         UUID moveId = UUID.randomUUID();
-        UUID sourceLocationId = UUID.randomUUID();
 
-        adapter.stockOperationAssigned(new RecordStockOperationAssignedCommand(
+        adapter.stockReserved(new RecordStockReservedCommand(
                 stockOperationId,
                 ORDER_ID,
                 ownerId,
                 facilityId,
-                List.of(new AssignedStockMoveLine(orderLineId, moveId, "SKU-1", sourceLocationId, 3)),
+                List.of(new ReservedStockMoveLine(orderLineId, moveId, "SKU-1", 3)),
                 AT.plusSeconds(3600),
                 80,
                 AT));
 
         verify(workflow)
-                .stockOperationAssigned(new StockOperationAssignedInput(
+                .stockReserved(new StockReservedInput(
                         stockOperationId,
                         ORDER_ID,
                         ownerId,
                         facilityId,
-                        List.of(new AssignedStockMove(orderLineId, moveId, "SKU-1", sourceLocationId, 3)),
+                        List.of(new ReservedStockMove(orderLineId, moveId, "SKU-1", 3)),
                         AT.plusSeconds(3600),
                         80,
                         AT));
+    }
+
+    @Test
+    void signalsShipmentRelease() {
+        givenWorkflow();
+        UUID shipmentId = UUID.randomUUID();
+
+        adapter.shipmentReleased(new RecordShipmentReleasedCommand(ORDER_ID, shipmentId, AT));
+
+        verify(workflow).shipmentReleased(new ShipmentReleasedInput(ORDER_ID, shipmentId, AT));
     }
 
     @Test

@@ -21,6 +21,7 @@ import com.flowzati.archone.inventory.location.domain.entity.StockLocation;
 import com.flowzati.archone.inventory.location.domain.enums.LocationUsageType;
 import com.flowzati.archone.inventory.movement.application.enums.StockMovementErrorCode;
 import com.flowzati.archone.inventory.movement.application.invocation.StockCorrectionDetails;
+import com.flowzati.archone.inventory.movement.application.store.CommittableStockStore;
 import com.flowzati.archone.inventory.movement.application.store.StockMoveLineStore;
 import com.flowzati.archone.inventory.movement.application.store.StockMoveStore;
 import com.flowzati.archone.inventory.movement.domain.aggregate.StockMove;
@@ -43,6 +44,7 @@ import org.springframework.stereotype.Component;
 public class StockCorrectionService {
 
     private final StockQuantStore stockQuantStore;
+    private final CommittableStockStore committableStockStore;
     private final StockLocationStore stockLocationStore;
     private final StockMoveStore stockMoveStore;
     private final StockMoveLineStore stockMoveLineStore;
@@ -52,6 +54,7 @@ public class StockCorrectionService {
 
     public StockCorrectionService(
             StockQuantStore stockQuantStore,
+            CommittableStockStore committableStockStore,
             StockLocationStore stockLocationStore,
             StockMoveStore stockMoveStore,
             StockMoveLineStore stockMoveLineStore,
@@ -59,6 +62,7 @@ public class StockCorrectionService {
             StockAvailabilityIncreasedPublisher availabilityPublisher,
             BusinessClock clock) {
         this.stockQuantStore = stockQuantStore;
+        this.committableStockStore = committableStockStore;
         this.stockLocationStore = stockLocationStore;
         this.stockMoveStore = stockMoveStore;
         this.stockMoveLineStore = stockMoveLineStore;
@@ -92,6 +96,7 @@ public class StockCorrectionService {
 
     /** 鎖住並讀到最新的數量；必須是交易中第一次讀取這一列。 */
     public StockQuant lock(StockCorrectionDetails details) {
+        committableStockStore.lockSameSkuInFacility(details.stockQuantId());
         return accessible(
                 stockQuantStore.lockByIds(List.of(details.stockQuantId())).stream()
                         .findFirst(),
@@ -110,6 +115,9 @@ public class StockCorrectionService {
             change = quant.receive(movement.increaseOf(quant));
         } else {
             requireUnreserved(quant, -difference);
+            if (!quant.isExpired(clock.today())) {
+                requireCommittable(quant, -difference);
+            }
             movement = move(details, quant.getLocationId(), adjustmentLocationId, quant, -difference, now);
             change = quant.withdraw(-difference);
         }
@@ -129,6 +137,7 @@ public class StockCorrectionService {
         Optional<UUID> existingTargetId = stockQuantStore
                 .findByIdentity(found.getOwnerId(), locationId, found.getSkuCode(), found.getInDate(), expiryDate)
                 .map(StockQuant::getId);
+        committableStockStore.lockSameSkuInFacility(found.getId());
         List<StockQuant> locked =
                 stockQuantStore.lockByIds(Stream.concat(Stream.of(found.getId()), existingTargetId.stream())
                         .toList());
@@ -137,6 +146,9 @@ public class StockCorrectionService {
                 .map(targetId -> lockedQuant(locked, targetId))
                 .orElseGet(() -> emptyBatch(source, locationId, expiryDate));
         requireUnreserved(source, quantity);
+        if (!source.isExpired(clock.today()) && target.isExpired(clock.today())) {
+            requireCommittable(source, quantity);
+        }
 
         List<Movement> movements = movementsBetween(details, source, target, quantity, now);
         List<StockRecordChange> changes = List.of(
@@ -230,6 +242,20 @@ public class StockCorrectionService {
             throw new ApplicationRuleViolationException(
                     StockMovementErrorCode.STOCK_RESERVED,
                     "Only " + quant.availableToPromise() + " unreserved units can be corrected, but " + quantity
+                            + " were requested");
+        }
+    }
+
+    /** 這些數量可能已答應給訂單，只是還沒決定從哪個儲位拿；更正後剩下的貨必須仍夠出那些單。 */
+    private void requireCommittable(StockQuant quant, int quantity) {
+        UUID facilityId = internalLocation(quant.getLocationId()).getFacilityId();
+        int committable = committableStockStore
+                .lockAndFind(quant.getOwnerId(), facilityId, List.of(quant.getSkuCode()), clock.today())
+                .get(quant.getSkuCode());
+        if (committable < quantity) {
+            throw new ApplicationRuleViolationException(
+                    StockMovementErrorCode.STOCK_RESERVED,
+                    "Only " + Math.max(0, committable) + " units are not promised to orders, but " + quantity
                             + " were requested");
         }
     }

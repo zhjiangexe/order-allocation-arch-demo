@@ -1,7 +1,7 @@
 package com.flowzati.archone.outbound.process.application.usecase;
 
 import com.flowzati.archone.foundation.time.BusinessClock;
-import com.flowzati.archone.outbound.process.application.invocation.SimulateWarehouseOperationsCommand;
+import com.flowzati.archone.outbound.process.application.invocation.SimulateWaveReleaseCommand;
 import com.flowzati.archone.outbound.shipment.application.store.ShipmentStore;
 import java.time.Duration;
 import java.time.Instant;
@@ -10,20 +10,20 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.OptimisticLockingFailureException;
 
-/** 從持久化狀態找回等待到期的 Shipment，讓三個部署環境執行相同的模擬倉內流程。 */
+/** 從持久化狀態找回等待到期的 Shipment，排進波次並放行。 */
 public class ProcessDueShipmentsInteractor {
 
     private static final Logger log = LoggerFactory.getLogger(ProcessDueShipmentsInteractor.class);
 
     private final ShipmentStore shipmentStore;
-    private final SimulateWarehouseOperationsUsecase simulateWarehouseOperations;
+    private final SimulateWaveReleaseUsecase simulateWaveRelease;
     private final BusinessClock appClock;
     private final Duration processingDelay;
     private final int batchLimit;
 
     public ProcessDueShipmentsInteractor(
             ShipmentStore shipmentStore,
-            SimulateWarehouseOperationsUsecase simulateWarehouseOperations,
+            SimulateWaveReleaseUsecase simulateWaveRelease,
             BusinessClock appClock,
             Duration processingDelay,
             int batchLimit) {
@@ -34,7 +34,7 @@ public class ProcessDueShipmentsInteractor {
             throw new IllegalArgumentException("Shipment simulation batch limit must be positive");
         }
         this.shipmentStore = shipmentStore;
-        this.simulateWarehouseOperations = simulateWarehouseOperations;
+        this.simulateWaveRelease = simulateWaveRelease;
         this.appClock = appClock;
         this.processingDelay = processingDelay;
         this.batchLimit = batchLimit;
@@ -50,19 +50,19 @@ public class ProcessDueShipmentsInteractor {
 
     private void processOne(UUID shipmentId, Instant processedAt) {
         try {
-            simulateWarehouseOperations.handle(new SimulateWarehouseOperationsCommand(shipmentId, processedAt));
+            simulateWaveRelease.handle(new SimulateWaveReleaseCommand(shipmentId, processedAt));
         } catch (OptimisticLockingFailureException exception) {
             // 另一個 instance 或取消流程已先修改 Shipment；下次掃描會依最新狀態決定是否仍需處理。
             log.atDebug()
                     .addKeyValue("shipmentId", shipmentId)
                     .setCause(exception)
-                    .log("Simulated warehouse processing conflicted; deferred until the next scan");
+                    .log("Simulated wave release conflicted; deferred until the next scan");
         } catch (RuntimeException exception) {
             // 隔離單張 Shipment，避免一筆異常阻止同一批其他到期 Shipment 被處理。
             log.atError()
                     .addKeyValue("shipmentId", shipmentId)
                     .setCause(exception)
-                    .log("Simulated warehouse processing failed");
+                    .log("Simulated wave release failed");
         }
     }
 }

@@ -57,6 +57,17 @@ describe('fulfillmentProgress', () => {
     view.shipments = [];
     expect(fulfillmentProgress(view)).toMatchObject({ state: 'waiting', stopTracking: false });
   });
+  it('shows the reserved state and the return to waiting', () => {
+    const view = fixture('events');
+    view.order.status = 'ALLOCATED';
+    view.order.fulfilledByShipmentId = null;
+    view.stockOperation!.operation.state = 'RESERVED';
+    view.shipments[0]!.status = 'CREATED';
+    expect(fulfillmentProgress(view)).toMatchObject({ state: 'waiting', stopTracking: false, message: expect.stringContaining('已保留數量') });
+    view.stockOperation!.operation.state = 'CONFIRMED';
+    view.shipments[0]!.status = 'WAITING_FOR_STOCK';
+    expect(fulfillmentProgress(view)).toMatchObject({ state: 'waiting', stopTracking: false, message: expect.stringContaining('重新保留') });
+  });
   it.each(['waiting', 'allocated', 'picking', 'handedOver', 'done', 'complete', 'cancelled', 'unknown'])(
     'both drivers have identical %s progress and polling decisions', stage => {
       const view = fixture('events');

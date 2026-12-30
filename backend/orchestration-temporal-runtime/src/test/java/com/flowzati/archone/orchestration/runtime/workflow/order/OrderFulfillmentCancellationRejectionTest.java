@@ -18,12 +18,12 @@ import com.flowzati.archone.orchestration.contract.activity.outbound.CancelShipm
 import com.flowzati.archone.orchestration.contract.activity.outbound.ReleaseToWarehouseActivityResult;
 import com.flowzati.archone.orchestration.contract.activity.outbound.ShipmentActivities;
 import com.flowzati.archone.orchestration.contract.workflow.order.OrderFulfillmentWorkflow;
-import com.flowzati.archone.orchestration.contract.workflow.order.invocation.AssignedStockMove;
 import com.flowzati.archone.orchestration.contract.workflow.order.invocation.CancellationRequestInput;
 import com.flowzati.archone.orchestration.contract.workflow.order.invocation.OrderFulfillmentInput;
+import com.flowzati.archone.orchestration.contract.workflow.order.invocation.ReservedStockMove;
 import com.flowzati.archone.orchestration.contract.workflow.order.invocation.ShipmentCancelledInput;
 import com.flowzati.archone.orchestration.contract.workflow.order.invocation.ShipmentHandedOverToCarrierInput;
-import com.flowzati.archone.orchestration.contract.workflow.order.invocation.StockOperationAssignedInput;
+import com.flowzati.archone.orchestration.contract.workflow.order.invocation.StockReservedInput;
 import com.flowzati.archone.orchestration.contract.workflow.order.result.CancellationRequestStatus;
 import com.flowzati.archone.orchestration.contract.workflow.order.result.OrderFulfillmentCancellationState;
 import com.flowzati.archone.orchestration.contract.workflow.order.result.OrderFulfillmentOutcome;
@@ -88,12 +88,12 @@ class OrderFulfillmentCancellationRejectionTest {
                                     .setTaskQueue("rejection-test")
                                     .build());
             var result = WorkflowClient.execute(workflow::execute, new OrderFulfillmentInput(orderId, now));
-            workflow.stockOperationAssigned(new StockOperationAssignedInput(
+            workflow.stockReserved(new StockReservedInput(
                     UUID.randomUUID(),
                     orderId,
                     UUID.randomUUID(),
                     UUID.randomUUID(),
-                    List.of(new AssignedStockMove(UUID.randomUUID(), UUID.randomUUID(), "SKU-1", UUID.randomUUID(), 2)),
+                    List.of(new ReservedStockMove(UUID.randomUUID(), UUID.randomUUID(), "SKU-1", 2)),
                     now.plusSeconds(3600),
                     50,
                     now));
@@ -174,12 +174,12 @@ class OrderFulfillmentCancellationRejectionTest {
                                     .setTaskQueue("rejection-test")
                                     .build());
             var result = WorkflowClient.execute(workflow::execute, new OrderFulfillmentInput(orderId, now));
-            workflow.stockOperationAssigned(new StockOperationAssignedInput(
+            workflow.stockReserved(new StockReservedInput(
                     UUID.randomUUID(),
                     orderId,
                     UUID.randomUUID(),
                     UUID.randomUUID(),
-                    List.of(new AssignedStockMove(UUID.randomUUID(), UUID.randomUUID(), "SKU-1", UUID.randomUUID(), 2)),
+                    List.of(new ReservedStockMove(UUID.randomUUID(), UUID.randomUUID(), "SKU-1", 2)),
                     now.plusSeconds(3600),
                     50,
                     now));

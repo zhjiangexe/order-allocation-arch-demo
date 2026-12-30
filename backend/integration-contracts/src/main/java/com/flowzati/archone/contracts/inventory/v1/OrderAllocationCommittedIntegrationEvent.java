@@ -10,7 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-/** Stock-operation-centric order assignment fact. */
+/** 整張訂單已決定從哪些儲位拿哪幾批，可以產生揀貨工作。 */
 public final class OrderAllocationCommittedIntegrationEvent extends IntegrationEvent {
 
     public static final String EVENT_TYPE = "OrderAllocationCommittedIntegrationEvent";

@@ -106,29 +106,26 @@ class DevSeedDataIntegrationTest {
         assertThat(batch(DevSeedDataInitializer.PARTIALLY_RESERVED_STOCK_QUANT_ID))
                 .satisfies(pool -> {
                     assertThat(pool.getOnHandQuantity()).isEqualTo(20);
-                    assertThat(pool.getReservedQuantity()).isEqualTo(5);
+                    assertThat(pool.getReservedQuantity()).isZero();
                 });
         assertThat(orderStore.findById(DevSeedDataInitializer.PARTIALLY_RESERVED_ORDER_ID))
                 .hasValueSatisfying(order -> assertThat(order.getStatus()).isEqualTo(OrderStatus.ALLOCATED));
-        assertThat(heldBy(DevSeedDataInitializer.PARTIALLY_RESERVED_ORDER_ID))
-                .singleElement()
-                .satisfies(held -> {
-                    assertThat(held.quantity()).isEqualTo(5);
-                    assertThat(held.stockQuantId()).isEqualTo(DevSeedDataInitializer.PARTIALLY_RESERVED_STOCK_QUANT_ID);
-                });
-        // 明細存在就代表鎖著——沒有狀態要驗，狀態在搬運上。
+        // 只答應了 5 件，還沒決定從哪一批拿。
+        assertThat(heldBy(DevSeedDataInitializer.PARTIALLY_RESERVED_ORDER_ID)).isEmpty();
         assertThat(MovementFixtures.moveStatesOf(jdbcTemplate, DevSeedDataInitializer.PARTIALLY_RESERVED_ORDER_ID))
+                .containsExactly("RESERVED");
+        assertThat(MovementFixtures.moveStatesOf(jdbcTemplate, DevSeedDataInitializer.SPANNING_ORDER_ID))
                 .containsExactly("ASSIGNED");
 
         initializer.run(null);
 
-        // 七批（近／中早／中晚／已過期／空／部分預留／乙貨主充足）、四張單、三條明細。
+        // 七批（近／中早／中晚／已過期／空／部分預留／乙貨主充足）、四張單、兩條明細。
         assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM stock_quants", Integer.class))
                 .isEqualTo(7);
         assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM orders", Integer.class))
                 .isEqualTo(4);
         assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM stock_move_lines", Integer.class))
-                .isEqualTo(3);
+                .isEqualTo(2);
         assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM owners", Integer.class))
                 .isEqualTo(2);
     }

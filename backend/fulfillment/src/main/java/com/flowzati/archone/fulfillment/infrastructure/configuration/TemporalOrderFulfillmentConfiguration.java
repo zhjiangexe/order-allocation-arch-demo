@@ -3,7 +3,8 @@ package com.flowzati.archone.fulfillment.infrastructure.configuration;
 import com.flowzati.archone.fulfillment.application.port.OrderFulfillmentWorkflowPort;
 import com.flowzati.archone.fulfillment.application.usecase.RecordShipmentCancelledUsecase;
 import com.flowzati.archone.fulfillment.application.usecase.RecordShipmentHandedOverUsecase;
-import com.flowzati.archone.fulfillment.application.usecase.RecordStockOperationAssignedUsecase;
+import com.flowzati.archone.fulfillment.application.usecase.RecordShipmentReleasedUsecase;
+import com.flowzati.archone.fulfillment.application.usecase.RecordStockReservedUsecase;
 import com.flowzati.archone.fulfillment.application.usecase.StartOrderFulfillmentUsecase;
 import com.flowzati.archone.fulfillment.infrastructure.temporal.TemporalOrderFulfillmentWorkflowAdapter;
 import com.flowzati.archone.support.spring.orchestration.EnabledInTemporalMode;
@@ -27,8 +28,13 @@ public class TemporalOrderFulfillmentConfiguration {
     }
 
     @Bean
-    RecordStockOperationAssignedUsecase recordStockOperationAssignedUsecase(OrderFulfillmentWorkflowPort port) {
-        return new RecordStockOperationAssignedUsecase(port);
+    RecordStockReservedUsecase recordStockReservedUsecase(OrderFulfillmentWorkflowPort port) {
+        return new RecordStockReservedUsecase(port);
+    }
+
+    @Bean
+    RecordShipmentReleasedUsecase recordShipmentReleasedUsecase(OrderFulfillmentWorkflowPort port) {
+        return new RecordShipmentReleasedUsecase(port);
     }
 
     @Bean

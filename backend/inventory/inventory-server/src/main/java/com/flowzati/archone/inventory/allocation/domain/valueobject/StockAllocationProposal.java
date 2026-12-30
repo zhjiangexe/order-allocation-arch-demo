@@ -2,7 +2,6 @@ package com.flowzati.archone.inventory.allocation.domain.valueobject;
 
 import com.flowzati.archone.inventory.movement.domain.enums.MovementAssignmentPolicy;
 import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -10,23 +9,14 @@ import java.util.UUID;
 /** Immutable, non-authoritative move-to-quant result of pure stock allocation planning. */
 public record StockAllocationProposal(
         UUID stockOperationId,
-        Long stockOperationVersion,
-        Map<UUID, Long> expectedMoveVersions,
         MovementAssignmentPolicy policy,
         List<ProposedMoveLine> proposedMoveLines,
         SkuQuantities missingQuantities) {
 
     public StockAllocationProposal {
-        if (stockOperationId == null
-                || stockOperationVersion == null
-                || expectedMoveVersions == null
-                || expectedMoveVersions.isEmpty()
-                || policy == null
-                || proposedMoveLines == null
-                || missingQuantities == null) {
+        if (stockOperationId == null || policy == null || proposedMoveLines == null || missingQuantities == null) {
             throw new IllegalArgumentException("Stock allocation proposal is incomplete");
         }
-        expectedMoveVersions = Map.copyOf(expectedMoveVersions);
         proposedMoveLines = List.copyOf(proposedMoveLines);
         if (!missingQuantities.isEmpty() && !proposedMoveLines.isEmpty()) {
             throw new IllegalArgumentException("Insufficient proposal must not contain partial move lines");
@@ -39,35 +29,18 @@ public record StockAllocationProposal(
         }
         requireExactCoverage(demand, proposedMoveLines);
         return new StockAllocationProposal(
-                demand.stockOperationId(),
-                demand.stockOperationVersion(),
-                versions(demand),
-                demand.policy(),
-                proposedMoveLines,
-                SkuQuantities.empty());
+                demand.stockOperationId(), demand.policy(), proposedMoveLines, SkuQuantities.empty());
     }
 
     public static StockAllocationProposal insufficient(StockOperationDemand demand, SkuQuantities missingQuantities) {
         if (demand == null || missingQuantities == null || missingQuantities.isEmpty()) {
             throw new IllegalArgumentException("Insufficient proposal requires demand and complete shortfalls");
         }
-        return new StockAllocationProposal(
-                demand.stockOperationId(),
-                demand.stockOperationVersion(),
-                versions(demand),
-                demand.policy(),
-                List.of(),
-                missingQuantities);
+        return new StockAllocationProposal(demand.stockOperationId(), demand.policy(), List.of(), missingQuantities);
     }
 
     public boolean isReady() {
         return missingQuantities.isEmpty();
-    }
-
-    private static Map<UUID, Long> versions(StockOperationDemand demand) {
-        Map<UUID, Long> versions = new LinkedHashMap<>();
-        demand.moves().forEach(move -> versions.put(move.moveId(), move.moveVersion()));
-        return versions;
     }
 
     private static void requireExactCoverage(StockOperationDemand demand, List<ProposedMoveLine> proposedMoveLines) {

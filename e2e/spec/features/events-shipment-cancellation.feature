@@ -23,17 +23,17 @@ Feature: Events 模式在倉內作業前取消 Shipment
     # simulation delay 讓 CREATED 成為可觀察的穩定窗口，取消必須在倉內作業前送達。
     Given url fulfillmentUrl
     And path 'demo', 'orders', orderId, 'fulfillment'
-    And retry until response.shipments.length == 1 && response.shipments[0].status == 'CREATED' && response.order.status == 'ALLOCATED' && response.stockOperation.operation.state == 'ASSIGNED'
+    And retry until response.shipments.length == 1 && response.shipments[0].status == 'CREATED' && response.order.status == 'ALLOCATED' && response.stockOperation.operation.state == 'RESERVED'
     When method get
     Then status 200
     And match response.order.status == 'ALLOCATED'
-    And match response.stockOperation.operation.state == 'ASSIGNED'
+    And match response.stockOperation.operation.state == 'RESERVED'
     And match response.stockOperation.moves == '#[1]'
-    And match response.stockOperation.moves[0].state == 'ASSIGNED'
-    And match response.stockOperation.moves[0].batches == '#[1]'
+    And match response.stockOperation.moves[0] contains { state: 'RESERVED', batches: '#[0]' }
 
-    # 第一張已預留 3 件；第二張需要 8 件，現有 ATP 7 不足，必須等待且不能部分預留。
-    * def assignedStock = call read('support/assert-stock-balance.feature') { sku: '#(sku)', onHand: 10, reserved: 3, available: 7 }
+    # 第一張只答應了 3 件、還沒指定儲位；第二張需要 8 件，只剩 7 件能答應，必須等待且不能部分保留。
+    * def untouchedStock = call read('support/assert-stock-balance.feature') { sku: '#(sku)', onHand: 10, reserved: 0, available: 10 }
+    * def reservedQuantity = call read('support/assert-committable-stock.feature') { sku: '#(sku)', reservedWithoutLocation: 3, committable: 7 }
     * def waitingExternalOrderNo = 'KARATE-EVT-AFTER-CANCEL-' + newId()
     * def waitingOrder = buildOrderRequest({ ownerId: ownerId, facilityId: facilityId, externalOrderNo: waitingExternalOrderNo, lines: [{ skuCode: sku, quantity: 8 }] })
     Given url orderingUrl
@@ -51,7 +51,7 @@ Feature: Events 模式在倉內作業前取消 Shipment
     And match response.order.status == 'PENDING'
     And match response.stockOperation.moves[0] contains { skuCode: '#(sku)', quantity: 8, state: 'CONFIRMED' }
     And match response.shipments == '#[0]'
-    * def waitingStock = call read('support/assert-stock-balance.feature') { sku: '#(sku)', onHand: 10, reserved: 3, available: 7 }
+    * def waitingQuantity = call read('support/assert-committable-stock.feature') { sku: '#(sku)', reservedWithoutLocation: 3, committable: 7 }
 
     # 這時送出取消，流程必須先撤銷 Shipment，再釋放 move reservation 並取消 Order。
     * def cancellation = { requestId: '#(newId())', requestedAt: '#(now())', reason: '倉內作業開始前取消' }
@@ -86,16 +86,14 @@ Feature: Events 模式在倉內作業前取消 Shipment
     # 原單取消後，等待中的第二張應自行取得庫存。整段流程不收貨、不重送訂單。
     Given url fulfillmentUrl
     And path 'demo', 'orders', waitingOrderId, 'fulfillment'
-    And retry until response.order.status == 'ALLOCATED' && response.stockOperation != null && response.stockOperation.operation.state == 'ASSIGNED' && response.shipments.length == 1 && response.shipments[0].status == 'CREATED'
+    And retry until response.order.status == 'ALLOCATED' && response.stockOperation != null && response.stockOperation.operation.state == 'RESERVED' && response.shipments.length == 1 && response.shipments[0].status == 'CREATED'
     When method get
     Then status 200
     And match response.stockOperation.moves == '#[1]'
-    And match response.stockOperation.moves[0] contains { skuCode: '#(sku)', quantity: 8, state: 'ASSIGNED' }
-    And match response.stockOperation.moves[0].batches == '#[1]'
-    And match response.stockOperation.moves[0].batches[0].quantity == 8
+    And match response.stockOperation.moves[0] contains { skuCode: '#(sku)', quantity: 8, state: 'RESERVED', batches: '#[0]' }
     * def waitingShipmentId = response.shipments[0].shipmentId
-    # 3 件預留已釋放並改由第二張預留 8 件；取消不扣在手量，也不能留下 3 + 8 的預留。
-    * def reassignedStock = call read('support/assert-stock-balance.feature') { sku: '#(sku)', onHand: 10, reserved: 8, available: 2 }
+    # 3 件已釋放並改答應第二張 8 件；取消不扣在手量，也不能留下 3 + 8。
+    * def reassignedQuantity = call read('support/assert-committable-stock.feature') { sku: '#(sku)', reservedWithoutLocation: 8, committable: 2 }
 
     # Outbound 有 30 秒 delay，完成等待給 90 秒；輪詢到交運與 Inventory 扣帳都完成。
     * configure retry = { count: 90, interval: 1000 }

@@ -7,15 +7,17 @@ const orderStatusLabels: Record<string, string> = {
 
 const operationStateLabels: Record<string, string> = {
   CONFIRMED: '已確認，待分配',
-  ASSIGNED: '已指派',
+  RESERVED: '已保留，待指定儲位',
+  ASSIGNED: '已指定儲位',
   DONE: '已完成',
   CANCELLED: '已取消',
 };
 
 const shipmentStatusLabels: Record<string, string> = {
   CREATED: '已建立',
+  WAITING_FOR_STOCK: '等待補貨',
   WAVE_PLANNED: '已建立波次',
-  RELEASED: '已釋放',
+  RELEASED: '已放行',
   PICKING: '揀貨中',
   PICKED: '已揀貨',
   PACKED: '已包裝',

@@ -52,7 +52,7 @@ public class StockOperationReconciliationStoreAdapter implements StockOperationR
                   FROM stock_moves move
                   LEFT JOIN stock_move_lines move_line ON move_line.move_id = move.id
                  GROUP BY move.id, move.state, move.demand_quantity
-                HAVING (move.state IN ('CONFIRMED', 'CANCELLED') AND COUNT(move_line.id) <> 0)
+                HAVING (move.state IN ('CONFIRMED', 'RESERVED', 'CANCELLED') AND COUNT(move_line.id) <> 0)
                     OR (move.state IN ('ASSIGNED', 'DONE')
                         AND COALESCE(SUM(move_line.quantity), 0) <> move.demand_quantity)
                  ORDER BY move.id

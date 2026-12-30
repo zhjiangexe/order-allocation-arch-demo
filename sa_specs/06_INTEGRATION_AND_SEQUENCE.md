@@ -25,11 +25,18 @@ sequenceDiagram
             I->>DB: 保持 CONFIRMED，不部分預留；COMMIT
             Note over C,I: 補貨 availability event 或 reconciliation 再嘗試
         else 全需求可供應
-            I->>DB: 同交易原子預留 + ASSIGNED + Outbox；COMMIT
+            I->>DB: 同交易保留全部數量 RESERVED + Outbox；COMMIT
             DB-->>K: inventory.allocation-events
-            K->>O: OrderAllocationCommittedIntegrationEvent → ALLOCATED
+            K->>O: OrderStockReservedIntegrationEvent → ALLOCATED
             K->>W: 同事件 → 建立 Shipment
-            W->>DB: 波次、揀貨、包裝、交運狀態 + Outbox
+            W->>DB: 波次放行 + Outbox
+            DB-->>K: outbound.shipment-events
+            K->>I: ShipmentReleasedIntegrationEvent
+            I->>DB: 指定儲位 ASSIGNED + Outbox；COMMIT
+            Note over I,W: 貨已不夠時退回 CONFIRMED，以 OrderStockReservationLostIntegrationEvent 通知停止派工
+            DB-->>K: inventory.allocation-events
+            K->>W: OrderAllocationCommittedIntegrationEvent → 建立揀貨工作
+            W->>DB: 揀貨、包裝、交運狀態 + Outbox
             DB-->>K: outbound.handover-events
             K->>I: ShipmentHandedOverIntegrationEvent
             I->>DB: 完成扣庫 DONE + 兩份 Outbox publication
@@ -178,10 +185,10 @@ flowchart LR
 | `inventory.stock-events` | `StockAvailabilityIncreasedIntegrationEvent` |
 | `inventory.stock-receipt-events` | `StockReceiptConfirmedIntegrationEvent` |
 | `inventory.stock-operation-events` | `StockOperationLifecycleIntegrationEvent` |
-| `inventory.allocation-events` | `OrderAllocationCommittedIntegrationEvent` |
+| `inventory.allocation-events` | `OrderStockReservedIntegrationEvent`、`OrderAllocationCommittedIntegrationEvent`、`OrderStockReservationLostIntegrationEvent` |
 | `outbound.handover-events` | `ShipmentHandedOverIntegrationEvent` |
 | `inventory.outbound-movement-events` | `OutboundMovementsCompletedIntegrationEvent` |
 | `fulfillment.cancellation-requests` | `OutboundCancellationRequestedIntegrationEvent` |
-| `outbound.shipment-events` | `ShipmentCancelledIntegrationEvent`、`OutboundCancellationRequestResolvedIntegrationEvent` |
+| `outbound.shipment-events` | `ShipmentReleasedIntegrationEvent`、`ShipmentCancelledIntegrationEvent`、`OutboundCancellationRequestResolvedIntegrationEvent` |
 | `fulfillment.ordering-cancellation-requests` | `OrderingCancellationRequestedIntegrationEvent` |
 | `ordering.cancellation-results` | `OrderingCancellationRequestResolvedIntegrationEvent` |

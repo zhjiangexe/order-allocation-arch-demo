@@ -9,11 +9,10 @@ import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import com.flowzati.archone.foundation.time.BusinessClock;
-import com.flowzati.archone.inventory.allocation.application.invocation.AssignNextPendingStockOperationCommand;
-import com.flowzati.archone.inventory.allocation.application.result.StockOperationAssignmentResult;
-import com.flowzati.archone.inventory.allocation.application.state.AssignmentQueueKey;
-import com.flowzati.archone.inventory.allocation.application.store.StockOperationAssignmentBacklogStore;
-import com.flowzati.archone.inventory.allocation.application.usecase.AssignNextStockOperationUsecase;
+import com.flowzati.archone.inventory.allocation.application.invocation.ReserveNextStockOperationCommand;
+import com.flowzati.archone.inventory.allocation.application.state.ReservationQueueKey;
+import com.flowzati.archone.inventory.allocation.application.store.StockReservationBacklogStore;
+import com.flowzati.archone.inventory.allocation.application.usecase.ReserveNextStockOperationUsecase;
 import com.flowzati.archone.inventory.allocation.application.usecase.StockOperationBacklogInteractor;
 import com.flowzati.archone.inventory.testsupport.InventoryFixtures;
 import java.time.Clock;
@@ -21,7 +20,6 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -31,32 +29,27 @@ class StockOperationBacklogInteractorTest {
     private static final LocalDate TODAY = LocalDate.of(2026, 8, 27);
     private static final UUID OWNER_ID = uuid(1);
     private static final UUID FACILITY_ID = uuid(2);
-    private final StockOperationAssignmentBacklogStore backlog = mock(StockOperationAssignmentBacklogStore.class);
-    private final AssignNextStockOperationUsecase assignNextStockOperationUsecase =
-            mock(AssignNextStockOperationUsecase.class);
+    private final StockReservationBacklogStore backlog = mock(StockReservationBacklogStore.class);
+    private final ReserveNextStockOperationUsecase reserveNextStockOperationUsecase =
+            mock(ReserveNextStockOperationUsecase.class);
     private final StockOperationBacklogInteractor usecase =
-            new StockOperationBacklogInteractor(backlog, assignNextStockOperationUsecase, appClock());
+            new StockOperationBacklogInteractor(backlog, reserveNextStockOperationUsecase, appClock());
 
     @Test
     void drainsSuccessfulQueuesInFairRounds() {
         var first = queueKey("SKU-1");
         var second = queueKey("SKU-2");
         when(backlog.findQueueKeysWithAvailableStock(TODAY, 200, null)).thenReturn(List.of(first, second));
-        when(assignNextStockOperationUsecase.execute(command(first)))
-                .thenReturn(Optional.of(mock(StockOperationAssignmentResult.class)), Optional.empty());
-        when(assignNextStockOperationUsecase.execute(command(second)))
-                .thenReturn(
-                        Optional.of(mock(StockOperationAssignmentResult.class)),
-                        Optional.of(mock(StockOperationAssignmentResult.class)),
-                        Optional.empty());
+        when(reserveNextStockOperationUsecase.execute(command(first))).thenReturn(true, false);
+        when(reserveNextStockOperationUsecase.execute(command(second))).thenReturn(true, true, false);
         usecase.execute();
-        var order = inOrder(assignNextStockOperationUsecase);
-        order.verify(assignNextStockOperationUsecase).execute(command(first));
-        order.verify(assignNextStockOperationUsecase).execute(command(second));
-        order.verify(assignNextStockOperationUsecase).execute(command(first));
-        order.verify(assignNextStockOperationUsecase, times(2)).execute(command(second));
+        var order = inOrder(reserveNextStockOperationUsecase);
+        order.verify(reserveNextStockOperationUsecase).execute(command(first));
+        order.verify(reserveNextStockOperationUsecase).execute(command(second));
+        order.verify(reserveNextStockOperationUsecase).execute(command(first));
+        order.verify(reserveNextStockOperationUsecase, times(2)).execute(command(second));
         verify(backlog).findQueueKeysWithAvailableStock(TODAY, 200, second);
-        verifyNoMoreInteractions(assignNextStockOperationUsecase);
+        verifyNoMoreInteractions(reserveNextStockOperationUsecase);
     }
 
     @Test
@@ -68,16 +61,15 @@ class StockOperationBacklogInteractorTest {
         when(backlog.findQueueKeysWithAvailableStock(TODAY, 200, null)).thenReturn(shortages);
         when(backlog.findQueueKeysWithAvailableStock(TODAY, 200, shortages.getLast()))
                 .thenReturn(List.of(ready));
-        when(assignNextStockOperationUsecase.execute(command(ready)))
-                .thenReturn(Optional.of(mock(StockOperationAssignmentResult.class)), Optional.empty());
+        when(reserveNextStockOperationUsecase.execute(command(ready))).thenReturn(true, false);
         usecase.execute();
-        verify(assignNextStockOperationUsecase, times(2)).execute(command(ready));
+        verify(reserveNextStockOperationUsecase, times(2)).execute(command(ready));
         for (var queue : shortages) {
-            verify(assignNextStockOperationUsecase).execute(command(queue));
+            verify(reserveNextStockOperationUsecase).execute(command(queue));
         }
         usecase.execute();
         verify(backlog, times(2)).findQueueKeysWithAvailableStock(TODAY, 200, null);
-        verify(assignNextStockOperationUsecase, times(3)).execute(command(ready));
+        verify(reserveNextStockOperationUsecase, times(3)).execute(command(ready));
     }
 
     @Test
@@ -86,13 +78,13 @@ class StockOperationBacklogInteractorTest {
         var following = queueKey("SKU-2");
         when(backlog.findQueueKeysWithAvailableStock(TODAY, 200, null)).thenReturn(List.of(failed));
         when(backlog.findQueueKeysWithAvailableStock(TODAY, 200, failed)).thenReturn(List.of(following));
-        when(assignNextStockOperationUsecase.execute(command(failed)))
+        when(reserveNextStockOperationUsecase.execute(command(failed)))
                 .thenThrow(new IllegalStateException("unexpected"));
         usecase.execute();
-        var order = inOrder(assignNextStockOperationUsecase);
-        order.verify(assignNextStockOperationUsecase).execute(command(failed));
-        order.verify(assignNextStockOperationUsecase).execute(command(following));
-        verifyNoMoreInteractions(assignNextStockOperationUsecase);
+        var order = inOrder(reserveNextStockOperationUsecase);
+        order.verify(reserveNextStockOperationUsecase).execute(command(failed));
+        order.verify(reserveNextStockOperationUsecase).execute(command(following));
+        verifyNoMoreInteractions(reserveNextStockOperationUsecase);
     }
 
     @Test
@@ -100,15 +92,15 @@ class StockOperationBacklogInteractorTest {
         var failure = new IllegalStateException("scan failed");
         when(backlog.findQueueKeysWithAvailableStock(TODAY, 200, null)).thenThrow(failure);
         assertThatThrownBy(usecase::execute).isSameAs(failure);
-        verifyNoMoreInteractions(assignNextStockOperationUsecase);
+        verifyNoMoreInteractions(reserveNextStockOperationUsecase);
     }
 
-    private static AssignmentQueueKey queueKey(String skuCode) {
-        return new AssignmentQueueKey(OWNER_ID, FACILITY_ID, skuCode);
+    private static ReservationQueueKey queueKey(String skuCode) {
+        return new ReservationQueueKey(OWNER_ID, FACILITY_ID, skuCode);
     }
 
-    private static AssignNextPendingStockOperationCommand command(AssignmentQueueKey queueKey) {
-        return new AssignNextPendingStockOperationCommand(queueKey);
+    private static ReserveNextStockOperationCommand command(ReservationQueueKey queueKey) {
+        return new ReserveNextStockOperationCommand(queueKey);
     }
 
     private static BusinessClock appClock() {

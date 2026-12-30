@@ -19,54 +19,54 @@
         <bpmn:flowNodeRef>Event_Handed</bpmn:flowNodeRef>
       </bpmn:lane>
     </bpmn:laneSet>
-    <bpmn:startEvent id="Event_Allocation" name="配置承諾&#10;已到達">
+    <bpmn:startEvent id="Event_Allocation" name="訂單數量&#10;已保留">
       <bpmn:outgoing>Flow_AllocationToShipment</bpmn:outgoing>
     </bpmn:startEvent>
     <bpmn:sequenceFlow id="Flow_AllocationToShipment" sourceRef="Event_Allocation" targetRef="Task_Shipment" />
     <bpmn:serviceTask id="Task_Shipment" name="建立出貨單" implementation="urn:archone:java-application">
-      <bpmn:documentation>模擬排程在單一交易推進波次、揀貨、包裝、待交運與交接。</bpmn:documentation>
+      <bpmn:documentation>模擬排程分兩次推進：先放行波次；Inventory 指定儲位後，再完成揀貨、包裝、待交運與交接。</bpmn:documentation>
       <bpmn:incoming>Flow_AllocationToShipment</bpmn:incoming>
       <bpmn:outgoing>Flow_ShipmentToPlan</bpmn:outgoing>
     </bpmn:serviceTask>
     <bpmn:sequenceFlow id="Flow_ShipmentToPlan" sourceRef="Task_Shipment" targetRef="Task_Plan" />
     <bpmn:serviceTask id="Task_Plan" name="規劃出貨波次" implementation="urn:archone:java-application">
-      <bpmn:documentation>模擬排程在單一交易推進波次、揀貨、包裝、待交運與交接。</bpmn:documentation>
+      <bpmn:documentation>模擬排程分兩次推進：先放行波次；Inventory 指定儲位後，再完成揀貨、包裝、待交運與交接。</bpmn:documentation>
       <bpmn:incoming>Flow_ShipmentToPlan</bpmn:incoming>
       <bpmn:outgoing>Flow_PlanToRelease</bpmn:outgoing>
     </bpmn:serviceTask>
     <bpmn:sequenceFlow id="Flow_PlanToRelease" sourceRef="Task_Plan" targetRef="Task_Release" />
-    <bpmn:serviceTask id="Task_Release" name="釋放波次&#10;建立揀貨工作" implementation="urn:archone:java-application">
-      <bpmn:documentation>模擬排程在單一交易推進波次、揀貨、包裝、待交運與交接。</bpmn:documentation>
+    <bpmn:serviceTask id="Task_Release" name="放行並指定儲位&#10;建立揀貨工作" implementation="urn:archone:java-application">
+      <bpmn:documentation>模擬排程分兩次推進：先放行波次；Inventory 指定儲位後，再完成揀貨、包裝、待交運與交接。</bpmn:documentation>
       <bpmn:incoming>Flow_PlanToRelease</bpmn:incoming>
       <bpmn:outgoing>Flow_ReleaseToPick</bpmn:outgoing>
     </bpmn:serviceTask>
     <bpmn:sequenceFlow id="Flow_ReleaseToPick" sourceRef="Task_Release" targetRef="Task_Pick" />
     <bpmn:serviceTask id="Task_Pick" name="確認各筆&#10;揀貨數量" implementation="urn:archone:java-application">
-      <bpmn:documentation>模擬排程在單一交易推進波次、揀貨、包裝、待交運與交接。</bpmn:documentation>
+      <bpmn:documentation>模擬排程分兩次推進：先放行波次；Inventory 指定儲位後，再完成揀貨、包裝、待交運與交接。</bpmn:documentation>
       <bpmn:incoming>Flow_ReleaseToPick</bpmn:incoming>
       <bpmn:outgoing>Flow_PickToWaveDone</bpmn:outgoing>
     </bpmn:serviceTask>
     <bpmn:sequenceFlow id="Flow_PickToWaveDone" sourceRef="Task_Pick" targetRef="Task_WaveDone" />
     <bpmn:serviceTask id="Task_WaveDone" name="完成揀貨波次" implementation="urn:archone:java-application">
-      <bpmn:documentation>模擬排程在單一交易推進波次、揀貨、包裝、待交運與交接。</bpmn:documentation>
+      <bpmn:documentation>模擬排程分兩次推進：先放行波次；Inventory 指定儲位後，再完成揀貨、包裝、待交運與交接。</bpmn:documentation>
       <bpmn:incoming>Flow_PickToWaveDone</bpmn:incoming>
       <bpmn:outgoing>Flow_WaveDoneToPack</bpmn:outgoing>
     </bpmn:serviceTask>
     <bpmn:sequenceFlow id="Flow_WaveDoneToPack" sourceRef="Task_WaveDone" targetRef="Task_Pack" />
     <bpmn:serviceTask id="Task_Pack" name="完成出貨包裝" implementation="urn:archone:java-application">
-      <bpmn:documentation>模擬排程在單一交易推進波次、揀貨、包裝、待交運與交接。</bpmn:documentation>
+      <bpmn:documentation>模擬排程分兩次推進：先放行波次；Inventory 指定儲位後，再完成揀貨、包裝、待交運與交接。</bpmn:documentation>
       <bpmn:incoming>Flow_WaveDoneToPack</bpmn:incoming>
       <bpmn:outgoing>Flow_PackToStage</bpmn:outgoing>
     </bpmn:serviceTask>
     <bpmn:sequenceFlow id="Flow_PackToStage" sourceRef="Task_Pack" targetRef="Task_Stage" />
     <bpmn:serviceTask id="Task_Stage" name="移入待交運區" implementation="urn:archone:java-application">
-      <bpmn:documentation>模擬排程在單一交易推進波次、揀貨、包裝、待交運與交接。</bpmn:documentation>
+      <bpmn:documentation>模擬排程分兩次推進：先放行波次；Inventory 指定儲位後，再完成揀貨、包裝、待交運與交接。</bpmn:documentation>
       <bpmn:incoming>Flow_PackToStage</bpmn:incoming>
       <bpmn:outgoing>Flow_StageToHandover</bpmn:outgoing>
     </bpmn:serviceTask>
     <bpmn:sequenceFlow id="Flow_StageToHandover" sourceRef="Task_Stage" targetRef="Task_Handover" />
     <bpmn:serviceTask id="Task_Handover" name="確認承運商&#10;交接" implementation="urn:archone:java-application">
-      <bpmn:documentation>模擬排程在單一交易推進波次、揀貨、包裝、待交運與交接。</bpmn:documentation>
+      <bpmn:documentation>模擬排程分兩次推進：先放行波次；Inventory 指定儲位後，再完成揀貨、包裝、待交運與交接。</bpmn:documentation>
       <bpmn:incoming>Flow_StageToHandover</bpmn:incoming>
       <bpmn:outgoing>Flow_HandoverToHanded</bpmn:outgoing>
     </bpmn:serviceTask>

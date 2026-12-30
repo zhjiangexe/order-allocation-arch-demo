@@ -95,6 +95,8 @@ application rollback 不等於 schema rollback；本入口不自動回退 SQL。
 | V18 | 貨主、倉庫與儲位的建檔與操作紀錄；儲位代碼改成同一座倉庫內不重複 |
 | V19 | `wms_*` 資料表改名為 `outbound_*`；資料不變 |
 | V20 | 取消流程的 `wms_outcome`、`WAITING_WMS` 改名為 `outbound_outcome`、`WAITING_OUTBOUND` |
+| V21 | 庫存作業與搬運新增 `RESERVED`：數量已保留、還沒指定儲位 |
+| V22 | 出貨明細改為每筆搬運一列，不記儲位；出貨單新增 `WAITING_FOR_STOCK` |
 
 欄位、PRIMARY KEY、UNIQUE、CHECK 與 FOREIGN KEY 都在各自的 CREATE TABLE 內定義。
 索引緊接其表格；跨表的 deferred guards 在所有表建立後定義，保留交易結束時的完整性檢查。

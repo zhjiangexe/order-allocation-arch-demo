@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.flowzati.archone.ArchoneApplication;
-import com.flowzati.archone.contracts.inventory.v1.OrderAllocationCommittedIntegrationEvent;
+import com.flowzati.archone.contracts.inventory.v1.OrderStockReservedIntegrationEvent;
 import com.flowzati.archone.contracts.ordering.v1.OrderPlacedIntegrationEvent;
 import com.flowzati.archone.foundation.identity.IdGenerator;
 import com.flowzati.archone.inventory.allocation.entrypoint.messaging.AllocationEventSubscriptions;
@@ -86,7 +86,7 @@ class AllocationConcurrencyEndToEndIntegrationTest {
     }
 
     @Test
-    @DisplayName("兩張訂單競爭同一 ATP 時應按 canonical lock order 收斂為一張配置、一張欠單")
+    @DisplayName("兩張訂單同時搶同一批貨時，一張保留成功、一張等待")
     void shouldSerializeConcurrentAssignmentWithoutOverselling() throws Exception {
         UUID stockQuantId = UUID.randomUUID();
         UUID firstOrderId = IdGenerator.nextId();
@@ -120,33 +120,22 @@ class AllocationConcurrencyEndToEndIntegrationTest {
                 orderStore.findById(secondOrderId).orElseThrow().getStatus());
         assertThat(statuses).containsExactlyInAnyOrder(OrderStatus.ALLOCATED, OrderStatus.PENDING);
         assertThat(stockQuantStore.findById(stockQuantId)).hasValueSatisfying(pool -> {
-            assertThat(pool.getReservedQuantity()).isEqualTo(3);
-            assertThat(pool.getReservedQuantity()).isLessThanOrEqualTo(pool.getOnHandQuantity());
+            assertThat(pool.getReservedQuantity()).isZero();
+            assertThat(pool.getOnHandQuantity()).isEqualTo(3);
         });
         assertThat(tableCount("stock_operations")).isEqualTo(2);
-        assertThat(tableCount("stock_move_lines")).isOne();
-        assertThat(jdbcTemplate.queryForObject("""
-                        SELECT reserved_quantity
-                             - COALESCE((
-                                   SELECT SUM(move_line.quantity)
-                                     FROM stock_move_lines move_line
-                                     JOIN stock_moves move ON move.id = move_line.move_id
-                                    WHERE move_line.stock_quant_id = ?
-                                      AND move.state = 'ASSIGNED'
-                               ), 0)
-                          FROM stock_quants
-                         WHERE id = ?
-                        """, Integer.class, stockQuantId, stockQuantId))
-                .isZero();
-        // 恰好一張拿到預留：兩張都拿到代表超賣，都沒拿到代表兩張都白白重試到耗盡。
-        assertThat(!heldBy(firstOrderId).isEmpty() ^ !heldBy(secondOrderId).isEmpty())
-                .isTrue();
+        assertThat(tableCount("stock_move_lines")).isZero();
+        // 恰好一張保留成功：兩張都成功代表超賣，都沒成功代表兩張都白白重試到耗盡。
+        assertThat(List.of(
+                        MovementFixtures.moveStatesOf(jdbcTemplate, firstOrderId),
+                        MovementFixtures.moveStatesOf(jdbcTemplate, secondOrderId)))
+                .containsExactlyInAnyOrder(List.of("RESERVED"), List.of("CONFIRMED"));
         assertThat(inboxClaimExists(AllocationEventSubscriptions.ORDER_PLACEMENT, firstEvent.getEventId()))
                 .isTrue();
         assertThat(inboxClaimExists(AllocationEventSubscriptions.ORDER_PLACEMENT, secondEvent.getEventId()))
                 .isTrue();
         assertThat(jdbcTemplate.queryForList("SELECT type FROM event_outbox", String.class))
-                .contains(OrderAllocationCommittedIntegrationEvent.EVENT_TYPE);
+                .containsExactly(OrderStockReservedIntegrationEvent.EVENT_TYPE);
         assertThat(conflictInjector.invocations()).isEqualTo(2);
     }
 
@@ -232,13 +221,12 @@ class AllocationConcurrencyEndToEndIntegrationTest {
             forcedFailures = attempts;
         }
 
-        // 切在 canonical assignment transaction 上；proposal 已經完成，真正的 operation/move/quant
-        // revalidation 與 write 尚未發生，適合同步兩個 stale proposals 並注入 rollback failure。
+        // 切在保留的交易上，讓兩筆交易同時進到這裡，或在寫入後注入衝突。
         //
         // **切點是字串，指錯不會編譯失敗，只會靜默匹配不到任何東西**——那時每一條斷言都仍然
         // 執行，只是重試次數變成 0。元件改名或搬家時，這一行必須跟著改。
         @Around("execution(* com.flowzati.archone.inventory.allocation.application.service."
-                + "StockAllocationCommitService.commit(..))")
+                + "StockReservationService.reserve(..))")
         public Object injectConflict(ProceedingJoinPoint joinPoint) throws Throwable {
             int invocation = invocations.incrementAndGet();
             transactionIds.add(jdbcTemplate.queryForObject("SELECT txid_current()", Long.class));

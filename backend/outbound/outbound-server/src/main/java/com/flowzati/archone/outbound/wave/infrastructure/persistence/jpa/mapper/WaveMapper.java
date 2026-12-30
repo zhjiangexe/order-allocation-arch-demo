@@ -6,6 +6,7 @@ import com.flowzati.archone.outbound.wave.domain.valueobject.WavePlanningPolicy;
 import com.flowzati.archone.outbound.wave.infrastructure.persistence.jpa.model.WaveAssignmentEntity;
 import com.flowzati.archone.outbound.wave.infrastructure.persistence.jpa.model.WaveEntity;
 import java.util.Objects;
+import java.util.UUID;
 
 /** Maps the complete Wave aggregate graph to and from its JPA persistence model. */
 public final class WaveMapper {
@@ -26,9 +27,7 @@ public final class WaveMapper {
                         entity.getMaxUnits()),
                 entity.getAssignments().stream().map(WaveMapper::toDomain).toList(),
                 entity.getPlannedAt(),
-                entity.getStatus(),
-                entity.getPickingWorkCount(),
-                entity.getPickTaskCount());
+                entity.getStatus());
     }
 
     public static WaveEntity toEntity(Wave wave) {
@@ -53,10 +52,9 @@ public final class WaveMapper {
         entity.setMaxUnits(wave.maxUnits());
         entity.setPlannedAt(wave.plannedAt());
         entity.setStatus(wave.status());
-        entity.setPickingWorkCount(wave.pickingWorkCount());
-        entity.setPickTaskCount(wave.pickTaskCount());
-        entity.replaceAssignments(
-                wave.assignments().stream().map(WaveMapper::toEntity).toList());
+        entity.replaceAssignments(wave.assignments().stream()
+                .map(assignment -> toEntity(wave.id(), assignment))
+                .toList());
     }
 
     private static WaveAssignment toDomain(WaveAssignmentEntity entity) {
@@ -68,8 +66,9 @@ public final class WaveMapper {
                 entity.getDispatchBy());
     }
 
-    private static WaveAssignmentEntity toEntity(WaveAssignment assignment) {
+    private static WaveAssignmentEntity toEntity(UUID waveId, WaveAssignment assignment) {
         return new WaveAssignmentEntity(
+                waveId,
                 assignment.shipmentId(),
                 assignment.lineCount(),
                 assignment.unitCount(),

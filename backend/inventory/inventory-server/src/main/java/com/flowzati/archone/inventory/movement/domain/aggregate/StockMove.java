@@ -112,8 +112,8 @@ public class StockMove {
         if (demandQuantity <= 0 || state == null || createdAt == null) {
             throw new IllegalArgumentException("Movement quantity, state and created time are required");
         }
-        if (state == MoveState.CONFIRMED && assignedAt != null) {
-            throw new IllegalArgumentException("A confirmed movement cannot have been assigned");
+        if ((state == MoveState.CONFIRMED || state == MoveState.RESERVED) && assignedAt != null) {
+            throw new IllegalArgumentException("A movement without locations cannot have an assigned time");
         }
         if ((state == MoveState.ASSIGNED || state == MoveState.DONE) && assignedAt == null) {
             throw new IllegalArgumentException("An assigned movement must say when it was assigned");
@@ -213,8 +213,20 @@ public class StockMove {
                 null);
     }
 
+    /** 數量答應了；冪等，已經保留時回 {@code false}。 */
+    public boolean reserve() {
+        if (state == MoveState.RESERVED) {
+            return false;
+        }
+        if (state != MoveState.CONFIRMED) {
+            throw new IllegalStateException("Only a confirmed movement can be reserved, was " + state);
+        }
+        state = MoveState.RESERVED;
+        return true;
+    }
+
     /**
-     * 貨鎖定了。
+     * 決定從哪幾批拿了。是否必須先保留，由所屬的 {@link StockOperation#assign()} 依方向判斷。
      *
      * <p>冪等：已經是 {@code ASSIGNED} 時回 {@code false}，讓呼叫端知道這一次沒有改變任何事。
      */
@@ -222,8 +234,8 @@ public class StockMove {
         if (state == MoveState.ASSIGNED) {
             return false;
         }
-        if (state != MoveState.CONFIRMED) {
-            throw new IllegalStateException("Only a confirmed movement can be assigned, was " + state);
+        if (state != MoveState.CONFIRMED && state != MoveState.RESERVED) {
+            throw new IllegalStateException("Only a confirmed or reserved movement can be assigned, was " + state);
         }
         if (assignedAt == null) {
             throw new IllegalArgumentException("Assigned time is required");
@@ -233,13 +245,13 @@ public class StockMove {
         return true;
     }
 
-    /** Deletes current reservation detail outside the aggregate, then returns the intent to the queue. */
-    public boolean unassign() {
+    /** 放掉已保留或已指定的庫存，回到等待；move line 由呼叫端刪除。 */
+    public boolean release() {
         if (state == MoveState.CONFIRMED) {
             return false;
         }
-        if (state != MoveState.ASSIGNED) {
-            throw new IllegalStateException("Only an assigned movement can be unassigned, was " + state);
+        if (state != MoveState.RESERVED && state != MoveState.ASSIGNED) {
+            throw new IllegalStateException("Only a reserved or assigned movement can be released, was " + state);
         }
         state = MoveState.CONFIRMED;
         assignedAt = null;
@@ -288,7 +300,7 @@ public class StockMove {
      * <p>冪等，理由與 {@code Order.cancel} 相同：取消可能被重送，而第二次不該報錯。
      */
     public boolean canCancel() {
-        return state == MoveState.CONFIRMED || state == MoveState.ASSIGNED;
+        return state == MoveState.CONFIRMED || state == MoveState.RESERVED || state == MoveState.ASSIGNED;
     }
 
     public boolean cancel() {

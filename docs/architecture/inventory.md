@@ -1,6 +1,6 @@
 # Inventory current architecture
 
-更新日期：2026-12-27
+更新日期：2026-12-30
 
 本文件記錄現行 Inventory 的權威模型與不能被 package refactor 改變的業務不變條件。實際類別、SQL 與 caller
 以 `backend/inventory`、database migrations 與 automated tests 為準。
@@ -33,7 +33,7 @@ allocation → movement → balance → location
 
 配貨範圍是貨主＋倉庫＋SKU：同一座倉庫各儲位的庫存一起依效期取用，不限於作業類型的預設來源儲位。
 `StockOperation`／`StockMove` 上的來源位置只是該倉庫的預設值，實際從哪個儲位取貨以 `StockMoveLine` 指向的 quant
-為準，並隨 `OrderAllocationCommitted` 事件傳給出貨端；同一筆 move 分散在多個儲位時，每個儲位各一個揀貨任務。
+為準，並在指定儲位後隨 `OrderAllocationCommitted` 事件傳給出貨端；同一筆 move 分散在多個儲位時，每個儲位各一個揀貨任務。
 
 倉庫新增第一個儲位時，同一個交易也建立它的收貨與出貨作業類型，因此 `CreateStockLocationUsecase` 放在 `movement`。
 沒有儲位的倉庫不能分配給貨主，由 `owner_facilities` 上的資料庫檢查擋下。
@@ -74,30 +74,40 @@ source allocation unit
 
 ## Allocation and reservation
 
-- 現行 policy 只有 `SHIP_COMPLETE`：同一 `StockOperation` 的全部 confirmed moves 必須在一個 transaction 內完整
-  滿足，否則不建立任何 `StockMoveLine`、不增加任何 reserved quantity，也不推進 operation state。
-- Planning 的 demand、supply 與 proposal 是 immutable、可丟棄的 working models；proposal 不等於承諾。
-- Commit transaction 重新驗證 working set、建立 move lines、增加 quant reservation，並把 moves／operation 推進
-  到 `ASSIGNED`。
-- `StockQuant.availableToPromise()` 是 `onHand - reserved`；過期庫存仍存在，但不得成為可配置 supply。
+配貨分成兩步，理由見 [ADR-0007](../adr/0007-reserve-before-assigning-locations.md)：
+
+| 步驟 | 時機 | 狀態 | 記錄什麼 |
+| --- | --- | --- | --- |
+| 保留 | 收單或補貨後 | `RESERVED` | 只答應數量；沒有 move lines，quant 的 reserved 不變 |
+| 指定儲位 | 出貨單放行後 | `ASSIGNED` | 建立 move lines，增加 quant 的 reserved |
+
+- 現行 policy 只有 `SHIP_COMPLETE`：同一 `StockOperation` 的全部 moves 必須在一個 transaction 內完整滿足，否則整張維持等待。
+- 還能答應的數量＝倉庫未過期的現貨 − 已指定儲位 − 已保留還沒指定；由 `CommittableStockStore` 即時計算，不另外保存。
+- 保留、指定、更正數量或效期前，都先依相同順序鎖住這個 SKU 在這座倉庫的庫存列，再計算。
+- 指定時貨不夠，整張退回 `CONFIRMED` 重新排隊，並發布保留失效，讓出貨端停止派工。
+- `StockQuant.availableToPromise()` 是單一批次的 `onHand - reserved`，不含「已保留還沒指定」的數量，不能用來判斷還能不能接單。
+- 過期庫存仍存在，但不得成為可配置 supply。
 - 可用 supply 依 owner、location、SKU 篩選，再依效期與入庫順序執行 FEFO；不得跨 Owner 或跨 warehouse 消耗。
 - 沒有效期的商品，效期為空，永遠不會過期；同一天入庫的視為同一批。是否有效期由商品設定，資料庫會擋下不符合的庫存。
-- Initial allocation 與 replenishment wake-up 使用相同 assignment semantics；喚醒只是重新競爭，不放寬規則。
+- 首次保留與補貨喚醒使用相同規則；喚醒只是重新競爭，不放寬規則。取消空出的數量由定期巡檢分給等待的訂單。
 - 所有會同時碰多列 quant 的 writer 必須遵守一致 lock order，並以 optimistic-lock retry 處理短暫競爭。
 
 ## Movement lifecycle
 
 ```text
-CONFIRMED --complete assignment--> ASSIGNED --warehouse handover--> DONE
-     |                                  |
-     └-------------- cancel ------------┘  only while warehouse work is reversible
+CONFIRMED --reserve--> RESERVED --assign locations--> ASSIGNED --warehouse handover--> DONE
+    ^                     |                               |
+    └---- stock short ----┴----------- release -----------┘
+
+CONFIRMED／RESERVED／ASSIGNED --cancel--> CANCELLED
 ```
 
 - `CONFIRMED` 代表 movement intent 已存在，可能仍在等待庫存。
+- `RESERVED` 代表整張單的數量已答應，還沒決定從哪個儲位拿。
 - `ASSIGNED` 代表 move lines 與 quant reservation 已在同一 transaction 完成。
 - Outbound handover 後，Inventory 依已承諾 move lines 扣減 on-hand／reserved，完成 moves 與 operation，再發布
   canonical completion fact。
-- 尚未 assignment 的 operation 可本地取消。
+- 尚未指定儲位（`CONFIRMED`、`RESERVED`）的 operation 可直接取消，數量立刻空出來。
 - 已 assignment 的 operation 必須先取得 Outbound execution 可逆的持久確認；無法確認時不得釋放 reservation 或改變
   movement state。
 - 取消／完成／重送必須冪等。相同 correlation 搭配不同 business content 是衝突，不可靜默接受。
@@ -112,7 +122,7 @@ CONFIRMED --complete assignment--> ASSIGNED --warehouse handover--> DONE
 | 儲位 | 填要更正幾件、實際在哪個儲位；必須是同一座倉庫 | 原儲位 → 實際儲位 |
 | 效期 | 填要更正幾件、正確的效期 | 先移到盤點調整，再以正確效期移回 |
 
-- 已保留給訂單的數量不能更正，要先取消或完成那張訂單。
+- 已指定儲位的數量不能更正；更正後，這座倉庫也不能少於已保留還沒指定的數量。要先取消或完成那些訂單。
 - 儲位與效期可以只更正一部分。目的地已有相同貨主、商品、入庫日與效期的庫存就併入，否則新增一批。
 - 更正數量時要一併送出畫面上看到的數量；實際已改變就拒絕，避免蓋掉剛發生的收貨或出貨。
 - 更正編號由呼叫端產生。重送相同內容只更正一次，相同編號但內容不同會被拒絕。
@@ -126,6 +136,7 @@ CONFIRMED --complete assignment--> ASSIGNED --warehouse handover--> DONE
 | API | 用途 | 權限 |
 | --- | --- | --- |
 | `GET /stock-quants?ownerId=&facilityId=` | 某貨主在一座倉庫所有儲位的庫存；改用 `locationId` 時只查一個儲位 | 所有登入的人；貨主人員只看得到自己的貨主 |
+| `GET /committable-stock?ownerId=&facilityId=` | 每個 SKU 已保留還沒指定的數量，以及還能答應的數量；保留的貨過期而不夠時是負數 | 所有登入的人；貨主人員只看得到自己的貨主 |
 | `POST /stock-quants/{id}/quantity-correction` | 更正數量 | 倉庫人員 |
 | `POST /stock-quants/{id}/location-correction` | 更正儲位 | 倉庫人員 |
 | `POST /stock-quants/{id}/expiry-correction` | 更正效期 | 倉庫人員 |

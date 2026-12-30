@@ -20,12 +20,7 @@ public final class StockOperationDemandFactory {
         List<StockMoveDemand> moveDemands =
                 moves.stream().map(move -> toMoveDemand(operation, move)).toList();
         return new StockOperationDemand(
-                operation.id(),
-                operation.version(),
-                operation.ownerId(),
-                facilityId,
-                operation.assignmentPolicy(),
-                moveDemands);
+                operation.id(), operation.ownerId(), facilityId, operation.assignmentPolicy(), moveDemands);
     }
 
     private static StockMoveDemand toMoveDemand(StockOperation operation, StockMove move) {
@@ -39,7 +34,6 @@ public final class StockOperationDemandFactory {
         }
         return new StockMoveDemand(
                 move.getId(),
-                move.getVersion(),
                 move.getSourceLineId(),
                 move.getLineSequence(),
                 move.getSkuCode(),

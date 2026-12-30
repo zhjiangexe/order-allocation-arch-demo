@@ -17,6 +17,8 @@ final class ShipmentState {
 
     private UUID createdShipmentId;
     private ShipmentTerminalOutcome terminalOutcome;
+    private Instant releasedAt;
+    private Instant handledReleaseAt;
 
     ShipmentTerminalOutcome terminalOutcome() {
         return terminalOutcome;
@@ -28,6 +30,23 @@ final class ShipmentState {
                     "Shipment terminal fact arrived for a different Shipment before creation completed");
         }
         createdShipmentId = shipmentId;
+    }
+
+    void recordReleased(UUID shipmentId, Instant occurredAt) {
+        if (canAcceptTerminalFor(shipmentId) && (releasedAt == null || occurredAt.isAfter(releasedAt))) {
+            releasedAt = occurredAt;
+        }
+    }
+
+    /** 有一次放行還沒處理；重送的放行 Signal 不算新的放行。 */
+    boolean hasPendingRelease() {
+        return createdShipmentId != null
+                && releasedAt != null
+                && (handledReleaseAt == null || releasedAt.isAfter(handledReleaseAt));
+    }
+
+    void markReleaseHandled() {
+        handledReleaseAt = releasedAt;
     }
 
     void recordCancelled(UUID shipmentId, Instant cancelledAt) {

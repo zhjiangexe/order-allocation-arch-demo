@@ -4,9 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.flowzati.archone.foundation.error.StaleStateException;
 import com.flowzati.archone.inventory.balance.domain.aggregate.StockQuant;
-import com.flowzati.archone.inventory.movement.application.enums.StockMovementErrorCode;
 import com.flowzati.archone.inventory.movement.application.state.MoveQuantAllocationSet;
 import com.flowzati.archone.inventory.movement.application.state.StockOperationComposite;
 import com.flowzati.archone.inventory.movement.domain.aggregate.StockMove;
@@ -82,31 +80,21 @@ class StockOperationAllocationWorkingModelsTest {
 
         assertThat(allocationSet.quantityForStockQuant(QUANT_A)).isEqualTo(2);
         assertThat(allocationSet.quantityForStockQuant(QUANT_B)).isEqualTo(3);
-        assertThat(allocationSet.validateAndOrder(List.of(quantB, quantA), operationComposite, TODAY, true))
+        assertThat(allocationSet.validateAndOrder(List.of(quantB, quantA), operationComposite))
                 .extracting(StockQuant::getId)
                 .containsExactly(QUANT_A, QUANT_B);
     }
 
     @Test
-    void quantScopeOrAtpMismatchRejectsTheCompleteTargetSet() {
+    void quantScopeMismatchRejectsTheCompleteTargetSet() {
         StockOperationComposite operationComposite = assignedOperation();
         MoveQuantAllocationSet allocationSet = MoveQuantAllocationSet.fromMoveLines(operationComposite.lines());
         StockQuant foreign = quant(QUANT_A, "SKU-A", uuid(90), LOCATION_ID, 10, 0);
         StockQuant quantB = quant(QUANT_B, "SKU-B", OWNER_ID, LOCATION_ID, 10, 0);
 
-        assertThatThrownBy(
-                        () -> allocationSet.validateAndOrder(List.of(foreign, quantB), operationComposite, TODAY, true))
+        assertThatThrownBy(() -> allocationSet.validateAndOrder(List.of(foreign, quantB), operationComposite))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("scopes do not match");
-
-        StockQuant insufficient = quant(QUANT_A, "SKU-A", OWNER_ID, LOCATION_ID, 10, 9);
-        assertThatThrownBy(() ->
-                        allocationSet.validateAndOrder(List.of(insufficient, quantB), operationComposite, TODAY, true))
-                .isInstanceOfSatisfying(
-                        StaleStateException.class,
-                        exception -> assertThat(exception.errorCode())
-                                .isEqualTo(StockMovementErrorCode.ALLOCATION_SET_STALE))
-                .hasMessageContaining("available-to-promise");
     }
 
     private static StockOperationComposite assignedOperation() {

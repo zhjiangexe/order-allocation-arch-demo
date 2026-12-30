@@ -4,8 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.flowzati.archone.ArchoneApplication;
 import com.flowzati.archone.foundation.time.BusinessClock;
-import com.flowzati.archone.inventory.allocation.application.store.StockOperationAssignmentBacklogStore;
-import com.flowzati.archone.inventory.allocation.application.usecase.AssignNextStockOperationUsecase;
+import com.flowzati.archone.inventory.allocation.application.store.StockReservationBacklogStore;
+import com.flowzati.archone.inventory.allocation.application.usecase.ReserveNextStockOperationUsecase;
 import com.flowzati.archone.inventory.allocation.application.usecase.StockOperationBacklogInteractor;
 import com.flowzati.archone.testsupport.InProcessMessagingTestConfiguration;
 import com.flowzati.archone.testsupport.MovementFixtures;
@@ -40,10 +40,10 @@ class AllocationReconciliationBenchmarkTest {
     private JdbcTemplate jdbc;
 
     @Autowired
-    private StockOperationAssignmentBacklogStore backlog;
+    private StockReservationBacklogStore backlog;
 
     @Autowired
-    private AssignNextStockOperationUsecase coordinator;
+    private ReserveNextStockOperationUsecase coordinator;
 
     @Autowired
     private BusinessClock clock;
@@ -76,23 +76,28 @@ class AllocationReconciliationBenchmarkTest {
                 FROM pg_stat_statements WHERE dbid = (SELECT oid FROM pg_database WHERE datname = current_database())
                 AND query NOT LIKE '%pg_stat_statements%'
                 """);
-        long assigned =
-                jdbc.queryForObject("SELECT count(*) FROM stock_operations WHERE state = 'ASSIGNED'", Long.class);
-        long reserved = jdbc.queryForObject("SELECT COALESCE(sum(reserved_quantity), 0) FROM stock_quants", Long.class);
+        long reserved =
+                jdbc.queryForObject("SELECT count(*) FROM stock_operations WHERE state = 'RESERVED'", Long.class);
+        long quantReserved =
+                jdbc.queryForObject("SELECT COALESCE(sum(reserved_quantity), 0) FROM stock_quants", Long.class);
         long lines = jdbc.queryForObject("SELECT count(*) FROM stock_move_lines", Long.class);
         assertThat(attempts.failures).isZero();
-        assertThat(reserved).isEqualTo(assigned);
-        assertThat(lines).isEqualTo(assigned);
-        assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM stock_quants WHERE reserved_quantity > on_hand_quantity", Long.class))
-                .isZero();
+        assertThat(quantReserved).isZero();
+        assertThat(lines).isZero();
+        assertThat(jdbc.queryForObject("""
+                        SELECT count(*)
+                          FROM (SELECT sku_code, sum(demand_quantity) AS quantity
+                                  FROM stock_moves WHERE state = 'RESERVED' GROUP BY sku_code) reserved
+                          JOIN stock_quants quant USING (sku_code)
+                         WHERE reserved.quantity > quant.on_hand_quantity
+                        """, Long.class)).isZero();
         if (scenario.equals("SHORTAGE")) {
             assertThat(jdbc.queryForObject(
-                            "SELECT count(*) FROM stock_moves WHERE demand_quantity = 2 AND state = 'ASSIGNED'",
+                            "SELECT count(*) FROM stock_moves WHERE demand_quantity = 2 AND state = 'RESERVED'",
                             Long.class))
                     .isZero();
         }
-        assertThat(assigned).isEqualTo(scenario.equals("SHORTAGE") ? size / 2 : size);
+        assertThat(reserved).isEqualTo(scenario.equals("SHORTAGE") ? size / 2 : size);
         System.out.printf(
                 java.util.Locale.ROOT,
                 "SWEEP,%d,%s,%d,%.3f,%d,%d,%s,%s%n",
@@ -101,7 +106,7 @@ class AllocationReconciliationBenchmarkTest {
                 repeat,
                 elapsedMs,
                 attempts.count,
-                assigned,
+                reserved,
                 sql.get("calls"),
                 sql.get("ms"));
         if (repeat > 0) {
@@ -179,7 +184,7 @@ class AllocationReconciliationBenchmarkTest {
         long failures;
 
         @Around(
-                "execution(* com.flowzati.archone.inventory.allocation.application.service.StockOperationAssignmentCoordinator.tryAssignNext(..))")
+                "execution(* com.flowzati.archone.inventory.allocation.application.service.StockReservationCoordinator.tryReserveNext(..))")
         public Object count(ProceedingJoinPoint call) throws Throwable {
             count++;
             try {

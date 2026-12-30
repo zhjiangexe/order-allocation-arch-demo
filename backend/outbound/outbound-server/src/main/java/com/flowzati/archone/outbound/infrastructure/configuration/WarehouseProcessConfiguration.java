@@ -1,9 +1,12 @@
 package com.flowzati.archone.outbound.infrastructure.configuration;
 
 import com.flowzati.archone.foundation.time.BusinessClock;
+import com.flowzati.archone.outbound.picking.application.store.PickingWorkStore;
 import com.flowzati.archone.outbound.process.application.usecase.ProcessCancellingShipmentsInteractor;
 import com.flowzati.archone.outbound.process.application.usecase.ProcessDueShipmentsInteractor;
-import com.flowzati.archone.outbound.process.application.usecase.SimulateWarehouseOperationsUsecase;
+import com.flowzati.archone.outbound.process.application.usecase.ProcessOpenPickingWorksInteractor;
+import com.flowzati.archone.outbound.process.application.usecase.SimulatePickingToHandoverUsecase;
+import com.flowzati.archone.outbound.process.application.usecase.SimulateWaveReleaseUsecase;
 import com.flowzati.archone.outbound.shipment.application.store.ShipmentStore;
 import com.flowzati.archone.outbound.shipment.application.usecase.CompleteShipmentCancellationUsecase;
 import java.time.Duration;
@@ -18,12 +21,22 @@ public class WarehouseProcessConfiguration {
     @Bean
     ProcessDueShipmentsInteractor processDueShipmentsInteractor(
             ShipmentStore shipmentStore,
-            SimulateWarehouseOperationsUsecase simulateWarehouseOperationsUsecase,
+            SimulateWaveReleaseUsecase simulateWaveReleaseUsecase,
             BusinessClock appClock,
             @Value("${archone.outbound.simulation.processing-delay:10s}") Duration processingDelay,
             @Value("${archone.outbound.simulation.batch-limit:100}") int batchLimit) {
         return new ProcessDueShipmentsInteractor(
-                shipmentStore, simulateWarehouseOperationsUsecase, appClock, processingDelay, batchLimit);
+                shipmentStore, simulateWaveReleaseUsecase, appClock, processingDelay, batchLimit);
+    }
+
+    @Bean
+    ProcessOpenPickingWorksInteractor processOpenPickingWorksInteractor(
+            PickingWorkStore pickingWorkStore,
+            SimulatePickingToHandoverUsecase simulatePickingToHandoverUsecase,
+            BusinessClock appClock,
+            @Value("${archone.outbound.simulation.batch-limit:100}") int batchLimit) {
+        return new ProcessOpenPickingWorksInteractor(
+                pickingWorkStore, simulatePickingToHandoverUsecase, appClock, batchLimit);
     }
 
     @Bean

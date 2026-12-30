@@ -10,10 +10,11 @@ import com.flowzati.archone.outbound.picking.application.store.PickingWorkStore;
 import com.flowzati.archone.outbound.process.application.usecase.CloseCancelledShipmentWorkUsecase;
 import com.flowzati.archone.outbound.process.application.usecase.RecordDispatchProgressUsecase;
 import com.flowzati.archone.outbound.process.application.usecase.RecordPickingProgressUsecase;
-import com.flowzati.archone.outbound.process.application.usecase.ReleaseShipmentsToPickingUsecase;
+import com.flowzati.archone.outbound.process.application.usecase.ReleaseShipmentsUsecase;
 import com.flowzati.archone.outbound.process.entrypoint.event.WarehouseProcessEventListener;
 import com.flowzati.archone.outbound.shipment.application.event.ShipmentCancellationCompleted;
 import com.flowzati.archone.outbound.shipment.application.port.ShipmentCancellationCompletedPublisher;
+import com.flowzati.archone.outbound.shipment.application.port.ShipmentReleasedPublisher;
 import com.flowzati.archone.outbound.shipment.application.store.ShipmentStore;
 import com.flowzati.archone.outbound.wave.application.event.WaveReleased;
 import com.flowzati.archone.outbound.wave.application.port.WaveReleasedPublisher;
@@ -30,9 +31,10 @@ public class SynchronousOutboundDomainEvents
             ShipmentStore shipmentStore,
             PickingWorkStore pickingWorkStore,
             ShipmentDispatchStore shipmentDispatchStore,
+            ShipmentReleasedPublisher shipmentReleasedPublisher,
             ShipmentHandedOverPublisher shipmentHandedOverPublisher) {
         handlers = new WarehouseProcessEventListener(
-                new ReleaseShipmentsToPickingUsecase(shipmentStore, pickingWorkStore),
+                new ReleaseShipmentsUsecase(shipmentStore, shipmentReleasedPublisher),
                 new RecordPickingProgressUsecase(shipmentStore),
                 new CloseCancelledShipmentWorkUsecase(pickingWorkStore, shipmentDispatchStore),
                 new RecordDispatchProgressUsecase(shipmentStore, shipmentHandedOverPublisher));

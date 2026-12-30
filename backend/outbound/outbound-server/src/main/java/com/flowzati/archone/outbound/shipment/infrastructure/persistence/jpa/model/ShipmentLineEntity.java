@@ -1,8 +1,8 @@
 package com.flowzati.archone.outbound.shipment.infrastructure.persistence.jpa.model;
 
 import jakarta.persistence.Column;
-import jakarta.persistence.EmbeddedId;
 import jakarta.persistence.Entity;
+import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.util.UUID;
 
@@ -10,8 +10,9 @@ import java.util.UUID;
 @Table(name = "outbound_shipment_lines")
 public class ShipmentLineEntity {
 
-    @EmbeddedId
-    private ShipmentLinePrimaryKey id;
+    @Id
+    @Column(name = "move_id")
+    private UUID moveId;
 
     @Column(name = "order_line_id", nullable = false)
     private UUID orderLineId;
@@ -24,9 +25,9 @@ public class ShipmentLineEntity {
 
     protected ShipmentLineEntity() {}
 
-    public ShipmentLineEntity(UUID orderLineId, UUID moveId, String skuCode, UUID sourceLocationId, int quantity) {
+    public ShipmentLineEntity(UUID orderLineId, UUID moveId, String skuCode, int quantity) {
         this.orderLineId = orderLineId;
-        this.id = new ShipmentLinePrimaryKey(moveId, sourceLocationId);
+        this.moveId = moveId;
         this.skuCode = skuCode;
         this.quantity = quantity;
     }
@@ -36,15 +37,11 @@ public class ShipmentLineEntity {
     }
 
     public UUID getMoveId() {
-        return id.getMoveId();
+        return moveId;
     }
 
     public String getSkuCode() {
         return skuCode;
-    }
-
-    public UUID getSourceLocationId() {
-        return id.getSourceLocationId();
     }
 
     public int getQuantity() {

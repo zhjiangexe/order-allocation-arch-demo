@@ -3,8 +3,8 @@ package com.flowzati.archone.inventory.movement.domain.enums;
 /**
  * 一段搬運走到哪了。
  *
- * <p>值域刻意只有四個，與 Odoo 的 {@code confirmed} / {@code assigned} / {@code done} /
- * {@code cancel} 一對一。三個沒有取的同樣重要，而且**理由分成兩種**：
+ * <p>{@code RESERVED} 是本系統加的：先答應數量，派工時才決定儲位。其餘四個與 Odoo 的 {@code confirmed} /
+ * {@code assigned} / {@code done} / {@code cancel} 一對一。三個沒有取的同樣重要，而且**理由分成兩種**：
  *
  * <ul>
  *   <li><b>沒有「等上一段」</b>（Odoo 的 {@code waiting}）——<b>因為本系統是純 MTS。</b>
@@ -32,7 +32,9 @@ public enum MoveState {
     /** 要貨，還沒拿到。這就是待配佇列。 */
     CONFIRMED,
 
-    /** 貨已鎖定。此時必有 move line 說明鎖了哪幾批。 */
+    /** 數量已保留，還沒決定從哪個儲位拿；此時沒有 move line。 */
+    RESERVED,
+    /** 已指定儲位。此時必有 move line 說明從哪幾批拿。 */
     ASSIGNED,
 
     /**

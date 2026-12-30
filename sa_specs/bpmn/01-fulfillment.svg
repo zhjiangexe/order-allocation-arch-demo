@@ -24,10 +24,10 @@
 <g data-id="Flow_FulfillToFulfilled"><path d="M1119 290L1179 290" fill="none" stroke="#222222" stroke-width="1.5" stroke-linejoin="round"/><path d="M1168 294L1179 290L1168 286Z" fill="#222222" stroke="#222222" stroke-width="1" stroke-linejoin="round"/></g>
 <g data-id="Flow_ExternalToRequest"><path d="M188 140L188 272" fill="none" stroke="#222222" stroke-width="1.5" stroke-linejoin="round" stroke-dasharray="10 6"/><circle cx="188" cy="140" r="4" fill="#ffffff" stroke="#222222" stroke-width="1.2"/><path d="M184 261L188 272L192 261Z" fill="#ffffff" stroke="#222222" stroke-width="1" stroke-linejoin="round"/></g>
 <text data-label="Event_Request" font-size="11" fill="#222222" text-anchor="middle"><tspan x="188" y="323.9">建單請求</tspan><tspan x="188" y="337.1">已到達</tspan></text>
-<text data-label="Gateway_Assigned" font-size="11" fill="#222222" text-anchor="middle"><tspan x="611" y="394.9">配置已提交?</tspan></text>
+<text data-label="Gateway_Assigned" font-size="11" fill="#222222" text-anchor="middle"><tspan x="611" y="394.9">數量已保留?</tspan></text>
 <text data-label="Event_Fulfilled" font-size="11" fill="#222222" text-anchor="middle"><tspan x="1197" y="323.9">訂單履約</tspan><tspan x="1197" y="337.1">已完成</tspan></text>
 <text data-label="Event_Stopped" font-size="11" fill="#222222" text-anchor="middle"><tspan x="749.5" y="463.9">配貨需求已取消</tspan><tspan x="749.5" y="477.1">停止正常履約</tspan></text>
-<text data-label="Flow_AssignedToWarehouse" font-size="11" fill="#222222" text-anchor="middle"><tspan x="642.5" y="561.9">已提交配置</tspan></text>
+<text data-label="Flow_AssignedToWarehouse" font-size="11" fill="#222222" text-anchor="middle"><tspan x="642.5" y="561.9">已保留數量</tspan></text>
 <text data-label="Flow_AssignedToStopped" font-size="11" fill="#222222" text-anchor="middle"><tspan x="667.5" y="421.9">已確認取消</tspan></text>
 <text data-label="Flow_ExternalToRequest" font-size="11" fill="#222222" text-anchor="middle"><tspan x="210" y="182.9">建立訂單</tspan></text>
 </svg>

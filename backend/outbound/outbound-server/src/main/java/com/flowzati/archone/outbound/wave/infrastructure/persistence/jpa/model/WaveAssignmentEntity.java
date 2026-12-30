@@ -1,8 +1,8 @@
 package com.flowzati.archone.outbound.wave.infrastructure.persistence.jpa.model;
 
 import jakarta.persistence.Column;
+import jakarta.persistence.EmbeddedId;
 import jakarta.persistence.Entity;
-import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.UUID;
@@ -11,9 +11,8 @@ import java.util.UUID;
 @Table(name = "outbound_wave_assignments")
 public class WaveAssignmentEntity {
 
-    @Id
-    @Column(name = "shipment_id")
-    private UUID shipmentId;
+    @EmbeddedId
+    private WaveAssignmentPrimaryKey id;
 
     @Column(name = "line_count", nullable = false)
     private int lineCount;
@@ -30,8 +29,8 @@ public class WaveAssignmentEntity {
     protected WaveAssignmentEntity() {}
 
     public WaveAssignmentEntity(
-            UUID shipmentId, int lineCount, int unitCount, int releasePriority, Instant dispatchBy) {
-        this.shipmentId = shipmentId;
+            UUID waveId, UUID shipmentId, int lineCount, int unitCount, int releasePriority, Instant dispatchBy) {
+        this.id = new WaveAssignmentPrimaryKey(waveId, shipmentId);
         this.lineCount = lineCount;
         this.unitCount = unitCount;
         this.releasePriority = releasePriority;
@@ -39,7 +38,7 @@ public class WaveAssignmentEntity {
     }
 
     public UUID getShipmentId() {
-        return shipmentId;
+        return id.getShipmentId();
     }
 
     public int getLineCount() {

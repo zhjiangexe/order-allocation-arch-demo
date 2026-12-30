@@ -6,7 +6,6 @@ import com.flowzati.archone.inventory.balance.domain.aggregate.StockQuant;
 import com.flowzati.archone.inventory.movement.application.enums.StockMovementErrorCode;
 import com.flowzati.archone.inventory.movement.domain.aggregate.StockMove;
 import com.flowzati.archone.inventory.movement.domain.entity.StockMoveLine;
-import java.time.LocalDate;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -71,10 +70,7 @@ public final class MoveQuantAllocationSet {
 
     /** Validates loaded quant identity and scope, then returns the one global mutation order. */
     public List<StockQuant> validateAndOrder(
-            Collection<StockQuant> loadedStockQuants,
-            StockOperationComposite operationComposite,
-            LocalDate today,
-            boolean requireAvailableToPromise) {
+            Collection<StockQuant> loadedStockQuants, StockOperationComposite operationComposite) {
         Map<UUID, StockQuant> stockQuantsById =
                 loadedStockQuants.stream().collect(Collectors.toMap(StockQuant::getId, Function.identity()));
         if (!stockQuantsById.keySet().equals(stockQuantIds)) {
@@ -89,18 +85,6 @@ public final class MoveQuantAllocationSet {
                     || !move.getSkuCode().equals(stockQuant.getSkuCode())) {
                 throw new IllegalStateException("Move-to-quant allocation scopes do not match");
             }
-        }
-        if (today != null && loadedStockQuants.stream().anyMatch(stockQuant -> stockQuant.isExpired(today))) {
-            throw new StaleStateException(
-                    StockMovementErrorCode.ALLOCATION_SET_STALE,
-                    "Move-to-quant allocation contains an expired stock quant");
-        }
-        if (requireAvailableToPromise
-                && quantitiesByStockQuant.entrySet().stream()
-                        .anyMatch(entry -> !stockQuantsById.get(entry.getKey()).canReserve(entry.getValue()))) {
-            throw new StaleStateException(
-                    StockMovementErrorCode.ALLOCATION_SET_STALE,
-                    "Move-to-quant allocation exceeds current available-to-promise quantity");
         }
         return loadedStockQuants.stream()
                 .sorted(StockWriteOrder.BY_GLOBAL_ORDER)

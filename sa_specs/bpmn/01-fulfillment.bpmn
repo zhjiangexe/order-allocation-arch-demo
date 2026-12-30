@@ -40,12 +40,12 @@
       <bpmn:outgoing>Flow_AllocateToAssigned</bpmn:outgoing>
     </bpmn:callActivity>
     <bpmn:sequenceFlow id="Flow_AllocateToAssigned" sourceRef="Call_Allocate" targetRef="Gateway_Assigned" />
-    <bpmn:exclusiveGateway id="Gateway_Assigned" name="配置已提交?" default="Flow_AssignedToStopped">
+    <bpmn:exclusiveGateway id="Gateway_Assigned" name="數量已保留?" default="Flow_AssignedToStopped">
       <bpmn:incoming>Flow_AllocateToAssigned</bpmn:incoming>
       <bpmn:outgoing>Flow_AssignedToWarehouse</bpmn:outgoing>
       <bpmn:outgoing>Flow_AssignedToStopped</bpmn:outgoing>
     </bpmn:exclusiveGateway>
-    <bpmn:sequenceFlow id="Flow_AssignedToWarehouse" name="已提交配置" sourceRef="Gateway_Assigned" targetRef="Call_Warehouse">
+    <bpmn:sequenceFlow id="Flow_AssignedToWarehouse" name="已保留數量" sourceRef="Gateway_Assigned" targetRef="Call_Warehouse">
       <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">allocationAssigned</bpmn:conditionExpression>
     </bpmn:sequenceFlow>
     <bpmn:sequenceFlow id="Flow_AssignedToStopped" name="已確認取消" sourceRef="Gateway_Assigned" targetRef="Event_Stopped" />

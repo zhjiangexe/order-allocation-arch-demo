@@ -141,7 +141,7 @@ flowchart LR
 | 0–1 分鐘 | 保存兩份請求，核對是否同 receiptId 卻異內容，或每次點擊都換 ID；409 衝突不可透過換 ID 自動重試 |
 | 1–3 分鐘 | 執行下列唯讀守恆 SQL；用原 receiptId 查 `stock_receipt_requests`。同外部單號下單重複以 orders unique 阻擋，不是重複履約證據 |
 | 3–5 分鐘 | 暫緩受影響貨主／庫位的命令；若只是暫時並行競爭，觀察既有有界 retry。若資料不一致，交 DBA／SA 保存交易與事件證據，禁止直接修改 reserved 或刪除 claim |
-| 恢復驗證 | 同一 receipt 重送不增量；CANCELLED 無 move lines；所有 pool reserved 等於 ASSIGNED 明細；已交運訂單仍 FULFILLED |
+| 恢復驗證 | 同一 receipt 重送不增量；RESERVED、CANCELLED 無 move lines；所有 pool reserved 等於 ASSIGNED 明細；已交運訂單仍 FULFILLED |
 
 ```sql
 SELECT p.id, p.on_hand_quantity, p.reserved_quantity,
@@ -159,7 +159,7 @@ SELECT m.id, m.state, m.demand_quantity, count(l.id) AS line_count,
 FROM stock_moves m
 LEFT JOIN stock_move_lines l ON l.move_id = m.id
 GROUP BY m.id, m.state, m.demand_quantity
-HAVING (m.state IN ('CONFIRMED', 'CANCELLED') AND count(l.id) <> 0)
+HAVING (m.state IN ('CONFIRMED', 'RESERVED', 'CANCELLED') AND count(l.id) <> 0)
     OR (m.state IN ('ASSIGNED', 'DONE') AND COALESCE(sum(l.quantity), 0) <> m.demand_quantity);
 ```
 

@@ -5,10 +5,10 @@ public enum OrderFulfillmentPhase {
     /** Workflow 尚未進入履約流程；主要供啟動前的 Query 顯示。 */
     NOT_STARTED,
 
-    /** 正在要求配貨，或等待可交給 Outbound 的 committed stock-operation assignment。 */
+    /** 正在要求配貨，或等待庫存保留整張訂單的數量。 */
     ALLOCATION,
 
-    /** 正在向 Outbound 下達出庫需求、確認 Shipment 身分，或等待倉內作業與承運商交接結果。 */
+    /** 正在向 Outbound 下達出庫需求、確認 Shipment 身分，等待放行並指定儲位，或等待倉內作業與承運商交接結果。 */
     WAREHOUSE_EXECUTION,
 
     /** 已確認承運商交接事實，正在由 Inventory 完成庫存扣減與 movement／operation 紀錄。 */

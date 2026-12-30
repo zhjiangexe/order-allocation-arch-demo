@@ -6,12 +6,12 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 
 import com.flowzati.archone.ArchoneApplication;
-import com.flowzati.archone.outbound.picking.application.store.PickingWorkStore;
-import com.flowzati.archone.outbound.picking.domain.aggregate.PickingWork;
-import com.flowzati.archone.outbound.process.application.invocation.ReleaseShipmentsToPickingCommand;
-import com.flowzati.archone.outbound.process.application.usecase.ReleaseShipmentsToPickingUsecase;
+import com.flowzati.archone.contracts.outbound.v1.ShipmentReleasedIntegrationEvent;
+import com.flowzati.archone.outbound.process.application.invocation.ReleaseShipmentsCommand;
+import com.flowzati.archone.outbound.process.application.usecase.ReleaseShipmentsUsecase;
 import com.flowzati.archone.outbound.shipment.application.invocation.CreateShipmentCommand;
 import com.flowzati.archone.outbound.shipment.application.invocation.MovementLine;
+import com.flowzati.archone.outbound.shipment.application.port.ShipmentReleasedPublisher;
 import com.flowzati.archone.outbound.shipment.application.store.ShipmentStore;
 import com.flowzati.archone.outbound.shipment.application.usecase.CreateShipmentUsecase;
 import com.flowzati.archone.outbound.shipment.domain.enums.ShipmentStatus;
@@ -36,7 +36,7 @@ import org.springframework.transaction.IllegalTransactionStateException;
 
 /**
  * Outbound 內部事件的 Listener 與 Usecase 必須在發布事件的那個交易內執行：任何一方失敗，兩邊一起 rollback，
- * 不會留下「波次已釋放、揀貨工作卻沒建出來」的半套狀態。
+ * 不會留下「波次已放行、庫存卻沒收到通知」的半套狀態。
  */
 @SpringBootTest(
         classes = ArchoneApplication.class,
@@ -58,13 +58,13 @@ class WarehouseProcessEventTransactionIntegrationTest {
     private ReleaseWaveUsecase releaseWaveUsecase;
 
     @Autowired
-    private ReleaseShipmentsToPickingUsecase releaseShipmentsToPickingUsecase;
+    private ReleaseShipmentsUsecase releaseShipmentsUsecase;
 
     @Autowired
     private ShipmentStore shipmentStore;
 
     @MockitoSpyBean
-    private PickingWorkStore pickingWorkStore;
+    private ShipmentReleasedPublisher shipmentReleasedPublisher;
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
@@ -82,39 +82,37 @@ class WarehouseProcessEventTransactionIntegrationTest {
     }
 
     @Test
-    @DisplayName("波次釋放後，同一交易內建立揀貨工作並更新出貨單")
-    void releasingAWaveCreatesPickingWorkInTheSameTransaction() {
+    @DisplayName("波次放行後，同一交易內更新出貨單並通知庫存指定儲位")
+    void releasingAWavePublishesTheReleasedShipmentInTheSameTransaction() {
         UUID shipmentId = createShipment();
         UUID waveId = planWave(shipmentId);
 
         releaseWaveUsecase.handle(new ReleaseWaveCommand(waveId, NOW));
 
         assertThat(waveStatus(waveId)).isEqualTo("RELEASED");
-        assertThat(pickingWorkStore.findByShipmentId(shipmentId))
-                .map(PickingWork::waveId)
-                .contains(waveId);
+        assertThat(releasedEventCount(shipmentId)).isOne();
+        assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM outbound_picking_works", Integer.class))
+                .isZero();
         assertThat(shipmentStore.findById(shipmentId).orElseThrow().status()).isEqualTo(ShipmentStatus.RELEASED);
     }
 
     @Test
-    @DisplayName("Listener 的 Usecase 失敗時，波次釋放本身也一起 rollback")
+    @DisplayName("Listener 的 Usecase 失敗時，波次放行本身也一起 rollback")
     void listenerFailureRollsBackTheWaveRelease() {
         UUID shipmentId = createShipment();
         UUID waveId = planWave(shipmentId);
         ShipmentStatus statusBeforeRelease =
                 shipmentStore.findById(shipmentId).orElseThrow().status();
-        doThrow(new IllegalStateException("picking work write failed"))
-                .when(pickingWorkStore)
-                .save(any());
+        doThrow(new IllegalStateException("event write failed"))
+                .when(shipmentReleasedPublisher)
+                .publish(any());
 
         assertThatThrownBy(() -> releaseWaveUsecase.handle(new ReleaseWaveCommand(waveId, NOW)))
-                .hasRootCauseMessage("picking work write failed");
+                .hasMessage("event write failed");
 
         assertThat(waveStatus(waveId)).isEqualTo("PLANNED");
         assertThat(shipmentStore.findById(shipmentId).orElseThrow().status()).isEqualTo(statusBeforeRelease);
-        assertThat(jdbcTemplate.queryForObject(
-                        "SELECT COUNT(*) FROM outbound_picking_works WHERE shipment_id = ?", Integer.class, shipmentId))
-                .isZero();
+        assertThat(releasedEventCount(shipmentId)).isZero();
     }
 
     @Test
@@ -122,11 +120,11 @@ class WarehouseProcessEventTransactionIntegrationTest {
     void processUsecasesRefuseToRunOutsideThePublishersTransaction() {
         UUID shipmentId = createShipment();
 
-        assertThatThrownBy(() -> releaseShipmentsToPickingUsecase.execute(
-                        new ReleaseShipmentsToPickingCommand(UUID.randomUUID(), List.of(shipmentId), NOW)))
+        assertThatThrownBy(() -> releaseShipmentsUsecase.execute(
+                        new ReleaseShipmentsCommand(UUID.randomUUID(), List.of(shipmentId), NOW)))
                 .isInstanceOf(IllegalTransactionStateException.class);
 
-        assertThat(pickingWorkStore.findByShipmentId(shipmentId)).isEmpty();
+        assertThat(releasedEventCount(shipmentId)).isZero();
     }
 
     private UUID createShipment() {
@@ -137,7 +135,7 @@ class WarehouseProcessEventTransactionIntegrationTest {
                 UUID.randomUUID(),
                 UUID.randomUUID(),
                 UUID.randomUUID(),
-                List.of(new MovementLine(UUID.randomUUID(), UUID.randomUUID(), "SKU-1", UUID.randomUUID(), 3)),
+                List.of(new MovementLine(UUID.randomUUID(), UUID.randomUUID(), "SKU-1", 3)),
                 NOW.plusSeconds(3600),
                 50,
                 NOW));
@@ -150,6 +148,14 @@ class WarehouseProcessEventTransactionIntegrationTest {
         planWaveUsecase.handle(new PlanWaveCommand(
                 waveId, shipment.facilityId(), "SIT", shipment.dispatchBy(), 1, 1, 1, 3, NOW, List.of(shipmentId)));
         return waveId;
+    }
+
+    private int releasedEventCount(UUID shipmentId) {
+        return jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM event_outbox WHERE aggregateid = ? AND type = ?",
+                Integer.class,
+                shipmentId.toString(),
+                ShipmentReleasedIntegrationEvent.EVENT_TYPE);
     }
 
     private String waveStatus(UUID waveId) {

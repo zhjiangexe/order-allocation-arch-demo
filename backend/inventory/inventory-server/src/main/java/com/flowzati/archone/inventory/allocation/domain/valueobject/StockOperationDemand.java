@@ -7,10 +7,9 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
-/** Immutable atomic demand copied from one confirmed operation and its confirmed moves. */
+/** Immutable atomic demand copied from one waiting or reserved operation and its moves. */
 public record StockOperationDemand(
         UUID stockOperationId,
-        Long stockOperationVersion,
         UUID ownerId,
         UUID facilityId,
         MovementAssignmentPolicy policy,
@@ -18,7 +17,6 @@ public record StockOperationDemand(
 
     public StockOperationDemand {
         if (stockOperationId == null
-                || stockOperationVersion == null
                 || ownerId == null
                 || facilityId == null
                 || policy == null

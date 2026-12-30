@@ -7,7 +7,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.flowzati.archone.inventory.allocation.application.invocation.AllocateOrderCommand;
-import com.flowzati.archone.inventory.allocation.application.service.StockOperationAssignmentCoordinator;
+import com.flowzati.archone.inventory.allocation.application.service.StockReservationCoordinator;
 import com.flowzati.archone.inventory.allocation.application.store.OrderStockMovementStore;
 import com.flowzati.archone.inventory.allocation.application.usecase.AllocateOrderUsecase;
 import com.flowzati.archone.inventory.movement.application.invocation.MovementLine;
@@ -36,14 +36,14 @@ class AllocateOrderUsecaseTest {
 
     private OrderStockMovementStore adapter;
     private StockOperationRegistrationService registrar;
-    private StockOperationAssignmentCoordinator assignmentCoordinator;
+    private StockReservationCoordinator assignmentCoordinator;
     private AllocateOrderUsecase usecase;
 
     @BeforeEach
     void setUp() {
         adapter = mock(OrderStockMovementStore.class);
         registrar = mock(StockOperationRegistrationService.class);
-        assignmentCoordinator = mock(StockOperationAssignmentCoordinator.class);
+        assignmentCoordinator = mock(StockReservationCoordinator.class);
         usecase = new AllocateOrderUsecase(adapter, registrar, assignmentCoordinator);
     }
 
@@ -74,7 +74,7 @@ class AllocateOrderUsecaseTest {
         InOrder order = inOrder(adapter, registrar, assignmentCoordinator);
         order.verify(adapter).find(ORDER_ID);
         order.verify(registrar).register(command);
-        order.verify(assignmentCoordinator).tryAssign(uuid(20));
+        order.verify(assignmentCoordinator).tryReserve(uuid(20));
     }
 
     private static RegisterStockOperationCommand sourceCommand() {

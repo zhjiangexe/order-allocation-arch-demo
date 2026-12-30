@@ -71,12 +71,14 @@ public class StockOperationCancellationService {
                     "Completed stock operation requires every stock move to be done");
             return new StockOperationCancellationPreparation.Terminal(StockOperationCancellationStatus.NOT_CANCELLABLE);
         }
-        if (stockOperation.state() == StockOperationState.CONFIRMED) {
+        // 還沒指定儲位的單沒有現場作業要收回，取消後保留的數量立刻空出來。
+        if (stockOperation.state() == StockOperationState.CONFIRMED
+                || stockOperation.state() == StockOperationState.RESERVED) {
             operationComposite.requireHomogeneous(
-                    StockOperationState.CONFIRMED,
-                    MoveState.CONFIRMED,
-                    "Confirmed stock operation requires every stock move to be confirmed");
-            operationComposite.requireNoMoveLines("Confirmed stock operation must not retain move lines");
+                    stockOperation.state(),
+                    MoveState.valueOf(stockOperation.state().name()),
+                    "Stock operation and stock moves must share one state");
+            operationComposite.requireNoMoveLines("Stock operation without locations must not retain move lines");
             StockOperationLifecycleSnapshot snapshot = operationComposite.lifecycleSnapshot(now);
             operationComposite.moves().forEach(StockMove::cancel);
             stockMoveStore.saveAll(operationComposite.moves());
@@ -133,7 +135,8 @@ public class StockOperationCancellationService {
         if (stockOperation.state() == StockOperationState.DONE) {
             throw new IllegalStateException("A completed operation cannot be cancelled");
         }
-        if (stockOperation.state() == StockOperationState.ASSIGNED) {
+        if (stockOperation.state() == StockOperationState.RESERVED
+                || stockOperation.state() == StockOperationState.ASSIGNED) {
             snapshot = stockOperationReleaseService
                     .release(stockOperationId, now)
                     .orElseThrow(

@@ -46,11 +46,7 @@ public class OutboundShipmentQueryRpcRest implements OutboundShipmentQueryApi {
                 shipment.cancellationState(),
                 shipment.lines().stream()
                         .map(line -> new OutboundShipmentLineView(
-                                line.orderLineId(),
-                                line.moveId(),
-                                line.skuCode(),
-                                line.sourceLocationId(),
-                                line.quantity()))
+                                line.orderLineId(), line.moveId(), line.skuCode(), line.quantity()))
                         .toList(),
                 shipment.pickTasks().stream()
                         .map(task -> new OutboundPickTaskView(

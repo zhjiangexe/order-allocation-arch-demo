@@ -20,20 +20,26 @@ import com.flowzati.archone.outbound.picking.application.invocation.ConfirmPickC
 import com.flowzati.archone.outbound.picking.application.usecase.ConfirmPickUsecase;
 import com.flowzati.archone.outbound.picking.domain.aggregate.PickingWork;
 import com.flowzati.archone.outbound.picking.domain.enums.PickTaskStatus;
+import com.flowzati.archone.outbound.process.application.invocation.CreatePickingWorkCommand;
+import com.flowzati.archone.outbound.process.application.usecase.CreatePickingWorkUsecase;
+import com.flowzati.archone.outbound.shipment.application.event.ShipmentReleased;
 import com.flowzati.archone.outbound.shipment.application.invocation.CancelShipmentCommand;
 import com.flowzati.archone.outbound.shipment.application.invocation.CompleteShipmentCancellationCommand;
 import com.flowzati.archone.outbound.shipment.application.invocation.CreateShipmentCommand;
+import com.flowzati.archone.outbound.shipment.application.invocation.HoldShipmentForStockCommand;
 import com.flowzati.archone.outbound.shipment.application.invocation.MovementLine;
 import com.flowzati.archone.outbound.shipment.application.result.CreateShipmentResult;
 import com.flowzati.archone.outbound.shipment.application.store.ShipmentStore;
 import com.flowzati.archone.outbound.shipment.application.usecase.CancelShipmentUsecase;
 import com.flowzati.archone.outbound.shipment.application.usecase.CompleteShipmentCancellationUsecase;
 import com.flowzati.archone.outbound.shipment.application.usecase.CreateShipmentUsecase;
+import com.flowzati.archone.outbound.shipment.application.usecase.HoldShipmentForStockUsecase;
 import com.flowzati.archone.outbound.shipment.domain.aggregate.Shipment;
 import com.flowzati.archone.outbound.shipment.domain.enums.CancelShipmentStatus;
 import com.flowzati.archone.outbound.shipment.domain.enums.ShipmentCancellationState;
 import com.flowzati.archone.outbound.shipment.domain.enums.ShipmentErrorCode;
 import com.flowzati.archone.outbound.shipment.domain.enums.ShipmentStatus;
+import com.flowzati.archone.outbound.shipment.domain.valueobject.ShipmentLine;
 import com.flowzati.archone.outbound.shipment.infrastructure.messaging.ShipmentCancelledIntegrationEventAdapter;
 import com.flowzati.archone.outbound.testsupport.InMemoryPickingWorkStore;
 import com.flowzati.archone.outbound.testsupport.InMemoryShipmentDispatchStore;
@@ -73,8 +79,11 @@ class ShipmentProcessTest {
     private final InMemoryPickingWorkStore pickingWorkStore = new InMemoryPickingWorkStore();
     private final InMemoryShipmentDispatchStore shipmentDispatchStore = new InMemoryShipmentDispatchStore();
     private final List<IntegrationEventPublication> publications = new ArrayList<>();
+    private final List<ShipmentReleased> released = new ArrayList<>();
 
     private CreateShipmentUsecase createShipment;
+    private HoldShipmentForStockUsecase holdShipment;
+    private CreatePickingWorkUsecase createPickingWork;
     private PlanWaveUsecase planWave;
     private ReleaseWaveUsecase releaseWave;
     private CompleteWaveUsecase completeWave;
@@ -88,12 +97,18 @@ class ShipmentProcessTest {
     @BeforeEach
     void setUp() {
         createShipment = new CreateShipmentUsecase(shipmentRepository);
+        holdShipment = new HoldShipmentForStockUsecase(shipmentRepository);
+        createPickingWork = new CreatePickingWorkUsecase(shipmentRepository, pickingWorkStore);
         planWave = new PlanWaveUsecase(waveRepository, shipmentRepository, new PriorityCapacityWavePlanner());
         var shipmentHandedOverPublisher = new ShipmentHandedOverIntegrationEventAdapter(publications::add);
         var shipmentCancelledPublisher = new ShipmentCancelledIntegrationEventAdapter(publications::add);
         var domainEvents = new SynchronousOutboundDomainEvents(
-                shipmentRepository, pickingWorkStore, shipmentDispatchStore, shipmentHandedOverPublisher);
-        releaseWave = new ReleaseWaveUsecase(waveRepository, shipmentRepository, domainEvents);
+                shipmentRepository,
+                pickingWorkStore,
+                shipmentDispatchStore,
+                released::add,
+                shipmentHandedOverPublisher);
+        releaseWave = new ReleaseWaveUsecase(waveRepository, domainEvents);
         completeWave = new CompleteWaveUsecase(waveRepository, shipmentRepository, pickingWorkStore);
         confirmPick = new ConfirmPickUsecase(pickingWorkStore, domainEvents);
         packShipment = new PackShipmentUsecase(shipmentRepository, shipmentDispatchStore, domainEvents);
@@ -106,23 +121,121 @@ class ShipmentProcessTest {
     }
 
     @Test
-    void createsPickingWorkOnlyWhenTheWaveIsReleased() {
+    void createsPickingWorkOnlyAfterReleaseAndLocationAssignment() {
         Shipment shipment = createTwoLineShipment(70, T0.plusSeconds(3_600));
-
-        assertThat(pickingWorkStore.findByShipmentId(shipment.id())).isEmpty();
         assertThat(shipment.status()).isEqualTo(ShipmentStatus.CREATED);
 
         Wave wave = planSingleWave(T0.plusSeconds(7_200));
-        assertThat(wave.status()).isEqualTo(WaveStatus.PLANNED);
         assertThat(shipment.status()).isEqualTo(ShipmentStatus.WAVE_PLANNED);
-        assertThat(pickingWorkStore.findByShipmentId(shipment.id())).isEmpty();
+        assertThat(released).isEmpty();
 
         releaseWave.handle(new ReleaseWaveCommand(wave.id(), T0.plusSeconds(10)));
 
         assertThat(shipment.status()).isEqualTo(ShipmentStatus.RELEASED);
-        assertThat(shipment.waveId()).isEqualTo(wave.id());
-        assertThat(pickingWorkStore.findByShipmentId(shipment.id())).isPresent();
+        assertThat(released)
+                .containsExactly(new ShipmentReleased(
+                        shipment.id(), shipment.stockOperationId(), shipment.orderId(), T0.plusSeconds(10)));
+        assertThat(pickingWorkStore.findByShipmentId(shipment.id())).isEmpty();
+
+        createPickingWork.execute(pickingWorkCommand(shipment));
+
+        assertThat(pickingWork(shipment).waveId()).isEqualTo(wave.id());
         assertThat(pickingWork(shipment).pickTasks()).hasSize(2);
+        assertThat(shipment.status()).isEqualTo(ShipmentStatus.RELEASED);
+    }
+
+    @Test
+    void createsOnePickTaskPerLocation() {
+        Shipment shipment = createTwoLineShipment(70, T0.plusSeconds(3_600));
+        releaseWave.handle(
+                new ReleaseWaveCommand(planSingleWave(T0.plusSeconds(7_200)).id(), T0.plusSeconds(10)));
+        ShipmentLine first = shipment.lines().getFirst();
+        ShipmentLine second = shipment.lines().getLast();
+
+        createPickingWork.execute(new CreatePickingWorkCommand(
+                shipment.stockOperationId(), List.of(pick(first, 1), pick(first, 2), pick(second, 2))));
+
+        assertThat(pickingWork(shipment).pickTasks())
+                .extracting(task -> task.requestedQuantity())
+                .containsExactly(1, 2, 2);
+    }
+
+    @Test
+    void rejectsPicksThatDoNotCoverTheShipment() {
+        Shipment shipment = createTwoLineShipment(70, T0.plusSeconds(3_600));
+        releaseWave.handle(
+                new ReleaseWaveCommand(planSingleWave(T0.plusSeconds(7_200)).id(), T0.plusSeconds(10)));
+
+        assertThatThrownBy(() -> createPickingWork.execute(new CreatePickingWorkCommand(
+                        shipment.stockOperationId(),
+                        List.of(pick(shipment.lines().getFirst(), 3)))))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("do not cover");
+        assertThat(pickingWorkStore.findByShipmentId(shipment.id())).isEmpty();
+    }
+
+    @Test
+    void waitsForStockAndEntersAnotherWaveAfterStockIsReservedAgain() {
+        CreateShipmentCommand command = createShipmentCommand(nextId(), nextId(), 70, T0.plusSeconds(3_600));
+        Shipment shipment = shipmentRepository
+                .findById(createShipment.handle(command).shipmentId())
+                .orElseThrow();
+        Wave first = planSingleWave(T0.plusSeconds(7_200));
+        releaseWave.handle(new ReleaseWaveCommand(first.id(), T0.plusSeconds(10)));
+
+        holdShipment.execute(new HoldShipmentForStockCommand(shipment.stockOperationId()));
+
+        assertThat(shipment.status()).isEqualTo(ShipmentStatus.WAITING_FOR_STOCK);
+        assertThat(shipment.waveId()).isNull();
+        completeWave.handle(new CompleteWaveCommand(first.id(), T0.plusSeconds(20)));
+        assertThat(first.status()).isEqualTo(WaveStatus.COMPLETED);
+        assertThatThrownBy(() -> planSingleWave(T0.plusSeconds(7_200))).isInstanceOf(IllegalStateException.class);
+
+        createShipment.handle(new CreateShipmentCommand(
+                nextId(),
+                command.stockOperationId(),
+                command.orderId(),
+                command.ownerId(),
+                command.facilityId(),
+                command.lines(),
+                command.dispatchBy(),
+                command.releasePriority(),
+                T0.plusSeconds(60)));
+
+        assertThat(shipment.status()).isEqualTo(ShipmentStatus.CREATED);
+        assertThat(shipment.createdAt()).isEqualTo(command.createdAt());
+        Wave second = planSingleWave(T0.plusSeconds(7_200));
+        releaseWithLocations(second);
+        assertThat(pickingWork(shipment).waveId()).isEqualTo(second.id());
+    }
+
+    @Test
+    void cancelsAShipmentThatIsWaitingForStock() {
+        Shipment shipment = createTwoLineShipment(70, T0.plusSeconds(3_600));
+        releaseWave.handle(
+                new ReleaseWaveCommand(planSingleWave(T0.plusSeconds(7_200)).id(), T0.plusSeconds(10)));
+        holdShipment.execute(new HoldShipmentForStockCommand(shipment.stockOperationId()));
+
+        cancelShipment.handle(
+                new CancelShipmentCommand(nextId(), shipment.id(), T0.plusSeconds(20), "customer request"));
+
+        assertThat(shipment.status()).isEqualTo(ShipmentStatus.CANCELLED);
+        assertThat(publications).hasSize(1);
+    }
+
+    @Test
+    void ignoresLocationsAndShortagesThatArriveAfterCancellation() {
+        Shipment shipment = createTwoLineShipment(70, T0.plusSeconds(3_600));
+        releaseWave.handle(
+                new ReleaseWaveCommand(planSingleWave(T0.plusSeconds(7_200)).id(), T0.plusSeconds(10)));
+        cancelShipment.handle(
+                new CancelShipmentCommand(nextId(), shipment.id(), T0.plusSeconds(20), "customer request"));
+
+        createPickingWork.execute(pickingWorkCommand(shipment));
+        holdShipment.execute(new HoldShipmentForStockCommand(shipment.stockOperationId()));
+
+        assertThat(pickingWorkStore.findByShipmentId(shipment.id())).isEmpty();
+        assertThat(shipment.status()).isEqualTo(ShipmentStatus.CANCELLED);
     }
 
     @Test
@@ -164,9 +277,10 @@ class ShipmentProcessTest {
             assertThat(publication.occurredAt()).isEqualTo(T0.plusSeconds(90));
         });
 
-        releaseWave.handle(new ReleaseWaveCommand(wave.id(), T0.plusSeconds(10)));
+        releaseWithLocations(wave);
         completeWave.handle(new CompleteWaveCommand(wave.id(), T0.plusSeconds(11)));
-        assertThat(wave.pickingWorkCount()).isZero();
+        assertThat(released).isEmpty();
+        assertThat(pickingWorkStore.findByShipmentId(shipment.id())).isEmpty();
         assertThat(wave.status()).isEqualTo(WaveStatus.COMPLETED);
     }
 
@@ -213,7 +327,7 @@ class ShipmentProcessTest {
     void completesWavePickingAndTheRemainingShipmentDispatchFlow() {
         Shipment shipment = createTwoLineShipment(70, T0.plusSeconds(3_600));
         Wave wave = planSingleWave(T0.plusSeconds(7_200));
-        releaseWave.handle(new ReleaseWaveCommand(wave.id(), T0.plusSeconds(10)));
+        releaseWithLocations(wave);
 
         assertThatThrownBy(() -> completeWave.handle(new CompleteWaveCommand(wave.id(), T0.plusSeconds(15))))
                 .isInstanceOf(IllegalStateException.class)
@@ -240,7 +354,7 @@ class ShipmentProcessTest {
         Shipment first = createTwoLineShipment(80, T0.plusSeconds(3_600));
         Shipment second = createTwoLineShipment(70, T0.plusSeconds(3_600));
         Wave wave = planSingleWave(T0.plusSeconds(7_200));
-        releaseWave.handle(new ReleaseWaveCommand(wave.id(), T0.plusSeconds(10)));
+        releaseWithLocations(wave);
 
         confirmAllPickTasks(first);
         packShipment.handle(new PackShipmentCommand(first.id(), T0.plusSeconds(40)));
@@ -261,7 +375,7 @@ class ShipmentProcessTest {
     void cancelsReleasedWorkWithoutPhysicalPutback() {
         Shipment shipment = createTwoLineShipment(70, T0.plusSeconds(3_600));
         Wave wave = planSingleWave(T0.plusSeconds(7_200));
-        releaseWave.handle(new ReleaseWaveCommand(wave.id(), T0.plusSeconds(10)));
+        releaseWithLocations(wave);
 
         CancelShipmentStatus status = cancelShipment.handle(
                 new CancelShipmentCommand(nextId(), shipment.id(), T0.plusSeconds(20), "customer request"));
@@ -278,7 +392,7 @@ class ShipmentProcessTest {
     void asksForPutbackAfterPhysicalPickingStarted() {
         Shipment shipment = createTwoLineShipment(70, T0.plusSeconds(3_600));
         Wave wave = planSingleWave(T0.plusSeconds(7_200));
-        releaseWave.handle(new ReleaseWaveCommand(wave.id(), T0.plusSeconds(10)));
+        releaseWithLocations(wave);
         var firstTask = pickingWork(shipment).pickTasks().getFirst();
         confirmPick.handle(new ConfirmPickCommand(firstTask.id(), firstTask.requestedQuantity(), T0.plusSeconds(20)));
 
@@ -309,7 +423,7 @@ class ShipmentProcessTest {
     void closesShipmentDispatchWhenAPackedShipmentCancellationCompletes() {
         Shipment shipment = createTwoLineShipment(70, T0.plusSeconds(3_600));
         Wave wave = planSingleWave(T0.plusSeconds(7_200));
-        releaseWave.handle(new ReleaseWaveCommand(wave.id(), T0.plusSeconds(10)));
+        releaseWithLocations(wave);
         confirmAllPickTasks(shipment);
         packShipment.handle(new PackShipmentCommand(shipment.id(), T0.plusSeconds(40)));
 
@@ -338,6 +452,11 @@ class ShipmentProcessTest {
         ReleaseWaveCommand release = new ReleaseWaveCommand(wave.id(), T0.plusSeconds(10));
         releaseWave.handle(release);
         releaseWave.handle(release);
+        assertThat(released).hasSize(1);
+        createPickingWork.execute(pickingWorkCommand(shipment));
+        UUID workId = pickingWork(shipment).id();
+        createPickingWork.execute(pickingWorkCommand(shipment));
+        assertThat(pickingWork(shipment).id()).isEqualTo(workId);
 
         for (int index = 0; index < pickingWork(shipment).pickTasks().size(); index++) {
             var task = pickingWork(shipment).pickTasks().get(index);
@@ -366,7 +485,7 @@ class ShipmentProcessTest {
     void rejectsCancellationAfterCustodyHandover() {
         Shipment shipment = createTwoLineShipment(70, T0.plusSeconds(3_600));
         Wave wave = planSingleWave(T0.plusSeconds(7_200));
-        releaseWave.handle(new ReleaseWaveCommand(wave.id(), T0.plusSeconds(10)));
+        releaseWithLocations(wave);
         confirmAllPickTasks(shipment);
         packShipment.handle(new PackShipmentCommand(shipment.id(), T0.plusSeconds(40)));
         stageShipment.handle(new StageShipmentCommand(shipment.id(), T0.plusSeconds(50)));
@@ -378,6 +497,27 @@ class ShipmentProcessTest {
         assertThat(status).isEqualTo(CancelShipmentStatus.REJECTED);
         assertThat(shipment.status()).isEqualTo(ShipmentStatus.HANDED_OVER_TO_CARRIER);
         assertThat(shipment.cancellationStateValue()).contains(ShipmentCancellationState.REJECTED);
+    }
+
+    private void releaseWithLocations(Wave wave) {
+        releaseWave.handle(new ReleaseWaveCommand(wave.id(), T0.plusSeconds(10)));
+        wave.assignments().stream()
+                .map(assignment ->
+                        shipmentRepository.findById(assignment.shipmentId()).orElseThrow())
+                .filter(shipment -> shipment.status() == ShipmentStatus.RELEASED)
+                .forEach(shipment -> createPickingWork.execute(pickingWorkCommand(shipment)));
+    }
+
+    private CreatePickingWorkCommand pickingWorkCommand(Shipment shipment) {
+        return new CreatePickingWorkCommand(
+                shipment.stockOperationId(),
+                shipment.lines().stream()
+                        .map(line -> pick(line, line.quantity()))
+                        .toList());
+    }
+
+    private CreatePickingWorkCommand.Pick pick(ShipmentLine line, int quantity) {
+        return new CreatePickingWorkCommand.Pick(line.orderLineId(), line.moveId(), line.skuCode(), nextId(), quantity);
     }
 
     private Wave planSingleWave(Instant cutoff) {
@@ -414,8 +554,8 @@ class ShipmentProcessTest {
                 OWNER_ID,
                 FACILITY_ID,
                 List.of(
-                        new MovementLine(nextId(), nextId(), "SKU-A", nextId(), 3),
-                        new MovementLine(nextId(), nextId(), "SKU-B", nextId(), 2)),
+                        new MovementLine(nextId(), nextId(), "SKU-A", 3),
+                        new MovementLine(nextId(), nextId(), "SKU-B", 2)),
                 dispatchBy,
                 releasePriority,
                 T0);
@@ -453,6 +593,11 @@ class ShipmentProcessTest {
             return shipments.values().stream()
                     .filter(shipment -> shipment.stockOperationId().equals(stockOperationId))
                     .findFirst();
+        }
+
+        @Override
+        public Optional<Shipment> claimByStockOperationId(UUID stockOperationId) {
+            return findByStockOperationId(stockOperationId);
         }
 
         @Override
