@@ -1,6 +1,6 @@
 # Architecture Decision Records
 
-更新日期：2026-09-26
+更新日期：2026-12-30
 
 ADR 保存 architecturally significant decision 的背景、替代方案、後果與驗證方式。只有會改變系統結構、品質屬性、
 dependency、public interface、data ownership 或 construction／deployment technique 的決策需要 ADR；一般 refactor、
@@ -30,7 +30,8 @@ library patch version 與可逆 local implementation choice 不建立 ADR。
 | [ADR-0002：Transactional Outbox／Inbox](0002-transactional-outbox-inbox.md) | `Accepted — Current` | DEC-005 | Consistency、idempotency、recoverability |
 | [ADR-0003：Inventory commitment model](0003-inventory-commitment-model.md) | `Accepted — Current` | DEC-004 | Inventory integrity、concurrency |
 | [ADR-0004：Dual orchestration drivers](0004-dual-orchestration-drivers.md) | `Accepted — Current strategy` | OPEN-001 | Recoverability、modifiability、parity |
-| [ADR-0005：Outbound Fulfillment Operations](0005-outbound-fulfillment-operations.md) | `Accepted — Target` | DEC-001／DEC-003 | Operability、traceability、domain clarity |
+| [ADR-0005：Outbound Fulfillment Operations](0005-outbound-fulfillment-operations.md) | `Accepted — Target`；由 ADR-0006 修訂 | DEC-001／DEC-003 | Operability、traceability、domain clarity |
+| [ADR-0006：Outbound 管貨、Order Fulfillment 管單](0006-outbound-and-order-fulfillment-boundaries.md) | `Accepted — Target` | DEC-001／DEC-003／DEC-004／DEC-006／OPEN-002 | Traceability、operability、modifiability |
 
 ## Template
 

@@ -1,6 +1,6 @@
 # ADR-0005：Evolve Fulfillment into Outbound Fulfillment Operations
 
-- Status: `Accepted — Target, not fully implemented`
+- Status: `Accepted — Target, not fully implemented`；名稱與責任範圍由 [ADR-0006](0006-outbound-and-order-fulfillment-boundaries.md) 修訂
 - Date: 2026-09-26
 - Decision owners: `Open — assign before implementation ownership`
 - Decision register: DEC-001、DEC-002、DEC-003
