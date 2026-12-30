@@ -69,6 +69,7 @@ Access Token 只放簽發者、使用者 ID、簽發時間與到期時間，有�
 | `POST /orders` | 可 | 只限有權限的 `ownerId` | 不可 |
 | `GET /orders`、`GET /stock-operations` | 可 | 只列出有權限的 Owner | 可 |
 | `GET /orders/{orderId}`、`GET /demo/orders/{orderId}/fulfillment` | 可 | 只限有權限 Owner 的訂單 | 可 |
+| `GET /orders/{orderId}/records` | 可 | 只限有權限 Owner 的訂單 | 可 |
 | `POST /orders/{orderId}/cancellation-requests` | 可 | 只限有權限 Owner 的訂單 | 不可 |
 | `GET /orders/{orderId}/cancellation-requests/{requestId}` | 可 | 只限有權限 Owner 的訂單 | 可 |
 | `GET /user-names?userId=` | 可 | 可；只能用編號查姓名，不能列出所有人 | 可 |

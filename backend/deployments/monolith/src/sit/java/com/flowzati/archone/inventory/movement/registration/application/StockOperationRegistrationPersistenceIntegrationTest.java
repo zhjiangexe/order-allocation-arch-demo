@@ -27,6 +27,7 @@ import com.flowzati.archone.inventory.movement.domain.enums.MovementAssignmentPo
 import com.flowzati.archone.inventory.movement.domain.enums.StockOperationCancellationState;
 import com.flowzati.archone.inventory.movement.domain.valueobject.StockOperationSource;
 import com.flowzati.archone.inventory.movement.infrastructure.persistence.jdbc.store.CommittableStockStoreAdapter;
+import com.flowzati.archone.inventory.movement.infrastructure.persistence.jdbc.store.StockOperationRecordStoreAdapter;
 import com.flowzati.archone.inventory.movement.infrastructure.persistence.jpa.repository.JpaStockMoveLineRepository;
 import com.flowzati.archone.inventory.movement.infrastructure.persistence.jpa.repository.JpaStockMoveRepository;
 import com.flowzati.archone.inventory.movement.infrastructure.persistence.jpa.repository.JpaStockOperationCancellationRepository;
@@ -73,6 +74,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 @Import({
     PostgreSQLTestConfiguration.class,
     StockOperationStoreAdapter.class,
+    StockOperationRecordStoreAdapter.class,
     StockMoveStoreAdapter.class,
     StockMoveLineStoreAdapter.class,
     StockQuantStoreAdapter.class,

@@ -15,6 +15,7 @@ import com.flowzati.archone.outbound.process.entrypoint.event.WarehouseProcessEv
 import com.flowzati.archone.outbound.shipment.application.event.ShipmentCancellationCompleted;
 import com.flowzati.archone.outbound.shipment.application.port.ShipmentCancellationCompletedPublisher;
 import com.flowzati.archone.outbound.shipment.application.port.ShipmentReleasedPublisher;
+import com.flowzati.archone.outbound.shipment.application.store.ShipmentRecordStore;
 import com.flowzati.archone.outbound.shipment.application.store.ShipmentStore;
 import com.flowzati.archone.outbound.wave.application.event.WaveReleased;
 import com.flowzati.archone.outbound.wave.application.port.WaveReleasedPublisher;
@@ -29,15 +30,16 @@ public class SynchronousOutboundDomainEvents
 
     public SynchronousOutboundDomainEvents(
             ShipmentStore shipmentStore,
+            ShipmentRecordStore shipmentRecordStore,
             PickingWorkStore pickingWorkStore,
             ShipmentDispatchStore shipmentDispatchStore,
             ShipmentReleasedPublisher shipmentReleasedPublisher,
             ShipmentHandedOverPublisher shipmentHandedOverPublisher) {
         handlers = new WarehouseProcessEventListener(
-                new ReleaseShipmentsUsecase(shipmentStore, shipmentReleasedPublisher),
-                new RecordPickingProgressUsecase(shipmentStore),
+                new ReleaseShipmentsUsecase(shipmentStore, shipmentRecordStore, shipmentReleasedPublisher),
+                new RecordPickingProgressUsecase(shipmentStore, shipmentRecordStore),
                 new CloseCancelledShipmentWorkUsecase(pickingWorkStore, shipmentDispatchStore),
-                new RecordDispatchProgressUsecase(shipmentStore, shipmentHandedOverPublisher));
+                new RecordDispatchProgressUsecase(shipmentStore, shipmentRecordStore, shipmentHandedOverPublisher));
     }
 
     @Override

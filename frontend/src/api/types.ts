@@ -443,6 +443,20 @@ export interface ConfirmPutawayRequest {
   overageReason: string | null;
 }
 
+/** 訂單從建立到交運的一步。四個模組各記自己的事，後端合併後由新到舊回傳。 */
+export interface OrderRecordView {
+  source: 'ORDER' | 'CANCELLATION' | 'STOCK' | 'SHIPMENT';
+  type: string;
+  /** 寫入紀錄的時間，由資料庫填入。 */
+  at: string;
+  /** 由系統記錄的為 `null`。 */
+  userId: string | null;
+  /** 申請取消時才有。 */
+  reason: string | null;
+  /** 指定儲位時才有：從哪個儲位拿多少。 */
+  lines: Array<{ locationId: string; skuCode: string; quantity: number }>;
+}
+
 export interface StockRecordView {
   type: string;
   referenceId: string;

@@ -52,6 +52,17 @@ Feature: Temporal 模式的配貨與履約流程
     # Workflow 成功也必須對上實際庫存：只扣出貨的 4 件，預留歸零，剩餘 16 件可再配置。
     * def completedStock = call read('support/assert-stock-balance.feature') { sku: '#(sku)', onHand: 16, reserved: 0, available: 16 }
 
+    # 每一步都留下一筆紀錄，由新到舊；時間由資料庫填入，順序就是實際發生的先後。有登入的部署只有建立訂單記得到操作的人，其餘由系統執行。
+    Given url fulfillmentUrl
+    And path 'orders', orderId, 'records'
+    When method get
+    Then status 200
+    * def steps = response.map(x => x.source + '/' + x.type)
+    And match steps == ['ORDER/FULFILLED', 'SHIPMENT/HANDED_OVER', 'SHIPMENT/STAGED', 'SHIPMENT/PACKED', 'SHIPMENT/PICKED', 'STOCK/LOCATIONS_ASSIGNED', 'SHIPMENT/RELEASED', 'SHIPMENT/CREATED', 'STOCK/RESERVED', 'ORDER/PLACED']
+    * assert (response[9].userId != null) == signedIn
+    * assert response.filter(x => x.userId != null).length == (signedIn ? 1 : 0)
+    And match response[5].lines == [{ locationId: '#uuid', skuCode: '#(sku)', quantity: 4 }]
+
   # case-id: TMP-FUL-002
   Scenario: Temporal workflow 在缺貨期間保持等待，補貨後從原 workflow 繼續完成
     # 不建立第二個 workflow，也不重送下單命令；availability event 會把 stock operation assignment signal 回原流程。

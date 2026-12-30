@@ -126,6 +126,7 @@ class OutboxAggregateQueryIntegrationTest {
                 OrderFixtures.RELEASE_PRIORITY,
                 OrderFixtures.FACILITY_ID,
                 null,
+                null,
                 java.util.List.of(new PlaceOrderCommand.Line(SKU, 3))));
         // 下單當下 StockQuant 的 ATP 是 0，配置決策要等這筆下單事件被 allocation 消費才發生。
         assertThat(placed.getStatus()).isEqualTo(OrderStatus.PENDING);

@@ -3,9 +3,11 @@ package com.flowzati.archone.ordering.application.usecase;
 import com.flowzati.archone.ordering.application.event.OrderCancelled;
 import com.flowzati.archone.ordering.application.invocation.CancelOrderCommand;
 import com.flowzati.archone.ordering.application.port.OrderCancelledPublisher;
+import com.flowzati.archone.ordering.application.store.OrderRecordStore;
 import com.flowzati.archone.ordering.application.store.OrderStore;
 import com.flowzati.archone.ordering.domain.aggregate.Order;
 import com.flowzati.archone.ordering.domain.enums.OrderCancellationOutcome;
+import com.flowzati.archone.ordering.domain.valueobject.OrderRecord;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -28,10 +30,13 @@ import org.springframework.transaction.annotation.Transactional;
 public class CancelOrderUsecase {
 
     private final OrderStore orderStore;
+    private final OrderRecordStore orderRecordStore;
     private final OrderCancelledPublisher orderCancelledPublisher;
 
-    public CancelOrderUsecase(OrderStore orderStore, OrderCancelledPublisher orderCancelledPublisher) {
+    public CancelOrderUsecase(
+            OrderStore orderStore, OrderRecordStore orderRecordStore, OrderCancelledPublisher orderCancelledPublisher) {
         this.orderStore = orderStore;
+        this.orderRecordStore = orderRecordStore;
         this.orderCancelledPublisher = orderCancelledPublisher;
     }
 
@@ -41,11 +46,14 @@ public class CancelOrderUsecase {
                 .findById(command.orderId())
                 .orElseThrow(() -> new IllegalStateException("Order not found: " + command.orderId()));
         OrderCancellationOutcome result = order.cancel(command.requestId(), command.cancelledAt(), command.reason());
+        if (result == OrderCancellationOutcome.REJECTED) {
+            orderRecordStore.save(OrderRecord.cancellationRejected(order.getId(), command.requestId()));
+        }
         if (result != OrderCancellationOutcome.CANCELLED) {
             return result;
         }
-
         orderStore.save(order);
+        orderRecordStore.save(OrderRecord.cancelled(order.getId(), command.requestId()));
         orderCancelledPublisher.publish(new OrderCancelled(
                 order.getId(), order.getOwnerId(), order.getDeliveryTerms().facilityId(), command.cancelledAt()));
         return result;

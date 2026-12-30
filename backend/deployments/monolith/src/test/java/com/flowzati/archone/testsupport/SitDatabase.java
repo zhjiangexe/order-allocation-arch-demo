@@ -29,7 +29,9 @@ public final class SitDatabase {
                 // 操作紀錄不准刪除，測試之間只能整張清空。
                 transaction.execute("TRUNCATE inbound_order_record_changes, inbound_order_records,"
                         + " stock_record_changes, stock_records, product_record_changes, product_records,"
-                        + " facility_records, owner_records, stock_location_records");
+                        + " facility_records, owner_records, stock_location_records,"
+                        + " order_records, order_cancellation_records, stock_operation_record_lines,"
+                        + " stock_operation_records, outbound_shipment_records");
                 for (String table : TABLES_IN_DELETE_ORDER) {
                     transaction.execute("DELETE FROM " + table);
                 }
@@ -51,6 +53,7 @@ public final class SitDatabase {
     }
 
     private static final String[] TABLES_IN_DELETE_ORDER = {
+        "cancellation_processes",
         "event_outbox",
         "event_inbox",
         "outbound_pick_tasks",

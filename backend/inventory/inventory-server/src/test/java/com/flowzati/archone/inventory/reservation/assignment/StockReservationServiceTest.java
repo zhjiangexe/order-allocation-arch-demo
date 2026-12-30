@@ -16,13 +16,16 @@ import com.flowzati.archone.inventory.allocation.domain.valueobject.StockOperati
 import com.flowzati.archone.inventory.allocation.planning.testsupport.StockOperationDemandFactory;
 import com.flowzati.archone.inventory.movement.application.store.CommittableStockStore;
 import com.flowzati.archone.inventory.movement.application.store.StockMoveStore;
+import com.flowzati.archone.inventory.movement.application.store.StockOperationRecordStore;
 import com.flowzati.archone.inventory.movement.application.store.StockOperationStore;
 import com.flowzati.archone.inventory.movement.domain.aggregate.StockMove;
 import com.flowzati.archone.inventory.movement.domain.aggregate.StockOperation;
 import com.flowzati.archone.inventory.movement.domain.enums.MoveState;
 import com.flowzati.archone.inventory.movement.domain.enums.MovementAssignmentPolicy;
 import com.flowzati.archone.inventory.movement.domain.enums.StockOperationDirection;
+import com.flowzati.archone.inventory.movement.domain.enums.StockOperationRecordType;
 import com.flowzati.archone.inventory.movement.domain.enums.StockOperationState;
+import com.flowzati.archone.inventory.movement.domain.valueobject.StockOperationRecord;
 import com.flowzati.archone.inventory.movement.domain.valueobject.StockOperationSource;
 import com.flowzati.archone.inventory.testsupport.InventoryFixtures;
 import java.time.Clock;
@@ -52,6 +55,7 @@ class StockReservationServiceTest {
     private StockMoveStore stockMoveStore;
     private CommittableStockStore committableStockStore;
     private StockReservedPublisher publisher;
+    private StockOperationRecordStore records;
     private StockReservationService service;
     private StockOperation operation;
     private List<StockMove> moves;
@@ -63,10 +67,12 @@ class StockReservationServiceTest {
         stockMoveStore = mock(StockMoveStore.class);
         committableStockStore = mock(CommittableStockStore.class);
         publisher = mock(StockReservedPublisher.class);
+        records = mock(StockOperationRecordStore.class);
         service = new StockReservationService(
                 stockOperationStore,
                 stockMoveStore,
                 committableStockStore,
+                records,
                 publisher,
                 InventoryFixtures.businessClock(Clock.fixed(NOW, ZoneId.of("UTC")), "UTC"));
         operation = operation(StockOperationState.CONFIRMED);
@@ -85,6 +91,7 @@ class StockReservationServiceTest {
 
         assertThat(operation.state()).isEqualTo(StockOperationState.RESERVED);
         assertThat(moves).allMatch(move -> move.getState() == MoveState.RESERVED);
+        verify(records).save(StockOperationRecord.of(OPERATION_ID, StockOperationRecordType.RESERVED));
         ArgumentCaptor<StockReserved> published = ArgumentCaptor.forClass(StockReserved.class);
         verify(publisher).publish(published.capture());
         assertThat(published.getValue().reservedAt()).isEqualTo(NOW);
@@ -110,7 +117,7 @@ class StockReservationServiceTest {
 
         assertThat(operation.state()).isEqualTo(StockOperationState.CONFIRMED);
         verify(stockMoveStore, never()).saveAll(any());
-        verifyNoInteractions(publisher);
+        verifyNoInteractions(publisher, records);
     }
 
     @Test
@@ -129,7 +136,7 @@ class StockReservationServiceTest {
 
         assertThat(service.reserve(demand).isEmpty()).isTrue();
 
-        verifyNoInteractions(committableStockStore, publisher);
+        verifyNoInteractions(committableStockStore, publisher, records);
     }
 
     private void committable(Map<String, Integer> quantities) {

@@ -38,6 +38,7 @@ import com.flowzati.archone.inventory.movement.application.usecase.ReleaseStockO
 import com.flowzati.archone.inventory.movement.infrastructure.messaging.StockOperationCompletedIntegrationEventAdapter;
 import com.flowzati.archone.inventory.movement.infrastructure.messaging.StockOperationLifecycleChangedIntegrationEventAdapter;
 import com.flowzati.archone.inventory.movement.infrastructure.persistence.jdbc.store.CommittableStockStoreAdapter;
+import com.flowzati.archone.inventory.movement.infrastructure.persistence.jdbc.store.StockOperationRecordStoreAdapter;
 import com.flowzati.archone.inventory.movement.infrastructure.persistence.jpa.repository.JpaStockMoveLineRepository;
 import com.flowzati.archone.inventory.movement.infrastructure.persistence.jpa.repository.JpaStockMoveRepository;
 import com.flowzati.archone.inventory.movement.infrastructure.persistence.jpa.repository.JpaStockOperationRepository;
@@ -82,6 +83,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 @Import({
     PostgreSQLTestConfiguration.class,
     StockOperationStoreAdapter.class,
+    StockOperationRecordStoreAdapter.class,
     StockMoveStoreAdapter.class,
     StockMoveLineStoreAdapter.class,
     StockQuantStoreAdapter.class,

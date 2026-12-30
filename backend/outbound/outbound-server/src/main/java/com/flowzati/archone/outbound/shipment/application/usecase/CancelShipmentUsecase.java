@@ -6,10 +6,13 @@ import com.flowzati.archone.outbound.shipment.application.event.ShipmentCancelle
 import com.flowzati.archone.outbound.shipment.application.invocation.CancelShipmentCommand;
 import com.flowzati.archone.outbound.shipment.application.port.ShipmentCancellationCompletedPublisher;
 import com.flowzati.archone.outbound.shipment.application.port.ShipmentCancelledPublisher;
+import com.flowzati.archone.outbound.shipment.application.store.ShipmentRecordStore;
 import com.flowzati.archone.outbound.shipment.application.store.ShipmentStore;
 import com.flowzati.archone.outbound.shipment.domain.aggregate.Shipment;
 import com.flowzati.archone.outbound.shipment.domain.enums.CancelShipmentStatus;
 import com.flowzati.archone.outbound.shipment.domain.enums.ShipmentCancellationState;
+import com.flowzati.archone.outbound.shipment.domain.enums.ShipmentRecordType;
+import com.flowzati.archone.outbound.shipment.domain.valueobject.ShipmentRecord;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -17,16 +20,19 @@ import org.springframework.transaction.annotation.Transactional;
 public class CancelShipmentUsecase {
 
     private final ShipmentStore shipmentStore;
+    private final ShipmentRecordStore shipmentRecordStore;
     private final ShipmentCancelledPublisher shipmentCancelledPublisher;
     private final ShipmentCancellationCompletedPublisher shipmentCancellationCompletedPublisher;
     private final BusinessClock appClock;
 
     public CancelShipmentUsecase(
             ShipmentStore shipmentStore,
+            ShipmentRecordStore shipmentRecordStore,
             ShipmentCancelledPublisher shipmentCancelledPublisher,
             ShipmentCancellationCompletedPublisher shipmentCancellationCompletedPublisher,
             BusinessClock appClock) {
         this.shipmentStore = shipmentStore;
+        this.shipmentRecordStore = shipmentRecordStore;
         this.shipmentCancelledPublisher = shipmentCancelledPublisher;
         this.shipmentCancellationCompletedPublisher = shipmentCancellationCompletedPublisher;
         this.appClock = appClock;
@@ -37,11 +43,18 @@ public class CancelShipmentUsecase {
         Shipment shipment = shipmentStore
                 .findById(command.shipmentId())
                 .orElseThrow(() -> new IllegalStateException("Shipment not found: " + command.shipmentId()));
+        boolean firstRequest = shipment.cancellationStateValue().isEmpty();
         CancelShipmentStatus status =
                 shipment.cancel(command.requestId(), command.requestedAt(), command.reason(), appClock.instant());
         shipmentStore.save(shipment);
+        if (firstRequest && status == CancelShipmentStatus.REJECTED) {
+            shipmentRecordStore.save(
+                    new ShipmentRecord(shipment.id(), ShipmentRecordType.CANCELLATION_REJECTED, command.requestId()));
+        }
         if (status == CancelShipmentStatus.ACCEPTED
                 && shipment.cancellationStateValue().orElse(null) == ShipmentCancellationState.COMPLETED) {
+            shipmentRecordStore.save(
+                    new ShipmentRecord(shipment.id(), ShipmentRecordType.CANCELLED, command.requestId()));
             shipmentCancellationCompletedPublisher.publish(
                     new ShipmentCancellationCompleted(shipment.id(), shipment.cancelledAt()));
             shipmentCancelledPublisher.publish(ShipmentCancelled.from(shipment));

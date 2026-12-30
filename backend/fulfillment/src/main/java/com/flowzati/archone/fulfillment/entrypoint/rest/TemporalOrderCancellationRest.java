@@ -44,7 +44,12 @@ public class TemporalOrderCancellationRest {
                 requestWorkflowCancellationUsecase.request(command(orderId, body)));
     }
 
-    private static FulfillmentCancellationCommand command(UUID orderId, OrderCancellationRequest body) {
-        return new FulfillmentCancellationCommand(body.requestId(), orderId, body.requestedAt(), body.reason());
+    private FulfillmentCancellationCommand command(UUID orderId, OrderCancellationRequest body) {
+        return new FulfillmentCancellationCommand(
+                body.requestId(),
+                orderId,
+                body.requestedAt(),
+                body.reason(),
+                currentUserAccess.userId().orElse(null));
     }
 }

@@ -83,6 +83,18 @@ Feature: Events 模式在倉內作業前取消 Shipment
     And match response.outboundOutcome == 'SHIPMENT_CANCELLED'
     And match response.orderingOutcome == '#string'
 
+    # 取消的每一步都留下紀錄：誰申請與原因、出貨單取消、庫存釋放、訂單取消。同一個申請重送過也只有一筆。
+    Given url fulfillmentUrl
+    And path 'orders', orderId, 'records'
+    When method get
+    Then status 200
+    * def steps = response.map(x => x.source + '/' + x.type)
+    And match steps contains only ['ORDER/CANCELLED', 'STOCK/RELEASED', 'SHIPMENT/CANCELLED', 'CANCELLATION/REQUESTED', 'SHIPMENT/CREATED', 'STOCK/RESERVED', 'ORDER/PLACED']
+    And match steps[6] == 'ORDER/PLACED'
+    * def requested = response.filter(x => x.type == 'REQUESTED')[0]
+    And match requested.reason == '倉內作業開始前取消'
+    * assert (requested.userId != null) == signedIn
+
     # 原單取消後，等待中的第二張應自行取得庫存。整段流程不收貨、不重送訂單。
     Given url fulfillmentUrl
     And path 'demo', 'orders', waitingOrderId, 'fulfillment'

@@ -5,17 +5,20 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import com.flowzati.archone.foundation.error.DomainConflictException;
 import com.flowzati.archone.ordering.application.event.OrderCancelled;
 import com.flowzati.archone.ordering.application.invocation.CancelOrderCommand;
 import com.flowzati.archone.ordering.application.port.OrderCancelledPublisher;
+import com.flowzati.archone.ordering.application.store.OrderRecordStore;
 import com.flowzati.archone.ordering.application.store.OrderStore;
 import com.flowzati.archone.ordering.domain.aggregate.Order;
 import com.flowzati.archone.ordering.domain.enums.OrderCancellationOutcome;
 import com.flowzati.archone.ordering.domain.enums.OrderErrorCode;
 import com.flowzati.archone.ordering.domain.enums.OrderStatus;
+import com.flowzati.archone.ordering.domain.valueobject.OrderRecord;
 import com.flowzati.archone.ordering.testsupport.OrderingFixtures;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -31,6 +34,7 @@ class CancelOrderUsecaseTest {
     private final Instant cancelledAt = Instant.parse("2026-07-24T01:00:00Z");
     private final UUID requestId = UUID.randomUUID();
     private final String reason = "Customer requested cancellation";
+    private final OrderRecordStore records = mock(OrderRecordStore.class);
 
     @Test
     @DisplayName("取消訂單時應儲存狀態並發布取消 Integration Event")
@@ -40,7 +44,7 @@ class CancelOrderUsecaseTest {
         Order order = OrderingFixtures.pendingOrder(UUID.randomUUID(), "SKU-1", 3, receivedAt);
         when(repository.findById(order.getId())).thenReturn(Optional.of(order));
 
-        CancelOrderUsecase usecase = new CancelOrderUsecase(repository, events::add);
+        CancelOrderUsecase usecase = new CancelOrderUsecase(repository, records, events::add);
         CancelOrderCommand command = new CancelOrderCommand(requestId, order.getId(), cancelledAt, reason);
 
         assertThat(usecase.cancel(command)).isEqualTo(OrderCancellationOutcome.CANCELLED);
@@ -50,6 +54,9 @@ class CancelOrderUsecaseTest {
         assertThat(order.getCancellationRequestId()).isEqualTo(requestId);
         assertThat(order.getCancellationReason()).isEqualTo(reason);
         verify(repository).save(order);
+        // 重送的第二次沒有改變訂單，紀錄只有一筆。
+        verify(records).save(OrderRecord.cancelled(order.getId(), requestId));
+        verifyNoMoreInteractions(records);
         assertThat(events).singleElement().satisfies(event -> {
             assertThat(event.orderId()).isEqualTo(order.getId());
             assertThat(event.ownerId()).isEqualTo(order.getOwnerId());
@@ -67,11 +74,10 @@ class CancelOrderUsecaseTest {
         order.cancel(requestId, cancelledAt, reason);
         when(repository.findById(order.getId())).thenReturn(Optional.of(order));
 
-        assertThat(new CancelOrderUsecase(repository, publisher)
+        assertThat(new CancelOrderUsecase(repository, records, publisher)
                         .cancel(new CancelOrderCommand(requestId, order.getId(), cancelledAt, reason)))
                 .isEqualTo(OrderCancellationOutcome.ALREADY_CANCELLED);
-
-        verifyNoInteractions(publisher);
+        verifyNoInteractions(publisher, records);
         verify(repository).findById(order.getId());
     }
 
@@ -86,7 +92,7 @@ class CancelOrderUsecaseTest {
 
         CancelOrderCommand conflicting = new CancelOrderCommand(UUID.randomUUID(), order.getId(), cancelledAt, reason);
 
-        assertThatThrownBy(() -> new CancelOrderUsecase(repository, publisher).cancel(conflicting))
+        assertThatThrownBy(() -> new CancelOrderUsecase(repository, records, publisher).cancel(conflicting))
                 .isInstanceOfSatisfying(
                         DomainConflictException.class,
                         exception -> assertThat(exception.errorCode())
@@ -104,7 +110,7 @@ class CancelOrderUsecaseTest {
         when(repository.findById(orderId)).thenReturn(Optional.empty());
 
         CancelOrderCommand command = new CancelOrderCommand(requestId, orderId, cancelledAt, reason);
-        assertThatThrownBy(() -> new CancelOrderUsecase(repository, publisher).cancel(command))
+        assertThatThrownBy(() -> new CancelOrderUsecase(repository, records, publisher).cancel(command))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("Order not found: " + orderId);
         verifyNoInteractions(publisher);
@@ -117,7 +123,7 @@ class CancelOrderUsecaseTest {
         order.markAllocated(receivedAt.plusSeconds(10));
         when(repository.findById(order.getId())).thenReturn(Optional.of(order));
         List<OrderCancelled> events = new ArrayList<>();
-        var usecase = new CancelOrderUsecase(repository, events::add);
+        var usecase = new CancelOrderUsecase(repository, records, events::add);
         var command = new CancelOrderCommand(requestId, order.getId(), cancelledAt, reason);
 
         assertThat(usecase.cancel(command)).isEqualTo(OrderCancellationOutcome.CANCELLED);
@@ -146,12 +152,13 @@ class CancelOrderUsecaseTest {
         order.markAllocated(receivedAt.plusSeconds(10));
         order.markFulfilled(UUID.randomUUID(), receivedAt.plusSeconds(20));
         when(repository.findById(order.getId())).thenReturn(Optional.of(order));
-        var usecase = new CancelOrderUsecase(repository, publisher);
+        var usecase = new CancelOrderUsecase(repository, records, publisher);
         var command = new CancelOrderCommand(requestId, order.getId(), cancelledAt, reason);
 
         assertThat(usecase.cancel(command)).isEqualTo(OrderCancellationOutcome.REJECTED);
         assertThat(order.getStatus()).isEqualTo(OrderStatus.FULFILLED);
         org.mockito.Mockito.verify(repository, org.mockito.Mockito.never()).save(order);
+        verify(records).save(OrderRecord.cancellationRejected(order.getId(), requestId));
         verifyNoInteractions(publisher);
     }
 }

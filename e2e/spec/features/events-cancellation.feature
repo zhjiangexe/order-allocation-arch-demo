@@ -140,6 +140,15 @@ Feature: Events 模式的取消流程
     And match response.outboundOutcome == 'REJECTED'
     And match response.orderingOutcome == null
 
+    # 誰申請、原因與結果都留下紀錄：出貨單拒絕在最上面，申請在它下面。
+    Given url fulfillmentUrl
+    And path 'orders', orderId, 'records'
+    When method get
+    Then status 200
+    And match response[0] contains { source: 'SHIPMENT', type: 'CANCELLATION_REJECTED', userId: null }
+    And match response[1] contains { source: 'CANCELLATION', type: 'REQUESTED', reason: '交運後要求取消' }
+    * assert (response[1].userId != null) == signedIn
+
     # 拒絕取消不能破壞已完成的訂單與 Shipment 狀態。
     Given url fulfillmentUrl
     And path 'demo', 'orders', orderId, 'fulfillment'

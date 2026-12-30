@@ -24,6 +24,8 @@ function fn() {
     inboundUrl: System.getenv('E2E_INBOUND_URL') || baseUrl,
     logisticsDataUrl: System.getenv('E2E_LOGISTICS_DATA_URL') || baseUrl,
     orchestrationMode: System.getenv('E2E_ORCHESTRATION_MODE') || 'events',
+    // 沒有登入的部署，操作紀錄上沒有操作的人。
+    signedIn: !!accessToken,
     connectUrl: connectUrl,
     connectorName: connectorName,
     ownerId: ownerId,

@@ -7,7 +7,9 @@ import com.flowzati.archone.fulfillment.application.invocation.FulfillmentCancel
 import com.flowzati.archone.fulfillment.application.port.CancellationRequestAcceptedPublisher;
 import com.flowzati.archone.fulfillment.application.result.FulfillmentCancellationResult;
 import com.flowzati.archone.fulfillment.application.state.CancellationProcess;
+import com.flowzati.archone.fulfillment.application.state.CancellationRecord;
 import com.flowzati.archone.fulfillment.application.store.CancellationProcessStore;
+import com.flowzati.archone.fulfillment.application.store.CancellationRecordStore;
 import org.springframework.transaction.annotation.Transactional;
 
 /** Persists the outbound request in the outbox before acknowledging the caller. */
@@ -15,11 +17,15 @@ public class AcceptCancellationRequestUsecase {
 
     private final CancellationRequestAcceptedPublisher publisher;
     private final CancellationProcessStore store;
+    private final CancellationRecordStore recordStore;
 
     public AcceptCancellationRequestUsecase(
-            CancellationRequestAcceptedPublisher publisher, CancellationProcessStore store) {
+            CancellationRequestAcceptedPublisher publisher,
+            CancellationProcessStore store,
+            CancellationRecordStore recordStore) {
         this.publisher = publisher;
         this.store = store;
+        this.recordStore = recordStore;
     }
 
     @Transactional
@@ -37,6 +43,7 @@ public class AcceptCancellationRequestUsecase {
             }
             return result(FulfillmentCancellationStatus.ALREADY_REQUESTED, command);
         }
+        recordStore.save(CancellationRecord.requested(command));
         publisher.publish(new CancellationRequestAccepted(
                 command.requestId(), command.orderId(), command.requestedAt(), command.reason()));
         return result(FulfillmentCancellationStatus.ACCEPTED, command);

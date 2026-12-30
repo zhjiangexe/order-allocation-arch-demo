@@ -8,14 +8,17 @@ import static org.mockito.Mockito.verifyNoMoreInteractions;
 import com.flowzati.archone.foundation.time.BusinessClock;
 import com.flowzati.archone.ordering.application.event.OrderPlaced;
 import com.flowzati.archone.ordering.application.invocation.PlaceOrderCommand;
+import com.flowzati.archone.ordering.application.store.OrderRecordStore;
 import com.flowzati.archone.ordering.application.store.OrderStore;
 import com.flowzati.archone.ordering.domain.aggregate.Order;
 import com.flowzati.archone.ordering.domain.enums.OrderStatus;
+import com.flowzati.archone.ordering.domain.valueobject.OrderRecord;
 import com.flowzati.archone.ordering.testsupport.OrderingFixtures;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -28,8 +31,10 @@ class PlaceOrderUsecaseTest {
     @DisplayName("下單時應儲存訂單並發布下單 Integration Event")
     void shouldPersistOrderAndPublishIntegrationEvent() {
         OrderStore repository = mock(OrderStore.class);
+        OrderRecordStore records = mock(OrderRecordStore.class);
+        UUID userId = UUID.randomUUID();
         List<OrderPlaced> events = new ArrayList<>();
-        PlaceOrderUsecase usecase = new PlaceOrderUsecase(repository, fixedClock(), events::add);
+        PlaceOrderUsecase usecase = new PlaceOrderUsecase(repository, records, fixedClock(), events::add);
         ArgumentCaptor<Order> orderCaptor = ArgumentCaptor.forClass(Order.class);
 
         Order returnedOrder = usecase.placeOrder(new PlaceOrderCommand(
@@ -42,10 +47,12 @@ class PlaceOrderUsecaseTest {
                 OrderingFixtures.RELEASE_PRIORITY,
                 OrderingFixtures.FACILITY_ID,
                 null,
+                userId,
                 List.of(new PlaceOrderCommand.Line("SKU-1", 3))));
 
         verify(repository).save(orderCaptor.capture());
         Order persistedOrder = orderCaptor.getValue();
+        verify(records).save(OrderRecord.placed(persistedOrder.getId(), userId));
         assertThat(returnedOrder).isSameAs(persistedOrder);
         assertThat(returnedOrder.getStatus()).isEqualTo(OrderStatus.PENDING);
         assertThat(events).singleElement().satisfies(event -> {
@@ -67,7 +74,8 @@ class PlaceOrderUsecaseTest {
     @DisplayName("命令帶上游下單時刻時原樣保留，且與收單時刻各自獨立")
     void shouldPreserveUpstreamPlacedTime() {
         OrderStore repository = mock(OrderStore.class);
-        PlaceOrderUsecase usecase = new PlaceOrderUsecase(repository, fixedClock(), event -> {});
+        PlaceOrderUsecase usecase =
+                new PlaceOrderUsecase(repository, mock(OrderRecordStore.class), fixedClock(), event -> {});
         Instant upstreamPlacedAt = Instant.parse("2026-07-26T06:30:00Z");
 
         Order order = usecase.placeOrder(new PlaceOrderCommand(
@@ -80,6 +88,7 @@ class PlaceOrderUsecaseTest {
                 OrderingFixtures.RELEASE_PRIORITY,
                 OrderingFixtures.FACILITY_ID,
                 upstreamPlacedAt,
+                null,
                 List.of(new PlaceOrderCommand.Line("SKU-1", 3))));
 
         assertThat(order.getPlacedAt()).isEqualTo(upstreamPlacedAt);

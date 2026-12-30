@@ -25,6 +25,7 @@ import com.flowzati.archone.inventory.balance.domain.aggregate.StockQuant;
 import com.flowzati.archone.inventory.movement.application.store.CommittableStockStore;
 import com.flowzati.archone.inventory.movement.application.store.StockMoveLineStore;
 import com.flowzati.archone.inventory.movement.application.store.StockMoveStore;
+import com.flowzati.archone.inventory.movement.application.store.StockOperationRecordStore;
 import com.flowzati.archone.inventory.movement.application.store.StockOperationStore;
 import com.flowzati.archone.inventory.movement.application.store.StockOperationTypeStore;
 import com.flowzati.archone.inventory.movement.domain.aggregate.StockMove;
@@ -35,7 +36,9 @@ import com.flowzati.archone.inventory.movement.domain.enums.MoveState;
 import com.flowzati.archone.inventory.movement.domain.enums.MovementAssignmentPolicy;
 import com.flowzati.archone.inventory.movement.domain.enums.MovementSourceType;
 import com.flowzati.archone.inventory.movement.domain.enums.StockOperationDirection;
+import com.flowzati.archone.inventory.movement.domain.enums.StockOperationRecordType;
 import com.flowzati.archone.inventory.movement.domain.enums.StockOperationState;
+import com.flowzati.archone.inventory.movement.domain.valueobject.StockOperationRecord;
 import com.flowzati.archone.inventory.movement.domain.valueobject.StockOperationSource;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -78,6 +81,7 @@ class StockAssignmentServiceTest {
     private StockAllocationSupplyStore stockAllocationSupplyStore;
     private StockOperationAssignedPublisher assignmentPublisher;
     private StockReservationLostPublisher reservationLostPublisher;
+    private StockOperationRecordStore records;
 
     @BeforeEach
     void setUp() {
@@ -90,6 +94,7 @@ class StockAssignmentServiceTest {
         stockAllocationSupplyStore = mock(StockAllocationSupplyStore.class);
         assignmentPublisher = mock(StockOperationAssignedPublisher.class);
         reservationLostPublisher = mock(StockReservationLostPublisher.class);
+        records = mock(StockOperationRecordStore.class);
         when(stockOperationTypeStore.findById(STOCK_OPERATION_TYPE_ID))
                 .thenReturn(Optional.of(new StockOperationType(
                         STOCK_OPERATION_TYPE_ID,
@@ -127,6 +132,14 @@ class StockAssignmentServiceTest {
         assertThat(published.getValue().stockOperationId()).isEqualTo(STOCK_OPERATION_ID);
         assertThat(published.getValue().assignedAt()).isEqualTo(ASSIGNED_AT);
         verifyNoInteractions(reservationLostPublisher);
+        ArgumentCaptor<StockOperationRecord> recorded = ArgumentCaptor.forClass(StockOperationRecord.class);
+        verify(records).save(recorded.capture());
+        assertThat(recorded.getValue().type()).isEqualTo(StockOperationRecordType.LOCATIONS_ASSIGNED);
+        assertThat(recorded.getValue().lines())
+                .containsExactlyInAnyOrder(
+                        new StockOperationRecord.Line(QUANT_1, 2),
+                        new StockOperationRecord.Line(QUANT_1, 1),
+                        new StockOperationRecord.Line(QUANT_2, 3));
 
         var locks = inOrder(stockOperationStore, stockMoveStore, committableStockStore, stockAllocationSupplyStore);
         locks.verify(stockOperationStore).lockById(STOCK_OPERATION_ID);
@@ -151,6 +164,7 @@ class StockAssignmentServiceTest {
         verify(reservationLostPublisher)
                 .publish(new StockReservationLost(STOCK_OPERATION_ID, operation.source(), ASSIGNED_AT));
         verify(stockMoveLineStore, never()).saveAll(any());
+        verify(records).save(StockOperationRecord.of(STOCK_OPERATION_ID, StockOperationRecordType.RESERVATION_LOST));
         verifyNoInteractions(stockQuantStore, assignmentPublisher);
     }
 
@@ -170,6 +184,7 @@ class StockAssignmentServiceTest {
 
         assertThat(result.assignment().orElseThrow().assignedAt()).isEqualTo(ASSIGNED_AT);
         verify(assignmentPublisher).publish(any());
+        verifyNoInteractions(records);
         verify(stockQuantStore, never()).save(any());
         verify(stockMoveLineStore, never()).saveAll(any());
     }
@@ -183,7 +198,7 @@ class StockAssignmentServiceTest {
                 .isEqualTo(StockAssignmentOutcome.WAITING_FOR_STOCK);
 
         verify(reservationLostPublisher).publish(any());
-        verifyNoInteractions(stockQuantStore, assignmentPublisher);
+        verifyNoInteractions(stockQuantStore, assignmentPublisher, records);
     }
 
     @ParameterizedTest
@@ -234,6 +249,7 @@ class StockAssignmentServiceTest {
                 stockOperationTypeStore,
                 committableStockStore,
                 stockAllocationSupplyStore,
+                records,
                 new ShipCompleteFefoStockAllocationPlanner(),
                 assignmentPublisher,
                 reservationLostPublisher);

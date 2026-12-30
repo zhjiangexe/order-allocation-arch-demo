@@ -10,13 +10,16 @@ import com.flowzati.archone.inventory.movement.application.state.StockOperationC
 import com.flowzati.archone.inventory.movement.application.store.StockMoveLineStore;
 import com.flowzati.archone.inventory.movement.application.store.StockMoveStore;
 import com.flowzati.archone.inventory.movement.application.store.StockOperationCancellationStore;
+import com.flowzati.archone.inventory.movement.application.store.StockOperationRecordStore;
 import com.flowzati.archone.inventory.movement.application.store.StockOperationStore;
 import com.flowzati.archone.inventory.movement.domain.aggregate.StockMove;
 import com.flowzati.archone.inventory.movement.domain.aggregate.StockOperation;
 import com.flowzati.archone.inventory.movement.domain.aggregate.StockOperationCancellation;
 import com.flowzati.archone.inventory.movement.domain.enums.MoveState;
 import com.flowzati.archone.inventory.movement.domain.enums.StockOperationCancellationState;
+import com.flowzati.archone.inventory.movement.domain.enums.StockOperationRecordType;
 import com.flowzati.archone.inventory.movement.domain.enums.StockOperationState;
+import com.flowzati.archone.inventory.movement.domain.valueobject.StockOperationRecord;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -33,6 +36,7 @@ public class StockOperationCancellationService {
     private final StockMoveLineStore stockMoveLineStore;
     private final StockOperationCancellationStore stockOperationCancellationStore;
     private final StockOperationReleaseService stockOperationReleaseService;
+    private final StockOperationRecordStore stockOperationRecordStore;
     private final StockOperationLifecycleChangedPublisher lifecyclePublisher;
 
     public StockOperationCancellationService(
@@ -41,12 +45,14 @@ public class StockOperationCancellationService {
             StockMoveLineStore stockMoveLineStore,
             StockOperationCancellationStore stockOperationCancellationStore,
             StockOperationReleaseService stockOperationReleaseService,
+            StockOperationRecordStore stockOperationRecordStore,
             StockOperationLifecycleChangedPublisher lifecyclePublisher) {
         this.stockOperationStore = stockOperationStore;
         this.stockMoveStore = stockMoveStore;
         this.stockMoveLineStore = stockMoveLineStore;
         this.stockOperationCancellationStore = stockOperationCancellationStore;
         this.stockOperationReleaseService = stockOperationReleaseService;
+        this.stockOperationRecordStore = stockOperationRecordStore;
         this.lifecyclePublisher = lifecyclePublisher;
     }
 
@@ -80,10 +86,15 @@ public class StockOperationCancellationService {
                     "Stock operation and stock moves must share one state");
             operationComposite.requireNoMoveLines("Stock operation without locations must not retain move lines");
             StockOperationLifecycleSnapshot snapshot = operationComposite.lifecycleSnapshot(now);
+            boolean heldStock = stockOperation.state() == StockOperationState.RESERVED;
             operationComposite.moves().forEach(StockMove::cancel);
             stockMoveStore.saveAll(operationComposite.moves());
             stockOperation.cancel();
             stockOperationStore.save(stockOperation);
+            if (heldStock) {
+                stockOperationRecordStore.save(
+                        StockOperationRecord.of(stockOperation.id(), StockOperationRecordType.RELEASED));
+            }
             publishCancellation(snapshot);
             return new StockOperationCancellationPreparation.Terminal(StockOperationCancellationStatus.COMPLETED);
         }

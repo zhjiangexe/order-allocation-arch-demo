@@ -182,6 +182,29 @@ const stockRecordTypeLabels: Record<string, string> = {
 
 export const stockRecordTypeLabel = (value: string) => labelOf(stockRecordTypeLabels, value);
 
+const orderRecordLabels: Record<string, string> = {
+  'ORDER/PLACED': '建立訂單',
+  'ORDER/CANCELLED': '訂單已取消',
+  'ORDER/CANCELLATION_REJECTED': '訂單無法取消',
+  'ORDER/FULFILLED': '履約完成',
+  'CANCELLATION/REQUESTED': '申請取消',
+  'CANCELLATION/REJECTED': '取消申請被拒絕',
+  'STOCK/RESERVED': '保留庫存',
+  'STOCK/LOCATIONS_ASSIGNED': '指定儲位',
+  'STOCK/RESERVATION_LOST': '貨不夠，退回等待',
+  'STOCK/RELEASED': '釋放庫存',
+  'SHIPMENT/CREATED': '建立出貨單',
+  'SHIPMENT/RELEASED': '放行',
+  'SHIPMENT/PICKED': '揀貨完成',
+  'SHIPMENT/PACKED': '包裝完成',
+  'SHIPMENT/STAGED': '集貨完成',
+  'SHIPMENT/HANDED_OVER': '交給物流商',
+  'SHIPMENT/CANCELLED': '出貨單已取消',
+  'SHIPMENT/CANCELLATION_REJECTED': '出貨單無法取消',
+};
+
+export const orderRecordLabel = (source: string, type: string) => labelOf(orderRecordLabels, `${source}/${type}`);
+
 const errorLabels: Record<string, string> = {
   CATALOG_PRODUCT_CODE_EXISTS: '這個商品編碼已經有人用了，請換一個，或在原商品下新增規格。',
   CATALOG_SKU_CODE_EXISTS: '這個規格編碼已經有人用了，請換一個。',

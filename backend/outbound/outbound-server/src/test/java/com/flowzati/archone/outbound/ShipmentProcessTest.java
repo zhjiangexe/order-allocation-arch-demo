@@ -38,11 +38,14 @@ import com.flowzati.archone.outbound.shipment.domain.aggregate.Shipment;
 import com.flowzati.archone.outbound.shipment.domain.enums.CancelShipmentStatus;
 import com.flowzati.archone.outbound.shipment.domain.enums.ShipmentCancellationState;
 import com.flowzati.archone.outbound.shipment.domain.enums.ShipmentErrorCode;
+import com.flowzati.archone.outbound.shipment.domain.enums.ShipmentRecordType;
 import com.flowzati.archone.outbound.shipment.domain.enums.ShipmentStatus;
 import com.flowzati.archone.outbound.shipment.domain.valueobject.ShipmentLine;
+import com.flowzati.archone.outbound.shipment.domain.valueobject.ShipmentRecord;
 import com.flowzati.archone.outbound.shipment.infrastructure.messaging.ShipmentCancelledIntegrationEventAdapter;
 import com.flowzati.archone.outbound.testsupport.InMemoryPickingWorkStore;
 import com.flowzati.archone.outbound.testsupport.InMemoryShipmentDispatchStore;
+import com.flowzati.archone.outbound.testsupport.InMemoryShipmentRecordStore;
 import com.flowzati.archone.outbound.testsupport.SynchronousOutboundDomainEvents;
 import com.flowzati.archone.outbound.wave.application.invocation.CompleteWaveCommand;
 import com.flowzati.archone.outbound.wave.application.invocation.PlanWaveCommand;
@@ -75,6 +78,7 @@ class ShipmentProcessTest {
 
     private final AtomicLong sequence = new AtomicLong(100);
     private final InMemoryShipmentStore shipmentRepository = new InMemoryShipmentStore();
+    private final InMemoryShipmentRecordStore records = new InMemoryShipmentRecordStore();
     private final InMemoryWaveStore waveRepository = new InMemoryWaveStore();
     private final InMemoryPickingWorkStore pickingWorkStore = new InMemoryPickingWorkStore();
     private final InMemoryShipmentDispatchStore shipmentDispatchStore = new InMemoryShipmentDispatchStore();
@@ -96,7 +100,7 @@ class ShipmentProcessTest {
 
     @BeforeEach
     void setUp() {
-        createShipment = new CreateShipmentUsecase(shipmentRepository);
+        createShipment = new CreateShipmentUsecase(shipmentRepository, records);
         holdShipment = new HoldShipmentForStockUsecase(shipmentRepository);
         createPickingWork = new CreatePickingWorkUsecase(shipmentRepository, pickingWorkStore);
         planWave = new PlanWaveUsecase(waveRepository, shipmentRepository, new PriorityCapacityWavePlanner());
@@ -104,6 +108,7 @@ class ShipmentProcessTest {
         var shipmentCancelledPublisher = new ShipmentCancelledIntegrationEventAdapter(publications::add);
         var domainEvents = new SynchronousOutboundDomainEvents(
                 shipmentRepository,
+                records,
                 pickingWorkStore,
                 shipmentDispatchStore,
                 released::add,
@@ -114,10 +119,10 @@ class ShipmentProcessTest {
         packShipment = new PackShipmentUsecase(shipmentRepository, shipmentDispatchStore, domainEvents);
         stageShipment = new StageShipmentUsecase(shipmentDispatchStore, domainEvents);
         handOverShipment = new HandOverShipmentUsecase(shipmentDispatchStore, domainEvents);
-        cancelShipment =
-                new CancelShipmentUsecase(shipmentRepository, shipmentCancelledPublisher, domainEvents, fixedClock());
-        completeShipmentCancellation =
-                new CompleteShipmentCancellationUsecase(shipmentRepository, shipmentCancelledPublisher, domainEvents);
+        cancelShipment = new CancelShipmentUsecase(
+                shipmentRepository, records, shipmentCancelledPublisher, domainEvents, fixedClock());
+        completeShipmentCancellation = new CompleteShipmentCancellationUsecase(
+                shipmentRepository, records, shipmentCancelledPublisher, domainEvents);
     }
 
     @Test
@@ -347,6 +352,14 @@ class ShipmentProcessTest {
                 .singleElement()
                 .satisfies(publication ->
                         assertThat(publication.event()).isInstanceOf(ShipmentHandedOverIntegrationEvent.class));
+        assertThat(records.typesOf(shipment.id()))
+                .containsExactly(
+                        ShipmentRecordType.CREATED,
+                        ShipmentRecordType.RELEASED,
+                        ShipmentRecordType.PICKED,
+                        ShipmentRecordType.PACKED,
+                        ShipmentRecordType.STAGED,
+                        ShipmentRecordType.HANDED_OVER);
     }
 
     @Test
@@ -479,6 +492,15 @@ class ShipmentProcessTest {
         int afterHandover = publications.size();
         handOverShipment.handle(handover);
         assertThat(publications).hasSize(afterHandover);
+        assertThat(records.typesOf(shipment.id()))
+                .as("每個動作重送一次，紀錄仍然各只有一筆")
+                .containsExactly(
+                        ShipmentRecordType.CREATED,
+                        ShipmentRecordType.RELEASED,
+                        ShipmentRecordType.PICKED,
+                        ShipmentRecordType.PACKED,
+                        ShipmentRecordType.STAGED,
+                        ShipmentRecordType.HANDED_OVER);
     }
 
     @Test
@@ -491,12 +513,19 @@ class ShipmentProcessTest {
         stageShipment.handle(new StageShipmentCommand(shipment.id(), T0.plusSeconds(50)));
         handOverShipment.handle(new HandOverShipmentCommand(shipment.id(), T0.plusSeconds(60)));
 
-        CancelShipmentStatus status = cancelShipment.handle(
-                new CancelShipmentCommand(nextId(), shipment.id(), T0.plusSeconds(70), "customer request"));
+        CancelShipmentCommand cancel =
+                new CancelShipmentCommand(nextId(), shipment.id(), T0.plusSeconds(70), "customer request");
+        CancelShipmentStatus status = cancelShipment.handle(cancel);
 
         assertThat(status).isEqualTo(CancelShipmentStatus.REJECTED);
         assertThat(shipment.status()).isEqualTo(ShipmentStatus.HANDED_OVER_TO_CARRIER);
         assertThat(shipment.cancellationStateValue()).contains(ShipmentCancellationState.REJECTED);
+        // 同一個申請重送仍然被拒絕，但只留一筆紀錄。
+        assertThat(cancelShipment.handle(cancel)).isEqualTo(CancelShipmentStatus.REJECTED);
+        assertThat(records.all())
+                .filteredOn(saved -> saved.type() == ShipmentRecordType.CANCELLATION_REJECTED)
+                .containsExactly(new ShipmentRecord(
+                        shipment.id(), ShipmentRecordType.CANCELLATION_REJECTED, cancel.requestId()));
     }
 
     private void releaseWithLocations(Wave wave) {

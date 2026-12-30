@@ -106,6 +106,33 @@ paths:
           $ref: "#/components/responses/Problem"
         "404":
           $ref: "#/components/responses/Problem"
+  /orders/{orderId}/records:
+    get:
+      operationId: listOrderRecords
+      summary: 訂單從建立到交運的操作紀錄，由新到舊
+      description: >-
+        Ordering、Inventory、Outbound、Fulfillment 各記自己的事，這裡合併成一份。
+        開始記錄前建立的訂單沒有紀錄，回傳空陣列。
+      tags:
+        - Fulfillment
+      parameters:
+        - name: orderId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: 成功。
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/OrderRecordResponse"
+        "404":
+          $ref: "#/components/responses/Problem"
   /orders/{orderId}/cancellation-requests:
     post:
       operationId: requestOrderCancellation
@@ -1546,6 +1573,63 @@ components:
           minLength: 1
           maxLength: 512
           pattern: \S
+    OrderRecordResponse:
+      type: object
+      required:
+        - source
+        - type
+        - at
+        - userId
+        - reason
+        - lines
+      properties:
+        source:
+          type: string
+          description: 這一步由哪一部分記錄，與 type 合起來決定畫面上的名稱。
+          enum:
+            - ORDER
+            - CANCELLATION
+            - STOCK
+            - SHIPMENT
+        type:
+          type: string
+          description: >-
+            ORDER：PLACED、CANCELLED、CANCELLATION_REJECTED、FULFILLED。
+            CANCELLATION：REQUESTED、REJECTED。
+            STOCK：RESERVED、LOCATIONS_ASSIGNED、RESERVATION_LOST、RELEASED。
+            SHIPMENT：CREATED、RELEASED、PICKED、PACKED、STAGED、HANDED_OVER、CANCELLED、CANCELLATION_REJECTED。
+        at:
+          type: string
+          format: date-time
+          description: 寫入紀錄的時間，由資料庫填入。
+        userId:
+          description: 操作的人；由事件或排程觸發的為 null。
+          type:
+            - string
+            - "null"
+          format: uuid
+        reason:
+          description: 申請取消時填的原因；其他步驟為 null。
+          type:
+            - string
+            - "null"
+        lines:
+          description: 指定儲位時從哪個儲位拿多少；其他步驟為空陣列。
+          type: array
+          items:
+            type: object
+            required:
+              - locationId
+              - skuCode
+              - quantity
+            properties:
+              locationId:
+                type: string
+                format: uuid
+              skuCode:
+                type: string
+              quantity:
+                type: integer
     ProductRecordResponse:
       type: object
       required:

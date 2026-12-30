@@ -46,10 +46,11 @@ public class OrderRest {
     @PostMapping
     public OrderStatusResponse placeOrder(@Valid @RequestBody PlaceOrderRequest request) {
         currentUserAccess.accessibleOwners().requireAccess(request.ownerId());
-        return OrderStatusResponse.from(placeOrderUsecase.placeOrder(toCommand(request)));
+        return OrderStatusResponse.from(placeOrderUsecase.placeOrder(
+                toCommand(request, currentUserAccess.userId().orElse(null))));
     }
 
-    private static PlaceOrderCommand toCommand(PlaceOrderRequest request) {
+    private static PlaceOrderCommand toCommand(PlaceOrderRequest request, UUID userId) {
         if (request.releasePriority() == null) {
             throw new IllegalArgumentException("Release priority is required");
         }
@@ -68,6 +69,7 @@ public class OrderRest {
                 request.releasePriority(),
                 request.facilityId(),
                 request.placedAt(),
+                userId,
                 lines);
     }
 

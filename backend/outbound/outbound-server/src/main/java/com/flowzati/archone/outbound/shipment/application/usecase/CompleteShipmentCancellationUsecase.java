@@ -5,8 +5,11 @@ import com.flowzati.archone.outbound.shipment.application.event.ShipmentCancelle
 import com.flowzati.archone.outbound.shipment.application.invocation.CompleteShipmentCancellationCommand;
 import com.flowzati.archone.outbound.shipment.application.port.ShipmentCancellationCompletedPublisher;
 import com.flowzati.archone.outbound.shipment.application.port.ShipmentCancelledPublisher;
+import com.flowzati.archone.outbound.shipment.application.store.ShipmentRecordStore;
 import com.flowzati.archone.outbound.shipment.application.store.ShipmentStore;
 import com.flowzati.archone.outbound.shipment.domain.aggregate.Shipment;
+import com.flowzati.archone.outbound.shipment.domain.enums.ShipmentRecordType;
+import com.flowzati.archone.outbound.shipment.domain.valueobject.ShipmentRecord;
 import java.time.Instant;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
@@ -17,14 +20,17 @@ import org.springframework.transaction.annotation.Transactional;
 public class CompleteShipmentCancellationUsecase {
 
     private final ShipmentStore shipmentStore;
+    private final ShipmentRecordStore shipmentRecordStore;
     private final ShipmentCancelledPublisher shipmentCancelledPublisher;
     private final ShipmentCancellationCompletedPublisher shipmentCancellationCompletedPublisher;
 
     public CompleteShipmentCancellationUsecase(
             ShipmentStore shipmentStore,
+            ShipmentRecordStore shipmentRecordStore,
             ShipmentCancelledPublisher shipmentCancelledPublisher,
             ShipmentCancellationCompletedPublisher shipmentCancellationCompletedPublisher) {
         this.shipmentStore = shipmentStore;
+        this.shipmentRecordStore = shipmentRecordStore;
         this.shipmentCancelledPublisher = shipmentCancelledPublisher;
         this.shipmentCancellationCompletedPublisher = shipmentCancellationCompletedPublisher;
     }
@@ -40,6 +46,8 @@ public class CompleteShipmentCancellationUsecase {
             return;
         }
         shipmentStore.save(shipment);
+        shipmentRecordStore.save(
+                new ShipmentRecord(shipment.id(), ShipmentRecordType.CANCELLED, shipment.cancellationRequestId()));
         shipmentCancellationCompletedPublisher.publish(new ShipmentCancellationCompleted(shipment.id(), completedAt));
         shipmentCancelledPublisher.publish(ShipmentCancelled.from(shipment));
     }

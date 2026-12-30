@@ -4,9 +4,12 @@ import com.flowzati.archone.foundation.error.ApplicationConflictException;
 import com.flowzati.archone.outbound.shipment.application.enums.ShipmentApplicationErrorCode;
 import com.flowzati.archone.outbound.shipment.application.invocation.CreateShipmentCommand;
 import com.flowzati.archone.outbound.shipment.application.result.CreateShipmentResult;
+import com.flowzati.archone.outbound.shipment.application.store.ShipmentRecordStore;
 import com.flowzati.archone.outbound.shipment.application.store.ShipmentStore;
 import com.flowzati.archone.outbound.shipment.domain.aggregate.Shipment;
+import com.flowzati.archone.outbound.shipment.domain.enums.ShipmentRecordType;
 import com.flowzati.archone.outbound.shipment.domain.valueobject.ShipmentLine;
+import com.flowzati.archone.outbound.shipment.domain.valueobject.ShipmentRecord;
 import java.util.List;
 import java.util.Set;
 import org.springframework.stereotype.Service;
@@ -17,9 +20,11 @@ import org.springframework.transaction.annotation.Transactional;
 public class CreateShipmentUsecase {
 
     private final ShipmentStore shipmentStore;
+    private final ShipmentRecordStore shipmentRecordStore;
 
-    public CreateShipmentUsecase(ShipmentStore shipmentStore) {
+    public CreateShipmentUsecase(ShipmentStore shipmentStore, ShipmentRecordStore shipmentRecordStore) {
         this.shipmentStore = shipmentStore;
+        this.shipmentRecordStore = shipmentRecordStore;
     }
 
     /**
@@ -72,6 +77,7 @@ public class CreateShipmentUsecase {
                 command.releasePriority(),
                 command.createdAt());
         shipmentStore.save(shipment);
+        shipmentRecordStore.save(ShipmentRecord.of(shipment.id(), ShipmentRecordType.CREATED));
         return shipment;
     }
 

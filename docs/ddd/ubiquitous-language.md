@@ -37,6 +37,7 @@ aggregate 或 persistence model。
 | Fulfilled | Ordering | Ordering 已記錄 Order 履約責任完成 | Outbound Handover 狀態 |
 | Cancellation Request | Fulfillment | 具 immutable identity、時間與原因的跨 context 協調請求 | 已取消 |
 | Cancellation Process | Fulfillment／Events | 持久化的跨 context 取消協調狀態 | Order／Shipment 狀態 |
+| Order Record／訂單操作紀錄 | Fulfillment（合併）；Ordering、Inventory、Outbound、Fulfillment 各記自己的事 | 一張訂單從建立到交運的每一步：做了什麼、時間、操作的人；申請取消另記原因。只能新增，時間由資料庫填入 | Stock Record（現有數量的改變）、Cancellation Process（取消協調目前的狀態） |
 | Workflow Phase | Fulfillment／Temporal | durable workflow 的跨 context checkpoint | domain aggregate status |
 
 ## Target vocabulary

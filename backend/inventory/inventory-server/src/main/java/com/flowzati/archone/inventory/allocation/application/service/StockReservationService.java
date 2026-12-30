@@ -7,10 +7,13 @@ import com.flowzati.archone.inventory.allocation.domain.valueobject.SkuQuantitie
 import com.flowzati.archone.inventory.allocation.domain.valueobject.StockOperationDemand;
 import com.flowzati.archone.inventory.movement.application.store.CommittableStockStore;
 import com.flowzati.archone.inventory.movement.application.store.StockMoveStore;
+import com.flowzati.archone.inventory.movement.application.store.StockOperationRecordStore;
 import com.flowzati.archone.inventory.movement.application.store.StockOperationStore;
 import com.flowzati.archone.inventory.movement.domain.aggregate.StockMove;
 import com.flowzati.archone.inventory.movement.domain.aggregate.StockOperation;
+import com.flowzati.archone.inventory.movement.domain.enums.StockOperationRecordType;
 import com.flowzati.archone.inventory.movement.domain.enums.StockOperationState;
+import com.flowzati.archone.inventory.movement.domain.valueobject.StockOperationRecord;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -24,6 +27,7 @@ public class StockReservationService {
     private final StockOperationStore stockOperationStore;
     private final StockMoveStore stockMoveStore;
     private final CommittableStockStore committableStockStore;
+    private final StockOperationRecordStore stockOperationRecordStore;
     private final StockReservedPublisher stockReservedPublisher;
     private final BusinessClock clock;
 
@@ -31,11 +35,13 @@ public class StockReservationService {
             StockOperationStore stockOperationStore,
             StockMoveStore stockMoveStore,
             CommittableStockStore committableStockStore,
+            StockOperationRecordStore stockOperationRecordStore,
             StockReservedPublisher stockReservedPublisher,
             BusinessClock clock) {
         this.stockOperationStore = stockOperationStore;
         this.stockMoveStore = stockMoveStore;
         this.committableStockStore = committableStockStore;
+        this.stockOperationRecordStore = stockOperationRecordStore;
         this.stockReservedPublisher = stockReservedPublisher;
         this.clock = clock;
     }
@@ -58,6 +64,7 @@ public class StockReservationService {
         stockMoveStore.saveAll(moves);
         operation.reserve();
         stockOperationStore.save(operation);
+        stockOperationRecordStore.save(StockOperationRecord.of(operation.id(), StockOperationRecordType.RESERVED));
         stockReservedPublisher.publish(new StockReserved(
                 operation.id(),
                 demand.facilityId(),

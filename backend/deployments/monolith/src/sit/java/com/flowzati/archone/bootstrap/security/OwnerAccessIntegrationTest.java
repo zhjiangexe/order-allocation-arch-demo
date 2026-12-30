@@ -157,6 +157,7 @@ class OwnerAccessIntegrationTest {
         for (String path : List.of(
                 "/orders/%s",
                 "/demo/orders/%s/fulfillment",
+                "/orders/%s/records",
                 "/orders/%s/cancellation-requests/00000000-0000-7000-8000-000000000002")) {
             ResponseEntity<String> foreign = get(ownerStaffA, path.formatted(orderB));
             ResponseEntity<String> unknown = get(ownerStaffA, path.formatted(UNKNOWN_ID));
@@ -179,6 +180,34 @@ class OwnerAccessIntegrationTest {
 
         assertThat(status(cancel(ownerStaffA, orderA))).isEqualTo(202);
         assertThat(count("cancellation_processes")).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("操作紀錄列出誰建單、誰申請取消與原因，新的在前；操作的人來自登入身分")
+    void recordsWhoPlacedAndWhoAskedToCancel() {
+        assertThat(status(cancel(ownerStaffA, orderA))).isEqualTo(202);
+
+        JsonNode records = json(get(ownerStaffA, "/orders/" + orderA + "/records"));
+
+        assertThat(records).hasSize(2);
+        JsonNode requested = records.get(0);
+        assertThat(requested.get("source").asString()).isEqualTo("CANCELLATION");
+        assertThat(requested.get("type").asString()).isEqualTo("REQUESTED");
+        assertThat(requested.get("userId").asString()).isEqualTo(userId("owner-a"));
+        assertThat(requested.get("reason").asString()).isEqualTo("測試取消");
+        JsonNode placed = records.get(1);
+        assertThat(placed.get("source").asString()).isEqualTo("ORDER");
+        assertThat(placed.get("type").asString()).isEqualTo("PLACED");
+        assertThat(placed.get("userId").asString()).isEqualTo(userId("warehouse"));
+        assertThat(placed.get("at").asString())
+                .as("時間由資料庫填入，不是請求帶來的時間")
+                .isLessThan(requested.get("at").asString())
+                .doesNotStartWith("2026-07-01");
+
+        // 同一個申請重送，回覆「已經申請過」，不會多一筆。
+        assertThat(status(cancel(ownerStaffA, orderA))).isEqualTo(200);
+        assertThat(json(get(ownerStaffA, "/orders/" + orderA + "/records"))).hasSize(2);
+        assertThat(json(get(support, "/orders/" + orderB + "/records"))).hasSize(1);
     }
 
     @Test
@@ -282,6 +311,12 @@ class OwnerAccessIntegrationTest {
             request.contentType(MediaType.APPLICATION_JSON).body(body);
         }
         return request.retrieve().toEntity(String.class);
+    }
+
+    private String userId(String username) {
+        return jdbcTemplate
+                .queryForObject("SELECT id FROM users WHERE username = ?", UUID.class, username)
+                .toString();
     }
 
     private int count(String table) {

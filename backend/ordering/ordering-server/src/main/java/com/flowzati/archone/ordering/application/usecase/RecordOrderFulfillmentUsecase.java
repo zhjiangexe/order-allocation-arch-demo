@@ -1,8 +1,10 @@
 package com.flowzati.archone.ordering.application.usecase;
 
 import com.flowzati.archone.ordering.application.invocation.RecordOrderFulfillmentCommand;
+import com.flowzati.archone.ordering.application.store.OrderRecordStore;
 import com.flowzati.archone.ordering.application.store.OrderStore;
 import com.flowzati.archone.ordering.domain.aggregate.Order;
+import com.flowzati.archone.ordering.domain.valueobject.OrderRecord;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -17,9 +19,11 @@ import org.springframework.transaction.annotation.Transactional;
 public class RecordOrderFulfillmentUsecase {
 
     private final OrderStore orderStore;
+    private final OrderRecordStore orderRecordStore;
 
-    public RecordOrderFulfillmentUsecase(OrderStore orderStore) {
+    public RecordOrderFulfillmentUsecase(OrderStore orderStore, OrderRecordStore orderRecordStore) {
         this.orderStore = orderStore;
+        this.orderRecordStore = orderRecordStore;
     }
 
     /** Transport-neutral entrypoint，可由 Kafka consumer 或 Temporal Activity adapter 共用。 */
@@ -32,5 +36,6 @@ public class RecordOrderFulfillmentUsecase {
             return;
         }
         orderStore.save(order);
+        orderRecordStore.save(OrderRecord.fulfilled(order.getId()));
     }
 }

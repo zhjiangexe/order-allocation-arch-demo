@@ -52,6 +52,6 @@ class TemporalCancellationRequestAdapterTest {
 
     private static FulfillmentCancellationCommand request() {
         return new FulfillmentCancellationCommand(
-                REQUEST_ID, ORDER_ID, Instant.parse("2026-08-20T08:00:00Z"), "Customer changed mind");
+                REQUEST_ID, ORDER_ID, Instant.parse("2026-08-20T08:00:00Z"), "Customer changed mind", null);
     }
 }

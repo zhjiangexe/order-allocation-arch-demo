@@ -5,9 +5,11 @@ import com.flowzati.archone.foundation.time.BusinessClock;
 import com.flowzati.archone.ordering.application.event.OrderPlaced;
 import com.flowzati.archone.ordering.application.invocation.PlaceOrderCommand;
 import com.flowzati.archone.ordering.application.port.OrderPlacedPublisher;
+import com.flowzati.archone.ordering.application.store.OrderRecordStore;
 import com.flowzati.archone.ordering.application.store.OrderStore;
 import com.flowzati.archone.ordering.domain.aggregate.Order;
 import com.flowzati.archone.ordering.domain.entity.OrderLine;
+import com.flowzati.archone.ordering.domain.valueobject.OrderRecord;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -19,11 +21,17 @@ import org.springframework.transaction.annotation.Transactional;
 public class PlaceOrderUsecase {
 
     private final OrderStore orderStore;
+    private final OrderRecordStore orderRecordStore;
     private final BusinessClock clock;
     private final OrderPlacedPublisher orderPlacedPublisher;
 
-    public PlaceOrderUsecase(OrderStore orderStore, BusinessClock clock, OrderPlacedPublisher orderPlacedPublisher) {
+    public PlaceOrderUsecase(
+            OrderStore orderStore,
+            OrderRecordStore orderRecordStore,
+            BusinessClock clock,
+            OrderPlacedPublisher orderPlacedPublisher) {
         this.orderStore = orderStore;
+        this.orderRecordStore = orderRecordStore;
         this.clock = clock;
         this.orderPlacedPublisher = orderPlacedPublisher;
     }
@@ -51,6 +59,7 @@ public class PlaceOrderUsecase {
                 receivedAt,
                 command.placedAt());
         orderStore.save(placedOrder);
+        orderRecordStore.save(OrderRecord.placed(placedOrder.getId(), command.userId()));
         orderPlacedPublisher.publish(new OrderPlaced(
                 placedOrder.getId(),
                 placedOrder.getOwnerId(),

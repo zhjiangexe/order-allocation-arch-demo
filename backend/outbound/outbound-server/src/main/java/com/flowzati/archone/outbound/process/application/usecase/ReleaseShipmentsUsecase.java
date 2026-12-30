@@ -3,9 +3,12 @@ package com.flowzati.archone.outbound.process.application.usecase;
 import com.flowzati.archone.outbound.process.application.invocation.ReleaseShipmentsCommand;
 import com.flowzati.archone.outbound.shipment.application.event.ShipmentReleased;
 import com.flowzati.archone.outbound.shipment.application.port.ShipmentReleasedPublisher;
+import com.flowzati.archone.outbound.shipment.application.store.ShipmentRecordStore;
 import com.flowzati.archone.outbound.shipment.application.store.ShipmentStore;
 import com.flowzati.archone.outbound.shipment.domain.aggregate.Shipment;
+import com.flowzati.archone.outbound.shipment.domain.enums.ShipmentRecordType;
 import com.flowzati.archone.outbound.shipment.domain.enums.ShipmentStatus;
+import com.flowzati.archone.outbound.shipment.domain.valueobject.ShipmentRecord;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -16,10 +19,15 @@ import org.springframework.transaction.annotation.Transactional;
 public class ReleaseShipmentsUsecase {
 
     private final ShipmentStore shipmentStore;
+    private final ShipmentRecordStore shipmentRecordStore;
     private final ShipmentReleasedPublisher shipmentReleasedPublisher;
 
-    public ReleaseShipmentsUsecase(ShipmentStore shipmentStore, ShipmentReleasedPublisher shipmentReleasedPublisher) {
+    public ReleaseShipmentsUsecase(
+            ShipmentStore shipmentStore,
+            ShipmentRecordStore shipmentRecordStore,
+            ShipmentReleasedPublisher shipmentReleasedPublisher) {
         this.shipmentStore = shipmentStore;
+        this.shipmentRecordStore = shipmentRecordStore;
         this.shipmentReleasedPublisher = shipmentReleasedPublisher;
     }
 
@@ -35,6 +43,7 @@ public class ReleaseShipmentsUsecase {
             }
             if (shipment.releaseToWave(command.waveId(), command.releasedAt())) {
                 shipmentStore.save(shipment);
+                shipmentRecordStore.save(ShipmentRecord.of(shipment.id(), ShipmentRecordType.RELEASED));
                 shipmentReleasedPublisher.publish(new ShipmentReleased(
                         shipment.id(), shipment.stockOperationId(), shipment.orderId(), command.releasedAt()));
             }

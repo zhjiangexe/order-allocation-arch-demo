@@ -25,9 +25,11 @@ class RemoteQueryConfigurationTest {
         server.createContext("/", exchange -> {
             String path = exchange.getRequestURI().toString();
             requests.add(path);
-            String body = path.startsWith("/internal/ordering/orders/")
-                    ? "{\"orderId\":\"" + orderId + "\",\"lines\":[],\"releasePriority\":0}"
-                    : path.startsWith("/internal/inventory/") ? "{\"moves\":[]}" : "[]";
+            String body = path.endsWith("records") || path.contains("records?")
+                    ? "[]"
+                    : path.startsWith("/internal/ordering/orders/")
+                            ? "{\"orderId\":\"" + orderId + "\",\"lines\":[],\"releasePriority\":0}"
+                            : path.startsWith("/internal/inventory/") ? "{\"moves\":[]}" : "[]";
             int status = path.contains("unavailable") ? 503 : 200;
             exchange.getResponseHeaders().set("Content-Type", "application/json");
             byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
@@ -57,11 +59,22 @@ class RemoteQueryConfigurationTest {
                         assertThat(context.getBean(OutboundShipmentQueryApi.class)
                                         .findByOrderId(orderId))
                                 .isEmpty();
+                        assertThat(context.getBean(OrderQueryApi.class).findRecords(orderId))
+                                .isEmpty();
+                        assertThat(context.getBean(InventoryOperationQueryApi.class)
+                                        .findPrimaryOrderRecords(orderId))
+                                .isEmpty();
+                        assertThat(context.getBean(OutboundShipmentQueryApi.class)
+                                        .findRecordsByOrderId(orderId))
+                                .isEmpty();
                         assertThat(requests)
                                 .containsExactly(
                                         "/internal/ordering/orders/" + orderId,
                                         "/internal/inventory/stock-operations/primary-order?orderId=" + orderId,
-                                        "/internal/outbound/shipments?orderId=" + orderId);
+                                        "/internal/outbound/shipments?orderId=" + orderId,
+                                        "/internal/ordering/orders/" + orderId + "/records",
+                                        "/internal/inventory/stock-operations/primary-order/records?orderId=" + orderId,
+                                        "/internal/outbound/shipment-records?orderId=" + orderId);
                     });
             new ApplicationContextRunner()
                     .withUserConfiguration(RemoteQueryConfiguration.class)

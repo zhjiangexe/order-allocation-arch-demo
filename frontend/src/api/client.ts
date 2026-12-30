@@ -7,6 +7,7 @@ import type {
   SkuDetails,
   FacilityView,
   OrderFulfillmentView,
+  OrderRecordView,
   StockOperationView,
   OrderView,
   OwnerView,
@@ -120,6 +121,10 @@ export function listProductRecords(
   ownerId: string, productCode: string, signal?: AbortSignal,
 ): Promise<ProductRecordView[]> {
   return request<ProductRecordView[]>(`${productPath(ownerId, productCode)}/records`, signal ? { signal } : {});
+}
+
+export function listOrderRecords(orderId: string, signal?: AbortSignal): Promise<OrderRecordView[]> {
+  return request<OrderRecordView[]>(`/orders/${encodeURIComponent(orderId)}/records`, signal ? { signal } : {});
 }
 
 /** 僅查詢目前打開的詳情；AbortSignal 不用於建單命令。 */

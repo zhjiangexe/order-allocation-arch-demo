@@ -7,6 +7,7 @@ import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.flowzati.archone.inventory.balance.application.store.StockQuantStore;
@@ -18,6 +19,7 @@ import com.flowzati.archone.inventory.movement.application.port.StockOperationLi
 import com.flowzati.archone.inventory.movement.application.service.StockOperationReleaseService;
 import com.flowzati.archone.inventory.movement.application.store.StockMoveLineStore;
 import com.flowzati.archone.inventory.movement.application.store.StockMoveStore;
+import com.flowzati.archone.inventory.movement.application.store.StockOperationRecordStore;
 import com.flowzati.archone.inventory.movement.application.store.StockOperationStore;
 import com.flowzati.archone.inventory.movement.application.usecase.ReleaseStockOperationUsecase;
 import com.flowzati.archone.inventory.movement.domain.aggregate.StockMove;
@@ -26,7 +28,9 @@ import com.flowzati.archone.inventory.movement.domain.entity.StockMoveLine;
 import com.flowzati.archone.inventory.movement.domain.enums.MoveState;
 import com.flowzati.archone.inventory.movement.domain.enums.MovementAssignmentPolicy;
 import com.flowzati.archone.inventory.movement.domain.enums.StockOperationDirection;
+import com.flowzati.archone.inventory.movement.domain.enums.StockOperationRecordType;
 import com.flowzati.archone.inventory.movement.domain.enums.StockOperationState;
+import com.flowzati.archone.inventory.movement.domain.valueobject.StockOperationRecord;
 import com.flowzati.archone.inventory.movement.domain.valueobject.StockOperationSource;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -57,6 +61,7 @@ class ReleaseStockOperationUsecaseTest {
     private StockMoveLineStore stockMoveLineStore;
     private StockQuantStore stockQuantStore;
     private StockOperationLifecycleChangedPublisher lifecyclePublisher;
+    private StockOperationRecordStore records;
     private ReleaseStockOperationUsecase usecase;
 
     @BeforeEach
@@ -66,9 +71,10 @@ class ReleaseStockOperationUsecaseTest {
         stockMoveLineStore = mock(StockMoveLineStore.class);
         stockQuantStore = mock(StockQuantStore.class);
         lifecyclePublisher = mock(StockOperationLifecycleChangedPublisher.class);
+        records = mock(StockOperationRecordStore.class);
         usecase = new ReleaseStockOperationUsecase(
                 new StockOperationReleaseService(
-                        stockOperationStore, stockMoveStore, stockMoveLineStore, stockQuantStore),
+                        stockOperationStore, stockMoveStore, stockMoveLineStore, stockQuantStore, records),
                 lifecyclePublisher);
     }
 
@@ -91,6 +97,7 @@ class ReleaseStockOperationUsecaseTest {
         verify(stockMoveLineStore).deleteByMoveIds(List.of(MOVE_ID));
         verify(stockMoveStore).saveAll(List.of(move));
         verify(stockOperationStore).save(operation);
+        verify(records).save(StockOperationRecord.of(STOCK_OPERATION_ID, StockOperationRecordType.RELEASED));
         ArgumentCaptor<StockOperationLifecycleChanged> event =
                 ArgumentCaptor.forClass(StockOperationLifecycleChanged.class);
         verify(lifecyclePublisher).publish(event.capture());
@@ -121,6 +128,7 @@ class ReleaseStockOperationUsecaseTest {
         verify(stockQuantStore, never()).lockByIds(any());
         verify(stockMoveLineStore, never()).deleteByMoveIds(any());
         verify(lifecyclePublisher, never()).publish(any());
+        verifyNoInteractions(records);
     }
 
     @Test

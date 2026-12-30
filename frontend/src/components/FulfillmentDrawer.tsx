@@ -6,6 +6,7 @@ import type { Catalog } from '../api/catalog';
 import type { OrderFulfillmentView } from '../api/types';
 import { detailUrl, parseDetail } from '../fulfillment/navigation';
 import { NewOrderLink } from '../inbound/NewOrderLink';
+import { OrderRecords } from './OrderRecords';
 import { useFulfillmentTracking } from '../hooks/useFulfillmentTracking';
 import {
   operationStateLabel,
@@ -119,7 +120,13 @@ export function FulfillmentDrawer({ orderId, catalog, onClose }: {
         {tracking.progress && tracking.progress.state !== 'completed'
           ? <p role="status" className={styles.progressNote}>{tracking.progress.message}</p> : null}
       </div> : null}
-      {tracking.data ? <FulfillmentDetails data={tracking.data} catalog={catalog} />
+      {tracking.data ? <>
+        <FulfillmentDetails data={tracking.data} catalog={catalog} />
+        <section><h3>操作紀錄</h3>
+          <OrderRecords orderId={orderId} revision={tracking.fetchedAt} locationName={locationId =>
+            catalog.locationsOf(tracking.data!.order.facilityId).find(l => l.locationId === locationId)?.name ?? locationId} />
+        </section>
+      </>
         : <p>{tracking.loading ? '正在讀取訂單與履約資料…' : '尚無可顯示的履約資料。'}</p>}
       <details><summary>技術資訊</summary><p>orderId：{orderId}</p>
         <p>stockOperationId：{tracking.data?.stockOperation?.operation.stockOperationId ?? '—'}</p>

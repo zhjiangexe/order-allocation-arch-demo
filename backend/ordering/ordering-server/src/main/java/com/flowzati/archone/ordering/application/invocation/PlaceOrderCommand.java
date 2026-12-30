@@ -30,6 +30,8 @@ public record PlaceOrderCommand(
         UUID facilityId,
         /** 上游說客戶下單的時刻。可為 {@code null}——上游沒有義務送這個值。 */
         Instant placedAt,
+        /** 建立這張單的人；沒有登入功能的部署為 {@code null}。 */
+        UUID userId,
         List<Line> lines) {
 
     public record Line(String skuCode, int quantity) {}

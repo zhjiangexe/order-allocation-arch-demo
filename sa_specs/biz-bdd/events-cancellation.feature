@@ -32,5 +32,6 @@ Feature: Events 模式的取消流程
     When 客戶提交取消請求
     Then 系統先受理取消協調並回傳該 requestId
     And 取消流程最終被拒絕，倉庫結果為拒絕，沒有訂單端取消結果
+    And 操作紀錄有誰申請取消與原因，最上面一筆是出貨單無法取消
     And 訂單仍為履約完成
     And Shipment 仍為已交付承運商

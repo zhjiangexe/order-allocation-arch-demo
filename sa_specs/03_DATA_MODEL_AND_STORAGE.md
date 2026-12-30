@@ -22,6 +22,9 @@ erDiagram
     stock_quants ||--o{ stock_move_lines : references
     stock_operations ||--o{ stock_operation_cancellations : cancellation_history
     stock_records ||--|{ stock_record_changes : changed
+    orders ||--o{ order_records : recorded
+    stock_operations ||--o{ stock_operation_records : recorded
+    stock_operation_records ||--o{ stock_operation_record_lines : assigned_from
     stock_quants ||--o{ stock_record_changes : on_hand_history
     orders {
         uuid id PK
@@ -97,6 +100,7 @@ erDiagram
     inbound_arrivals ||--o{ inbound_arrival_lines : inspected
     inbound_arrival_lines ||--o{ inbound_putaways : puts_away
     inbound_arrival_lines ||--o{ inbound_quantity_adjustments : adjusted
+    outbound_shipments ||--o{ outbound_shipment_records : recorded
     inbound_orders ||--o{ inbound_order_records : recorded
     inbound_order_records ||--o{ inbound_order_record_changes : changed
     outbound_shipments {
@@ -139,6 +143,7 @@ erDiagram
 | stock_quants、stock_operations、stock_moves、stock_move_lines | Inventory | 訂單需求由 `stock_order_movement_sources` view 讀取；收貨由 receipt command 提供 |
 | owner_allocation_policies | Inventory 配貨設定 | 缺省使用 `DISPATCH_DATE_FIRST` |
 | stock_records、stock_record_changes | Inventory 庫存異動紀錄，只能新增 | 收貨帶入入庫單與上架的人；更正由倉庫人員提出 |
+| order_records、stock_operation_records、stock_operation_record_lines、outbound_shipment_records、order_cancellation_records | 訂單從建立到交運的操作紀錄，只能新增；Ordering、Inventory、Outbound、Fulfillment 各記自己的事，查詢時由 Fulfillment 合併 | 建立訂單與申請取消的人來自登入身分；事件觸發的動作沒有操作的人 |
 | stock_receipt_requests、stock_operation_cancellations | Inventory 冪等與取消協調紀錄 | receiptId／取消 correlation 由呼叫端或流程傳入 |
 | outbound_* | Outbound 倉內執行 | 已保留事實建立 Shipment，已指定儲位後建立揀貨工作；simulation driver 現行自動推進 |
 | cancellation_processes | Fulfillment（Events 模式） | 外部不可變 request、Outbound 與 Ordering outcome |
@@ -211,6 +216,14 @@ View 的逐欄型別與來源見 [資料字典：stock_order_movement_sources](0
 | `CREATE INDEX idx_inbound_orders_status ON inbound_orders (status, expected_arrival_date);` | `inbound_orders` |
 | `CREATE INDEX idx_inbound_putaways_needs_attention ON inbound_putaways (arrival_id) WHERE status = 'NEEDS_ATTENTION';` | `inbound_putaways` |
 | `CREATE INDEX idx_inbound_order_records_order ON inbound_order_records (inbound_order_id, id);` | `inbound_order_records` |
+| `CREATE INDEX idx_order_records_order ON order_records (order_id, id);` | `order_records` |
+| `CREATE UNIQUE INDEX ux_order_records_once ON order_records (order_id, type) WHERE type <> 'CANCELLATION_REJECTED';` | `order_records` |
+| `CREATE UNIQUE INDEX ux_order_records_rejected_request ON order_records (order_id, cancellation_request_id) WHERE type = 'CANCELLATION_REJECTED';` | `order_records` |
+| `CREATE INDEX idx_stock_operation_records_operation ON stock_operation_records (stock_operation_id, id);` | `stock_operation_records` |
+| `CREATE INDEX idx_stock_operation_record_lines_record ON stock_operation_record_lines (record_id, id);` | `stock_operation_record_lines` |
+| `CREATE INDEX idx_outbound_shipment_records_shipment ON outbound_shipment_records (shipment_id, id);` | `outbound_shipment_records` |
+| `CREATE UNIQUE INDEX ux_outbound_shipment_records_once ON outbound_shipment_records (shipment_id, type) WHERE type <> 'RELEASED';` | `outbound_shipment_records` |
+| `CREATE INDEX idx_order_cancellation_records_order ON order_cancellation_records (order_id, id);` | `order_cancellation_records` |
 | `CREATE INDEX idx_inbound_order_record_changes_record ON inbound_order_record_changes (record_id, id);` | `inbound_order_record_changes` |
 | `CREATE UNIQUE INDEX ux_cancellation_process_active_order ON cancellation_processes (order_id) WHERE state IN ('WAITING_OUTBOUND', 'WAITING_ORDERING');` | `cancellation_processes` |
 

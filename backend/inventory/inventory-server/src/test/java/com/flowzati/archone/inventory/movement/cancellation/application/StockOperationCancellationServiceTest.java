@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.flowzati.archone.inventory.movement.application.enums.StockOperationCancellationStatus;
@@ -18,6 +19,7 @@ import com.flowzati.archone.inventory.movement.application.service.StockOperatio
 import com.flowzati.archone.inventory.movement.application.store.StockMoveLineStore;
 import com.flowzati.archone.inventory.movement.application.store.StockMoveStore;
 import com.flowzati.archone.inventory.movement.application.store.StockOperationCancellationStore;
+import com.flowzati.archone.inventory.movement.application.store.StockOperationRecordStore;
 import com.flowzati.archone.inventory.movement.application.store.StockOperationStore;
 import com.flowzati.archone.inventory.movement.domain.aggregate.StockMove;
 import com.flowzati.archone.inventory.movement.domain.aggregate.StockOperation;
@@ -27,7 +29,9 @@ import com.flowzati.archone.inventory.movement.domain.enums.MoveState;
 import com.flowzati.archone.inventory.movement.domain.enums.MovementAssignmentPolicy;
 import com.flowzati.archone.inventory.movement.domain.enums.StockOperationCancellationState;
 import com.flowzati.archone.inventory.movement.domain.enums.StockOperationDirection;
+import com.flowzati.archone.inventory.movement.domain.enums.StockOperationRecordType;
 import com.flowzati.archone.inventory.movement.domain.enums.StockOperationState;
+import com.flowzati.archone.inventory.movement.domain.valueobject.StockOperationRecord;
 import com.flowzati.archone.inventory.movement.domain.valueobject.StockOperationSource;
 import java.time.Instant;
 import java.util.List;
@@ -51,6 +55,7 @@ class StockOperationCancellationServiceTest {
     private StockOperationCancellationStore stockOperationCancellationStore;
     private StockOperationReleaseService releaseOperation;
     private StockOperationLifecycleChangedPublisher lifecyclePublisher;
+    private StockOperationRecordStore records;
     private StockOperationCancellationService transactions;
 
     @BeforeEach
@@ -61,12 +66,14 @@ class StockOperationCancellationServiceTest {
         stockOperationCancellationStore = mock(StockOperationCancellationStore.class);
         releaseOperation = mock(StockOperationReleaseService.class);
         lifecyclePublisher = mock(StockOperationLifecycleChangedPublisher.class);
+        records = mock(StockOperationRecordStore.class);
         transactions = new StockOperationCancellationService(
                 stockOperationStore,
                 stockMoveStore,
                 stockMoveLineStore,
                 stockOperationCancellationStore,
                 releaseOperation,
+                records,
                 lifecyclePublisher);
     }
 
@@ -84,11 +91,24 @@ class StockOperationCancellationServiceTest {
         assertThat(operation.state()).isEqualTo(StockOperationState.CANCELLED);
         assertThat(move.getState()).isEqualTo(MoveState.CANCELLED);
         verify(stockOperationCancellationStore, never()).save(any());
+        // 還在等貨的單沒有佔用庫存，取消時沒有東西可以釋放。
+        verifyNoInteractions(records);
         ArgumentCaptor<StockOperationLifecycleChanged> event =
                 ArgumentCaptor.forClass(StockOperationLifecycleChanged.class);
         verify(lifecyclePublisher).publish(event.capture());
         assertThat(event.getValue().action()).isEqualTo(StockOperationLifecycleAction.CANCELLED);
         assertThat(event.getValue().snapshot().moves().getFirst().moveLines()).isEmpty();
+    }
+
+    @Test
+    void cancellingAReservedGroupRecordsThatItsStockWasReleased() {
+        StockOperation operation = operation(StockOperationState.RESERVED);
+        givenGroup(operation, move(MoveState.RESERVED), List.of());
+
+        transactions.prepare(STOCK_OPERATION_ID, OPERATION_ID, NOW);
+
+        assertThat(operation.state()).isEqualTo(StockOperationState.CANCELLED);
+        verify(records).save(StockOperationRecord.of(STOCK_OPERATION_ID, StockOperationRecordType.RELEASED));
     }
 
     @Test
@@ -205,7 +225,7 @@ class StockOperationCancellationServiceTest {
                 3,
                 state,
                 NOW.minusSeconds(60),
-                state == MoveState.CONFIRMED ? null : NOW.minusSeconds(30),
+                state == MoveState.CONFIRMED || state == MoveState.RESERVED ? null : NOW.minusSeconds(30),
                 0L);
     }
 }

@@ -84,7 +84,7 @@ class EventDrivenOrderCancellationRestTest {
         response.bodyJson().doesNotHavePath("$.detail");
         verify(usecase)
                 .accept(new FulfillmentCancellationCommand(
-                        REQUEST_ID, ORDER_ID, REQUESTED_AT, "Customer changed mind"));
+                        REQUEST_ID, ORDER_ID, REQUESTED_AT, "Customer changed mind", null));
     }
 
     @ParameterizedTest

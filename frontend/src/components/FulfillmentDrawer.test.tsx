@@ -14,6 +14,7 @@ beforeEach(() => {
     this.querySelector<HTMLButtonElement>('button')?.focus();
   } });
   Object.defineProperty(HTMLDialogElement.prototype, 'close', { configurable: true, value: function (this: HTMLDialogElement) { this.removeAttribute('open'); } });
+  vi.spyOn(client, 'listOrderRecords').mockResolvedValue([]);
 });
 afterEach(() => vi.restoreAllMocks());
 
@@ -38,6 +39,22 @@ it('renders empty allocation and NOT_FOUND without calling it Events', () => {
   fireEvent.click(screen.getByText('流程協調技術資訊'));
   expect(screen.getByText(/查無工作流程，可能尚未建立/)).toBeVisible();
   expect(screen.queryByRole('link', { name: '建立入庫單補貨' })).not.toBeInTheDocument();
+});
+it('lists the order records under the details and reads them again on refresh', async () => {
+  vi.spyOn(client, 'getOrderFulfillment').mockResolvedValue(samples.events);
+  const records = vi.spyOn(client, 'listOrderRecords').mockResolvedValue([
+    { source: 'ORDER', type: 'PLACED', at: '2026-09-20T10:00:00Z', userId: null, reason: null, lines: [] },
+  ]);
+  render(<MemoryRouter initialEntries={[`/orders?orderId=${samples.events.order.orderId}`]}>
+    <FulfillmentDrawerRoute catalog={catalog} />
+  </MemoryRouter>, { wrapper: AsWarehouseStaff });
+  expect(await screen.findByRole('heading', { name: '操作紀錄' })).toBeVisible();
+  expect(await screen.findByText('建立訂單')).toBeVisible();
+  expect(records).toHaveBeenCalledWith(samples.events.order.orderId, expect.any(AbortSignal));
+  const calls = records.mock.calls.length;
+  fireEvent.click(screen.getByRole('button', { name: '重新查詢履約' }));
+  await waitFor(() => expect(records.mock.calls.length).toBeGreaterThan(calls));
+  expect(screen.getByText('建立訂單')).toBeVisible();
 });
 function LocationProbe() { const location = useLocation(); return <output data-testid="url">{location.pathname}{location.search}</output>; }
 it.each(['/orders', '/allocations'])('deep link on %s closes with filters and restores focus', async page => {

@@ -32,6 +32,7 @@ import com.flowzati.archone.outbound.wave.infrastructure.persistence.jpa.reposit
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.convert.ApplicationConversionService;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.jdbc.core.simple.JdbcClient;
 
 class OutboundApplicationConfigurationTest {
 
@@ -40,6 +41,7 @@ class OutboundApplicationConfigurationTest {
                     context.getBeanFactory().setConversionService(ApplicationConversionService.getSharedInstance()))
             .withUserConfiguration(OutboundApplicationConfiguration.class)
             .withBean(JpaShipmentRepository.class, () -> mock(JpaShipmentRepository.class))
+            .withBean(JdbcClient.class, () -> mock(JdbcClient.class))
             .withBean(JpaWaveRepository.class, () -> mock(JpaWaveRepository.class))
             .withBean(JpaPickingWorkRepository.class, () -> mock(JpaPickingWorkRepository.class))
             .withBean(JpaShipmentDispatchRepository.class, () -> mock(JpaShipmentDispatchRepository.class))

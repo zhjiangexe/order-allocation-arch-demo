@@ -22,6 +22,7 @@ import com.flowzati.archone.inventory.movement.application.state.StockOperationC
 import com.flowzati.archone.inventory.movement.application.store.CommittableStockStore;
 import com.flowzati.archone.inventory.movement.application.store.StockMoveLineStore;
 import com.flowzati.archone.inventory.movement.application.store.StockMoveStore;
+import com.flowzati.archone.inventory.movement.application.store.StockOperationRecordStore;
 import com.flowzati.archone.inventory.movement.application.store.StockOperationStore;
 import com.flowzati.archone.inventory.movement.application.store.StockOperationTypeStore;
 import com.flowzati.archone.inventory.movement.domain.aggregate.StockMove;
@@ -29,7 +30,9 @@ import com.flowzati.archone.inventory.movement.domain.aggregate.StockOperation;
 import com.flowzati.archone.inventory.movement.domain.entity.StockMoveLine;
 import com.flowzati.archone.inventory.movement.domain.entity.StockOperationType;
 import com.flowzati.archone.inventory.movement.domain.enums.MoveState;
+import com.flowzati.archone.inventory.movement.domain.enums.StockOperationRecordType;
 import com.flowzati.archone.inventory.movement.domain.enums.StockOperationState;
+import com.flowzati.archone.inventory.movement.domain.valueobject.StockOperationRecord;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Comparator;
@@ -52,6 +55,7 @@ public class StockAssignmentService {
     private final StockOperationTypeStore stockOperationTypeStore;
     private final CommittableStockStore committableStockStore;
     private final StockAllocationSupplyStore stockAllocationSupplyStore;
+    private final StockOperationRecordStore stockOperationRecordStore;
     private final StockAllocationPlanner planner;
     private final StockOperationAssignedPublisher assignmentPublisher;
     private final StockReservationLostPublisher reservationLostPublisher;
@@ -64,6 +68,7 @@ public class StockAssignmentService {
             StockOperationTypeStore stockOperationTypeStore,
             CommittableStockStore committableStockStore,
             StockAllocationSupplyStore stockAllocationSupplyStore,
+            StockOperationRecordStore stockOperationRecordStore,
             StockAllocationPlanner planner,
             StockOperationAssignedPublisher assignmentPublisher,
             StockReservationLostPublisher reservationLostPublisher) {
@@ -74,6 +79,7 @@ public class StockAssignmentService {
         this.stockOperationTypeStore = stockOperationTypeStore;
         this.committableStockStore = committableStockStore;
         this.stockAllocationSupplyStore = stockAllocationSupplyStore;
+        this.stockOperationRecordStore = stockOperationRecordStore;
         this.planner = planner;
         this.assignmentPublisher = assignmentPublisher;
         this.reservationLostPublisher = reservationLostPublisher;
@@ -112,6 +118,8 @@ public class StockAssignmentService {
             stockMoveStore.saveAll(operationComposite.moves());
             operationComposite.operation().release();
             stockOperationStore.save(operationComposite.operation());
+            stockOperationRecordStore.save(StockOperationRecord.of(
+                    stockOperationId(operationComposite), StockOperationRecordType.RESERVATION_LOST));
             return waiting(operationComposite, occurredAt);
         }
         MoveQuantAllocationSet allocationSet = allocationSetOf(proposal);
@@ -189,7 +197,16 @@ public class StockAssignmentService {
         stockMoveStore.saveAll(operationComposite.moves());
         operationComposite.operation().assign();
         stockOperationStore.save(operationComposite.operation());
+        stockOperationRecordStore.save(StockOperationRecord.locationsAssigned(
+                stockOperationId(operationComposite),
+                moveLines.stream()
+                        .map(line -> new StockOperationRecord.Line(line.stockQuantId(), line.quantity()))
+                        .toList()));
         return moveLines;
+    }
+
+    private static UUID stockOperationId(StockOperationComposite operationComposite) {
+        return operationComposite.operation().id();
     }
 
     private void reserveStock(MoveQuantAllocationSet allocationSet, List<StockQuant> lockedStockQuants) {

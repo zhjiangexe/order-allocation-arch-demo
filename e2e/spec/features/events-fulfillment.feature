@@ -49,6 +49,17 @@ Feature: Events 模式的配貨與履約流程
     # 交運必須實際扣除 3 件在手量並清空預留；庫存仍為 20 或重複扣成 14 都不能通過。
     * def completedStock = call read('support/assert-stock-balance.feature') { sku: '#(sku)', onHand: 17, reserved: 0, available: 17 }
 
+    # 每一步都留下一筆紀錄，由新到舊；時間由資料庫填入，順序就是實際發生的先後。有登入的部署只有建立訂單記得到操作的人，其餘由系統執行。
+    Given url fulfillmentUrl
+    And path 'orders', orderId, 'records'
+    When method get
+    Then status 200
+    * def steps = response.map(x => x.source + '/' + x.type)
+    And match steps == ['ORDER/FULFILLED', 'SHIPMENT/HANDED_OVER', 'SHIPMENT/STAGED', 'SHIPMENT/PACKED', 'SHIPMENT/PICKED', 'STOCK/LOCATIONS_ASSIGNED', 'SHIPMENT/RELEASED', 'SHIPMENT/CREATED', 'STOCK/RESERVED', 'ORDER/PLACED']
+    * assert (response[9].userId != null) == signedIn
+    * assert response.filter(x => x.userId != null).length == (signedIn ? 1 : 0)
+    And match response[5].lines == [{ locationId: '#uuid', skuCode: '#(sku)', quantity: 3 }]
+
   # case-id: EVT-FUL-002
   Scenario: 缺貨訂單會等待，收貨後由 availability event 喚醒並完成
     # CONFIRMED stock operation 是可恢復狀態；補貨不需重送訂單，也不由測試直接呼叫 assignment command。

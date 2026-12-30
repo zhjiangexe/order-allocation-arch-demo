@@ -41,8 +41,12 @@ public class EventDrivenOrderCancellationRest {
     public ResponseEntity<OrderCancellationResponse> requestCancellation(
             @PathVariable(name = "orderId") UUID orderId, @Valid @RequestBody OrderCancellationRequest body) {
         verifyOrderAccessUsecase.verify(new VerifyOrderAccessCommand(orderId, currentUserAccess.accessibleOwners()));
-        FulfillmentCancellationCommand command =
-                new FulfillmentCancellationCommand(body.requestId(), orderId, body.requestedAt(), body.reason());
+        FulfillmentCancellationCommand command = new FulfillmentCancellationCommand(
+                body.requestId(),
+                orderId,
+                body.requestedAt(),
+                body.reason(),
+                currentUserAccess.userId().orElse(null));
         FulfillmentCancellationResult result = acceptCancellationRequestUsecase.accept(command);
         return OrderCancellationResponse.toResponseEntity(result);
     }

@@ -9,10 +9,12 @@ import static org.mockito.Mockito.when;
 
 import com.flowzati.archone.foundation.error.DomainConflictException;
 import com.flowzati.archone.ordering.application.invocation.RecordOrderFulfillmentCommand;
+import com.flowzati.archone.ordering.application.store.OrderRecordStore;
 import com.flowzati.archone.ordering.application.store.OrderStore;
 import com.flowzati.archone.ordering.domain.aggregate.Order;
 import com.flowzati.archone.ordering.domain.enums.OrderErrorCode;
 import com.flowzati.archone.ordering.domain.enums.OrderStatus;
+import com.flowzati.archone.ordering.domain.valueobject.OrderRecord;
 import com.flowzati.archone.ordering.testsupport.OrderingFixtures;
 import java.time.Instant;
 import java.util.Optional;
@@ -21,6 +23,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 class RecordOrderFulfillmentUsecaseTest {
+
+    private final OrderRecordStore records = mock(OrderRecordStore.class);
 
     @Test
     @DisplayName("出庫完成後應將已配置訂單記錄為 FULFILLED，重送不得覆寫時間")
@@ -34,7 +38,7 @@ class RecordOrderFulfillmentUsecaseTest {
         order.markAllocated(allocatedAt);
         OrderStore repository = mock(OrderStore.class);
         when(repository.findById(orderId)).thenReturn(Optional.of(order));
-        RecordOrderFulfillmentUsecase usecase = new RecordOrderFulfillmentUsecase(repository);
+        RecordOrderFulfillmentUsecase usecase = new RecordOrderFulfillmentUsecase(repository, records);
 
         usecase.execute(new RecordOrderFulfillmentCommand(orderId, shipmentId, fulfilledAt));
         usecase.execute(new RecordOrderFulfillmentCommand(orderId, shipmentId, fulfilledAt));
@@ -43,6 +47,7 @@ class RecordOrderFulfillmentUsecaseTest {
         assertThat(order.getFulfilledAt()).isEqualTo(fulfilledAt);
         assertThat(order.getFulfilledByShipmentId()).isEqualTo(shipmentId);
         verify(repository, times(1)).save(order);
+        verify(records, times(1)).save(OrderRecord.fulfilled(orderId));
     }
 
     @Test
@@ -57,7 +62,7 @@ class RecordOrderFulfillmentUsecaseTest {
         OrderStore repository = mock(OrderStore.class);
         when(repository.findById(orderId)).thenReturn(Optional.of(order));
 
-        assertThatThrownBy(() -> new RecordOrderFulfillmentUsecase(repository)
+        assertThatThrownBy(() -> new RecordOrderFulfillmentUsecase(repository, records)
                         .execute(new RecordOrderFulfillmentCommand(orderId, UUID.randomUUID(), fulfilledAt)))
                 .isInstanceOfSatisfying(
                         DomainConflictException.class,
@@ -71,7 +76,7 @@ class RecordOrderFulfillmentUsecaseTest {
         UUID orderId = UUID.randomUUID();
         OrderStore repository = mock(OrderStore.class);
         when(repository.findById(orderId)).thenReturn(Optional.empty());
-        RecordOrderFulfillmentUsecase usecase = new RecordOrderFulfillmentUsecase(repository);
+        RecordOrderFulfillmentUsecase usecase = new RecordOrderFulfillmentUsecase(repository, records);
 
         assertThatThrownBy(() -> usecase.execute(new RecordOrderFulfillmentCommand(
                         orderId, UUID.randomUUID(), Instant.parse("2026-08-13T00:00:00Z"))))

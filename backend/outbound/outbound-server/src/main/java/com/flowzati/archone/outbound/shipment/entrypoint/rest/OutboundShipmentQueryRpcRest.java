@@ -3,9 +3,11 @@ package com.flowzati.archone.outbound.shipment.entrypoint.rest;
 import com.flowzati.archone.outbound.api.shipment.OutboundPickTaskView;
 import com.flowzati.archone.outbound.api.shipment.OutboundShipmentLineView;
 import com.flowzati.archone.outbound.api.shipment.OutboundShipmentQueryApi;
+import com.flowzati.archone.outbound.api.shipment.OutboundShipmentRecordView;
 import com.flowzati.archone.outbound.api.shipment.OutboundShipmentView;
 import com.flowzati.archone.outbound.shipment.application.result.ShipmentView;
 import com.flowzati.archone.outbound.shipment.application.usecase.GetOrderShipmentsUsecase;
+import com.flowzati.archone.outbound.shipment.application.usecase.ListOrderShipmentRecordsUsecase;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.web.bind.annotation.RestController;
@@ -15,9 +17,20 @@ import org.springframework.web.bind.annotation.RestController;
 public class OutboundShipmentQueryRpcRest implements OutboundShipmentQueryApi {
 
     private final GetOrderShipmentsUsecase getOrderShipmentsUsecase;
+    private final ListOrderShipmentRecordsUsecase listOrderShipmentRecordsUsecase;
 
-    public OutboundShipmentQueryRpcRest(GetOrderShipmentsUsecase getOrderShipmentsUsecase) {
+    public OutboundShipmentQueryRpcRest(
+            GetOrderShipmentsUsecase getOrderShipmentsUsecase,
+            ListOrderShipmentRecordsUsecase listOrderShipmentRecordsUsecase) {
         this.getOrderShipmentsUsecase = getOrderShipmentsUsecase;
+        this.listOrderShipmentRecordsUsecase = listOrderShipmentRecordsUsecase;
+    }
+
+    @Override
+    public List<OutboundShipmentRecordView> findRecordsByOrderId(UUID orderId) {
+        return listOrderShipmentRecordsUsecase.list(orderId).stream()
+                .map(entry -> new OutboundShipmentRecordView(entry.type().name(), entry.at()))
+                .toList();
     }
 
     @Override

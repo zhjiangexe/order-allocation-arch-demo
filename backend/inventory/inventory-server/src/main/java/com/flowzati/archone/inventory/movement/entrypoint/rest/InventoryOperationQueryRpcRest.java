@@ -1,11 +1,14 @@
 package com.flowzati.archone.inventory.movement.entrypoint.rest;
 
 import com.flowzati.archone.inventory.api.operation.InventoryOperationQueryApi;
+import com.flowzati.archone.inventory.api.operation.InventoryOperationRecordView;
 import com.flowzati.archone.inventory.api.operation.InventoryOperationView;
 import com.flowzati.archone.inventory.movement.application.result.StockMoveLineView;
 import com.flowzati.archone.inventory.movement.application.result.StockMoveView;
 import com.flowzati.archone.inventory.movement.application.result.StockOperationView;
 import com.flowzati.archone.inventory.movement.application.usecase.GetPrimaryOrderStockOperationUsecase;
+import com.flowzati.archone.inventory.movement.application.usecase.ListPrimaryOrderStockOperationRecordsUsecase;
+import java.util.List;
 import java.util.UUID;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -13,9 +16,26 @@ import org.springframework.web.bind.annotation.RestController;
 public class InventoryOperationQueryRpcRest implements InventoryOperationQueryApi {
 
     private final GetPrimaryOrderStockOperationUsecase getPrimaryOrderStockOperationUsecase;
+    private final ListPrimaryOrderStockOperationRecordsUsecase listPrimaryOrderStockOperationRecordsUsecase;
 
-    public InventoryOperationQueryRpcRest(GetPrimaryOrderStockOperationUsecase getPrimaryOrderStockOperationUsecase) {
+    public InventoryOperationQueryRpcRest(
+            GetPrimaryOrderStockOperationUsecase getPrimaryOrderStockOperationUsecase,
+            ListPrimaryOrderStockOperationRecordsUsecase listPrimaryOrderStockOperationRecordsUsecase) {
         this.getPrimaryOrderStockOperationUsecase = getPrimaryOrderStockOperationUsecase;
+        this.listPrimaryOrderStockOperationRecordsUsecase = listPrimaryOrderStockOperationRecordsUsecase;
+    }
+
+    @Override
+    public List<InventoryOperationRecordView> findPrimaryOrderRecords(UUID orderId) {
+        return listPrimaryOrderStockOperationRecordsUsecase.list(orderId).stream()
+                .map(entry -> new InventoryOperationRecordView(
+                        entry.type().name(),
+                        entry.at(),
+                        entry.lines().stream()
+                                .map(line -> new InventoryOperationRecordView.Line(
+                                        line.locationId(), line.skuCode(), line.quantity()))
+                                .toList()))
+                .toList();
     }
 
     @Override

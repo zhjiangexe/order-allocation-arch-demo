@@ -3,6 +3,7 @@ package com.flowzati.archone.fulfillment.infrastructure.configuration;
 import com.flowzati.archone.fulfillment.application.port.CancellationRequestAcceptedPublisher;
 import com.flowzati.archone.fulfillment.application.port.CancellationWorkflowPort;
 import com.flowzati.archone.fulfillment.application.store.CancellationProcessStore;
+import com.flowzati.archone.fulfillment.application.store.CancellationRecordStore;
 import com.flowzati.archone.fulfillment.application.usecase.AcceptCancellationRequestUsecase;
 import com.flowzati.archone.fulfillment.application.usecase.RequestWorkflowCancellationUsecase;
 import com.flowzati.archone.fulfillment.infrastructure.temporal.TemporalCancellationRequestAdapter;
@@ -18,8 +19,10 @@ public class CancellationUsecaseConfiguration {
     @Bean
     @EnabledInEventsMode
     AcceptCancellationRequestUsecase acceptCancellationRequestUsecase(
-            CancellationRequestAcceptedPublisher publisher, CancellationProcessStore store) {
-        return new AcceptCancellationRequestUsecase(publisher, store);
+            CancellationRequestAcceptedPublisher publisher,
+            CancellationProcessStore store,
+            CancellationRecordStore recordStore) {
+        return new AcceptCancellationRequestUsecase(publisher, store, recordStore);
     }
 
     @Bean
@@ -31,7 +34,7 @@ public class CancellationUsecaseConfiguration {
     @Bean
     @EnabledInTemporalMode
     RequestWorkflowCancellationUsecase requestWorkflowCancellationUsecase(
-            CancellationWorkflowPort cancellationWorkflowPort) {
-        return new RequestWorkflowCancellationUsecase(cancellationWorkflowPort);
+            CancellationWorkflowPort cancellationWorkflowPort, CancellationRecordStore recordStore) {
+        return new RequestWorkflowCancellationUsecase(cancellationWorkflowPort, recordStore);
     }
 }

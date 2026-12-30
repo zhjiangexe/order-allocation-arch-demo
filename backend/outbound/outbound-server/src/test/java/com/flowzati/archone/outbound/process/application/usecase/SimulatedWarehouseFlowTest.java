@@ -20,6 +20,7 @@ import com.flowzati.archone.outbound.shipment.domain.enums.ShipmentStatus;
 import com.flowzati.archone.outbound.shipment.domain.valueobject.ShipmentLine;
 import com.flowzati.archone.outbound.testsupport.InMemoryPickingWorkStore;
 import com.flowzati.archone.outbound.testsupport.InMemoryShipmentDispatchStore;
+import com.flowzati.archone.outbound.testsupport.InMemoryShipmentRecordStore;
 import com.flowzati.archone.outbound.testsupport.SynchronousOutboundDomainEvents;
 import com.flowzati.archone.outbound.wave.application.store.WaveStore;
 import com.flowzati.archone.outbound.wave.application.usecase.CompleteWaveUsecase;
@@ -51,6 +52,7 @@ class SimulatedWarehouseFlowTest {
     private final List<ShipmentReleased> released = new java.util.ArrayList<>();
     private final SynchronousOutboundDomainEvents domainEvents = new SynchronousOutboundDomainEvents(
             shipmentRepository,
+            new InMemoryShipmentRecordStore(),
             pickingWorkStore,
             shipmentDispatchStore,
             released::add,

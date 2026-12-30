@@ -7,11 +7,14 @@ import com.flowzati.archone.inventory.movement.application.state.MoveQuantAlloca
 import com.flowzati.archone.inventory.movement.application.state.StockOperationComposite;
 import com.flowzati.archone.inventory.movement.application.store.StockMoveLineStore;
 import com.flowzati.archone.inventory.movement.application.store.StockMoveStore;
+import com.flowzati.archone.inventory.movement.application.store.StockOperationRecordStore;
 import com.flowzati.archone.inventory.movement.application.store.StockOperationStore;
 import com.flowzati.archone.inventory.movement.domain.aggregate.StockMove;
 import com.flowzati.archone.inventory.movement.domain.aggregate.StockOperation;
 import com.flowzati.archone.inventory.movement.domain.enums.MoveState;
+import com.flowzati.archone.inventory.movement.domain.enums.StockOperationRecordType;
 import com.flowzati.archone.inventory.movement.domain.enums.StockOperationState;
+import com.flowzati.archone.inventory.movement.domain.valueobject.StockOperationRecord;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -27,16 +30,19 @@ public class StockOperationReleaseService {
     private final StockMoveStore stockMoveStore;
     private final StockMoveLineStore stockMoveLineStore;
     private final StockQuantStore stockQuantStore;
+    private final StockOperationRecordStore stockOperationRecordStore;
 
     public StockOperationReleaseService(
             StockOperationStore stockOperationStore,
             StockMoveStore stockMoveStore,
             StockMoveLineStore stockMoveLineStore,
-            StockQuantStore stockQuantStore) {
+            StockQuantStore stockQuantStore,
+            StockOperationRecordStore stockOperationRecordStore) {
         this.stockOperationStore = stockOperationStore;
         this.stockMoveStore = stockMoveStore;
         this.stockMoveLineStore = stockMoveLineStore;
         this.stockQuantStore = stockQuantStore;
+        this.stockOperationRecordStore = stockOperationRecordStore;
     }
 
     /**
@@ -100,5 +106,7 @@ public class StockOperationReleaseService {
         stockMoveStore.saveAll(operationComposite.moves());
         operationComposite.operation().release();
         stockOperationStore.save(operationComposite.operation());
+        stockOperationRecordStore.save(
+                StockOperationRecord.of(operationComposite.operation().id(), StockOperationRecordType.RELEASED));
     }
 }

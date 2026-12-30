@@ -15,11 +15,11 @@ flowchart TD
 | 分節 | 可直接查閱的表／View |
 | --- | --- |
 | [Logistics Data｜主檔](#logistics-data) | [owners](#owners)、[products](#products)、[skus](#skus)、[product_records](#product_records)、[product_record_changes](#product_record_changes)、[facilities](#facilities)、[owner_facilities](#owner_facilities)、[facility_records](#facility_records)、[owner_records](#owner_records) |
-| [Ordering｜訂單](#ordering) | [orders](#orders)、[order_lines](#order_lines) |
-| [Inventory｜庫位、庫存與移動](#inventory) | [stock_locations](#stock_locations)、[stock_quants](#stock_quants)、[owner_allocation_policies](#owner_allocation_policies)、[stock_operation_types](#stock_operation_types)、[stock_operations](#stock_operations)、[stock_moves](#stock_moves)、[stock_move_lines](#stock_move_lines)、[stock_operation_cancellations](#stock_operation_cancellations)、[stock_receipt_requests](#stock_receipt_requests)、[stock_records](#stock_records)、[stock_record_changes](#stock_record_changes)、[stock_location_records](#stock_location_records) |
-| [Outbound｜倉內作業](#outbound) | [outbound_shipments](#outbound_shipments)、[outbound_shipment_lines](#outbound_shipment_lines)、[outbound_waves](#outbound_waves)、[outbound_wave_assignments](#outbound_wave_assignments)、[outbound_picking_works](#outbound_picking_works)、[outbound_pick_tasks](#outbound_pick_tasks)、[outbound_dispatches](#outbound_dispatches) |
+| [Ordering｜訂單](#ordering) | [orders](#orders)、[order_lines](#order_lines)、[order_records](#order_records) |
+| [Inventory｜庫位、庫存與移動](#inventory) | [stock_locations](#stock_locations)、[stock_quants](#stock_quants)、[owner_allocation_policies](#owner_allocation_policies)、[stock_operation_types](#stock_operation_types)、[stock_operations](#stock_operations)、[stock_moves](#stock_moves)、[stock_move_lines](#stock_move_lines)、[stock_operation_cancellations](#stock_operation_cancellations)、[stock_receipt_requests](#stock_receipt_requests)、[stock_records](#stock_records)、[stock_record_changes](#stock_record_changes)、[stock_location_records](#stock_location_records)、[stock_operation_records](#stock_operation_records)、[stock_operation_record_lines](#stock_operation_record_lines) |
+| [Outbound｜倉內作業](#outbound) | [outbound_shipments](#outbound_shipments)、[outbound_shipment_lines](#outbound_shipment_lines)、[outbound_waves](#outbound_waves)、[outbound_wave_assignments](#outbound_wave_assignments)、[outbound_picking_works](#outbound_picking_works)、[outbound_pick_tasks](#outbound_pick_tasks)、[outbound_dispatches](#outbound_dispatches)、[outbound_shipment_records](#outbound_shipment_records) |
 | [Inbound｜入庫](#inbound) | [inbound_orders](#inbound_orders)、[inbound_order_lines](#inbound_order_lines)、[inbound_arrivals](#inbound_arrivals)、[inbound_arrival_lines](#inbound_arrival_lines)、[inbound_putaways](#inbound_putaways)、[inbound_quantity_adjustments](#inbound_quantity_adjustments)、[inbound_order_records](#inbound_order_records)、[inbound_order_record_changes](#inbound_order_record_changes) |
-| [Fulfillment｜取消協調](#fulfillment) | [cancellation_processes](#cancellation_processes) |
+| [Fulfillment｜取消協調](#fulfillment) | [cancellation_processes](#cancellation_processes)、[order_cancellation_records](#order_cancellation_records) |
 | [Messaging｜事件基礎設施](#messaging) | [event_inbox](#event_inbox)、[event_outbox](#event_outbox) |
 | [需求來源 View](#source-view) | [stock_order_movement_sources](#stock_order_movement_sources) |
 
@@ -272,6 +272,30 @@ flowchart TD
 | `uq_order_lines_order_line_no` | `UNIQUE (order_id, line_no)` |
 | `fk_order_lines_order` | `FOREIGN KEY (order_id) REFERENCES orders(id)` |
 | `fk_order_lines_sku` | `FOREIGN KEY (owner_id, sku_code) REFERENCES skus(owner_id, sku_code)` |
+
+<a id="order_records"></a>
+
+### 2-3 訂單操作紀錄 `order_records`
+
+只能新增；`trg_order_records_append_only` 會擋下修改與刪除。V23 之前建立的訂單沒有紀錄，不補造。
+
+| 欄位 | 中文說明 | PostgreSQL 型別 | PK／FK | 允許 NULL | DEFAULT | Unique／Check／FK 約束 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `id` | 遞增編號，同一時間的多筆仍分得出先後。 | `BIGINT` | PK | 否 | `GENERATED ALWAYS AS IDENTITY` | `order_records_pkey` |
+| `order_id` | 訂單識別碼；與訂單在同一次交易寫入，交易結束時才檢查。 | `UUID` | FK | 否 | `無` | `fk_order_records_order`<br>`ux_order_records_once`<br>`ux_order_records_rejected_request` |
+| `type` | 建立訂單 PLACED、訂單已取消 CANCELLED、訂單無法取消 CANCELLATION_REJECTED、履約完成 FULFILLED。 | `VARCHAR(32)` | — | 否 | `無` | `ck_order_records_type`<br>`ck_order_records_cancellation_request`<br>`ux_order_records_once` |
+| `cancellation_request_id` | 取消或拒絕的是哪一次申請；其他動作為空。 | `UUID` | — | 是 | `無` | `ck_order_records_cancellation_request`<br>`ux_order_records_rejected_request` |
+| `recorded_at` | 寫入紀錄的時間，由資料庫填入；各模組的紀錄靠它合併出先後。 | `TIMESTAMPTZ` | — | 否 | `clock_timestamp()` | — |
+| `recorded_by` | 建立訂單的使用者；由事件觸發的動作為空。 | `UUID` | — | 是 | `無` | — |
+
+| 約束 | 精確定義 |
+| --- | --- |
+| `order_records_pkey` | `PRIMARY KEY (id)` |
+| `ck_order_records_type` | `CHECK (type IN ('PLACED', 'CANCELLED', 'CANCELLATION_REJECTED', 'FULFILLED'))` |
+| `ck_order_records_cancellation_request` | `CHECK ((type IN ('CANCELLED', 'CANCELLATION_REJECTED')) = (cancellation_request_id IS NOT NULL))` |
+| `fk_order_records_order` | `FOREIGN KEY (order_id) REFERENCES orders(id) DEFERRABLE INITIALLY DEFERRED` |
+| `ux_order_records_once` | `UNIQUE INDEX (order_id, type) WHERE type <> 'CANCELLATION_REJECTED'` |
+| `ux_order_records_rejected_request` | `UNIQUE INDEX (order_id, cancellation_request_id) WHERE type = 'CANCELLATION_REJECTED'` |
 
 <a id="inventory"></a>
 
@@ -567,6 +591,47 @@ flowchart TD
 | `ck_stock_location_records_update_reason` | `CHECK (code_before IS NULL OR COALESCE(btrim(reason), '') <> '')` |
 | `fk_stock_location_records_location` | `FOREIGN KEY (location_id) REFERENCES stock_locations(id)` |
 
+<a id="stock_operation_records"></a>
+
+### 3-13 庫存作業操作紀錄 `stock_operation_records`
+
+只能新增；`trg_stock_operation_records_append_only` 會擋下修改與刪除。保留與指定儲位都由系統執行，因此沒有操作的人。
+出貨扣庫存記在 [stock_records](#stock_records)，這裡不重複。
+
+| 欄位 | 中文說明 | PostgreSQL 型別 | PK／FK | 允許 NULL | DEFAULT | Unique／Check／FK 約束 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `id` | 遞增編號，同一時間的多筆仍分得出先後。 | `BIGINT` | PK | 否 | `GENERATED ALWAYS AS IDENTITY` | `stock_operation_records_pkey` |
+| `stock_operation_id` | 庫存作業識別碼；交易結束時才檢查。 | `UUID` | FK | 否 | `無` | `fk_stock_operation_records_operation` |
+| `type` | 保留庫存 RESERVED、指定儲位 LOCATIONS_ASSIGNED、貨不夠退回等待 RESERVATION_LOST、釋放庫存 RELEASED。 | `VARCHAR(32)` | — | 否 | `無` | `ck_stock_operation_records_type` |
+| `recorded_at` | 寫入紀錄的時間，由資料庫填入；各模組的紀錄靠它合併出先後。 | `TIMESTAMPTZ` | — | 否 | `clock_timestamp()` | — |
+
+| 約束 | 精確定義 |
+| --- | --- |
+| `stock_operation_records_pkey` | `PRIMARY KEY (id)` |
+| `ck_stock_operation_records_type` | `CHECK (type IN ('RESERVED', 'LOCATIONS_ASSIGNED', 'RESERVATION_LOST', 'RELEASED'))` |
+| `fk_stock_operation_records_operation` | `FOREIGN KEY (stock_operation_id) REFERENCES stock_operations(id) DEFERRABLE INITIALLY DEFERRED` |
+
+<a id="stock_operation_record_lines"></a>
+
+### 3-14 指定儲位的明細 `stock_operation_record_lines`
+
+只能新增；`trg_stock_operation_record_lines_append_only` 會擋下修改與刪除。只有「指定儲位」的紀錄有明細。
+釋放庫存會刪掉 [stock_move_lines](#stock_move_lines)，當時從哪個儲位拿多少要靠這張表留下來。
+
+| 欄位 | 中文說明 | PostgreSQL 型別 | PK／FK | 允許 NULL | DEFAULT | Unique／Check／FK 約束 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `id` | 遞增編號，同一時間的多筆仍分得出先後。 | `BIGINT` | PK | 否 | `GENERATED ALWAYS AS IDENTITY` | `stock_operation_record_lines_pkey` |
+| `record_id` | 所屬的操作紀錄。 | `BIGINT` | FK | 否 | `無` | `fk_stock_operation_record_lines_record` |
+| `stock_quant_id` | 從哪一列庫存拿；儲位與商品由它得知。 | `UUID` | FK | 否 | `無` | `fk_stock_operation_record_lines_quant` |
+| `quantity` | 拿多少。 | `INTEGER` | — | 否 | `無` | `ck_stock_operation_record_lines_quantity` |
+
+| 約束 | 精確定義 |
+| --- | --- |
+| `stock_operation_record_lines_pkey` | `PRIMARY KEY (id)` |
+| `ck_stock_operation_record_lines_quantity` | `CHECK (quantity > 0)` |
+| `fk_stock_operation_record_lines_record` | `FOREIGN KEY (record_id) REFERENCES stock_operation_records(id)` |
+| `fk_stock_operation_record_lines_quant` | `FOREIGN KEY (stock_quant_id) REFERENCES stock_quants(id)` |
+
 <a id="outbound"></a>
 
 ## 4 Outbound｜倉內作業
@@ -734,6 +799,28 @@ flowchart TD
 | `outbound_dispatches_pkey` | `PRIMARY KEY (id)` |
 | `fk_outbound_dispatches_shipment` | `FOREIGN KEY (shipment_id) REFERENCES outbound_shipments(id)` |
 
+<a id="outbound_shipment_records"></a>
+
+### 4-8 出貨單操作紀錄 `outbound_shipment_records`
+
+只能新增；`trg_outbound_shipment_records_append_only` 會擋下修改與刪除。倉內作業目前由模擬執行，因此沒有操作的人。
+
+| 欄位 | 中文說明 | PostgreSQL 型別 | PK／FK | 允許 NULL | DEFAULT | Unique／Check／FK 約束 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `id` | 遞增編號，同一時間的多筆仍分得出先後。 | `BIGINT` | PK | 否 | `GENERATED ALWAYS AS IDENTITY` | `outbound_shipment_records_pkey` |
+| `shipment_id` | 出貨單識別碼；交易結束時才檢查。 | `UUID` | FK | 否 | `無` | `fk_outbound_shipment_records_shipment`<br>`ux_outbound_shipment_records_once` |
+| `type` | 建立出貨單 CREATED、放行 RELEASED、揀貨完成 PICKED、包裝完成 PACKED、集貨完成 STAGED、交給物流商 HANDED_OVER、出貨單已取消 CANCELLED、出貨單無法取消 CANCELLATION_REJECTED。 | `VARCHAR(32)` | — | 否 | `無` | `ck_outbound_shipment_records_type`<br>`ck_outbound_shipment_records_cancellation_request`<br>`ux_outbound_shipment_records_once` |
+| `cancellation_request_id` | 取消或拒絕的是哪一次申請；其他動作為空。 | `UUID` | — | 是 | `無` | `ck_outbound_shipment_records_cancellation_request` |
+| `recorded_at` | 寫入紀錄的時間，由資料庫填入；各模組的紀錄靠它合併出先後。 | `TIMESTAMPTZ` | — | 否 | `clock_timestamp()` | — |
+
+| 約束 | 精確定義 |
+| --- | --- |
+| `outbound_shipment_records_pkey` | `PRIMARY KEY (id)` |
+| `ck_outbound_shipment_records_type` | `CHECK (type IN ('CREATED', 'RELEASED', 'PICKED', 'PACKED', 'STAGED', 'HANDED_OVER', 'CANCELLED', 'CANCELLATION_REJECTED'))` |
+| `ck_outbound_shipment_records_cancellation_request` | `CHECK ((type IN ('CANCELLED', 'CANCELLATION_REJECTED')) = (cancellation_request_id IS NOT NULL))` |
+| `fk_outbound_shipment_records_shipment` | `FOREIGN KEY (shipment_id) REFERENCES outbound_shipments(id) DEFERRABLE INITIALLY DEFERRED` |
+| `ux_outbound_shipment_records_once` | `UNIQUE INDEX (shipment_id, type) WHERE type <> 'RELEASED'`；貨不夠而退回等待的出貨單會再放行一次，所以放行不在內 |
+
 <a id="fulfillment"></a>
 
 ## 5 Fulfillment｜取消協調
@@ -759,6 +846,31 @@ flowchart TD
 | `ck_cancellation_process_state` | `CHECK ( state IN ('WAITING_OUTBOUND', 'WAITING_ORDERING', 'COMPLETED', 'REJECTED', 'CONFLICT'))` |
 | `ck_cancellation_outbound_outcome` | `CHECK ( outbound_outcome IS NULL OR outbound_outcome IN ('SHIPMENT_CANCELLED', 'NO_SHIPMENT', 'REJECTED', 'MULTIPLE_SHIPMENTS'))` |
 | `ck_cancellation_ordering_outcome` | `CHECK ( ordering_outcome IS NULL OR ordering_outcome IN ('SUCCEEDED', 'REJECTED'))` |
+
+<a id="order_cancellation_records"></a>
+
+### 5-2 取消申請紀錄 `order_cancellation_records`
+
+只能新增；`trg_order_cancellation_records_append_only` 會擋下修改與刪除。兩種模式都會寫入。
+申請送到其他模組後才被拒絕時，由拒絕的模組記在 [order_records](#order_records) 或
+[outbound_shipment_records](#outbound_shipment_records)；這裡的 REJECTED 是還沒送出去就被拒絕的申請。
+
+| 欄位 | 中文說明 | PostgreSQL 型別 | PK／FK | 允許 NULL | DEFAULT | Unique／Check／FK 約束 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `id` | 遞增編號，同一時間的多筆仍分得出先後。 | `BIGINT` | PK | 否 | `GENERATED ALWAYS AS IDENTITY` | `order_cancellation_records_pkey` |
+| `order_id` | 訂單識別碼。跨模組參照，沒有外鍵。 | `UUID` | — | 否 | `無` | — |
+| `cancellation_request_id` | 取消申請識別碼。 | `UUID` | — | 否 | `無` | `uq_order_cancellation_records_request` |
+| `type` | 申請取消 REQUESTED、取消申請被拒絕 REJECTED。 | `VARCHAR(32)` | — | 否 | `無` | `ck_order_cancellation_records_type`<br>`ck_order_cancellation_records_reason`<br>`uq_order_cancellation_records_request` |
+| `reason` | 申請時填的原因；拒絕的紀錄為空。 | `VARCHAR(512)` | — | 是 | `無` | `ck_order_cancellation_records_reason` |
+| `recorded_at` | 寫入紀錄的時間，由資料庫填入；各模組的紀錄靠它合併出先後。 | `TIMESTAMPTZ` | — | 否 | `clock_timestamp()` | — |
+| `recorded_by` | 申請取消的使用者；拒絕的紀錄為空。 | `UUID` | — | 是 | `無` | — |
+
+| 約束 | 精確定義 |
+| --- | --- |
+| `order_cancellation_records_pkey` | `PRIMARY KEY (id)` |
+| `ck_order_cancellation_records_type` | `CHECK (type IN ('REQUESTED', 'REJECTED'))` |
+| `ck_order_cancellation_records_reason` | `CHECK (type <> 'REQUESTED' OR COALESCE(btrim(reason), '') <> '')` |
+| `uq_order_cancellation_records_request` | `UNIQUE (cancellation_request_id, type)` |
 
 <a id="messaging"></a>
 

@@ -10,4 +10,8 @@ public interface OutboundShipmentQueryApi {
 
     @GetExchange("/internal/outbound/shipments")
     List<OutboundShipmentView> findByOrderId(@RequestParam("orderId") UUID orderId);
+
+    /** 依發生順序。 */
+    @GetExchange("/internal/outbound/shipment-records")
+    List<OutboundShipmentRecordView> findRecordsByOrderId(@RequestParam("orderId") UUID orderId);
 }

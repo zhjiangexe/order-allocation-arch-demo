@@ -6,6 +6,7 @@ import static org.mockito.Mockito.mock;
 import com.flowzati.archone.fulfillment.application.port.CancellationRequestAcceptedPublisher;
 import com.flowzati.archone.fulfillment.application.port.CancellationWorkflowPort;
 import com.flowzati.archone.fulfillment.application.store.CancellationProcessStore;
+import com.flowzati.archone.fulfillment.application.store.CancellationRecordStore;
 import com.flowzati.archone.fulfillment.application.usecase.AcceptCancellationRequestUsecase;
 import com.flowzati.archone.fulfillment.application.usecase.RequestWorkflowCancellationUsecase;
 import com.flowzati.archone.fulfillment.infrastructure.temporal.TemporalCancellationRequestAdapter;
@@ -20,6 +21,7 @@ class CancellationUsecaseConfigurationTest {
             .withBean(
                     CancellationRequestAcceptedPublisher.class, () -> mock(CancellationRequestAcceptedPublisher.class))
             .withBean(CancellationProcessStore.class, () -> mock(CancellationProcessStore.class))
+            .withBean(CancellationRecordStore.class, () -> mock(CancellationRecordStore.class))
             .withBean(WorkflowClient.class, () -> mock(WorkflowClient.class));
 
     @Test

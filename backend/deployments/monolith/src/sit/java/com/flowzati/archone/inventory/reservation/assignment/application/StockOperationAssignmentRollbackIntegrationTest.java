@@ -27,6 +27,7 @@ import com.flowzati.archone.inventory.allocation.infrastructure.persistence.jdbc
 import com.flowzati.archone.inventory.balance.infrastructure.persistence.jpa.repository.JpaStockQuantRepository;
 import com.flowzati.archone.inventory.balance.infrastructure.persistence.jpa.store.StockQuantStoreAdapter;
 import com.flowzati.archone.inventory.movement.infrastructure.persistence.jdbc.store.CommittableStockStoreAdapter;
+import com.flowzati.archone.inventory.movement.infrastructure.persistence.jdbc.store.StockOperationRecordStoreAdapter;
 import com.flowzati.archone.inventory.movement.infrastructure.persistence.jpa.repository.JpaStockMoveLineRepository;
 import com.flowzati.archone.inventory.movement.infrastructure.persistence.jpa.repository.JpaStockMoveRepository;
 import com.flowzati.archone.inventory.movement.infrastructure.persistence.jpa.repository.JpaStockOperationRepository;
@@ -73,6 +74,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Import({
     PostgreSQLTestConfiguration.class,
     StockOperationStoreAdapter.class,
+    StockOperationRecordStoreAdapter.class,
     StockMoveStoreAdapter.class,
     StockMoveLineStoreAdapter.class,
     StockQuantStoreAdapter.class,
@@ -241,6 +243,8 @@ class StockOperationAssignmentRollbackIntegrationTest {
     private void clearScenario() {
         jdbcTemplate.execute("DELETE FROM event_outbox");
         transactionTemplate.executeWithoutResult(ignored -> {
+            // 操作紀錄不准刪除，只能整張清空。
+            jdbcTemplate.execute("TRUNCATE stock_operation_record_lines, stock_operation_records");
             jdbcTemplate.execute("DELETE FROM stock_move_lines");
             jdbcTemplate.execute("DELETE FROM stock_moves");
             jdbcTemplate.execute("DELETE FROM stock_operations");

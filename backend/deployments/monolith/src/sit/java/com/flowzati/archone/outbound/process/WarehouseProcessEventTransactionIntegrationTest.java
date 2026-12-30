@@ -78,6 +78,8 @@ class WarehouseProcessEventTransactionIntegrationTest {
         jdbcTemplate.update("DELETE FROM outbound_shipment_lines");
         jdbcTemplate.update("DELETE FROM outbound_wave_assignments");
         jdbcTemplate.update("DELETE FROM outbound_waves");
+        // 操作紀錄不准刪除，只能整張清空。
+        jdbcTemplate.execute("TRUNCATE outbound_shipment_records");
         jdbcTemplate.update("DELETE FROM outbound_shipments");
     }
 
