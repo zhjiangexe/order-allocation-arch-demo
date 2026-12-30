@@ -89,6 +89,8 @@ tasks.register('sit', Test) {
     testClassesDirs = sourceSets.sit.output.classesDirs
     classpath = sourceSets.sit.runtimeClasspath
     useJUnitPlatform()
+    // 各種測試設定的 Spring context 會留在同一個 JVM 重用，Gradle 預設的 512 MB 放不下。
+    maxHeapSize = '2g'
     shouldRunAfter tasks.named('test')
 }
 
