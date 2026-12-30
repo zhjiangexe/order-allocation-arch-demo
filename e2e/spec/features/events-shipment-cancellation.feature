@@ -89,7 +89,7 @@ Feature: Events 模式在倉內作業前取消 Shipment
     When method get
     Then status 200
     * def steps = response.map(x => x.source + '/' + x.type)
-    And match steps contains only ['ORDER/CANCELLED', 'STOCK/RELEASED', 'SHIPMENT/CANCELLED', 'CANCELLATION/REQUESTED', 'SHIPMENT/CREATED', 'STOCK/RESERVED', 'ORDER/PLACED']
+    And match steps contains only ['ORDER/CANCELLED', 'STOCK/UNRESERVED', 'SHIPMENT/CANCELLED', 'CANCELLATION/REQUESTED', 'SHIPMENT/CREATED', 'STOCK/RESERVED', 'ORDER/PLACED']
     And match steps[6] == 'ORDER/PLACED'
     * def requested = response.filter(x => x.type == 'REQUESTED')[0]
     And match requested.reason == '倉內作業開始前取消'

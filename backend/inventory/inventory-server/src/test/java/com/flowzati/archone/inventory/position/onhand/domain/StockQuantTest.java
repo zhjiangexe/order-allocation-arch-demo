@@ -75,10 +75,10 @@ class StockQuantTest {
 
     @Test
     @DisplayName("釋放 reservation 時應減少已預留量並恢復 ATP")
-    void releasesReservedQuantity() {
+    void unreservesReservedQuantity() {
         StockQuant stockQuant = StockFixtures.unexpiredBatch("SKU-1", 10, 7);
 
-        stockQuant.release(4);
+        stockQuant.unreserve(4);
 
         assertThat(stockQuant.getOnHandQuantity()).isEqualTo(10);
         assertThat(stockQuant.getReservedQuantity()).isEqualTo(3);
@@ -221,24 +221,24 @@ class StockQuantTest {
     @ParameterizedTest(name = "[{index}] quantity={0}")
     @ValueSource(ints = {0, -1})
     @DisplayName("釋放時應拒絕非正數 quantity")
-    void rejectsNonPositiveReleaseQuantity(int quantity) {
+    void rejectsNonPositiveUnreserveQuantity(int quantity) {
         StockQuant stockQuant = StockFixtures.unexpiredBatch("SKU-1", 10, 5);
 
-        assertThatThrownBy(() -> stockQuant.release(quantity))
+        assertThatThrownBy(() -> stockQuant.unreserve(quantity))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("Quantity to release must be positive");
+                .hasMessage("Quantity to unreserve must be positive");
     }
 
     @Test
     @DisplayName("釋放量超過已預留量時應拒絕且保持原狀態")
-    void rejectsReleaseThatExceedsReservedQuantity() {
+    void rejectsUnreserveThatExceedsReservedQuantity() {
         StockQuant stockQuant = StockFixtures.unexpiredBatch("SKU-1", 10, 3);
 
-        assertThatThrownBy(() -> stockQuant.release(4))
+        assertThatThrownBy(() -> stockQuant.unreserve(4))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("Quantity to release cannot exceed reserved quantity");
+                .hasMessage("Quantity to unreserve cannot exceed reserved quantity");
 
-        // 失敗的 release 不得偷偷將 reserved quantity 歸零。
+        // 失敗的 unreserve 不得偷偷將 reserved quantity 歸零。
         assertThat(stockQuant.getReservedQuantity()).isEqualTo(3);
         assertThat(stockQuant.availableToPromise()).isEqualTo(7);
     }

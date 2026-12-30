@@ -182,12 +182,12 @@ public class StockOperation {
     }
 
     /** 放掉已保留或已指定的庫存，回到等待，可以重新保留。 */
-    public boolean release() {
+    public boolean unreserve() {
         if (state == StockOperationState.CONFIRMED) {
             return false;
         }
         if (state != StockOperationState.RESERVED && state != StockOperationState.ASSIGNED) {
-            throw new IllegalStateException("Only a reserved or assigned operation can be released, was " + state);
+            throw new IllegalStateException("Only a reserved or assigned operation can be unreserved, was " + state);
         }
         state = StockOperationState.CONFIRMED;
         return true;

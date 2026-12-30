@@ -1,4 +1,4 @@
-package com.flowzati.archone.inventory.reservation.release.application;
+package com.flowzati.archone.inventory.reservation.unreserve.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -14,14 +14,14 @@ import com.flowzati.archone.inventory.balance.application.store.StockQuantStore;
 import com.flowzati.archone.inventory.balance.domain.aggregate.StockQuant;
 import com.flowzati.archone.inventory.movement.application.enums.StockOperationLifecycleAction;
 import com.flowzati.archone.inventory.movement.application.event.StockOperationLifecycleChanged;
-import com.flowzati.archone.inventory.movement.application.invocation.ReleaseStockOperationCommand;
+import com.flowzati.archone.inventory.movement.application.invocation.UnreserveStockOperationCommand;
 import com.flowzati.archone.inventory.movement.application.port.StockOperationLifecycleChangedPublisher;
-import com.flowzati.archone.inventory.movement.application.service.StockOperationReleaseService;
+import com.flowzati.archone.inventory.movement.application.service.StockOperationUnreserveService;
 import com.flowzati.archone.inventory.movement.application.store.StockMoveLineStore;
 import com.flowzati.archone.inventory.movement.application.store.StockMoveStore;
 import com.flowzati.archone.inventory.movement.application.store.StockOperationRecordStore;
 import com.flowzati.archone.inventory.movement.application.store.StockOperationStore;
-import com.flowzati.archone.inventory.movement.application.usecase.ReleaseStockOperationUsecase;
+import com.flowzati.archone.inventory.movement.application.usecase.UnreserveStockOperationUsecase;
 import com.flowzati.archone.inventory.movement.domain.aggregate.StockMove;
 import com.flowzati.archone.inventory.movement.domain.aggregate.StockOperation;
 import com.flowzati.archone.inventory.movement.domain.entity.StockMoveLine;
@@ -43,8 +43,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
-@DisplayName("Release operation transaction boundary")
-class ReleaseStockOperationUsecaseTest {
+@DisplayName("Unreserve operation transaction boundary")
+class UnreserveStockOperationUsecaseTest {
 
     private static final UUID STOCK_OPERATION_ID = uuid(1);
     private static final UUID MOVE_ID = uuid(2);
@@ -54,7 +54,7 @@ class ReleaseStockOperationUsecaseTest {
     private static final UUID DESTINATION_ID = uuid(6);
     private static final Instant CREATED_AT = Instant.parse("2026-08-27T01:00:00Z");
     private static final Instant ASSIGNED_AT = CREATED_AT.plusSeconds(60);
-    private static final Instant RELEASED_AT = CREATED_AT.plusSeconds(120);
+    private static final Instant UNRESERVED_AT = CREATED_AT.plusSeconds(120);
 
     private StockOperationStore stockOperationStore;
     private StockMoveStore stockMoveStore;
@@ -62,7 +62,7 @@ class ReleaseStockOperationUsecaseTest {
     private StockQuantStore stockQuantStore;
     private StockOperationLifecycleChangedPublisher lifecyclePublisher;
     private StockOperationRecordStore records;
-    private ReleaseStockOperationUsecase usecase;
+    private UnreserveStockOperationUsecase usecase;
 
     @BeforeEach
     void setUp() {
@@ -72,22 +72,22 @@ class ReleaseStockOperationUsecaseTest {
         stockQuantStore = mock(StockQuantStore.class);
         lifecyclePublisher = mock(StockOperationLifecycleChangedPublisher.class);
         records = mock(StockOperationRecordStore.class);
-        usecase = new ReleaseStockOperationUsecase(
-                new StockOperationReleaseService(
+        usecase = new UnreserveStockOperationUsecase(
+                new StockOperationUnreserveService(
                         stockOperationStore, stockMoveStore, stockMoveLineStore, stockQuantStore, records),
                 lifecyclePublisher);
     }
 
     @Test
     @DisplayName("decrements exact counters, deletes current detail and preserves movement identity")
-    void releasesAssignedMovementGroup() {
+    void unreservesAssignedMovementGroup() {
         StockOperation operation = operation(StockOperationState.ASSIGNED);
         StockMove move = move(MoveState.ASSIGNED);
         StockQuant quant = quant(3);
         given(operation, move, List.of(new StockMoveLine(uuid(10), MOVE_ID, QUANT_ID, 3)));
         when(stockQuantStore.lockByIds(Set.of(QUANT_ID))).thenReturn(List.of(quant));
 
-        assertThat(usecase.execute(new ReleaseStockOperationCommand(STOCK_OPERATION_ID, RELEASED_AT)))
+        assertThat(usecase.execute(new UnreserveStockOperationCommand(STOCK_OPERATION_ID, UNRESERVED_AT)))
                 .isTrue();
 
         assertThat(operation.state()).isEqualTo(StockOperationState.CONFIRMED);
@@ -97,11 +97,11 @@ class ReleaseStockOperationUsecaseTest {
         verify(stockMoveLineStore).deleteByMoveIds(List.of(MOVE_ID));
         verify(stockMoveStore).saveAll(List.of(move));
         verify(stockOperationStore).save(operation);
-        verify(records).save(StockOperationRecord.of(STOCK_OPERATION_ID, StockOperationRecordType.RELEASED));
+        verify(records).save(StockOperationRecord.of(STOCK_OPERATION_ID, StockOperationRecordType.UNRESERVED));
         ArgumentCaptor<StockOperationLifecycleChanged> event =
                 ArgumentCaptor.forClass(StockOperationLifecycleChanged.class);
         verify(lifecyclePublisher).publish(event.capture());
-        assertThat(event.getValue().action()).isEqualTo(StockOperationLifecycleAction.RELEASED);
+        assertThat(event.getValue().action()).isEqualTo(StockOperationLifecycleAction.UNRESERVED);
         assertThat(event.getValue()
                         .snapshot()
                         .moves()
@@ -118,11 +118,11 @@ class ReleaseStockOperationUsecaseTest {
     }
 
     @Test
-    @DisplayName("confirmed group without move lines is an idempotent release replay")
-    void replaysAlreadyReleasedGroup() {
+    @DisplayName("confirmed group without move lines is an idempotent unreserve replay")
+    void replaysAlreadyUnreservedGroup() {
         given(operation(StockOperationState.CONFIRMED), move(MoveState.CONFIRMED), List.of());
 
-        assertThat(usecase.execute(new ReleaseStockOperationCommand(STOCK_OPERATION_ID, RELEASED_AT)))
+        assertThat(usecase.execute(new UnreserveStockOperationCommand(STOCK_OPERATION_ID, UNRESERVED_AT)))
                 .isFalse();
 
         verify(stockQuantStore, never()).lockByIds(any());
@@ -136,7 +136,7 @@ class ReleaseStockOperationUsecaseTest {
     void rejectsIncompleteAssignedCoverage() {
         given(operation(StockOperationState.ASSIGNED), move(MoveState.ASSIGNED), List.of());
 
-        assertThatThrownBy(() -> usecase.execute(new ReleaseStockOperationCommand(STOCK_OPERATION_ID, RELEASED_AT)))
+        assertThatThrownBy(() -> usecase.execute(new UnreserveStockOperationCommand(STOCK_OPERATION_ID, UNRESERVED_AT)))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("exactly cover");
 
@@ -144,14 +144,14 @@ class ReleaseStockOperationUsecaseTest {
     }
 
     @Test
-    @DisplayName("DONE group is terminal and cannot be released")
+    @DisplayName("DONE group is terminal and cannot be unreserved")
     void rejectsCompletedGroup() {
         given(
                 operation(StockOperationState.DONE),
                 move(MoveState.DONE),
                 List.of(new StockMoveLine(uuid(10), MOVE_ID, QUANT_ID, 3)));
 
-        assertThatThrownBy(() -> usecase.execute(new ReleaseStockOperationCommand(STOCK_OPERATION_ID, RELEASED_AT)))
+        assertThatThrownBy(() -> usecase.execute(new UnreserveStockOperationCommand(STOCK_OPERATION_ID, UNRESERVED_AT)))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("Only an assigned stock operation");
     }

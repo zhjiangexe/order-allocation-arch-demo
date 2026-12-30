@@ -114,9 +114,9 @@ public class StockAssignmentService {
                 demand,
                 stockAllocationSupplyStore.findBySku(demand.ownerId(), demand.facilityId(), demand.skuCodes(), today));
         if (!proposal.isReady()) {
-            operationComposite.moves().forEach(StockMove::release);
+            operationComposite.moves().forEach(StockMove::unreserve);
             stockMoveStore.saveAll(operationComposite.moves());
-            operationComposite.operation().release();
+            operationComposite.operation().unreserve();
             stockOperationStore.save(operationComposite.operation());
             stockOperationRecordStore.save(StockOperationRecord.of(
                     stockOperationId(operationComposite), StockOperationRecordType.RESERVATION_LOST));

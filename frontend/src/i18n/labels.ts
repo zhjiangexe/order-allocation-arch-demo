@@ -192,7 +192,7 @@ const orderRecordLabels: Record<string, string> = {
   'STOCK/RESERVED': '保留庫存',
   'STOCK/LOCATIONS_ASSIGNED': '指定儲位',
   'STOCK/RESERVATION_LOST': '貨不夠，退回等待',
-  'STOCK/RELEASED': '釋放庫存',
+  'STOCK/UNRESERVED': '釋放庫存',
   'SHIPMENT/CREATED': '建立出貨單',
   'SHIPMENT/RELEASED': '放行',
   'SHIPMENT/PICKED': '揀貨完成',

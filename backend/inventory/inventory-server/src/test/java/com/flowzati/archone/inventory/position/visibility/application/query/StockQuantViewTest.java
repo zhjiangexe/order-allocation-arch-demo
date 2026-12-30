@@ -20,7 +20,7 @@ class StockQuantViewTest {
     void isAnImmutableReadModel() {
         assertThat(StockQuantView.class.isRecord()).isTrue();
         assertThat(Arrays.stream(StockQuantView.class.getMethods()).map(method -> method.getName()))
-                .doesNotContain("reserve", "release", "receive", "consume");
+                .doesNotContain("reserve", "unreserve", "receive", "consume");
     }
 
     @Test

@@ -142,7 +142,7 @@ class InboundEntrypointTransactionIntegrationTest {
 
     @Test
     @DisplayName("釋放失敗時應回滾 Inbox 與庫存，鎖住的量原封不動")
-    void shouldRollBackInboxClaimWhenReleaseFails() {
+    void shouldRollBackInboxClaimWhenUnreserveFails() {
         UUID orderId = IdGenerator.nextId();
         UUID stockQuantId = UUID.randomUUID();
         UUID eventId = UUID.randomUUID();
@@ -152,16 +152,16 @@ class InboundEntrypointTransactionIntegrationTest {
         stockQuantStore.save(StockFixtures.unexpiredBatch(stockQuantId, "SKU-1", 10, 0));
         MovementFixtures.seedAssignedPicking(jdbcTemplate, order, stockQuantId, 3);
 
-        // 以合法且一致的 assigned group 起始，再拒絕 quant 的 release update，驗證整個取消交易回滾。
+        // 以合法且一致的 assigned group 起始，再拒絕 quant 的 unreserve update，驗證整個取消交易回滾。
         jdbcTemplate.execute(
-                "ALTER TABLE stock_quants ADD CONSTRAINT ck_test_reject_release CHECK (reserved_quantity >= 3) NOT VALID");
+                "ALTER TABLE stock_quants ADD CONSTRAINT ck_test_reject_unreserve CHECK (reserved_quantity >= 3) NOT VALID");
         try {
             assertThatThrownBy(() -> consumeOrderingEvent(
                             new OrderCancelledIntegrationEvent(eventId, orderId, PostgreSQLTestConfiguration.NOW),
                             orderId))
                     .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
         } finally {
-            jdbcTemplate.execute("ALTER TABLE stock_quants DROP CONSTRAINT ck_test_reject_release");
+            jdbcTemplate.execute("ALTER TABLE stock_quants DROP CONSTRAINT ck_test_reject_unreserve");
         }
 
         assertThat(inboxClaimExists(AllocationEventSubscriptions.ORDER_PLACEMENT, eventId))

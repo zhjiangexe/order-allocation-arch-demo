@@ -36,7 +36,7 @@ class StockOperationLifecycleChangedIntegrationEventAdapterTest {
                         uuid(4), uuid(5).toString(), "SKU-A", 3, List.of(new MoveLineSnapshot(uuid(6), 3)))),
                 occurredAt);
 
-        adapter.publish(StockOperationLifecycleChanged.released(snapshot));
+        adapter.publish(StockOperationLifecycleChanged.unreserved(snapshot));
 
         ArgumentCaptor<IntegrationEventPublication> publication =
                 ArgumentCaptor.forClass(IntegrationEventPublication.class);

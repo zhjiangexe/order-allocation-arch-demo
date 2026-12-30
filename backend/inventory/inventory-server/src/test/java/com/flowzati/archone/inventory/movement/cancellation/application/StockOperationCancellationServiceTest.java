@@ -15,7 +15,7 @@ import com.flowzati.archone.inventory.movement.application.event.StockOperationL
 import com.flowzati.archone.inventory.movement.application.port.StockOperationLifecycleChangedPublisher;
 import com.flowzati.archone.inventory.movement.application.result.StockOperationCancellationPreparation;
 import com.flowzati.archone.inventory.movement.application.service.StockOperationCancellationService;
-import com.flowzati.archone.inventory.movement.application.service.StockOperationReleaseService;
+import com.flowzati.archone.inventory.movement.application.service.StockOperationUnreserveService;
 import com.flowzati.archone.inventory.movement.application.store.StockMoveLineStore;
 import com.flowzati.archone.inventory.movement.application.store.StockMoveStore;
 import com.flowzati.archone.inventory.movement.application.store.StockOperationCancellationStore;
@@ -53,7 +53,7 @@ class StockOperationCancellationServiceTest {
     private StockMoveStore stockMoveStore;
     private StockMoveLineStore stockMoveLineStore;
     private StockOperationCancellationStore stockOperationCancellationStore;
-    private StockOperationReleaseService releaseOperation;
+    private StockOperationUnreserveService unreserveOperation;
     private StockOperationLifecycleChangedPublisher lifecyclePublisher;
     private StockOperationRecordStore records;
     private StockOperationCancellationService transactions;
@@ -64,7 +64,7 @@ class StockOperationCancellationServiceTest {
         stockMoveStore = mock(StockMoveStore.class);
         stockMoveLineStore = mock(StockMoveLineStore.class);
         stockOperationCancellationStore = mock(StockOperationCancellationStore.class);
-        releaseOperation = mock(StockOperationReleaseService.class);
+        unreserveOperation = mock(StockOperationUnreserveService.class);
         lifecyclePublisher = mock(StockOperationLifecycleChangedPublisher.class);
         records = mock(StockOperationRecordStore.class);
         transactions = new StockOperationCancellationService(
@@ -72,7 +72,7 @@ class StockOperationCancellationServiceTest {
                 stockMoveStore,
                 stockMoveLineStore,
                 stockOperationCancellationStore,
-                releaseOperation,
+                unreserveOperation,
                 records,
                 lifecyclePublisher);
     }
@@ -101,14 +101,14 @@ class StockOperationCancellationServiceTest {
     }
 
     @Test
-    void cancellingAReservedGroupRecordsThatItsStockWasReleased() {
+    void cancellingAReservedGroupRecordsThatItsStockWasUnreserved() {
         StockOperation operation = operation(StockOperationState.RESERVED);
         givenGroup(operation, move(MoveState.RESERVED), List.of());
 
         transactions.prepare(STOCK_OPERATION_ID, OPERATION_ID, NOW);
 
         assertThat(operation.state()).isEqualTo(StockOperationState.CANCELLED);
-        verify(records).save(StockOperationRecord.of(STOCK_OPERATION_ID, StockOperationRecordType.RELEASED));
+        verify(records).save(StockOperationRecord.of(STOCK_OPERATION_ID, StockOperationRecordType.UNRESERVED));
     }
 
     @Test
@@ -126,12 +126,12 @@ class StockOperationCancellationServiceTest {
         assertThat(result.checkpoint().state()).isEqualTo(StockOperationCancellationState.STARTED);
         assertThat(operation.state()).isEqualTo(StockOperationState.ASSIGNED);
         assertThat(move.getState()).isEqualTo(MoveState.ASSIGNED);
-        verify(releaseOperation, never()).release(any(), any());
+        verify(unreserveOperation, never()).unreserve(any(), any());
         verify(lifecyclePublisher, never()).publish(any());
     }
 
     @Test
-    void durableWarehouseConfirmationReleasesThenCancelsTheSamePicking() {
+    void durableWarehouseConfirmationUnreservesThenCancelsTheSamePicking() {
         StockOperationCancellation operation =
                 StockOperationCancellation.start(STOCK_OPERATION_ID, OPERATION_ID, NOW.minusSeconds(2));
         operation.confirmExternally(NOW.minusSeconds(1));
@@ -146,7 +146,7 @@ class StockOperationCancellationServiceTest {
                 NOW);
         when(stockOperationCancellationStore.find(STOCK_OPERATION_ID, OPERATION_ID))
                 .thenReturn(Optional.of(operation));
-        when(releaseOperation.release(STOCK_OPERATION_ID, NOW)).thenReturn(Optional.of(snapshot));
+        when(unreserveOperation.unreserve(STOCK_OPERATION_ID, NOW)).thenReturn(Optional.of(snapshot));
         when(stockOperationStore.lockById(STOCK_OPERATION_ID))
                 .thenReturn(Optional.of(assignedOperation), Optional.of(confirmedOperation));
         when(stockMoveStore.lockByStockOperationIdInIdOrder(STOCK_OPERATION_ID)).thenReturn(List.of(confirmedMove));
@@ -155,7 +155,7 @@ class StockOperationCancellationServiceTest {
         assertThat(transactions.complete(STOCK_OPERATION_ID, OPERATION_ID, NOW))
                 .isEqualTo(StockOperationCancellationStatus.COMPLETED);
 
-        verify(releaseOperation).release(STOCK_OPERATION_ID, NOW);
+        verify(unreserveOperation).unreserve(STOCK_OPERATION_ID, NOW);
         assertThat(confirmedOperation.state()).isEqualTo(StockOperationState.CANCELLED);
         assertThat(confirmedMove.getState()).isEqualTo(MoveState.CANCELLED);
         assertThat(operation.state()).isEqualTo(StockOperationCancellationState.COMPLETED);

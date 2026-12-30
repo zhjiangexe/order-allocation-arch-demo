@@ -78,7 +78,7 @@ aggregate 或 persistence model。
 
 - 過去式 event 表示已發生事實，例如 `OrderPlaced`、`ShipmentHandedOver`。
 - Command 使用意圖語言；command accepted 不等於 terminal fact。
-- `Released` 必須帶 context；Wave released、reservation released 與貨物離倉是不同事實。
+- `release` 只指出貨單「放行」到現場；Inventory 把保留的庫存放掉叫 `unreserve`，貨物離倉叫 handover。
 - `Delivered` 保留給未來 TMS／last-mile，不用來描述離倉。
 - `Proposal`、partial assignment 或 soft hold 不得翻譯成 committed。
 - 外部 contract 可以使用接收方理解的語言，但必須能由 owner context 的完整事實推導。

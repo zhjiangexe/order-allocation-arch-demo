@@ -35,7 +35,7 @@ public final class StockOperationLifecycleTranslator {
                 source.sourceType().name(),
                 source.sourceId(),
                 source.allocationUnitKey(),
-                StockOperationLifecycleIntegrationEvent.LifecycleAction.valueOf(action.name()),
+                contractAction(action),
                 snapshot.moves().stream()
                         .map(move -> new StockOperationLifecycleIntegrationEvent.MoveSnapshot(
                                 move.moveId(),
@@ -57,5 +57,17 @@ public final class StockOperationLifecycleTranslator {
                         InventoryEventDestinations.STOCK_OPERATION_EVENTS,
                         snapshot.stockOperationId().toString()),
                 snapshot.occurredAt());
+    }
+
+    /**
+     * 合約上的值不跟著改名：這是已發布的 v1 內容，主題裡保留的舊訊息寫的是 {@code RELEASED}，改了會讓同一件事有兩種寫法。
+     */
+    private static StockOperationLifecycleIntegrationEvent.LifecycleAction contractAction(
+            StockOperationLifecycleAction action) {
+        return switch (action) {
+            case UNRESERVED -> StockOperationLifecycleIntegrationEvent.LifecycleAction.RELEASED;
+            case CANCELLED -> StockOperationLifecycleIntegrationEvent.LifecycleAction.CANCELLED;
+            case COMPLETED -> StockOperationLifecycleIntegrationEvent.LifecycleAction.COMPLETED;
+        };
     }
 }

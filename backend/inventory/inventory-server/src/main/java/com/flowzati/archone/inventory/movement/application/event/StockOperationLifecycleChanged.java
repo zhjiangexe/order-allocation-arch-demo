@@ -12,8 +12,8 @@ public record StockOperationLifecycleChanged(
         Objects.requireNonNull(snapshot, "Stock operation lifecycle snapshot is required");
     }
 
-    public static StockOperationLifecycleChanged released(StockOperationLifecycleSnapshot snapshot) {
-        return new StockOperationLifecycleChanged(StockOperationLifecycleAction.RELEASED, snapshot);
+    public static StockOperationLifecycleChanged unreserved(StockOperationLifecycleSnapshot snapshot) {
+        return new StockOperationLifecycleChanged(StockOperationLifecycleAction.UNRESERVED, snapshot);
     }
 
     public static StockOperationLifecycleChanged cancelled(StockOperationLifecycleSnapshot snapshot) {

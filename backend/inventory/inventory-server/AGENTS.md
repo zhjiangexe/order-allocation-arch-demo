@@ -21,7 +21,7 @@ Reservation、Position、Location 的唯一 owner。
     會改變狀態的 operation 只收一個 `*Command`；`Get`／`List` 開頭的查詢可以直接收識別碼但只能讀；不收參數的
     批次只由 `entrypoint.schedule` 呼叫；Interactor 只讀不寫，冪等登記這類寫入放在 Usecase 同一交易（BC-38～BC-41、BC-45）。Entrypoint 一律經過這裡，只用 Usecase 與它的輸入輸出型別，不直接用 service、store 或 port（BC-44）。
   - `application.service`：被多個 use case 共用的 Application 邏輯，只能命名 `*Service` 或 `*Coordinator`，且不得
-    呼叫 Usecase（BC-42、BC-43、BC-44）。例如 `StockOperationReleaseService` 同時被釋放與取消兩個流程使用。
+    呼叫 Usecase（BC-42、BC-43、BC-44）。例如 `StockOperationUnreserveService` 同時被釋放與取消兩個流程使用。
   - `application.policy`：transaction、retry、lock ordering 等 Application coordination policy。
   - `application.store`：Inventory 自訂的所有 `*Store` data-access 純介面（BC-24）。
   - `application.port`：非 data-access 的外部協作 interface，包含具名 Application event Publisher，以及只屬於

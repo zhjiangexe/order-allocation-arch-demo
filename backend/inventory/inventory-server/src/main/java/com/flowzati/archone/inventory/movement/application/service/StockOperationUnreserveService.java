@@ -22,9 +22,9 @@ import java.util.UUID;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Releases current reservation detail while preserving the canonical operation and move identities. */
+/** Unreserves current reservation detail while preserving the canonical operation and move identities. */
 @Component
-public class StockOperationReleaseService {
+public class StockOperationUnreserveService {
 
     private final StockOperationStore stockOperationStore;
     private final StockMoveStore stockMoveStore;
@@ -32,7 +32,7 @@ public class StockOperationReleaseService {
     private final StockQuantStore stockQuantStore;
     private final StockOperationRecordStore stockOperationRecordStore;
 
-    public StockOperationReleaseService(
+    public StockOperationUnreserveService(
             StockOperationStore stockOperationStore,
             StockMoveStore stockMoveStore,
             StockMoveLineStore stockMoveLineStore,
@@ -51,9 +51,9 @@ public class StockOperationReleaseService {
      * @return 釋放前的作業快照；作業已是 CONFIRMED（沒有預留可釋放）時為 empty
      */
     @Transactional
-    public Optional<StockOperationLifecycleSnapshot> release(UUID stockOperationId, Instant occurredAt) {
+    public Optional<StockOperationLifecycleSnapshot> unreserve(UUID stockOperationId, Instant occurredAt) {
         if (stockOperationId == null || occurredAt == null) {
-            throw new IllegalArgumentException("Stock operation identity and release time are required");
+            throw new IllegalArgumentException("Stock operation identity and unreserve time are required");
         }
         StockOperation operation = stockOperationStore
                 .lockById(stockOperationId)
@@ -84,7 +84,7 @@ public class StockOperationReleaseService {
         operationComposite.requireHomogeneous(
                 StockOperationState.ASSIGNED,
                 MoveState.ASSIGNED,
-                "Only an assigned stock operation can release stock; stock-move state must be homogeneous");
+                "Only an assigned stock operation can unreserve stock; stock-move state must be homogeneous");
         operationComposite.requireExactCoverage("Assigned move lines must exactly cover every stock move");
         StockOperationLifecycleSnapshot snapshot = operationComposite.lifecycleSnapshot(occurredAt);
 
@@ -93,7 +93,7 @@ public class StockOperationReleaseService {
                 stockQuantStore.lockByIds(allocationSet.stockQuantIds()), operationComposite);
 
         stockQuants.forEach(stockQuant -> {
-            stockQuant.release(allocationSet.quantityForStockQuant(stockQuant.getId()));
+            stockQuant.unreserve(allocationSet.quantityForStockQuant(stockQuant.getId()));
             stockQuantStore.save(stockQuant);
         });
         stockMoveLineStore.deleteByMoveIds(operationComposite.moveIds());
@@ -102,11 +102,11 @@ public class StockOperationReleaseService {
     }
 
     private void returnToWaiting(StockOperationComposite operationComposite) {
-        operationComposite.moves().forEach(StockMove::release);
+        operationComposite.moves().forEach(StockMove::unreserve);
         stockMoveStore.saveAll(operationComposite.moves());
-        operationComposite.operation().release();
+        operationComposite.operation().unreserve();
         stockOperationStore.save(operationComposite.operation());
         stockOperationRecordStore.save(
-                StockOperationRecord.of(operationComposite.operation().id(), StockOperationRecordType.RELEASED));
+                StockOperationRecord.of(operationComposite.operation().id(), StockOperationRecordType.UNRESERVED));
     }
 }

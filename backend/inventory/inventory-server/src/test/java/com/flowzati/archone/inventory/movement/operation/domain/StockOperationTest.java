@@ -75,23 +75,23 @@ class StockOperationTest {
 
     @Test
     @DisplayName("已保留或已指定的作業都可以退回等待，完成後不行")
-    void releasesBeforeCompletion() {
+    void unreservesBeforeCompletion() {
         StockOperation operation = confirmedOperation();
 
-        assertThat(operation.release()).isFalse();
+        assertThat(operation.unreserve()).isFalse();
         operation.reserve();
-        assertThat(operation.release()).isTrue();
+        assertThat(operation.unreserve()).isTrue();
         assertThat(operation.state()).isEqualTo(StockOperationState.CONFIRMED);
 
         operation.reserve();
         operation.assign();
-        assertThat(operation.release()).isTrue();
+        assertThat(operation.unreserve()).isTrue();
         assertThat(operation.state()).isEqualTo(StockOperationState.CONFIRMED);
 
         operation.reserve();
         operation.assign();
         operation.complete();
-        assertThatThrownBy(operation::release).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(operation::unreserve).isInstanceOf(IllegalStateException.class);
     }
 
     @Test

@@ -20,9 +20,9 @@ import com.flowzati.archone.inventory.allocation.application.usecase.StockOperat
 import com.flowzati.archone.inventory.allocation.entrypoint.messaging.AllocationEventSubscriptions;
 import com.flowzati.archone.inventory.balance.application.store.StockQuantStore;
 import com.flowzati.archone.inventory.movement.application.invocation.ConfirmStockReceiptCommand;
-import com.flowzati.archone.inventory.movement.application.invocation.ReleaseStockOperationCommand;
+import com.flowzati.archone.inventory.movement.application.invocation.UnreserveStockOperationCommand;
 import com.flowzati.archone.inventory.movement.application.usecase.ConfirmStockReceiptUsecase;
-import com.flowzati.archone.inventory.movement.application.usecase.ReleaseStockOperationUsecase;
+import com.flowzati.archone.inventory.movement.application.usecase.UnreserveStockOperationUsecase;
 import com.flowzati.archone.inventory.movement.entrypoint.messaging.MovementEventSubscriptions;
 import com.flowzati.archone.inventory.position.onhand.testsupport.StockFixtures;
 import com.flowzati.archone.ordering.application.store.OrderStore;
@@ -73,7 +73,7 @@ class AllocationWorkflowEndToEndIntegrationTest {
     private StockQuantStore stockQuantStore;
 
     @Autowired
-    private ReleaseStockOperationUsecase releaseStockOperationUsecase;
+    private UnreserveStockOperationUsecase unreserveStockOperationUsecase;
 
     @Autowired
     private AssignStockLocationsUsecase assignStockLocationsUsecase;
@@ -174,7 +174,7 @@ class AllocationWorkflowEndToEndIntegrationTest {
 
     @Test
     @DisplayName("取消整合事件應釋放有效 Reservation 與 ATP")
-    void shouldReleaseActiveReservationFromKafkaCancellationEvent() throws Exception {
+    void shouldUnreserveActiveReservationFromKafkaCancellationEvent() throws Exception {
         UUID orderId = IdGenerator.nextId();
         UUID stockQuantId = UUID.randomUUID();
         Instant reservedAt = PostgreSQLTestConfiguration.NOW.minusSeconds(1);
@@ -195,7 +195,7 @@ class AllocationWorkflowEndToEndIntegrationTest {
         assertThat(stockQuantStore.findById(stockQuantId))
                 .hasValueSatisfying(
                         pool -> assertThat(pool.getReservedQuantity()).isZero());
-        // Active move lines 被刪除；released reservation history 不留在 stock tables。
+        // Active move lines 被刪除；unreserved reservation history 不留在 stock tables。
         assertThat(heldBy(orderId)).isEmpty();
         assertThat(MovementFixtures.moveStatesOf(jdbcTemplate, orderId)).containsExactly("CANCELLED");
         assertThat(jdbcTemplate.queryForObject("""
@@ -228,8 +228,8 @@ class AllocationWorkflowEndToEndIntegrationTest {
     }
 
     @Test
-    @DisplayName("released operation 保留相同 move identity，並可重新指派")
-    void shouldReallocationCommitterAfterExplicitRelease() throws Exception {
+    @DisplayName("unreserved operation 保留相同 move identity，並可重新指派")
+    void shouldReallocationCommitterAfterExplicitUnreserve() throws Exception {
         UUID orderId = IdGenerator.nextId();
         UUID stockQuantId = UUID.randomUUID();
         Instant receivedAt = PostgreSQLTestConfiguration.NOW.minusSeconds(2);
@@ -245,8 +245,8 @@ class AllocationWorkflowEndToEndIntegrationTest {
                 "SELECT id FROM stock_moves WHERE stock_operation_id = ?", UUID.class, stockOperationId);
         assignLocations(orderId);
 
-        assertThat(releaseStockOperationUsecase.execute(
-                        new ReleaseStockOperationCommand(stockOperationId, PostgreSQLTestConfiguration.NOW)))
+        assertThat(unreserveStockOperationUsecase.execute(
+                        new UnreserveStockOperationCommand(stockOperationId, PostgreSQLTestConfiguration.NOW)))
                 .isTrue();
         assertThat(stockQuantStore.findById(stockQuantId))
                 .hasValueSatisfying(

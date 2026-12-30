@@ -27,14 +27,14 @@ import com.flowzati.archone.inventory.balance.infrastructure.persistence.jdbc.st
 import com.flowzati.archone.inventory.balance.infrastructure.persistence.jpa.repository.JpaStockQuantRepository;
 import com.flowzati.archone.inventory.balance.infrastructure.persistence.jpa.store.StockQuantStoreAdapter;
 import com.flowzati.archone.inventory.movement.application.invocation.CompleteOutboundMovementsCommand;
-import com.flowzati.archone.inventory.movement.application.invocation.ReleaseStockOperationCommand;
+import com.flowzati.archone.inventory.movement.application.invocation.UnreserveStockOperationCommand;
 import com.flowzati.archone.inventory.movement.application.result.CommittableStockView;
-import com.flowzati.archone.inventory.movement.application.service.StockOperationReleaseService;
+import com.flowzati.archone.inventory.movement.application.service.StockOperationUnreserveService;
 import com.flowzati.archone.inventory.movement.application.store.CommittableStockStore;
 import com.flowzati.archone.inventory.movement.application.store.StockMoveStore;
 import com.flowzati.archone.inventory.movement.application.store.StockOperationStore;
 import com.flowzati.archone.inventory.movement.application.usecase.CompleteOutboundMovementsUsecase;
-import com.flowzati.archone.inventory.movement.application.usecase.ReleaseStockOperationUsecase;
+import com.flowzati.archone.inventory.movement.application.usecase.UnreserveStockOperationUsecase;
 import com.flowzati.archone.inventory.movement.infrastructure.messaging.StockOperationCompletedIntegrationEventAdapter;
 import com.flowzati.archone.inventory.movement.infrastructure.messaging.StockOperationLifecycleChangedIntegrationEventAdapter;
 import com.flowzati.archone.inventory.movement.infrastructure.persistence.jdbc.store.CommittableStockStoreAdapter;
@@ -101,8 +101,8 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
     StockOperationAssignedIntegrationEventAdapter.class,
     StockOperationLifecycleChangedIntegrationEventAdapter.class,
     StockOperationCompletedIntegrationEventAdapter.class,
-    ReleaseStockOperationUsecase.class,
-    StockOperationReleaseService.class,
+    UnreserveStockOperationUsecase.class,
+    StockOperationUnreserveService.class,
     CompleteOutboundMovementsUsecase.class,
     StockOperationAssignmentPersistenceIntegrationTest.RepositoryConfiguration.class
 })
@@ -130,7 +130,7 @@ class StockOperationAssignmentPersistenceIntegrationTest {
     private BusinessClock businessClock;
 
     @Autowired
-    private ReleaseStockOperationUsecase releaseOperation;
+    private UnreserveStockOperationUsecase unreserveOperation;
 
     @Autowired
     private CompleteOutboundMovementsUsecase completeOperation;
@@ -261,15 +261,15 @@ class StockOperationAssignmentPersistenceIntegrationTest {
     }
 
     @Test
-    @DisplayName("release removes current detail and returns the same operation and moves to confirmed")
-    void releasesTheAssignedGroupWithoutReplacingMovementIdentity() {
+    @DisplayName("unreserve removes current detail and returns the same operation and moves to confirmed")
+    void unreservesTheAssignedGroupWithoutReplacingMovementIdentity() {
         assertThat(reserve()).isTrue();
         assign(ASSIGNED_AT);
         entityManager.flush();
         entityManager.clear();
 
-        assertThat(releaseOperation.execute(
-                        new ReleaseStockOperationCommand(STOCK_OPERATION_ID, ASSIGNED_AT.plusSeconds(60))))
+        assertThat(unreserveOperation.execute(
+                        new UnreserveStockOperationCommand(STOCK_OPERATION_ID, ASSIGNED_AT.plusSeconds(60))))
                 .isTrue();
         entityManager.flush();
         jdbcTemplate.execute("SET CONSTRAINTS ALL IMMEDIATE");

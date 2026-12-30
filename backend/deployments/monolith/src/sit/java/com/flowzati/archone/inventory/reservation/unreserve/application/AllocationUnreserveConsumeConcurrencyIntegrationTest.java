@@ -1,12 +1,12 @@
-package com.flowzati.archone.inventory.reservation.release.application;
+package com.flowzati.archone.inventory.reservation.unreserve.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.flowzati.archone.ArchoneApplication;
 import com.flowzati.archone.inventory.movement.application.invocation.CompleteOutboundMovementsCommand;
-import com.flowzati.archone.inventory.movement.application.invocation.ReleaseStockOperationCommand;
+import com.flowzati.archone.inventory.movement.application.invocation.UnreserveStockOperationCommand;
 import com.flowzati.archone.inventory.movement.application.usecase.CompleteOutboundMovementsUsecase;
-import com.flowzati.archone.inventory.movement.application.usecase.ReleaseStockOperationUsecase;
+import com.flowzati.archone.inventory.movement.application.usecase.UnreserveStockOperationUsecase;
 import com.flowzati.archone.testsupport.MovementFixtures;
 import com.flowzati.archone.testsupport.OrderFixtures;
 import com.flowzati.archone.testsupport.PostgreSQLTestConfiguration;
@@ -38,7 +38,7 @@ import org.springframework.test.context.ActiveProfiles;
         webEnvironment = SpringBootTest.WebEnvironment.NONE)
 @ActiveProfiles("test")
 @Import(PostgreSQLTestConfiguration.class)
-class AllocationReleaseConsumeConcurrencyIntegrationTest {
+class AllocationUnreserveConsumeConcurrencyIntegrationTest {
 
     private static final UUID STOCK_OPERATION_ID = UUID.fromString("00000000-0000-7000-8000-000000000801");
     private static final UUID MOVE_ID = UUID.fromString("00000000-0000-7000-8000-000000000802");
@@ -48,7 +48,7 @@ class AllocationReleaseConsumeConcurrencyIntegrationTest {
     private static final Instant ASSIGNED_AT = Instant.parse("2026-08-27T02:00:00Z");
 
     @Autowired
-    private ReleaseStockOperationUsecase releaseStockOperationUsecase;
+    private UnreserveStockOperationUsecase unreserveStockOperationUsecase;
 
     @Autowired
     private CompleteOutboundMovementsUsecase completeOutboundMovementsUsecase;
@@ -146,11 +146,11 @@ class AllocationReleaseConsumeConcurrencyIntegrationTest {
         CountDownLatch start = new CountDownLatch(1);
         ExecutorService executor = Executors.newFixedThreadPool(2);
         try {
-            Future<Object> release = executor.submit(() -> race(
+            Future<Object> unreserve = executor.submit(() -> race(
                     ready,
                     start,
-                    () -> releaseStockOperationUsecase.execute(
-                            new ReleaseStockOperationCommand(STOCK_OPERATION_ID, terminalAt))));
+                    () -> unreserveStockOperationUsecase.execute(
+                            new UnreserveStockOperationCommand(STOCK_OPERATION_ID, terminalAt))));
             Future<Object> complete = executor.submit(() -> race(
                     ready,
                     start,
@@ -159,7 +159,7 @@ class AllocationReleaseConsumeConcurrencyIntegrationTest {
 
             ready.await();
             start.countDown();
-            assertThat(List.of(release.get(), complete.get()).stream().filter(Boolean.TRUE::equals))
+            assertThat(List.of(unreserve.get(), complete.get()).stream().filter(Boolean.TRUE::equals))
                     .hasSize(1);
         } finally {
             executor.shutdownNow();

@@ -155,7 +155,7 @@ export function FulfillmentDetails({ data, catalog }: { data: OrderFulfillmentVi
         <dt>地址／分區</dt><dd>{order.shipToAddress}／{order.shipToZone}</dd>
         <dt>承諾到貨日</dt><dd>{order.promisedDeliveryDate}</dd>
         <dt>最晚離倉時間</dt><dd>{time(order.dispatchBy)}</dd>
-        <dt>出庫釋放優先級</dt><dd>{order.releasePriority}</dd>
+        <dt>放行優先級</dt><dd>{order.releasePriority}</dd>
         <dt>訂單履約時間</dt><dd>{time(order.fulfilledAt)}</dd>
       </dl>
       <ul>{order.lines.map(line => <li key={line.orderLineId}>

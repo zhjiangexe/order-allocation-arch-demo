@@ -246,12 +246,12 @@ public class StockMove {
     }
 
     /** 放掉已保留或已指定的庫存，回到等待；move line 由呼叫端刪除。 */
-    public boolean release() {
+    public boolean unreserve() {
         if (state == MoveState.CONFIRMED) {
             return false;
         }
         if (state != MoveState.RESERVED && state != MoveState.ASSIGNED) {
-            throw new IllegalStateException("Only a reserved or assigned movement can be released, was " + state);
+            throw new IllegalStateException("Only a reserved or assigned movement can be unreserved, was " + state);
         }
         state = MoveState.CONFIRMED;
         assignedAt = null;

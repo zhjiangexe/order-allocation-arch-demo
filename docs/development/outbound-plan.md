@@ -328,14 +328,19 @@
 
 **2a-1 庫存的 release 改名，不改任何行為**
 
-`release` 在整個專案只留下「放行」一個意思。庫存的「釋放」只在模組內部使用，沒有出現在事件、Temporal 或對外的 API。
+`release` 在整個專案只留下「放行」一個意思。庫存的「釋放」沒有出現在 Temporal。操作紀錄 API 回傳的 `STOCK/RELEASED` 跟著改為 `STOCK/UNRESERVED`。
 
-- [ ] 庫存的 `ReleaseStockOperation*` 與 `StockOperationReleaseService` 改為 `Unreserve*`
-- [ ] 庫存紀錄的 `RELEASED` 改為 `UNRESERVED`，含限制條件、既有資料、前端名稱與 E2E
-- [ ] 紀錄表不能修改；這支 migration 在同一個交易內暫時關閉保護，只改這個代碼，改完立刻恢復，並在檔案內說明原因
-- [ ] 下單畫面的「出庫釋放優先級」改為「放行優先級」
+例外：已發布的 `StockOperationLifecycleIntegrationEvent` v1 帶有 `RELEASED` 這個值。合約不改，內部的 `UNRESERVED` 送出時仍轉成 `RELEASED`，
+否則主題裡保留的舊訊息與新訊息會是兩種寫法。
 
-驗證：除了名稱本身，沒有任何測試的預期結果需要改變；有舊資料的資料庫升級後，紀錄筆數與內容相同。
+- [x] 庫存的 `ReleaseStockOperation*` 與 `StockOperationReleaseService` 改為 `Unreserve*`
+- [x] 庫存紀錄的 `RELEASED` 改為 `UNRESERVED`，含限制條件、既有資料、前端名稱與 E2E
+- [x] 紀錄表不能修改；這支 migration 在同一個交易內暫時關閉保護，只改這個代碼，改完立刻恢復，並在檔案內說明原因
+- [x] 下單畫面的「出庫釋放優先級」改為「放行優先級」
+
+驗證（已完成）：除了名稱本身，沒有任何測試的預期結果需要改變；有舊資料的資料庫升級後，紀錄筆數與內容相同。
+
+升級時新舊版本不能同時執行，步驟見 [deployment.md](../operations/deployment.md)。
 
 **2a-2 波次與派工**
 

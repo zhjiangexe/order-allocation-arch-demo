@@ -122,7 +122,7 @@ export function AllocationsPage() {
                   {!resolved ? '（主檔尚未解析）' : ''}</dd>
                 <dt>入列時間</dt><dd>{time(operation.enqueuedAt)}</dd>
                 <dt>最晚離倉時間</dt><dd>{time(operation.dispatchBy)}</dd>
-                <dt>釋放優先級</dt><dd>{operation.releasePriority ?? '—'}</dd>
+                <dt>放行優先級</dt><dd>{operation.releasePriority ?? '—'}</dd>
                 <dt>作業 ID</dt><dd>{operation.stockOperationId}</dd>
                 <dt>來源 ID</dt><dd>{row.source.sourceId || '—'}</dd>
               </dl>

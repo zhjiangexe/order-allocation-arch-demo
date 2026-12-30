@@ -105,7 +105,7 @@ export function PlaceOrderForm({ formId, ownerId: fixedOwnerId, catalog, onSubmi
       ?? (!promisedDeliveryDate ? '請填寫承諾到貨日' : null)
       ?? (!dispatchBy || Number.isNaN(new Date(dispatchBy).getTime()) ? '請填寫有效的最晚離倉時間' : null)
       ?? (!releasePriority.trim() || !Number.isInteger(Number(releasePriority))
-        || Number(releasePriority) < 0 || Number(releasePriority) > 100 ? '出庫釋放優先級必須為 0～100 的整數' : null);
+        || Number(releasePriority) < 0 || Number(releasePriority) > 100 ? '放行優先級必須為 0～100 的整數' : null);
     setInvalidReason(reason);
     if (reason !== null) {
       return;
@@ -287,7 +287,7 @@ export function PlaceOrderForm({ formId, ownerId: fixedOwnerId, catalog, onSubmi
           value={dispatchBy} onChange={event => setDispatchBy(event.target.value)} />
       </div>
       <div className={styles.field}>
-        <label className={styles.label} htmlFor={priorityId}>出庫釋放優先級（0～100，預設 0）</label>
+        <label className={styles.label} htmlFor={priorityId}>放行優先級（0～100，預設 0）</label>
         <input id={priorityId} className={`${styles.input} ${styles.quantity}`} type="number"
           min="0" max="100" step="1" required value={releasePriority}
           onChange={event => setReleasePriority(event.target.value)} />

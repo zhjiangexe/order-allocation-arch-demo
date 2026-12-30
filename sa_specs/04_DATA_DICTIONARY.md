@@ -602,13 +602,13 @@ flowchart TD
 | --- | --- | --- | --- | --- | --- | --- |
 | `id` | 遞增編號，同一時間的多筆仍分得出先後。 | `BIGINT` | PK | 否 | `GENERATED ALWAYS AS IDENTITY` | `stock_operation_records_pkey` |
 | `stock_operation_id` | 庫存作業識別碼；交易結束時才檢查。 | `UUID` | FK | 否 | `無` | `fk_stock_operation_records_operation` |
-| `type` | 保留庫存 RESERVED、指定儲位 LOCATIONS_ASSIGNED、貨不夠退回等待 RESERVATION_LOST、釋放庫存 RELEASED。 | `VARCHAR(32)` | — | 否 | `無` | `ck_stock_operation_records_type` |
+| `type` | 保留庫存 RESERVED、指定儲位 LOCATIONS_ASSIGNED、貨不夠退回等待 RESERVATION_LOST、釋放庫存 UNRESERVED。 | `VARCHAR(32)` | — | 否 | `無` | `ck_stock_operation_records_type` |
 | `recorded_at` | 寫入紀錄的時間，由資料庫填入；各模組的紀錄靠它合併出先後。 | `TIMESTAMPTZ` | — | 否 | `clock_timestamp()` | — |
 
 | 約束 | 精確定義 |
 | --- | --- |
 | `stock_operation_records_pkey` | `PRIMARY KEY (id)` |
-| `ck_stock_operation_records_type` | `CHECK (type IN ('RESERVED', 'LOCATIONS_ASSIGNED', 'RESERVATION_LOST', 'RELEASED'))` |
+| `ck_stock_operation_records_type` | `CHECK (type IN ('RESERVED', 'LOCATIONS_ASSIGNED', 'RESERVATION_LOST', 'UNRESERVED'))` |
 | `fk_stock_operation_records_operation` | `FOREIGN KEY (stock_operation_id) REFERENCES stock_operations(id) DEFERRABLE INITIALLY DEFERRED` |
 
 <a id="stock_operation_record_lines"></a>

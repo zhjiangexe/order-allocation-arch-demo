@@ -118,10 +118,10 @@ public class StockQuant {
         ensureQuantityInvariant();
     }
 
-    public void release(int quantity) {
-        requirePositive(quantity, "Quantity to release must be positive");
+    public void unreserve(int quantity) {
+        requirePositive(quantity, "Quantity to unreserve must be positive");
         if (quantity > reservedQuantity) {
-            throw new IllegalArgumentException("Quantity to release cannot exceed reserved quantity");
+            throw new IllegalArgumentException("Quantity to unreserve cannot exceed reserved quantity");
         }
         reservedQuantity -= quantity;
     }

@@ -270,7 +270,7 @@ class StockQuantPersistenceIntegrationTest {
 
     @ParameterizedTest(name = "[{index}] {0}")
     @EnumSource(QuantityMutationType.class)
-    @DisplayName("reserve、release、receive 與 consume 儲存時都應更新 timestamp 與 version")
+    @DisplayName("reserve、unreserve、receive 與 consume 儲存時都應更新 timestamp 與 version")
     void updatesTimestampAndVersionForEveryQuantityMutation(QuantityMutationType mutation) {
         StockQuantEntity initial = persistBatch(STOCK_QUANT_ID, StockFixtures.EXPIRES_ON, 10, 2);
         Long initialVersion = initial.getVersion();
@@ -520,10 +520,10 @@ class StockQuantPersistenceIntegrationTest {
                 stockQuant.reserve(1);
             }
         },
-        RELEASE(10, 1) {
+        UNRESERVE(10, 1) {
             @Override
             void apply(StockQuant stockQuant) {
-                stockQuant.release(1);
+                stockQuant.unreserve(1);
             }
         },
         RECEIVE(11, 2) {

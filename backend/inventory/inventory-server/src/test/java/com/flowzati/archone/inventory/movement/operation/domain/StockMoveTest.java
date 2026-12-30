@@ -45,18 +45,18 @@ class StockMoveTest {
 
     @Test
     @DisplayName("釋放 reservation 清除 assigned time 並保留同一 move identity")
-    void releasesTheExistingMove() {
+    void unreservesTheExistingMove() {
         StockMove move = confirmedMove();
 
         move.assign(ASSIGNED_AT);
-        assertThat(move.release()).isTrue();
+        assertThat(move.unreserve()).isTrue();
         assertThat(move.getState()).isEqualTo(MoveState.CONFIRMED);
         assertThat(move.getAssignedAt()).isNull();
         assertThat(move.getSourceLineId()).isEqualTo("LINE-1");
         assertThat(move.getLineSequence()).isEqualTo(1);
 
         move.cancel();
-        assertThatThrownBy(move::release).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(move::unreserve).isInstanceOf(IllegalStateException.class);
     }
 
     @Test

@@ -68,7 +68,7 @@ public final class AllocationOptimisticLockRetryObserver implements OptimisticLo
     private String operation(String messageType) {
         return switch (messageType) {
             case OrderPlacedIntegrationEvent.EVENT_TYPE -> "allocate-order";
-            case OrderCancelledIntegrationEvent.EVENT_TYPE -> "release-reservation";
+            case OrderCancelledIntegrationEvent.EVENT_TYPE -> "unreserve";
             case StockAvailabilityIncreasedIntegrationEvent.EVENT_TYPE ->
                 "allocate-waiting-demand-after-availability-increase";
             default -> "handle-allocation-message";

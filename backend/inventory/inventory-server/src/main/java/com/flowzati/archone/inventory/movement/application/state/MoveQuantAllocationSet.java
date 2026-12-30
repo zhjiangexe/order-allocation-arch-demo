@@ -18,7 +18,7 @@ import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
-/** Ephemeral move-to-quant quantities shared by allocation commit, release and completion. */
+/** Ephemeral move-to-quant quantities shared by allocation commit, unreserve and completion. */
 public final class MoveQuantAllocationSet {
 
     private final List<MoveQuantAllocation> allocations;

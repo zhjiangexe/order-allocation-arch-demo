@@ -35,7 +35,7 @@ public class StockOperationCancellationService {
     private final StockMoveStore stockMoveStore;
     private final StockMoveLineStore stockMoveLineStore;
     private final StockOperationCancellationStore stockOperationCancellationStore;
-    private final StockOperationReleaseService stockOperationReleaseService;
+    private final StockOperationUnreserveService stockOperationUnreserveService;
     private final StockOperationRecordStore stockOperationRecordStore;
     private final StockOperationLifecycleChangedPublisher lifecyclePublisher;
 
@@ -44,14 +44,14 @@ public class StockOperationCancellationService {
             StockMoveStore stockMoveStore,
             StockMoveLineStore stockMoveLineStore,
             StockOperationCancellationStore stockOperationCancellationStore,
-            StockOperationReleaseService stockOperationReleaseService,
+            StockOperationUnreserveService stockOperationUnreserveService,
             StockOperationRecordStore stockOperationRecordStore,
             StockOperationLifecycleChangedPublisher lifecyclePublisher) {
         this.stockOperationStore = stockOperationStore;
         this.stockMoveStore = stockMoveStore;
         this.stockMoveLineStore = stockMoveLineStore;
         this.stockOperationCancellationStore = stockOperationCancellationStore;
-        this.stockOperationReleaseService = stockOperationReleaseService;
+        this.stockOperationUnreserveService = stockOperationUnreserveService;
         this.stockOperationRecordStore = stockOperationRecordStore;
         this.lifecyclePublisher = lifecyclePublisher;
     }
@@ -93,7 +93,7 @@ public class StockOperationCancellationService {
             stockOperationStore.save(stockOperation);
             if (heldStock) {
                 stockOperationRecordStore.save(
-                        StockOperationRecord.of(stockOperation.id(), StockOperationRecordType.RELEASED));
+                        StockOperationRecord.of(stockOperation.id(), StockOperationRecordType.UNRESERVED));
             }
             publishCancellation(snapshot);
             return new StockOperationCancellationPreparation.Terminal(StockOperationCancellationStatus.COMPLETED);
@@ -148,18 +148,18 @@ public class StockOperationCancellationService {
         }
         if (stockOperation.state() == StockOperationState.RESERVED
                 || stockOperation.state() == StockOperationState.ASSIGNED) {
-            snapshot = stockOperationReleaseService
-                    .release(stockOperationId, now)
+            snapshot = stockOperationUnreserveService
+                    .unreserve(stockOperationId, now)
                     .orElseThrow(
-                            () -> new IllegalStateException("Assigned operation release produced no before-image"));
+                            () -> new IllegalStateException("Assigned operation unreserve produced no before-image"));
             operationComposite = loadOperationCompositeForUpdate(stockOperationId);
             stockOperation = operationComposite.operation();
         }
         operationComposite.requireHomogeneous(
                 StockOperationState.CONFIRMED,
                 MoveState.CONFIRMED,
-                "Released stock operation requires every stock move to be confirmed");
-        operationComposite.requireNoMoveLines("Released stock operation must not retain move lines");
+                "Unreserved stock operation requires every stock move to be confirmed");
+        operationComposite.requireNoMoveLines("Unreserved stock operation must not retain move lines");
         if (snapshot == null) {
             snapshot = operationComposite.lifecycleSnapshot(now);
         }

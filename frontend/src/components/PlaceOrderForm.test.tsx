@@ -346,10 +346,10 @@ describe('PlaceOrderForm', () => {
 describe('必填交付欄位', () => {
   it.each([
     ['最晚離倉時間', '', '最晚離倉時間'],
-    ['出庫釋放優先級', '', '0～100'],
-    ['出庫釋放優先級', '-1', '0～100'],
-    ['出庫釋放優先級', '101', '0～100'],
-    ['出庫釋放優先級', '1.5', '0～100'],
+    ['放行優先級', '', '0～100'],
+    ['放行優先級', '-1', '0～100'],
+    ['放行優先級', '101', '0～100'],
+    ['放行優先級', '1.5', '0～100'],
     ['配送分區', ' ', '配送分區'],
     ['收件地址', ' ', '收件地址'],
     ['承諾到貨日', '', '承諾到貨日'],
@@ -372,7 +372,7 @@ describe('必填交付欄位', () => {
     await user.type(screen.getByLabelText('上游單號'), 'T4-TIME');
     fireEvent.change(screen.getByLabelText(/^最晚離倉時間/), { target: { value: '2099-01-01T00:05' } });
     fireEvent.change(screen.getByLabelText('承諾到貨日'), { target: { value: '2099-01-02' } });
-    fireEvent.change(screen.getByLabelText(/^出庫釋放優先級/), { target: { value: '100' } });
+    fireEvent.change(screen.getByLabelText(/^放行優先級/), { target: { value: '100' } });
     await user.click(screen.getByRole('button', { name: '送出' }));
     expect(submit).toHaveBeenCalledWith(expect.objectContaining({
       dispatchBy: new Date(2099, 0, 1, 0, 5).toISOString(), promisedDeliveryDate: '2099-01-02', releasePriority: 100,
