@@ -160,6 +160,16 @@ cmd_perf() {
     "${ROOT_DIR}/k6/hot-sku-burst.js"
   local k6_exit=$?
 
+  # k6 會把 setup() 的回傳值一起存檔，裡面有登入憑證；結果檔會進 repo，不能留。
+  local sanitized
+  if sanitized=$(jq 'del(.setup_data)' "${results_file}"); then
+    printf '%s\n' "${sanitized}" > "${results_file}"
+  else
+    rm -f "${results_file}"
+    echo "無法移除結果檔裡的登入憑證，已刪除 ${results_file}" >&2
+    exit 1
+  fi
+
   echo
   echo "結果存到 ${results_file}"
   echo "驗證衝突率／DB 狀態：${0} verify ${sku}"
@@ -186,6 +196,23 @@ cmd_down() {
 cmd_seed() {
   local sku="${1:?usage: run.sh seed <SKU> <ON_HAND_QUANTITY>}"
   local quantity="${2:?usage: run.sh seed <SKU> <ON_HAND_QUANTITY>}"
+
+  # 前一輪的訂單要先處理完：還沒出貨的占用這批庫存；缺貨等待的排在新訂單前面，會讓新訂單配不到貨。
+  local unfinished=""
+  for _ in $(seq 1 60); do
+    unfinished=$(docker exec -i "${POSTGRES_CONTAINER}" psql -U order_promising -d order_promising -tAc \
+      "SELECT count(*) FILTER (WHERE state = 'CONFIRMED'), count(*) FROM stock_moves
+        WHERE owner_id = '${PERF_OWNER_ID}' AND sku_code = '${sku}'
+          AND state IN ('CONFIRMED', 'RESERVED', 'ASSIGNED')") || return 1
+    # 只剩等出貨的才值得等；有缺貨的單，等再久也不會消失
+    if [ "${unfinished}" = "0|0" ] || [ "${unfinished%%|*}" != "0" ]; then break; fi
+    sleep 1
+  done
+  if [ "${unfinished}" != "0|0" ]; then
+    echo "${sku} 還有前一輪的訂單沒處理完（缺貨等待 ${unfinished%%|*} 張，合計 ${unfinished##*|} 張），這次會量錯。" >&2
+    echo "先 ./e2e/perf/run.sh down 重建再跑。要在同一個環境先暖機，暖機那輪的 STOCK 要等於 VUS。" >&2
+    return 1
+  fi
 
   # 這裡不依賴外層 -e（standalone 呼叫時是關的），失敗要自己判斷、自己中止
   if ! docker exec -i "${POSTGRES_CONTAINER}" psql -U order_promising -d order_promising <<SQL

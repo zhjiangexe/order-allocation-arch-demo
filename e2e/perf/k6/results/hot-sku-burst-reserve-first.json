@@ -1,0 +1,172 @@
+{
+    "metrics": {
+        "http_req_receiving": {
+            "p(95)": 0.055,
+            "p(99)": 0.098,
+            "avg": 0.0216661491146857,
+            "min": 0.004,
+            "med": 0.014,
+            "max": 6.149,
+            "p(90)": 0.043
+        },
+        "iterations": {
+            "rate": 56.29647027323998,
+            "count": 1000
+        },
+        "vus_max": {
+            "max": 1000,
+            "value": 1000,
+            "min": 1000
+        },
+        "order_decision_latency_ms": {
+            "p(95)": 8585.699999999999,
+            "p(99)": 9192.39,
+            "avg": 4799.002,
+            "min": 925,
+            "med": 4700.5,
+            "max": 9629,
+            "p(90)": 8099.8,
+            "thresholds": {
+                "p(99)<10000": false
+            }
+        },
+        "order_decision_timeout_total": {
+            "rate": 0,
+            "count": 0,
+            "thresholds": {
+                "count==0": false
+            }
+        },
+        "data_sent": {
+            "count": 14075559,
+            "rate": 792404.2888227355
+        },
+        "http_req_duration{expected_response:true}": {
+            "med": 198.015,
+            "max": 1177.802,
+            "p(90)": 492.844,
+            "p(95)": 628.3589999999999,
+            "p(99)": 861.8621999999999,
+            "avg": 229.33278331491832,
+            "min": 0.679
+        },
+        "http_req_blocked": {
+            "min": 0,
+            "med": 0.001,
+            "max": 217.282,
+            "p(90)": 0.004,
+            "p(95)": 0.007,
+            "p(99)": 95.204,
+            "avg": 2.365388552148238
+        },
+        "order_waiting_total": {
+            "count": 500,
+            "rate": 28.14823513661999,
+            "thresholds": {
+                "count==500": false
+            }
+        },
+        "http_req_tls_handshaking": {
+            "p(90)": 0,
+            "p(95)": 0,
+            "p(99)": 0,
+            "avg": 0,
+            "min": 0,
+            "med": 0,
+            "max": 0
+        },
+        "http_req_sending": {
+            "avg": 0.01121175838284601,
+            "min": 0.001,
+            "med": 0.004,
+            "max": 5.718,
+            "p(90)": 0.013,
+            "p(95)": 0.021,
+            "p(99)": 0.10209999999999969
+        },
+        "http_req_waiting": {
+            "min": 0.67,
+            "med": 197.984,
+            "max": 1177.723,
+            "p(90)": 492.807,
+            "p(95)": 628.318,
+            "p(99)": 861.8389,
+            "avg": 229.29990540742259
+        },
+        "data_received": {
+            "count": 28970427,
+            "rate": 1630932.782408569
+        },
+        "iteration_duration": {
+            "avg": 10427.053962533995,
+            "min": 1808.203333,
+            "med": 10819.6085,
+            "max": 17574.49575,
+            "p(90)": 15776.117942300001,
+            "p(95)": 15881.5743875,
+            "p(99)": 16065.13771449
+        },
+        "http_req_duration": {
+            "p(95)": 628.3589999999999,
+            "p(99)": 861.8621999999999,
+            "avg": 229.33278331491832,
+            "min": 0.679,
+            "med": 198.015,
+            "max": 1177.802,
+            "p(90)": 492.844
+        },
+        "vus": {
+            "value": 6,
+            "min": 6,
+            "max": 1000
+        },
+        "http_reqs": {
+            "count": 33491,
+            "rate": 1885.4250859210802
+        },
+        "http_req_connecting": {
+            "med": 0,
+            "max": 217.013,
+            "p(90)": 0,
+            "p(95)": 0,
+            "p(99)": 95.1261,
+            "avg": 2.3605264100803223,
+            "min": 0
+        },
+        "http_req_failed": {
+            "passes": 0,
+            "fails": 33491,
+            "value": 0
+        },
+        "checks": {
+            "passes": 1000,
+            "fails": 0,
+            "thresholds": {
+                "rate==1.0": false
+            },
+            "value": 1
+        },
+        "order_allocated_total": {
+            "count": 500,
+            "rate": 28.14823513661999,
+            "thresholds": {
+                "count==500": false
+            }
+        }
+    },
+    "root_group": {
+        "name": "",
+        "path": "",
+        "id": "d41d8cd98f00b204e9800998ecf8427e",
+        "groups": {},
+        "checks": {
+            "order placed (200)": {
+                "name": "order placed (200)",
+                "path": "::order placed (200)",
+                "id": "d22070d4ae0896a358dc572abd02dd50",
+                "passes": 1000,
+                "fails": 0
+            }
+        }
+    }
+}

@@ -33,8 +33,18 @@ VUS 的壓測。`up` 是預設的 subcommand，因此直接 `./e2e/perf/run.sh` 
 註冊，`OrderPlaced` 會卡在 outbox 出不去，訂單就永遠停在 `PENDING`。
 
 `perf` 的 exit code 就是 k6 的 exit code（見 `k6/hot-sku-burst.js` 的 `thresholds`）：0 代表這次
-跑的結果全部符合預期（不超賣、無逾時、延遲在門檻內），不用自己讀摘要判斷。結果 JSON
+跑的結果全部符合預期（配到貨與等補貨的張數都剛好、無逾時、延遲在門檻內），不用自己讀摘要判斷。結果 JSON
 存到 `k6/results/`。
+
+比較延遲前要先暖機。暖機那輪的庫存要和訂單一樣多，全部出貨後才接著正式量：
+
+```bash
+STOCK=1000 VUS=1000 ./e2e/perf/run.sh perf   # 暖機，不採用延遲數字
+STOCK=500 VUS=1000 ./e2e/perf/run.sh perf    # 正式；會先等暖機的訂單出完貨
+```
+
+正式那輪會留下缺貨等待的訂單。它們排在新訂單前面，所以 `run.sh` 會拒絕在同一個環境再種庫存；要再量一次，先
+`./e2e/perf/run.sh down` 重建。
 
 `run.sh` 自己啟動 app 時，會從 messaging runtime 的 effective-container startup log 核對
 `allocation-ordering-events` 真正採用的 concurrency；參數有傳進 process、但被其他設定覆蓋時，
@@ -61,6 +71,24 @@ network，不需要再手動同步 `POSTGRES_CONTAINER`／`NETWORK`。
 
 ## 現況
 
+[ADR-0007](../../docs/adr/0007-reserve-before-assigning-locations.md) 之後，收單只保留數量，這支壓測量的是「收單到保留完成」。
+2026-12-30 的正式量測（暖機後，1,000 張單搶 500 件，原始輸出見
+[`k6/results/hot-sku-burst-reserve-first.json`](k6/results/hot-sku-burst-reserve-first.json)）：
+
+| 項目 | 結果 |
+| --- | --- |
+| 配到貨／等補貨／逾時 | 500／500／0 |
+| 收單到保留完成 | 中位數 4.7 秒、p99 9.19 秒 |
+| 樂觀鎖重試 | 0 次；同一商品改為先鎖庫存列、依序處理 |
+
+`run.sh verify` 查不到重試指標時，若 `/actuator/prometheus` 打得開，代表沒有發生過重試：計數在第一次重試時才建立。
+
+量測時機器還有其他工作，延遲只能和同一次、同樣負載下的數字比較。改版前後的比較見 ADR-0007。
+
+### 兩步配貨之前的紀錄
+
+以下到文末的數字都是 ADR-0007 之前量的，當時收單就會指定儲位，缺貨的訂單狀態是 `BACKORDERED`；不能和上表並列。
+
 整條路徑（`POST /orders` → Outbox → Debezium → Kafka → 消費）與 `GET /orders/{orderId}`
 已即時驗證通過。v1 baseline（4-partition／concurrency=4、庫存 500 件，原始輸出見
 [`k6/results/hot-sku-burst-r2-warehouse.log`](k6/results/hot-sku-burst-r2-warehouse.log)）：
@@ -78,7 +106,7 @@ network，不需要再手動同步 `POSTGRES_CONTAINER`／`NETWORK`。
 同一輪的重試計數（`run.sh verify HOT-SKU`）：嘗試 23 次、用盡 6 次，與下方表格的
 「乾淨跑法」一列一致；DB 的狀態分布也是 500／500，與 k6 端計數對得上。
 
-重試與 DLT 架構（`AllocationConcurrencyExhaustedException` → 4 次指數退避重送 →
+重試與 DLT 架構（`OptimisticLockingRetryExhaustedException` → 4 次指數退避重送 →
 `DeadLetterPublishingRecoverer`）的設計與取捨見
 [`KafkaConsumerConfiguration`](../../backend/deployments/deployment-support/src/main/java/com/flowzati/archone/bootstrap/configuration/KafkaConsumerConfiguration.java)
 的 Javadoc。Application 只宣告 exception classification 與 backoff；error handler、DLT headers 與
