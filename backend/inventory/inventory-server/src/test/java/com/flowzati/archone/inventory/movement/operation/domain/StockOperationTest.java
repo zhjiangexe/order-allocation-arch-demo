@@ -95,6 +95,24 @@ class StockOperationTest {
     }
 
     @Test
+    @DisplayName("出貨單收回時，已指定儲位的作業退回已保留；其他狀態不能拿掉儲位")
+    void unassignsOnlyAnAssignedOperation() {
+        StockOperation operation = confirmedOperation();
+
+        assertThatThrownBy(operation::unassign).isInstanceOf(IllegalStateException.class);
+        operation.reserve();
+        assertThat(operation.unassign()).isFalse();
+
+        operation.assign();
+        assertThat(operation.unassign()).isTrue();
+        assertThat(operation.state()).isEqualTo(StockOperationState.RESERVED);
+        assertThat(operation.assign()).isTrue();
+
+        operation.complete();
+        assertThatThrownBy(operation::unassign).isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
     @DisplayName("source identity、policy 與 enqueue time 是 registration replay 的 immutable content")
     void comparesOnlyImmutableRegistrationContent() {
         StockOperation original = confirmedOperation();

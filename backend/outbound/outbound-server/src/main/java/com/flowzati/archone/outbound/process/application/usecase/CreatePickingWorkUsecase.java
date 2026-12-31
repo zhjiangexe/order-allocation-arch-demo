@@ -31,7 +31,7 @@ public class CreatePickingWorkUsecase {
         this.pickingWorkStore = pickingWorkStore;
     }
 
-    /** 可重送：已有揀貨工作，或出貨單已不在等待揀貨時不做任何事。 */
+    /** 可重送：已有揀貨工作、出貨單已不在等待揀貨，或這份結果屬於已收回的那一次放行時，不做任何事。 */
     @Transactional
     public void execute(CreatePickingWorkCommand command) {
         Shipment shipment = shipmentStore
@@ -39,6 +39,7 @@ public class CreatePickingWorkUsecase {
                 .orElseThrow(() -> new IllegalStateException(
                         "Shipment not found for stock operation: " + command.stockOperationId()));
         if (shipment.status() != ShipmentStatus.RELEASED
+                || (command.waveId() != null && !command.waveId().equals(shipment.waveId()))
                 || pickingWorkStore.findByShipmentId(shipment.id()).isPresent()) {
             log.info("Picking work not created: shipmentId={}, status={}", shipment.id(), shipment.status());
             return;
@@ -46,7 +47,6 @@ public class CreatePickingWorkUsecase {
         requireSameQuantities(shipment, command);
         pickingWorkStore.save(new PickingWork(
                 IdGenerator.nextId(),
-                shipment.waveId(),
                 shipment.id(),
                 command.picks().stream()
                         .map(pick -> new PickTask(

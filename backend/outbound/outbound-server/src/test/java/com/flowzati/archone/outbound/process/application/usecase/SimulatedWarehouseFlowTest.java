@@ -23,11 +23,8 @@ import com.flowzati.archone.outbound.testsupport.InMemoryShipmentDispatchStore;
 import com.flowzati.archone.outbound.testsupport.InMemoryShipmentRecordStore;
 import com.flowzati.archone.outbound.testsupport.SynchronousOutboundDomainEvents;
 import com.flowzati.archone.outbound.wave.application.store.WaveStore;
-import com.flowzati.archone.outbound.wave.application.usecase.CompleteWaveUsecase;
-import com.flowzati.archone.outbound.wave.application.usecase.PlanWaveUsecase;
 import com.flowzati.archone.outbound.wave.application.usecase.ReleaseWaveUsecase;
 import com.flowzati.archone.outbound.wave.domain.aggregate.Wave;
-import com.flowzati.archone.outbound.wave.domain.service.PriorityCapacityWavePlanner;
 import java.time.Instant;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -57,12 +54,9 @@ class SimulatedWarehouseFlowTest {
             shipmentDispatchStore,
             released::add,
             new ShipmentHandedOverIntegrationEventAdapter(publications::add));
-    private final PlanWaveUsecase planWaveUsecase =
-            new PlanWaveUsecase(waveRepository, shipmentRepository, new PriorityCapacityWavePlanner());
-    private final ReleaseWaveUsecase releaseWaveUsecase = new ReleaseWaveUsecase(waveRepository, domainEvents);
+    private final ReleaseWaveUsecase releaseWaveUsecase =
+            new ReleaseWaveUsecase(waveRepository, shipmentRepository, domainEvents);
     private final ConfirmPickUsecase confirmPickUsecase = new ConfirmPickUsecase(pickingWorkStore, domainEvents);
-    private final CompleteWaveUsecase completeWaveUsecase =
-            new CompleteWaveUsecase(waveRepository, shipmentRepository, pickingWorkStore);
     private final PackShipmentUsecase packShipmentUsecase =
             new PackShipmentUsecase(shipmentRepository, shipmentDispatchStore, domainEvents);
     private final StageShipmentUsecase stageShipmentUsecase =
@@ -70,16 +64,11 @@ class SimulatedWarehouseFlowTest {
     private final HandOverShipmentUsecase handOverShipmentUsecase =
             new HandOverShipmentUsecase(shipmentDispatchStore, domainEvents);
     private final SimulateWaveReleaseUsecase releaseSimulation =
-            new SimulateWaveReleaseUsecase(shipmentRepository, planWaveUsecase, releaseWaveUsecase);
+            new SimulateWaveReleaseUsecase(shipmentRepository, releaseWaveUsecase);
     private final CreatePickingWorkUsecase createPickingWork =
             new CreatePickingWorkUsecase(shipmentRepository, pickingWorkStore);
     private final SimulatePickingToHandoverUsecase pickingSimulation = new SimulatePickingToHandoverUsecase(
-            pickingWorkStore,
-            confirmPickUsecase,
-            completeWaveUsecase,
-            packShipmentUsecase,
-            stageShipmentUsecase,
-            handOverShipmentUsecase);
+            pickingWorkStore, confirmPickUsecase, packShipmentUsecase, stageShipmentUsecase, handOverShipmentUsecase);
 
     @Test
     void stopsAfterReleaseUntilLocationsAreAssigned() {
@@ -90,6 +79,12 @@ class SimulatedWarehouseFlowTest {
 
         assertThat(shipment.status()).isEqualTo(ShipmentStatus.RELEASED);
         assertThat(released).hasSize(1);
+        // 模擬的放行跟人放行一樣留下一個波次，操作的人是系統。
+        assertThat(waveRepository.waves.values()).singleElement().satisfies(wave -> {
+            assertThat(wave.id()).isEqualTo(shipment.waveId());
+            assertThat(wave.shipmentIds()).containsExactly(shipment.id());
+            assertThat(wave.releasedBy()).isNull();
+        });
         assertThat(pickingWorkStore.findShipmentIdsWithOpenWork(10)).isEmpty();
 
         assignLocations(shipment);
@@ -140,6 +135,7 @@ class SimulatedWarehouseFlowTest {
     private void assignLocations(Shipment shipment) {
         createPickingWork.execute(new CreatePickingWorkCommand(
                 shipment.stockOperationId(),
+                shipment.waveId(),
                 shipment.lines().stream()
                         .map(line -> new CreatePickingWorkCommand.Pick(
                                 line.orderLineId(), line.moveId(), line.skuCode(), nextId(), line.quantity()))
@@ -191,20 +187,6 @@ class SimulatedWarehouseFlowTest {
         public List<Shipment> findByOrderId(UUID orderId) {
             return shipments.values().stream()
                     .filter(shipment -> shipment.orderId().equals(orderId))
-                    .toList();
-        }
-
-        @Override
-        public List<Shipment> findWaveCandidates(UUID facilityId, int limit) {
-            return shipments.values().stream()
-                    .filter(shipment -> shipment.facilityId().equals(facilityId))
-                    .filter(Shipment::isWaveCandidate)
-                    .sorted(Comparator.comparingInt(Shipment::releasePriority)
-                            .reversed()
-                            .thenComparing(Shipment::dispatchBy)
-                            .thenComparing(Shipment::createdAt)
-                            .thenComparing(Shipment::id))
-                    .limit(limit)
                     .toList();
         }
 

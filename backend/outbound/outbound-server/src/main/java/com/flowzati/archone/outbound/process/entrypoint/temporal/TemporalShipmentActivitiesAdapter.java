@@ -68,6 +68,7 @@ public final class TemporalShipmentActivitiesAdapter implements ShipmentActiviti
     public void createPickingWork(CreatePickingWorkActivityInput input) {
         createPickingWorkUsecase.execute(new CreatePickingWorkCommand(
                 input.stockOperationId(),
+                input.waveId(),
                 input.moves().stream()
                         .map(move -> new CreatePickingWorkCommand.Pick(
                                 move.orderLineId(),

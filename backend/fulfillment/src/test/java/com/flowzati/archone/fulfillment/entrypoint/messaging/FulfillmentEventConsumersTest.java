@@ -13,9 +13,11 @@ import com.flowzati.archone.contracts.ordering.v1.OrderPlacedIntegrationEvent;
 import com.flowzati.archone.contracts.outbound.v1.ShipmentCancelledIntegrationEvent;
 import com.flowzati.archone.contracts.outbound.v1.ShipmentHandedOverIntegrationEvent;
 import com.flowzati.archone.contracts.outbound.v1.ShipmentReleasedIntegrationEvent;
+import com.flowzati.archone.contracts.outbound.v1.ShipmentUnreleasedIntegrationEvent;
 import com.flowzati.archone.fulfillment.application.invocation.RecordShipmentCancelledCommand;
 import com.flowzati.archone.fulfillment.application.invocation.RecordShipmentHandedOverCommand;
 import com.flowzati.archone.fulfillment.application.invocation.RecordShipmentReleasedCommand;
+import com.flowzati.archone.fulfillment.application.invocation.RecordShipmentUnreleasedCommand;
 import com.flowzati.archone.fulfillment.application.invocation.RecordStockReservedCommand;
 import com.flowzati.archone.fulfillment.application.invocation.ReservedStockMoveLine;
 import com.flowzati.archone.fulfillment.application.invocation.StartOrderFulfillmentCommand;
@@ -24,6 +26,7 @@ import com.flowzati.archone.fulfillment.application.usecase.RecordOrderingCancel
 import com.flowzati.archone.fulfillment.application.usecase.RecordShipmentCancelledUsecase;
 import com.flowzati.archone.fulfillment.application.usecase.RecordShipmentHandedOverUsecase;
 import com.flowzati.archone.fulfillment.application.usecase.RecordShipmentReleasedUsecase;
+import com.flowzati.archone.fulfillment.application.usecase.RecordShipmentUnreleasedUsecase;
 import com.flowzati.archone.fulfillment.application.usecase.RecordStockReservedUsecase;
 import com.flowzati.archone.fulfillment.application.usecase.StartOrderFulfillmentUsecase;
 import com.flowzati.archone.messaging.events.IntegrationEventDispatcher;
@@ -49,7 +52,7 @@ class FulfillmentEventConsumersTest {
                 .withUserConfiguration(
                         TemporalOrderPlacedEventConsumer.class,
                         TemporalStockReservedEventConsumer.class,
-                        TemporalShipmentReleasedEventConsumer.class,
+                        TemporalShipmentReleaseEventConsumer.class,
                         TemporalShipmentHandedOverEventConsumer.class,
                         TemporalShipmentCancelledEventConsumer.class,
                         EventDrivenOutboundCancellationOutcomeEventConsumer.class,
@@ -58,6 +61,7 @@ class FulfillmentEventConsumersTest {
                 .withBean(IntegrationEventDispatcherFactory.class, () -> factory)
                 .withBean(StartOrderFulfillmentUsecase.class, () -> mock(StartOrderFulfillmentUsecase.class))
                 .withBean(RecordStockReservedUsecase.class, () -> mock(RecordStockReservedUsecase.class))
+                .withBean(RecordShipmentUnreleasedUsecase.class, () -> mock(RecordShipmentUnreleasedUsecase.class))
                 .withBean(RecordShipmentReleasedUsecase.class, () -> mock(RecordShipmentReleasedUsecase.class))
                 .withBean(RecordShipmentHandedOverUsecase.class, () -> mock(RecordShipmentHandedOverUsecase.class))
                 .withBean(RecordShipmentCancelledUsecase.class, () -> mock(RecordShipmentCancelledUsecase.class))
@@ -139,12 +143,26 @@ class FulfillmentEventConsumersTest {
     void shipmentReleaseIsRecorded() {
         RecordShipmentReleasedUsecase usecase = mock(RecordShipmentReleasedUsecase.class);
         UUID shipmentId = UUID.randomUUID();
+        UUID waveId = UUID.randomUUID();
 
-        new TemporalShipmentReleasedEventConsumer(usecase)
+        new TemporalShipmentReleaseEventConsumer(usecase, mock(RecordShipmentUnreleasedUsecase.class))
                 .onShipmentReleased(new ShipmentReleasedIntegrationEvent(
-                        UUID.randomUUID(), shipmentId, UUID.randomUUID(), ORDER_ID, AT));
+                        UUID.randomUUID(), shipmentId, UUID.randomUUID(), ORDER_ID, waveId, AT));
 
-        verify(usecase).execute(new RecordShipmentReleasedCommand(ORDER_ID, shipmentId, AT));
+        verify(usecase).execute(new RecordShipmentReleasedCommand(ORDER_ID, shipmentId, waveId, AT));
+    }
+
+    @Test
+    void shipmentUnreleaseIsRecorded() {
+        RecordShipmentUnreleasedUsecase usecase = mock(RecordShipmentUnreleasedUsecase.class);
+        UUID shipmentId = UUID.randomUUID();
+        UUID waveId = UUID.randomUUID();
+
+        new TemporalShipmentReleaseEventConsumer(mock(RecordShipmentReleasedUsecase.class), usecase)
+                .onShipmentUnreleased(new ShipmentUnreleasedIntegrationEvent(
+                        UUID.randomUUID(), shipmentId, UUID.randomUUID(), ORDER_ID, waveId, AT));
+
+        verify(usecase).execute(new RecordShipmentUnreleasedCommand(ORDER_ID, shipmentId, waveId, AT));
     }
 
     @Test

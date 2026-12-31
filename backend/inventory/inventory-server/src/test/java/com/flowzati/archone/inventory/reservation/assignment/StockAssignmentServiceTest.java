@@ -68,6 +68,7 @@ class StockAssignmentServiceTest {
     private static final UUID MOVE_2 = uuid(12);
     private static final UUID QUANT_1 = uuid(21);
     private static final UUID QUANT_2 = uuid(22);
+    private static final UUID RELEASE_ID = uuid(31);
     private static final Instant ENQUEUED_AT = Instant.parse("2026-08-27T01:00:00Z");
     private static final Instant ASSIGNED_AT = Instant.parse("2026-08-27T02:00:00Z");
     private static final LocalDate TODAY = LocalDate.parse("2026-08-27");
@@ -116,7 +117,7 @@ class StockAssignmentServiceTest {
         supply(first, second);
         when(stockQuantStore.lockByIds(Set.of(QUANT_1, QUANT_2))).thenReturn(List.of(first, second));
 
-        var result = service().assign(STOCK_OPERATION_ID, TODAY, ASSIGNED_AT);
+        var result = service().assign(STOCK_OPERATION_ID, RELEASE_ID, TODAY, ASSIGNED_AT);
 
         assertThat(result.outcome()).isEqualTo(StockAssignmentOutcome.ASSIGNED);
         assertThat(operation.state()).isEqualTo(StockOperationState.ASSIGNED);
@@ -131,6 +132,7 @@ class StockAssignmentServiceTest {
         verify(assignmentPublisher).publish(published.capture());
         assertThat(published.getValue().stockOperationId()).isEqualTo(STOCK_OPERATION_ID);
         assertThat(published.getValue().assignedAt()).isEqualTo(ASSIGNED_AT);
+        assertThat(published.getValue().releaseId()).as("要求的一方給的放行識別碼原樣帶回").isEqualTo(RELEASE_ID);
         verifyNoInteractions(reservationLostPublisher);
         ArgumentCaptor<StockOperationRecord> recorded = ArgumentCaptor.forClass(StockOperationRecord.class);
         verify(records).save(recorded.capture());
@@ -156,7 +158,7 @@ class StockAssignmentServiceTest {
         persisted(operation, moves, List.of());
         supply(quant(QUANT_1, 5));
 
-        var result = service().assign(STOCK_OPERATION_ID, TODAY, ASSIGNED_AT);
+        var result = service().assign(STOCK_OPERATION_ID, RELEASE_ID, TODAY, ASSIGNED_AT);
 
         assertThat(result.outcome()).isEqualTo(StockAssignmentOutcome.WAITING_FOR_STOCK);
         assertThat(operation.state()).isEqualTo(StockOperationState.CONFIRMED);
@@ -180,7 +182,7 @@ class StockAssignmentServiceTest {
         List<StockQuant> quants = List.of(quant(QUANT_1, 3), quant(QUANT_2, 5));
         when(stockQuantStore.findByIds(List.of(QUANT_1, QUANT_2))).thenReturn(quants);
 
-        var result = service().assign(STOCK_OPERATION_ID, TODAY, ASSIGNED_AT.plusSeconds(30));
+        var result = service().assign(STOCK_OPERATION_ID, RELEASE_ID, TODAY, ASSIGNED_AT.plusSeconds(30));
 
         assertThat(result.assignment().orElseThrow().assignedAt()).isEqualTo(ASSIGNED_AT);
         verify(assignmentPublisher).publish(any());
@@ -194,7 +196,9 @@ class StockAssignmentServiceTest {
     void repeatsTheLostNotificationWhileWaiting() {
         persisted(operation(StockOperationState.CONFIRMED, 2L), moves(MoveState.CONFIRMED), List.of());
 
-        assertThat(service().assign(STOCK_OPERATION_ID, TODAY, ASSIGNED_AT).outcome())
+        assertThat(service()
+                        .assign(STOCK_OPERATION_ID, RELEASE_ID, TODAY, ASSIGNED_AT)
+                        .outcome())
                 .isEqualTo(StockAssignmentOutcome.WAITING_FOR_STOCK);
 
         verify(reservationLostPublisher).publish(any());
@@ -209,10 +213,63 @@ class StockAssignmentServiceTest {
     void ignoresClosedOperations(StockOperationState state) {
         persisted(operation(state, 2L), moves(MoveState.valueOf(state.name())), List.of());
 
-        assertThat(service().assign(STOCK_OPERATION_ID, TODAY, ASSIGNED_AT).outcome())
+        assertThat(service()
+                        .assign(STOCK_OPERATION_ID, RELEASE_ID, TODAY, ASSIGNED_AT)
+                        .outcome())
                 .isEqualTo(StockAssignmentOutcome.CLOSED);
 
         verifyNoInteractions(stockQuantStore, assignmentPublisher, reservationLostPublisher);
+    }
+
+    @Test
+    @DisplayName("出貨單收回時拿掉儲位：數量回到已保留，並留下一筆紀錄")
+    void unassignsLocationsButKeepsTheReservation() {
+        StockOperation operation = operation(StockOperationState.ASSIGNED, 2L);
+        List<StockMove> moves = moves(MoveState.ASSIGNED);
+        persisted(
+                operation,
+                moves,
+                List.of(
+                        new StockMoveLine(uuid(201), MOVE_1, QUANT_1, 2),
+                        new StockMoveLine(uuid(202), MOVE_2, QUANT_1, 1),
+                        new StockMoveLine(uuid(203), MOVE_2, QUANT_2, 3)));
+        StockQuant first = quant(QUANT_1, 3, 3);
+        StockQuant second = quant(QUANT_2, 5, 4);
+        when(stockQuantStore.lockByIds(Set.of(QUANT_1, QUANT_2))).thenReturn(List.of(first, second));
+
+        assertThat(service().unassign(STOCK_OPERATION_ID)).isTrue();
+
+        assertThat(operation.state()).isEqualTo(StockOperationState.RESERVED);
+        assertThat(moves).allSatisfy(move -> {
+            assertThat(move.getState()).isEqualTo(MoveState.RESERVED);
+            assertThat(move.getAssignedAt()).isNull();
+        });
+        assertThat(first.getReservedQuantity()).isZero();
+        assertThat(second.getReservedQuantity()).as("別張單佔用的 1 件不受影響").isEqualTo(1);
+        verify(stockQuantStore).save(first);
+        verify(stockQuantStore).save(second);
+        verify(stockMoveLineStore).deleteByMoveIds(List.of(MOVE_1, MOVE_2));
+        verify(stockMoveStore).saveAll(moves);
+        verify(stockOperationStore).save(operation);
+        verify(records)
+                .save(StockOperationRecord.of(STOCK_OPERATION_ID, StockOperationRecordType.LOCATIONS_UNASSIGNED));
+        verifyNoInteractions(assignmentPublisher, reservationLostPublisher, committableStockStore);
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = StockOperationState.class,
+            names = {"CONFIRMED", "RESERVED", "DONE", "CANCELLED"})
+    @DisplayName("沒有指定儲位的作業收到收回時不做任何事（重送，或收回比儲位決定早到）")
+    void ignoresUnassignWhenNoLocationsAreAssigned(StockOperationState state) {
+        StockOperation operation = operation(state, 2L);
+        persisted(operation, moves(MoveState.valueOf(state.name())), List.of());
+
+        assertThat(service().unassign(STOCK_OPERATION_ID)).isFalse();
+
+        assertThat(operation.state()).isEqualTo(state);
+        verifyNoInteractions(stockQuantStore, records, assignmentPublisher, reservationLostPublisher);
+        verify(stockMoveLineStore, never()).deleteByMoveIds(any());
     }
 
     private void persisted(StockOperation operation, List<StockMove> moves, List<StockMoveLine> lines) {
@@ -306,6 +363,10 @@ class StockAssignmentServiceTest {
     }
 
     private static StockQuant quant(UUID id, int quantity) {
+        return quant(id, quantity, 0);
+    }
+
+    private static StockQuant quant(UUID id, int quantity, int reservedQuantity) {
         return new StockQuant(
                 id,
                 OWNER_ID,
@@ -314,7 +375,7 @@ class StockAssignmentServiceTest {
                 LocalDate.parse("2026-08-01"),
                 LocalDate.parse("2026-12-31"),
                 quantity,
-                0,
+                reservedQuantity,
                 0L);
     }
 

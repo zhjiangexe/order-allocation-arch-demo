@@ -38,8 +38,9 @@ E2E_DEPLOYMENT=microservice make e2e
 4. 執行 migration／check，載入共用主檔／SKU／庫存 fixture，建立 topics／DLT 與 Outbox connector，再啟動所有 JVM 並等待 health。測試使用 `e2e` profile 與明確的連線參數，不依賴 monolith 的 dev seed。Monolith 需要登入，執行器用 fixture 內的測試帳號取得通行證。
 5. 先以 Events mode 驗證配貨、補貨、FIFO、取消、完整履約、入庫及 Debezium pause/resume 追趕。
 6. 以 30 秒 Outbound simulation delay 重啟 Events mode，穩定驗證 Shipment 建立後、作業前的取消窗口。
-7. Monolith 的 all／temporal mode 另驗證成功、等待補貨與取消 workflow，並重跑同一份入庫情境；取消 Shipment 的案例同樣使用 30 秒窗口。
-8. 測試成功或失敗後關閉本次所有 JVM，移除這次 E2E 的 containers 與 volumes。任何 feature 失敗都回傳非零 exit code。
+7. 關閉 Outbound simulation 重啟 Events mode，出貨單停在待放行，由情境呼叫派工的入口：放行、調到最前面、收回、再放行。
+8. Monolith 的 all／temporal mode 另驗證成功、等待補貨與取消 workflow，並重跑同一份入庫情境；取消 Shipment 的案例同樣使用 30 秒窗口，人員派工的情境同樣關閉 simulation 再跑一次。
+9. 測試成功或失敗後關閉本次所有 JVM，移除這次 E2E 的 containers 與 volumes。任何 feature 失敗都回傳非零 exit code。
 
 HTML／JUnit 報告輸出在 `e2e/spec/build/<deployment>/reports/`，各 JVM 的 log 在同層 build 目錄。
 失敗時 infra log 會先寫入 `infra.log`。macOS runner 執行期間會防閒置休眠，結束時自動解除。
@@ -70,6 +71,7 @@ runner 將位址傳給 Karate，並設定 Fulfillment 查詢其他服務的 HTTP
 | `inventoryUrl`／`E2E_INVENTORY_URL` | 收貨、庫存與庫位 |
 | `fulfillmentUrl`／`E2E_FULFILLMENT_URL` | 履約聚合查詢、取消請求與 process 查詢 |
 | `inboundUrl`／`E2E_INBOUND_URL` | 入庫單、到倉、驗收與上架（microservice 由 `wms-service` 提供） |
+| `outboundUrl`／`E2E_OUTBOUND_URL` | 派工：出貨清單、放行、收回、調到最前面（microservice 由 `wms-service` 提供） |
 | `logisticsDataUrl`／`E2E_LOGISTICS_DATA_URL` | 貨主、商品、SKU 與可用倉 |
 
 Monolith 的五個 URL 都指向同一服務；直接執行 Karate 時，未提供具名 URL 會退回 `E2E_BASE_URL`。

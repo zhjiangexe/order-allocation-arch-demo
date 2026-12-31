@@ -531,7 +531,7 @@ class AllocationWorkflowEndToEndIntegrationTest {
     private void assignLocations(UUID orderId) {
         assertThat(assignStockLocationsUsecase
                         .execute(new AssignStockLocationsCommand(
-                                MovementFixtures.stockOperationIdOf(jdbcTemplate, orderId)))
+                                MovementFixtures.stockOperationIdOf(jdbcTemplate, orderId), null))
                         .outcome())
                 .isEqualTo(StockAssignmentOutcome.ASSIGNED);
     }

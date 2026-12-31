@@ -4,10 +4,11 @@ import com.flowzati.archone.outbound.wave.domain.aggregate.Wave;
 import java.util.Optional;
 import java.util.UUID;
 
-/** Wave persistence port；infrastructure implementation 不放在 outbound core。 */
+/** 波次的保存；只能新增。 */
 public interface WaveStore {
 
     Optional<Wave> findById(UUID waveId);
 
+    /** 必須與出貨單狀態的改變在同一個交易內。 */
     void save(Wave wave);
 }

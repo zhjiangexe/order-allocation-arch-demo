@@ -208,7 +208,7 @@ class StockOperationAssignmentRollbackIntegrationTest {
 
         assertRollsBack(
                 failure,
-                () -> assignStockLocationsUsecase.execute(new AssignStockLocationsCommand(STOCK_OPERATION_ID)));
+                () -> assignStockLocationsUsecase.execute(new AssignStockLocationsCommand(STOCK_OPERATION_ID, null)));
     }
 
     private void assertRollsBack(WriteFailure failure, ThrowableAssert.ThrowingCallable action) {

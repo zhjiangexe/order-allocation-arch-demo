@@ -99,6 +99,7 @@ application rollback 不等於 schema rollback；本入口不自動回退 SQL。
 | V22 | 出貨明細改為每筆搬運一列，不記儲位；出貨單新增 `WAITING_FOR_STOCK` |
 | V23 | 訂單從建立到交運的操作紀錄：訂單、庫存作業、出貨單、取消申請各一張只能新增的表 |
 | V24 | 庫存紀錄的「釋放庫存」從 `RELEASED` 改名為 `UNRESERVED`；只改代碼名稱，紀錄內容不變 |
+| V25 | 波次改為只能新增的放行紀錄；出貨單新增調到最前面的時間；出貨單紀錄加上操作的人與原因，新增收回、調到最前面；庫存紀錄新增拿掉儲位 |
 
 欄位、PRIMARY KEY、UNIQUE、CHECK 與 FOREIGN KEY 都在各自的 CREATE TABLE 內定義。
 索引緊接其表格；跨表的 deferred guards 在所有表建立後定義，保留交易結束時的完整性檢查。

@@ -51,3 +51,9 @@ Feature 檔案保留業務描述與案例識別碼，供需求討論與驗收閱
 [下載 Feature](biz-bdd/inbound.feature)
 
 <!-- feature: inbound.feature -->
+
+## 9 兩種模式的人員派工
+
+[下載 Feature](biz-bdd/manual-dispatch.feature)
+
+<!-- feature: manual-dispatch.feature -->

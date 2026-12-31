@@ -55,4 +55,10 @@ public class PickingWorkStoreAdapter implements PickingWorkStore {
                 .orElseGet(() -> PickingWorkMapper.toEntity(work));
         repository.save(entity);
     }
+
+    @Override
+    @Transactional
+    public void delete(PickingWork work) {
+        repository.findById(work.id()).ifPresent(repository::delete);
+    }
 }

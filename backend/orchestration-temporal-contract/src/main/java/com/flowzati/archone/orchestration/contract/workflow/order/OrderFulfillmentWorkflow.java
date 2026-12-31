@@ -5,6 +5,7 @@ import com.flowzati.archone.orchestration.contract.workflow.order.invocation.Ord
 import com.flowzati.archone.orchestration.contract.workflow.order.invocation.ShipmentCancelledInput;
 import com.flowzati.archone.orchestration.contract.workflow.order.invocation.ShipmentHandedOverToCarrierInput;
 import com.flowzati.archone.orchestration.contract.workflow.order.invocation.ShipmentReleasedInput;
+import com.flowzati.archone.orchestration.contract.workflow.order.invocation.ShipmentUnreleasedInput;
 import com.flowzati.archone.orchestration.contract.workflow.order.invocation.StockReservedInput;
 import com.flowzati.archone.orchestration.contract.workflow.order.result.CancellationRequestResult;
 import com.flowzati.archone.orchestration.contract.workflow.order.result.OrderFulfillmentSnapshot;
@@ -45,6 +46,10 @@ public interface OrderFulfillmentWorkflow {
     /** 出貨單已放行，可以決定從哪些儲位拿貨。 */
     @SignalMethod(name = "shipmentReleased")
     void shipmentReleased(ShipmentReleasedInput release);
+
+    /** 還沒開始揀的出貨單已收回：拿掉已指定的儲位，等人重新放行。 */
+    @SignalMethod(name = "shipmentUnreleased")
+    void shipmentUnreleased(ShipmentUnreleasedInput unrelease);
 
     /**
      * 接收 {@code ShipmentHandedOverToCarrierInput} 業務事實；Workflow 隨後要求 Stock context

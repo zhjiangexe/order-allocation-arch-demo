@@ -1,0 +1,141 @@
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import type { ReactNode } from 'react';
+import { MemoryRouter } from 'react-router';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { ApiError } from '../api/client';
+import * as client from '../api/client';
+import * as outbound from '../api/outbound';
+import type { ReleaseQueueEntry } from '../api/outbound';
+import type { OrderView } from '../api/types';
+import * as warehouseSetup from '../api/warehouseSetup';
+import { CurrentUserContext } from '../auth/AuthGate';
+import { OwnerSessionContext } from '../owner/OwnerSession';
+import { AsWarehouseStaff } from '../test/asWarehouseStaff';
+import { supportDialogs } from '../test/dialogs';
+import { ShipmentsPage } from './ShipmentsPage';
+
+const OWNER = { ownerId: 'owner-1', code: 'OWNER-A', name: '甲貨主' };
+
+function entry(overrides: Partial<ReleaseQueueEntry> = {}): ReleaseQueueEntry {
+  return { shipmentId: 'shipment-1', orderId: 'order-1', ownerId: OWNER.ownerId, status: 'CREATED', waveId: null,
+    dispatchBy: '2099-01-02T08:00:00Z', releasePriority: 50, expeditedAt: null, createdAt: '2026-12-30T01:00:00Z',
+    lineCount: 2, unitCount: 5, pickingWorkReady: false, ...overrides };
+}
+
+const QUEUE = [
+  entry(),
+  entry({ shipmentId: 'shipment-2', orderId: 'order-2', dispatchBy: '2099-01-05T08:00:00Z', unitCount: 3 }),
+  entry({ shipmentId: 'shipment-3', orderId: 'order-3', status: 'WAITING_FOR_STOCK' }),
+  entry({ shipmentId: 'shipment-4', orderId: 'order-4', status: 'RELEASED', waveId: 'wave-0', pickingWorkReady: true }),
+];
+
+beforeEach(() => {
+  vi.restoreAllMocks();
+  supportDialogs();
+  vi.spyOn(warehouseSetup, 'listAllFacilities').mockResolvedValue([{ facilityId: 'facility-1', code: 'WH-NORTH', name: '北部倉' }]);
+  vi.spyOn(client, 'listRecentOrders').mockResolvedValue(
+    ['order-1', 'order-2', 'order-3', 'order-4'].map((orderId, index) => ({ orderId, externalOrderNo: `SO-${index + 1}` }) as OrderView));
+  vi.spyOn(outbound, 'listReleaseQueue').mockResolvedValue(QUEUE);
+});
+
+function open(wrap: (page: ReactNode) => ReactNode = page => <AsWarehouseStaff>{page}</AsWarehouseStaff>) {
+  render(wrap(<MemoryRouter><OwnerSessionContext.Provider value={{ owners: [OWNER], owner: OWNER, loading: false, error: null, retry: () => undefined }}>
+    <ShipmentsPage /></OwnerSessionContext.Provider></MemoryRouter>));
+}
+
+const table = (name: string) => screen.findByRole('table', { name });
+const rowOf = (within_: HTMLElement, orderNo: string) => within(within_).getByText(orderNo).closest('tr')!;
+
+describe('ShipmentsPage', () => {
+  it('分成待放行與已放行兩區；等待補貨的單不能勾選', async () => {
+    open();
+    const waiting = await table('待放行的出貨單');
+    expect(within(waiting).getAllByRole('row').slice(1).map(row => within(row).getAllByRole('cell')[1]!.textContent)).toEqual(['SO-1', 'SO-2', 'SO-3']);
+    expect(within(rowOf(waiting, 'SO-3')).queryByRole('checkbox')).not.toBeInTheDocument();
+    expect(rowOf(waiting, 'SO-3')).toHaveTextContent('等待補貨');
+    expect(screen.getByRole('heading', { name: '已放行，等待揀貨 1 張' })).toBeInTheDocument();
+    expect(rowOf(await table('已放行的出貨單'), 'SO-4')).toHaveTextContent('可以開始揀');
+    expect(outbound.listReleaseQueue).toHaveBeenCalledWith('facility-1', '', expect.any(AbortSignal));
+  });
+
+  it('放行勾選的出貨單；送出失敗後重送用同一個波次編號，被別人處理掉的會告知', async () => {
+    const user = userEvent.setup();
+    const release = vi.spyOn(outbound, 'releaseWave')
+      .mockRejectedValueOnce(new ApiError(500, '連線中斷'))
+      .mockResolvedValueOnce({ waveId: 'wave-1', releasedShipmentIds: ['shipment-1'], skippedShipmentIds: ['shipment-2'] });
+    open();
+    await table('待放行的出貨單');
+    await user.click(screen.getByRole('button', { name: '全部勾選' }));
+    await user.click(screen.getByRole('button', { name: '放行勾選的 2 張' }));
+    const dialog = screen.getByRole('dialog');
+    expect(dialog).toHaveTextContent('2 張出貨單，共 8 件');
+    await user.click(within(dialog).getByRole('button', { name: '放行' }));
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('連線中斷');
+    await user.click(within(dialog).getByRole('button', { name: '放行' }));
+
+    expect(await screen.findByText('已放行 1 張。另外 1 張在送出前已被別人放行或取消，沒有放行。')).toBeInTheDocument();
+    expect(release).toHaveBeenCalledTimes(2);
+    expect(release.mock.calls[0]![0].waveId).toBe(release.mock.calls[1]![0].waveId);
+    expect(release.mock.calls[1]![0]).toMatchObject({ facilityId: 'facility-1', shipmentIds: ['shipment-1', 'shipment-2'] });
+    expect(release.mock.calls[1]![0]).not.toHaveProperty('ownerId');
+    await waitFor(() => expect(outbound.listReleaseQueue).toHaveBeenCalledTimes(2));
+  });
+
+  it('設定出貨期限後只列出期限內的單，放行時一併記下這個條件', async () => {
+    const user = userEvent.setup();
+    const release = vi.spyOn(outbound, 'releaseWave')
+      .mockResolvedValue({ waveId: 'wave-1', releasedShipmentIds: ['shipment-1'], skippedShipmentIds: [] });
+    open();
+    const waiting = await table('待放行的出貨單');
+    await user.type(screen.getByLabelText('出貨期限到這天為止'), '2099-01-03');
+    expect(within(waiting).queryByText('SO-2')).not.toBeInTheDocument();
+    await user.click(within(rowOf(waiting, 'SO-1')).getByRole('checkbox'));
+    await user.click(screen.getByRole('button', { name: '放行勾選的 1 張' }));
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: '放行' }));
+    await waitFor(() => expect(release).toHaveBeenCalled());
+    expect(release.mock.calls[0]![0]).toMatchObject({ shipmentIds: ['shipment-1'], dispatchByCutoff: new Date('2099-01-03T23:59:59.999').toISOString() });
+  });
+
+  it('收回要填原因；已經開始揀時說明不能收回', async () => {
+    const user = userEvent.setup();
+    const unrelease = vi.spyOn(outbound, 'unreleaseShipment')
+      .mockRejectedValueOnce(new ApiError(409, JSON.stringify({ code: 'OUTBOUND_SHIPMENT_NOT_AWAITING_PICKING' })))
+      .mockResolvedValueOnce({ shipmentId: 'shipment-4', changed: true });
+    open();
+    await user.click(within(rowOf(await table('已放行的出貨單'), 'SO-4')).getByRole('button', { name: '收回' }));
+    const dialog = screen.getByRole('dialog');
+    await user.type(within(dialog).getByLabelText('原因'), '客戶要改地址');
+    await user.click(within(dialog).getByRole('button', { name: '收回' }));
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('已經開始揀貨，不能再收回');
+    await user.click(within(dialog).getByRole('button', { name: '收回' }));
+    expect(await screen.findByText('已收回 SO-4。')).toBeInTheDocument();
+    expect(unrelease).toHaveBeenLastCalledWith('shipment-4', '客戶要改地址');
+  });
+
+  it('調到最前面要填原因；調過的單不再出現按鈕', async () => {
+    const user = userEvent.setup();
+    const expedite = vi.spyOn(outbound, 'expediteShipment').mockResolvedValue({ shipmentId: 'shipment-2', changed: true });
+    open();
+    const waiting = await table('待放行的出貨單');
+    await user.click(within(rowOf(waiting, 'SO-2')).getByRole('button', { name: '調到最前面' }));
+    const dialog = screen.getByRole('dialog');
+    await user.type(within(dialog).getByLabelText('原因'), '客戶催貨');
+    vi.mocked(outbound.listReleaseQueue).mockResolvedValue([
+      entry({ shipmentId: 'shipment-2', orderId: 'order-2', expeditedAt: '2026-12-31T02:00:00Z' }), entry()]);
+    await user.click(within(dialog).getByRole('button', { name: '調到最前面' }));
+    expect(await screen.findByText('已把這張單調到最前面：SO-2。')).toBeInTheDocument();
+    expect(expedite).toHaveBeenCalledWith('shipment-2', '客戶催貨');
+    await waitFor(() => expect(rowOf(waiting, 'SO-2')).toHaveTextContent('已調到最前面'));
+    expect(within(rowOf(waiting, 'SO-2')).queryByRole('button', { name: '調到最前面' })).not.toBeInTheDocument();
+  });
+
+  it('不是倉庫人員時只能看，沒有放行、收回、調到最前面', async () => {
+    open(page => <CurrentUserContext.Provider value={{ userId: 'support', displayName: '系統維運', role: 'SYSTEM_SUPPORT' }}>{page}</CurrentUserContext.Provider>);
+    const waiting = await table('待放行的出貨單');
+    expect(within(waiting).getByText('SO-1')).toBeInTheDocument();
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /放行|收回|調到最前面|全部勾選/ })).not.toBeInTheDocument();
+  });
+});

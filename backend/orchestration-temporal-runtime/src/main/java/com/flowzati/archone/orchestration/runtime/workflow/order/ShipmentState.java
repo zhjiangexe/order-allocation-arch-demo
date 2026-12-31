@@ -2,6 +2,8 @@ package com.flowzati.archone.orchestration.runtime.workflow.order;
 
 import com.flowzati.archone.orchestration.contract.workflow.order.result.ShipmentTerminalStatus;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -17,8 +19,14 @@ final class ShipmentState {
 
     private UUID createdShipmentId;
     private ShipmentTerminalOutcome terminalOutcome;
-    private Instant releasedAt;
-    private Instant handledReleaseAt;
+    private final List<Release> releases = new ArrayList<>();
+    private final List<Unrelease> unreleases = new ArrayList<>();
+    private int handledReleases;
+
+    /** @param waveId 這一次放行的識別碼；升級前送出的 Signal 沒有，是 {@code null} */
+    record Release(UUID waveId, Instant releasedAt) {}
+
+    private record Unrelease(UUID waveId, Instant unreleasedAt) {}
 
     ShipmentTerminalOutcome terminalOutcome() {
         return terminalOutcome;
@@ -32,21 +40,56 @@ final class ShipmentState {
         createdShipmentId = shipmentId;
     }
 
-    void recordReleased(UUID shipmentId, Instant occurredAt) {
-        if (canAcceptTerminalFor(shipmentId) && (releasedAt == null || occurredAt.isAfter(releasedAt))) {
-            releasedAt = occurredAt;
+    /** 重送的放行 Signal 不算新的放行：波次相同，或沒有波次而時間沒有比上一次晚。 */
+    void recordReleased(UUID shipmentId, UUID waveId, Instant occurredAt) {
+        if (!canAcceptTerminalFor(shipmentId)) {
+            return;
+        }
+        boolean repeated = waveId != null
+                ? releases.stream().anyMatch(release -> waveId.equals(release.waveId()))
+                : !releases.isEmpty() && !occurredAt.isAfter(releases.getLast().releasedAt());
+        if (!repeated) {
+            releases.add(new Release(waveId, occurredAt));
         }
     }
 
-    /** 有一次放行還沒處理；重送的放行 Signal 不算新的放行。 */
-    boolean hasPendingRelease() {
-        return createdShipmentId != null
-                && releasedAt != null
-                && (handledReleaseAt == null || releasedAt.isAfter(handledReleaseAt));
+    void recordUnreleased(UUID shipmentId, UUID waveId, Instant occurredAt) {
+        if (canAcceptTerminalFor(shipmentId)
+                && unreleases.stream().noneMatch(unrelease -> unrelease.waveId().equals(waveId))) {
+            unreleases.add(new Unrelease(waveId, occurredAt));
+        }
     }
 
-    void markReleaseHandled() {
-        handledReleaseAt = releasedAt;
+    /** 有一次放行還沒處理，而且沒有在處理前就被收回。 */
+    boolean hasPendingRelease() {
+        return createdShipmentId != null && pendingReleaseIndex() >= 0;
+    }
+
+    /** 取出下一次要處理的放行；在這之前就被收回的放行一併略過。 */
+    Release takePendingRelease() {
+        int index = pendingReleaseIndex();
+        if (index < 0) {
+            throw WorkflowFailures.invariantViolation("No Shipment release is waiting to be handled");
+        }
+        handledReleases = index + 1;
+        return releases.get(index);
+    }
+
+    /** 這一次放行是否已被收回。升級前的放行沒有波次，改用時間判斷。 */
+    boolean isUnreleased(Release release) {
+        return unreleases.stream()
+                .anyMatch(unrelease -> release.waveId() != null
+                        ? release.waveId().equals(unrelease.waveId())
+                        : unrelease.unreleasedAt().isAfter(release.releasedAt()));
+    }
+
+    private int pendingReleaseIndex() {
+        for (int index = handledReleases; index < releases.size(); index++) {
+            if (!isUnreleased(releases.get(index))) {
+                return index;
+            }
+        }
+        return -1;
     }
 
     void recordCancelled(UUID shipmentId, Instant cancelledAt) {

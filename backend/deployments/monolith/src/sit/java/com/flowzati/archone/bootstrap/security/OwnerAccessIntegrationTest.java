@@ -6,6 +6,9 @@ import com.flowzati.archone.ArchoneApplication;
 import com.flowzati.archone.identity.application.store.UserStore;
 import com.flowzati.archone.identity.domain.aggregate.User;
 import com.flowzati.archone.identity.domain.enums.Role;
+import com.flowzati.archone.outbound.shipment.application.invocation.CreateShipmentCommand;
+import com.flowzati.archone.outbound.shipment.application.invocation.MovementLine;
+import com.flowzati.archone.outbound.shipment.application.usecase.CreateShipmentUsecase;
 import com.flowzati.archone.testsupport.OrderFixtures;
 import com.flowzati.archone.testsupport.PostgreSQLTestConfiguration;
 import com.flowzati.archone.testsupport.SitDatabase;
@@ -63,6 +66,9 @@ class OwnerAccessIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private CreateShipmentUsecase createShipmentUsecase;
 
     private String warehouse;
     private String ownerStaffA;
@@ -233,6 +239,76 @@ class OwnerAccessIntegrationTest {
     }
 
     @Test
+    @DisplayName("出貨清單：貨主人員只看到自己貨主的單；只有倉庫人員能放行、收回、調到最前面")
+    void onlyWarehouseStaffDispatchesShipments() {
+        UUID shipmentA = createShipment(OWNER_A);
+        UUID shipmentB = createShipment(OWNER_B);
+        String queue = "/shipments?facilityId=" + OrderFixtures.FACILITY_ID;
+
+        assertThat(values(get(warehouse, queue), "shipmentId"))
+                .containsExactlyInAnyOrder(shipmentA.toString(), shipmentB.toString());
+        assertThat(values(get(support, queue), "shipmentId")).hasSize(2);
+        assertThat(values(get(ownerStaffA, queue), "shipmentId")).containsExactly(shipmentA.toString());
+        assertThat(values(get(ownerStaffWithoutOwner, queue), "shipmentId")).isEmpty();
+        assertThat(status(get(ownerStaffA, queue + "&ownerId=" + OWNER_B))).isEqualTo(403);
+        assertThat(values(get(ownerStaffA, "/shipments?facilityId=" + FACILITY_ONLY_B), "shipmentId"))
+                .isEmpty();
+        assertThat(status(get(null, queue))).isEqualTo(401);
+
+        String release = releaseBody(shipmentA, shipmentB);
+        String reason = "{\"reason\": \"客戶要改地址\"}";
+        for (String token : List.of(ownerStaffA, support)) {
+            assertThat(status(post(token, "/waves", release))).isEqualTo(403);
+            assertThat(status(post(token, "/shipments/" + shipmentA + "/unrelease", reason)))
+                    .isEqualTo(403);
+            assertThat(status(post(token, "/shipments/" + shipmentA + "/expedite", reason)))
+                    .isEqualTo(403);
+        }
+        assertThat(count("outbound_waves")).isZero();
+
+        JsonNode released = json(post(warehouse, "/waves", release));
+        assertThat(released.get("releasedShipmentIds")).hasSize(2);
+        assertThat(released.get("skippedShipmentIds")).isEmpty();
+        assertThat(jdbcTemplate.queryForObject("SELECT released_by FROM outbound_waves", UUID.class))
+                .hasToString(userId("warehouse"));
+        // 同一個波次 ID 重送不會再放行一次。
+        assertThat(status(post(warehouse, "/waves", release))).isEqualTo(200);
+        assertThat(count("outbound_waves")).isOne();
+
+        assertThat(status(post(warehouse, "/shipments/" + shipmentA + "/unrelease", "{\"reason\": \" \"}")))
+                .as("收回一定要寫原因")
+                .isEqualTo(400);
+        JsonNode unreleased = json(post(warehouse, "/shipments/" + shipmentA + "/unrelease", reason));
+        assertThat(unreleased.get("changed").asBoolean()).isTrue();
+        assertThat(json(post(warehouse, "/shipments/" + shipmentA + "/unrelease", reason))
+                        .get("changed")
+                        .asBoolean())
+                .isFalse();
+        assertThat(json(post(warehouse, "/shipments/" + shipmentB + "/expedite", "{\"reason\": \"急件\"}"))
+                        .get("changed")
+                        .asBoolean())
+                .isTrue();
+        assertThat(status(post(warehouse, "/shipments/" + UNKNOWN_ID + "/unrelease", reason)))
+                .isEqualTo(404);
+        assertThat(status(post(warehouse, "/waves", releaseBody(shipmentB))))
+                .as("選到的單都已經放行過")
+                .isEqualTo(409);
+
+        JsonNode afterwards = json(get(warehouse, queue));
+        assertThat(afterwards.get(0).get("shipmentId").asString())
+                .as("調到最前面的單排第一")
+                .isEqualTo(shipmentB.toString());
+        assertThat(afterwards.get(0).get("status").asString()).isEqualTo("RELEASED");
+        assertThat(afterwards.get(1).get("status").asString()).isEqualTo("CREATED");
+        assertThat(jdbcTemplate.queryForList(
+                        "SELECT type || ':' || recorded_by FROM outbound_shipment_records"
+                                + " WHERE shipment_id = ? AND recorded_by IS NOT NULL ORDER BY recorded_at, id",
+                        String.class,
+                        shipmentA))
+                .containsExactly("RELEASED:" + userId("warehouse"), "UNRELEASED:" + userId("warehouse"));
+    }
+
+    @Test
     @DisplayName("DLT 只有系統維運人員能看；沒有列在權限表的路徑一律拒絕")
     void limitsRoutesByRole() {
         assertThat(status(get(warehouse, "/demo/dead-letters"))).isEqualTo(403);
@@ -273,6 +349,32 @@ class OwnerAccessIntegrationTest {
                  "dispatchBy": "2026-08-01T08:00:00Z", "releasePriority": 50,
                  "lines": [{"skuCode": "SKU-1", "quantity": 1}]}
                 """.formatted(ownerId, externalOrderNo, OrderFixtures.FACILITY_ID);
+    }
+
+    private UUID createShipment(UUID ownerId) {
+        UUID shipmentId = UUID.randomUUID();
+        createShipmentUsecase.handle(new CreateShipmentCommand(
+                shipmentId,
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                ownerId,
+                OrderFixtures.FACILITY_ID,
+                List.of(new MovementLine(UUID.randomUUID(), UUID.randomUUID(), "SKU-1", 3)),
+                PostgreSQLTestConfiguration.NOW.plusSeconds(3600),
+                50,
+                PostgreSQLTestConfiguration.NOW));
+        return shipmentId;
+    }
+
+    private static String releaseBody(UUID... shipmentIds) {
+        return """
+                {"waveId": "00000000-0000-7000-8000-00000000%04d", "facilityId": "%s", "shipmentIds": [%s]}
+                """.formatted(
+                        shipmentIds.length,
+                        OrderFixtures.FACILITY_ID,
+                        java.util.Arrays.stream(shipmentIds)
+                                .map(id -> "\"" + id + "\"")
+                                .collect(java.util.stream.Collectors.joining(", ")));
     }
 
     private static String receiptBody() {

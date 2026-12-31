@@ -11,7 +11,6 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -47,24 +46,6 @@ public class ShipmentStoreAdapter implements ShipmentStore {
     @Transactional(readOnly = true)
     public List<Shipment> findByOrderId(UUID orderId) {
         return repository.findByOrderIdOrderByCreatedAtAscIdAsc(orderId).stream()
-                .map(ShipmentMapper::toDomain)
-                .toList();
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public List<Shipment> findWaveCandidates(UUID facilityId, int limit) {
-        if (limit <= 0) {
-            throw new IllegalArgumentException("Wave candidate limit must be positive");
-        }
-        Sort sort = Sort.by(
-                Sort.Order.desc("releasePriority"),
-                Sort.Order.asc("dispatchBy"),
-                Sort.Order.asc("createdAt"),
-                Sort.Order.asc("id"));
-        return repository
-                .findByFacilityIdAndStatus(facilityId, ShipmentStatus.CREATED, PageRequest.of(0, limit, sort))
-                .stream()
                 .map(ShipmentMapper::toDomain)
                 .toList();
     }

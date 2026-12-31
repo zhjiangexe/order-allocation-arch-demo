@@ -23,8 +23,6 @@ public interface JpaShipmentRepository extends JpaRepository<ShipmentEntity, UUI
 
     List<ShipmentEntity> findByOrderIdOrderByCreatedAtAscIdAsc(UUID orderId);
 
-    List<ShipmentEntity> findByFacilityIdAndStatus(UUID facilityId, ShipmentStatus status, Pageable pageable);
-
     @Query("select shipment.id from ShipmentEntity shipment "
             + "where shipment.status = :status and shipment.createdAt <= :cutoff "
             + "order by shipment.createdAt asc, shipment.id asc")

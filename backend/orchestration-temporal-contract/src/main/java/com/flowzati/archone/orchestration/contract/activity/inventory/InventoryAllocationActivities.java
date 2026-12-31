@@ -21,4 +21,8 @@ public interface InventoryAllocationActivities {
     /** 出貨單放行後決定從哪些儲位拿貨。可冪等重送：已決定過就回傳同一份結果。 */
     @ActivityMethod(name = "AssignStockLocations")
     AssignStockLocationsActivityResult assignStockLocations(AssignStockLocationsActivityInput input);
+
+    /** 出貨單收回後拿掉已指定的儲位，數量仍然保留。可冪等重送：沒有指定儲位時不做任何事。 */
+    @ActivityMethod(name = "UnassignStockLocations")
+    void unassignStockLocations(UnassignStockLocationsActivityInput input);
 }

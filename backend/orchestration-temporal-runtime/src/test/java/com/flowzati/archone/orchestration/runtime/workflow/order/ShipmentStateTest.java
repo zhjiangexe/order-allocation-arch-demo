@@ -11,6 +11,9 @@ import org.junit.jupiter.api.Test;
 
 class ShipmentStateTest {
 
+    private static final UUID WAVE_A = new UUID(0, 101);
+    private static final UUID WAVE_B = new UUID(0, 102);
+
     private static final UUID SHIPMENT_ID = UUID.randomUUID();
     private static final Instant OCCURRED_AT = Instant.parse("2026-08-24T10:00:00Z");
 
@@ -30,18 +33,67 @@ class ShipmentStateTest {
     @Test
     void handlesEachReleaseOnce() {
         ShipmentState state = new ShipmentState();
-        state.recordReleased(SHIPMENT_ID, OCCURRED_AT);
+        state.recordReleased(SHIPMENT_ID, WAVE_A, OCCURRED_AT);
         assertThat(state.hasPendingRelease()).isFalse();
 
         state.recordCreated(SHIPMENT_ID);
         assertThat(state.hasPendingRelease()).isTrue();
 
-        state.markReleaseHandled();
-        state.recordReleased(SHIPMENT_ID, OCCURRED_AT);
-        state.recordReleased(UUID.randomUUID(), OCCURRED_AT.plusSeconds(1));
+        assertThat(state.takePendingRelease().waveId()).isEqualTo(WAVE_A);
+        state.recordReleased(SHIPMENT_ID, WAVE_A, OCCURRED_AT);
+        state.recordReleased(UUID.randomUUID(), WAVE_B, OCCURRED_AT.plusSeconds(1));
         assertThat(state.hasPendingRelease()).isFalse();
 
-        state.recordReleased(SHIPMENT_ID, OCCURRED_AT.plusSeconds(2));
+        state.recordReleased(SHIPMENT_ID, WAVE_B, OCCURRED_AT.plusSeconds(2));
+        assertThat(state.hasPendingRelease()).isTrue();
+        assertThat(state.takePendingRelease().waveId()).isEqualTo(WAVE_B);
+    }
+
+    @Test
+    void tellsWhichReleaseWasUnreleased() {
+        ShipmentState state = new ShipmentState();
+        state.recordCreated(SHIPMENT_ID);
+        state.recordReleased(SHIPMENT_ID, WAVE_A, OCCURRED_AT);
+        ShipmentState.Release first = state.takePendingRelease();
+        assertThat(state.isUnreleased(first)).isFalse();
+
+        state.recordUnreleased(UUID.randomUUID(), WAVE_A, OCCURRED_AT.plusSeconds(1));
+        assertThat(state.isUnreleased(first)).isFalse();
+        state.recordUnreleased(SHIPMENT_ID, WAVE_A, OCCURRED_AT.plusSeconds(1));
+        state.recordUnreleased(SHIPMENT_ID, WAVE_A, OCCURRED_AT.plusSeconds(1));
+        assertThat(state.isUnreleased(first)).isTrue();
+
+        state.recordReleased(SHIPMENT_ID, WAVE_B, OCCURRED_AT.plusSeconds(2));
+        ShipmentState.Release second = state.takePendingRelease();
+        assertThat(state.isUnreleased(second)).isFalse();
+    }
+
+    @Test
+    void skipsAReleaseThatWasUnreleasedBeforeItWasHandled() {
+        ShipmentState state = new ShipmentState();
+        state.recordCreated(SHIPMENT_ID);
+        state.recordReleased(SHIPMENT_ID, WAVE_A, OCCURRED_AT);
+        state.recordUnreleased(SHIPMENT_ID, WAVE_A, OCCURRED_AT.plusSeconds(1));
+        assertThat(state.hasPendingRelease()).isFalse();
+
+        state.recordReleased(SHIPMENT_ID, WAVE_B, OCCURRED_AT.plusSeconds(2));
+        assertThat(state.takePendingRelease().waveId()).isEqualTo(WAVE_B);
+        assertThat(state.hasPendingRelease()).isFalse();
+    }
+
+    @Test
+    void treatsReleasesSentBeforeWavesWereIdentifiedByTheirTime() {
+        ShipmentState state = new ShipmentState();
+        state.recordCreated(SHIPMENT_ID);
+        state.recordReleased(SHIPMENT_ID, null, OCCURRED_AT);
+        state.recordReleased(SHIPMENT_ID, null, OCCURRED_AT);
+        ShipmentState.Release legacy = state.takePendingRelease();
+        assertThat(state.hasPendingRelease()).isFalse();
+
+        state.recordUnreleased(SHIPMENT_ID, WAVE_A, OCCURRED_AT.plusSeconds(1));
+        assertThat(state.isUnreleased(legacy)).isTrue();
+
+        state.recordReleased(SHIPMENT_ID, null, OCCURRED_AT.plusSeconds(2));
         assertThat(state.hasPendingRelease()).isTrue();
     }
 

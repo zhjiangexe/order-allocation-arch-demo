@@ -12,8 +12,6 @@ import com.flowzati.archone.outbound.picking.application.usecase.ConfirmPickUsec
 import com.flowzati.archone.outbound.picking.domain.aggregate.PickingWork;
 import com.flowzati.archone.outbound.picking.domain.enums.PickingWorkStatus;
 import com.flowzati.archone.outbound.process.application.invocation.SimulatePickingToHandoverCommand;
-import com.flowzati.archone.outbound.wave.application.invocation.CompleteWaveCommand;
-import com.flowzati.archone.outbound.wave.application.usecase.CompleteWaveUsecase;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -32,7 +30,6 @@ public class SimulatePickingToHandoverUsecase {
 
     private final PickingWorkStore pickingWorkStore;
     private final ConfirmPickUsecase confirmPickUsecase;
-    private final CompleteWaveUsecase completeWaveUsecase;
     private final PackShipmentUsecase packShipmentUsecase;
     private final StageShipmentUsecase stageShipmentUsecase;
     private final HandOverShipmentUsecase handOverShipmentUsecase;
@@ -40,13 +37,11 @@ public class SimulatePickingToHandoverUsecase {
     public SimulatePickingToHandoverUsecase(
             PickingWorkStore pickingWorkStore,
             ConfirmPickUsecase confirmPickUsecase,
-            CompleteWaveUsecase completeWaveUsecase,
             PackShipmentUsecase packShipmentUsecase,
             StageShipmentUsecase stageShipmentUsecase,
             HandOverShipmentUsecase handOverShipmentUsecase) {
         this.pickingWorkStore = pickingWorkStore;
         this.confirmPickUsecase = confirmPickUsecase;
-        this.completeWaveUsecase = completeWaveUsecase;
         this.packShipmentUsecase = packShipmentUsecase;
         this.stageShipmentUsecase = stageShipmentUsecase;
         this.handOverShipmentUsecase = handOverShipmentUsecase;
@@ -66,14 +61,10 @@ public class SimulatePickingToHandoverUsecase {
                 .pickTasks()
                 .forEach(task -> confirmPickUsecase.handle(
                         new ConfirmPickCommand(task.id(), task.requestedQuantity(), command.processedAt())));
-        completeWaveUsecase.handle(new CompleteWaveCommand(pickingWork.waveId(), command.processedAt()));
         packShipmentUsecase.handle(new PackShipmentCommand(shipmentId, command.processedAt()));
         stageShipmentUsecase.handle(new StageShipmentCommand(shipmentId, command.processedAt()));
         handOverShipmentUsecase.handle(new HandOverShipmentCommand(shipmentId, command.processedAt()));
-        log.info(
-                "Outbound simulated warehouse operation completed: shipmentId={}, waveId={}",
-                shipmentId,
-                pickingWork.waveId());
+        log.info("Outbound simulated warehouse operation completed: shipmentId={}", shipmentId);
         return true;
     }
 }

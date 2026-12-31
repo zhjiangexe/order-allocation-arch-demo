@@ -45,7 +45,10 @@ public class ApiSecurityConfiguration {
                                 "/inbound-orders/*/arrivals/**",
                                 "/owners",
                                 "/facilities",
-                                "/facilities/*/locations")
+                                "/facilities/*/locations",
+                                "/waves",
+                                "/shipments/*/unrelease",
+                                "/shipments/*/expedite")
                         .hasRole(Role.WAREHOUSE_STAFF.name())
                         .requestMatchers(
                                 HttpMethod.PUT,
@@ -84,6 +87,7 @@ public class ApiSecurityConfiguration {
                                 "/stock-quants",
                                 "/committable-stock",
                                 "/stock-records",
+                                "/shipments",
                                 "/owners/**",
                                 "/facilities/*/locations")
                         .authenticated()

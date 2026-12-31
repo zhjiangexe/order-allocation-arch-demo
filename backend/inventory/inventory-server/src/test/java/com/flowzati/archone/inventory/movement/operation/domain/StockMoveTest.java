@@ -60,6 +60,22 @@ class StockMoveTest {
     }
 
     @Test
+    @DisplayName("拿掉儲位後回到已保留並清除 assigned time；還沒指定儲位的不能拿掉")
+    void unassignsAnAssignedMove() {
+        StockMove move = confirmedMove();
+
+        assertThatThrownBy(move::unassign).isInstanceOf(IllegalStateException.class);
+        move.reserve();
+        assertThat(move.unassign()).isFalse();
+
+        move.assign(ASSIGNED_AT);
+        assertThat(move.unassign()).isTrue();
+        assertThat(move.getState()).isEqualTo(MoveState.RESERVED);
+        assertThat(move.getAssignedAt()).isNull();
+        assertThat(move.assign(ASSIGNED_AT.plusSeconds(60))).isTrue();
+    }
+
+    @Test
     @DisplayName("registration replay 比較 line identity、順序與 quantity，不比較 mutable state")
     void comparesImmutableMovementContent() {
         StockMove original = confirmedMove();

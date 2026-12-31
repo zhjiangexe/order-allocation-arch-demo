@@ -48,13 +48,13 @@ public class CancelShipmentUsecase {
                 shipment.cancel(command.requestId(), command.requestedAt(), command.reason(), appClock.instant());
         shipmentStore.save(shipment);
         if (firstRequest && status == CancelShipmentStatus.REJECTED) {
-            shipmentRecordStore.save(
-                    new ShipmentRecord(shipment.id(), ShipmentRecordType.CANCELLATION_REJECTED, command.requestId()));
+            shipmentRecordStore.save(ShipmentRecord.forCancellation(
+                    shipment.id(), ShipmentRecordType.CANCELLATION_REJECTED, command.requestId()));
         }
         if (status == CancelShipmentStatus.ACCEPTED
                 && shipment.cancellationStateValue().orElse(null) == ShipmentCancellationState.COMPLETED) {
             shipmentRecordStore.save(
-                    new ShipmentRecord(shipment.id(), ShipmentRecordType.CANCELLED, command.requestId()));
+                    ShipmentRecord.forCancellation(shipment.id(), ShipmentRecordType.CANCELLED, command.requestId()));
             shipmentCancellationCompletedPublisher.publish(
                     new ShipmentCancellationCompleted(shipment.id(), shipment.cancelledAt()));
             shipmentCancelledPublisher.publish(ShipmentCancelled.from(shipment));

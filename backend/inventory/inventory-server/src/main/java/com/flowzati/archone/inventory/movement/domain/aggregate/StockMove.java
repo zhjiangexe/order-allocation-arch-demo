@@ -245,6 +245,19 @@ public class StockMove {
         return true;
     }
 
+    /** 出貨單收回：拿掉儲位，數量仍然保留；move line 由呼叫端刪除。 */
+    public boolean unassign() {
+        if (state == MoveState.RESERVED) {
+            return false;
+        }
+        if (state != MoveState.ASSIGNED) {
+            throw new IllegalStateException("Only an assigned movement can be unassigned, was " + state);
+        }
+        state = MoveState.RESERVED;
+        assignedAt = null;
+        return true;
+    }
+
     /** 放掉已保留或已指定的庫存，回到等待；move line 由呼叫端刪除。 */
     public boolean unreserve() {
         if (state == MoveState.CONFIRMED) {

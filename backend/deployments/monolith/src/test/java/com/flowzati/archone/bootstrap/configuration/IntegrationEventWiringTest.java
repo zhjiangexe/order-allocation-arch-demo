@@ -22,13 +22,15 @@ import com.flowzati.archone.contracts.ordering.v1.OrderingEventDestinations;
 import com.flowzati.archone.contracts.outbound.v1.OutboundEventDestinations;
 import com.flowzati.archone.contracts.outbound.v1.ShipmentHandedOverIntegrationEvent;
 import com.flowzati.archone.contracts.outbound.v1.ShipmentReleasedIntegrationEvent;
+import com.flowzati.archone.contracts.outbound.v1.ShipmentUnreleasedIntegrationEvent;
 import com.flowzati.archone.inventory.allocation.application.usecase.AllocateOrderUsecase;
 import com.flowzati.archone.inventory.allocation.application.usecase.AssignStockLocationsUsecase;
 import com.flowzati.archone.inventory.allocation.application.usecase.ReserveNextStockOperationUsecase;
+import com.flowzati.archone.inventory.allocation.application.usecase.UnassignStockLocationsUsecase;
 import com.flowzati.archone.inventory.allocation.entrypoint.messaging.AllocationEventSubscriptions;
 import com.flowzati.archone.inventory.allocation.entrypoint.messaging.AllocationInventoryAvailabilityEventConsumer;
 import com.flowzati.archone.inventory.allocation.entrypoint.messaging.AllocationOrderPlacedEventConsumer;
-import com.flowzati.archone.inventory.allocation.entrypoint.messaging.AllocationShipmentReleasedEventConsumer;
+import com.flowzati.archone.inventory.allocation.entrypoint.messaging.AllocationShipmentReleaseEventConsumer;
 import com.flowzati.archone.inventory.movement.application.usecase.CancelSourceStockMovementsUsecase;
 import com.flowzati.archone.inventory.movement.application.usecase.CompleteOutboundMovementsUsecase;
 import com.flowzati.archone.inventory.movement.entrypoint.messaging.AllocationOrderCancellationEventConsumer;
@@ -96,7 +98,7 @@ class IntegrationEventWiringTest {
                     assertThat(context).doesNotHaveBean(OrderingFulfillmentCompletionEventConsumer.class);
                     assertThat(context).doesNotHaveBean(OrderingCancellationRequestEventConsumer.class);
                     assertThat(context).doesNotHaveBean(AllocationOrderPlacedEventConsumer.class);
-                    assertThat(context).doesNotHaveBean(AllocationShipmentReleasedEventConsumer.class);
+                    assertThat(context).doesNotHaveBean(AllocationShipmentReleaseEventConsumer.class);
                     // Allocation projection、Order cancellation 與 availability reconciliation 仍是一般事件 consumer。
                     assertThat(context.getBeansOfType(IntegrationEventDispatcher.class))
                             .hasSize(3);
@@ -126,7 +128,7 @@ class IntegrationEventWiringTest {
                         OrderingAllocationResultEventConsumer.class,
                         AllocationOrderPlacedEventConsumer.class,
                         AllocationOrderCancellationEventConsumer.class,
-                        AllocationShipmentReleasedEventConsumer.class,
+                        AllocationShipmentReleaseEventConsumer.class,
                         AllocationInventoryAvailabilityEventConsumer.class,
                         OutboundFulfillmentHandoffEventConsumer.class,
                         ShipmentHandoverEventConsumer.class,
@@ -137,6 +139,7 @@ class IntegrationEventWiringTest {
                 .withBean(CancelSourceStockMovementsUsecase.class, () -> mock(CancelSourceStockMovementsUsecase.class))
                 .withBean(ReserveNextStockOperationUsecase.class, () -> mock(ReserveNextStockOperationUsecase.class))
                 .withBean(AssignStockLocationsUsecase.class, () -> mock(AssignStockLocationsUsecase.class))
+                .withBean(UnassignStockLocationsUsecase.class, () -> mock(UnassignStockLocationsUsecase.class))
                 .withBean(CreatePickingWorkUsecase.class, () -> mock(CreatePickingWorkUsecase.class))
                 .withBean(HoldShipmentForStockUsecase.class, () -> mock(HoldShipmentForStockUsecase.class))
                 .withBean(CreateShipmentUsecase.class, () -> mock(CreateShipmentUsecase.class))
@@ -232,6 +235,11 @@ class IntegrationEventWiringTest {
                 .matches(dispatcher -> dispatcher.supports(
                         OutboundEventDestinations.SHIPMENT_EVENTS,
                         ShipmentReleasedIntegrationEvent.EVENT_TYPE,
+                        EventMessageHeaders.INITIAL_CONTRACT_VERSION))
+                .as("放行與收回用同一個訂閱，才會依發生順序處理")
+                .matches(dispatcher -> dispatcher.supports(
+                        OutboundEventDestinations.SHIPMENT_EVENTS,
+                        ShipmentUnreleasedIntegrationEvent.EVENT_TYPE,
                         EventMessageHeaders.INITIAL_CONTRACT_VERSION));
 
         ArgumentCaptor<IntegrationEventHandlers> handoverHandlers =

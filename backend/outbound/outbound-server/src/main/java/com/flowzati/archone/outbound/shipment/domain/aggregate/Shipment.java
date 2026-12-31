@@ -31,6 +31,7 @@ public class Shipment {
     private final int releasePriority;
     private ShipmentStatus status;
     private UUID waveId;
+    private Instant expeditedAt;
     private ShipmentCancellationState cancellationState;
     private UUID cancellationRequestId;
     private Instant cancellationRequestedAt;
@@ -102,6 +103,7 @@ public class Shipment {
             Instant createdAt,
             ShipmentStatus status,
             UUID waveId,
+            Instant expeditedAt,
             ShipmentCancellationState cancellationState,
             UUID cancellationRequestId,
             Instant cancellationRequestedAt,
@@ -121,6 +123,7 @@ public class Shipment {
                 cancelledAt);
         shipment.status = status;
         shipment.waveId = waveId;
+        shipment.expeditedAt = expeditedAt;
         shipment.cancellationState = cancellationState;
         shipment.cancellationRequestId = cancellationRequestId;
         shipment.cancellationRequestedAt = cancellationRequestedAt;
@@ -129,49 +132,77 @@ public class Shipment {
         return shipment;
     }
 
-    public void assignToWave(UUID waveId, Instant plannedAt) {
-        requireTime(plannedAt, "Wave planning time is required");
-        if (waveId == null) {
-            throw new IllegalArgumentException("Wave ID is required");
-        }
-        if (this.waveId != null) {
-            if (this.waveId.equals(waveId)) {
-                return;
-            }
-            throw new IllegalStateException("Shipment was already assigned to another Wave");
-        }
-        requireStatus(ShipmentStatus.CREATED, "Only a created Shipment can enter a Wave");
-        this.waveId = waveId;
-        status = ShipmentStatus.WAVE_PLANNED;
-    }
-
-    /** @return 是否由這次呼叫放行；重送時為 {@code false} */
-    public boolean releaseToWave(UUID waveId, Instant releasedAt) {
+    /**
+     * 由一個波次放行到現場。
+     *
+     * @return 是否由這次呼叫放行；重送時為 {@code false}
+     */
+    public boolean release(UUID waveId, Instant releasedAt) {
         requireTime(releasedAt, "Release time is required");
+        if (waveId == null) {
+            throw new IllegalArgumentException("Release requires a Wave ID");
+        }
         if (hasPassedRelease()) {
-            if (!this.waveId.equals(waveId)) {
+            if (!waveId.equals(this.waveId)) {
                 throw new IllegalStateException("Shipment was already released by another Wave");
             }
             return false;
         }
-        requireStatus(ShipmentStatus.WAVE_PLANNED, "Only a Wave-planned Shipment can be released");
-        if (waveId == null) {
-            throw new IllegalArgumentException("Wave release requires a Wave ID");
-        }
-        if (!waveId.equals(this.waveId)) {
-            throw new IllegalStateException("Shipment can only be released by its assigned Wave");
-        }
+        requireStatus(ShipmentStatus.CREATED, "Only a Shipment waiting for release can be released");
+        this.waveId = waveId;
         status = ShipmentStatus.RELEASED;
+        return true;
+    }
+
+    /**
+     * 收回還沒開始揀的出貨單，之後由人重新放行。曾經由哪一波放行留在波次上。
+     *
+     * @return 是否由這次呼叫收回；本來就不在放行狀態時為 {@code false}
+     */
+    public boolean unrelease() {
+        if (status == ShipmentStatus.CREATED || status == ShipmentStatus.WAITING_FOR_STOCK) {
+            return false;
+        }
+        if (status != ShipmentStatus.RELEASED) {
+            throw new DomainConflictException(
+                    ShipmentErrorCode.NOT_AWAITING_PICKING,
+                    "Only a released Shipment that has not started picking can be unreleased, was " + status);
+        }
+        waveId = null;
+        status = ShipmentStatus.CREATED;
+        return true;
+    }
+
+    /**
+     * 調到佇列最前面；只影響還沒開始揀的單。
+     *
+     * @return 是否由這次呼叫調整；已經調過時為 {@code false}
+     */
+    public boolean expedite(Instant expeditedAt) {
+        requireTime(expeditedAt, "Expedite time is required");
+        if (status != ShipmentStatus.CREATED
+                && status != ShipmentStatus.WAITING_FOR_STOCK
+                && status != ShipmentStatus.RELEASED) {
+            throw new DomainConflictException(
+                    ShipmentErrorCode.NOT_AWAITING_PICKING,
+                    "Only a Shipment that has not started picking can be expedited, was " + status);
+        }
+        if (this.expeditedAt != null) {
+            return false;
+        }
+        this.expeditedAt = expeditedAt;
         return true;
     }
 
     /**
      * 放行後才知道貨不夠：離開波次等待補貨。還沒有揀貨工作，因此沒有現場作業要收回。
      *
+     * <p>放行後馬上被收回的單也可能收到這個結果，因此待放行的單同樣改成等待。
+     *
      * @return 是否由這次呼叫改成等待；其他狀態（例如已取消）不變
      */
     public boolean holdForStock() {
-        if (status != ShipmentStatus.RELEASED) {
+        if (status != ShipmentStatus.RELEASED && status != ShipmentStatus.CREATED) {
             return false;
         }
         waveId = null;
@@ -179,7 +210,7 @@ public class Shipment {
         return true;
     }
 
-    /** 補到貨並重新保留後，可以再排進波次；不在等待時不變。 */
+    /** 補到貨並重新保留後回到待放行，由人重新放行；不在等待時不變。 */
     public boolean resumeAfterStockReserved() {
         if (status != ShipmentStatus.WAITING_FOR_STOCK) {
             return false;
@@ -192,7 +223,7 @@ public class Shipment {
     private boolean hasPassedRelease() {
         return switch (status) {
             case RELEASED, PICKING, PICKED, PACKED, READY_FOR_DISPATCH, HANDED_OVER_TO_CARRIER -> true;
-            case CREATED, WAITING_FOR_STOCK, WAVE_PLANNED, CANCELLING, CANCELLED -> false;
+            case CREATED, WAITING_FOR_STOCK, CANCELLING, CANCELLED -> false;
         };
     }
 
@@ -277,7 +308,6 @@ public class Shipment {
         }
         if (status != ShipmentStatus.CREATED
                 && status != ShipmentStatus.WAITING_FOR_STOCK
-                && status != ShipmentStatus.WAVE_PLANNED
                 && status != ShipmentStatus.RELEASED) {
             status = ShipmentStatus.CANCELLING;
             cancellationState = ShipmentCancellationState.REQUESTED;
@@ -341,8 +371,9 @@ public class Shipment {
         return lines;
     }
 
-    public boolean isWaveCandidate() {
-        return status == ShipmentStatus.CREATED && waveId == null;
+    /** 數量已保留、還沒放行，也沒有被取消。 */
+    public boolean isReleasable() {
+        return status == ShipmentStatus.CREATED;
     }
 
     public Instant createdAt() {
@@ -357,8 +388,14 @@ public class Shipment {
         return releasePriority;
     }
 
+    /** 目前由哪一個波次放行；待放行、等待補貨或收回後是 {@code null}。 */
     public UUID waveId() {
         return waveId;
+    }
+
+    /** 調到最前面的時間；沒有調過是 {@code null}。 */
+    public Instant expeditedAt() {
+        return expeditedAt;
     }
 
     public ShipmentStatus status() {

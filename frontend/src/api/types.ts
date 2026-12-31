@@ -451,7 +451,7 @@ export interface OrderRecordView {
   at: string;
   /** 由系統記錄的為 `null`。 */
   userId: string | null;
-  /** 申請取消時才有。 */
+  /** 申請取消、收回出貨單、調到最前面時才有。 */
   reason: string | null;
   /** 指定儲位時才有：從哪個儲位拿多少。 */
   lines: Array<{ locationId: string; skuCode: string; quantity: number }>;

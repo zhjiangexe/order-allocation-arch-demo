@@ -12,22 +12,30 @@ import com.flowzati.archone.contracts.outbound.v1.OutboundEventDestinations;
 import com.flowzati.archone.contracts.outbound.v1.ShipmentCancelledIntegrationEvent;
 import com.flowzati.archone.contracts.outbound.v1.ShipmentHandedOverIntegrationEvent;
 import com.flowzati.archone.contracts.outbound.v1.ShipmentReleasedIntegrationEvent;
+import com.flowzati.archone.contracts.outbound.v1.ShipmentUnreleasedIntegrationEvent;
+import com.flowzati.archone.foundation.access.AccessibleOwners;
+import com.flowzati.archone.foundation.error.ApplicationConflictException;
+import com.flowzati.archone.foundation.error.DomainConflictException;
 import com.flowzati.archone.messaging.api.Message;
 import com.flowzati.archone.messaging.api.MessageBuilder;
 import com.flowzati.archone.messaging.events.EventMessageHeaders;
 import com.flowzati.archone.messaging.events.IntegrationEvent;
 import com.flowzati.archone.messaging.events.IntegrationEventSerializer;
 import com.flowzati.archone.messaging.testsupport.ControllableMessageConsumerImplementation;
+import com.flowzati.archone.outbound.picking.application.invocation.ConfirmPickCommand;
 import com.flowzati.archone.outbound.picking.application.store.PickingWorkStore;
+import com.flowzati.archone.outbound.picking.application.usecase.ConfirmPickUsecase;
 import com.flowzati.archone.outbound.picking.domain.enums.PickTaskStatus;
 import com.flowzati.archone.outbound.process.application.invocation.CreatePickingWorkCommand;
 import com.flowzati.archone.outbound.process.application.invocation.SimulatePickingToHandoverCommand;
 import com.flowzati.archone.outbound.process.application.invocation.SimulateWaveReleaseCommand;
+import com.flowzati.archone.outbound.process.application.invocation.UnreleaseShipmentCommand;
 import com.flowzati.archone.outbound.process.application.usecase.CreatePickingWorkUsecase;
 import com.flowzati.archone.outbound.process.application.usecase.ProcessDueShipmentsInteractor;
 import com.flowzati.archone.outbound.process.application.usecase.ProcessOpenPickingWorksInteractor;
 import com.flowzati.archone.outbound.process.application.usecase.SimulatePickingToHandoverUsecase;
 import com.flowzati.archone.outbound.process.application.usecase.SimulateWaveReleaseUsecase;
+import com.flowzati.archone.outbound.process.application.usecase.UnreleaseShipmentUsecase;
 import com.flowzati.archone.outbound.shipment.application.invocation.CancelShipmentCommand;
 import com.flowzati.archone.outbound.shipment.application.store.ShipmentStore;
 import com.flowzati.archone.outbound.shipment.application.usecase.CancelShipmentUsecase;
@@ -61,6 +69,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 @ActiveProfiles("test")
 @Import(PostgreSQLTestConfiguration.class)
 class OutboundFulfillmentHandoffTransactionIntegrationTest {
+
+    private static final UUID STAFF_ID = UUID.randomUUID();
 
     @Autowired
     private ControllableMessageConsumerImplementation transport;
@@ -96,6 +106,12 @@ class OutboundFulfillmentHandoffTransactionIntegrationTest {
     private SimulateWaveReleaseUsecase simulateWaveRelease;
 
     @Autowired
+    private UnreleaseShipmentUsecase unreleaseShipmentUsecase;
+
+    @Autowired
+    private ConfirmPickUsecase confirmPickUsecase;
+
+    @Autowired
     private SimulatePickingToHandoverUsecase simulatePickingToHandover;
 
     @AfterEach
@@ -106,9 +122,8 @@ class OutboundFulfillmentHandoffTransactionIntegrationTest {
         jdbcTemplate.update("DELETE FROM outbound_pick_tasks");
         jdbcTemplate.update("DELETE FROM outbound_picking_works");
         jdbcTemplate.update("DELETE FROM outbound_shipment_lines");
-        jdbcTemplate.update("DELETE FROM outbound_wave_assignments");
-        jdbcTemplate.update("DELETE FROM outbound_waves");
-        // 操作紀錄不准刪除，只能整張清空。
+        // 波次與操作紀錄不准刪除，只能整張清空。
+        jdbcTemplate.execute("TRUNCATE outbound_wave_shipments, outbound_waves");
         jdbcTemplate.execute("TRUNCATE outbound_shipment_records");
         jdbcTemplate.update("DELETE FROM outbound_shipments");
     }
@@ -205,6 +220,101 @@ class OutboundFulfillmentHandoffTransactionIntegrationTest {
                         shipmentId.toString(),
                         ShipmentReleasedIntegrationEvent.EVENT_TYPE))
                 .isEqualTo(2);
+    }
+
+    @Test
+    void unreleaseRemovesUnstartedPickingWorkAndIgnoresLocationsOfTheOldRelease() {
+        UUID stockOperationId = UUID.randomUUID();
+        var reserved = event(UUID.randomUUID(), stockOperationId, UUID.randomUUID());
+        emit(reserved);
+        UUID shipmentId = shipmentIdOf(stockOperationId);
+        release(shipmentId);
+        UUID firstWave = currentWaveOf(stockOperationId);
+        var picks = List.of(
+                new OrderAllocationCommittedIntegrationEvent.BatchPick(UUID.randomUUID(), UUID.randomUUID(), 3));
+        emit(assigned(reserved, picks));
+        assertThat(count("outbound_picking_works")).isOne();
+
+        assertThat(unreleaseShipmentUsecase.execute(unreleaseCommand(shipmentId)))
+                .isTrue();
+        assertThat(unreleaseShipmentUsecase.execute(unreleaseCommand(shipmentId)))
+                .as("重送不會再收回一次")
+                .isFalse();
+
+        assertThat(shipmentStore.findById(shipmentId)).hasValueSatisfying(shipment -> {
+            assertThat(shipment.status()).isEqualTo(ShipmentStatus.CREATED);
+            assertThat(shipment.waveId()).isNull();
+        });
+        assertThat(count("outbound_picking_works")).isZero();
+        assertThat(count("outbound_pick_tasks")).isZero();
+        assertThat(unreleasedEventCount(shipmentId)).isOne();
+        assertThat(jdbcTemplate.queryForMap(
+                        "SELECT recorded_by, reason FROM outbound_shipment_records"
+                                + " WHERE shipment_id = ? AND type = 'UNRELEASED'",
+                        shipmentId))
+                .containsEntry("recorded_by", STAFF_ID)
+                .containsEntry("reason", "客戶要改地址");
+
+        // 第一次放行的儲位結果晚到（新的 event ID）：出貨單已收回，不建立揀貨工作。
+        emit(assigned(reserved, picks, firstWave));
+        assertThat(count("outbound_picking_works")).isZero();
+
+        release(shipmentId);
+        emit(assigned(reserved, picks, firstWave));
+        assertThat(count("outbound_picking_works")).as("重新放行後，第一次放行的結果仍然不算數").isZero();
+        emit(assigned(reserved, picks));
+        assertThat(count("outbound_picking_works")).isOne();
+        assertThat(currentWaveOf(stockOperationId)).isNotEqualTo(firstWave);
+    }
+
+    @Test
+    void unreleaseLosesToAPickThatStartedFirst() throws Exception {
+        UUID stockOperationId = UUID.randomUUID();
+        var reserved = event(UUID.randomUUID(), stockOperationId, UUID.randomUUID());
+        emit(reserved);
+        UUID shipmentId = shipmentIdOf(stockOperationId);
+        release(shipmentId);
+        emit(assigned(reserved));
+        UUID pickTaskId = jdbcTemplate.queryForObject("SELECT id FROM outbound_pick_tasks", UUID.class);
+
+        loseWithStaleShipment(
+                shipmentId,
+                () -> unreleaseShipmentUsecase.execute(unreleaseCommand(shipmentId)),
+                () -> confirmPickUsecase.handle(new ConfirmPickCommand(pickTaskId, 1, PostgreSQLTestConfiguration.NOW)),
+                ApplicationConflictException.class);
+
+        assertThat(shipmentStore.findById(shipmentId))
+                .hasValueSatisfying(shipment -> assertThat(shipment.status()).isEqualTo(ShipmentStatus.PICKING));
+        assertThat(count("outbound_picking_works")).isOne();
+        assertThat(unreleasedEventCount(shipmentId)).isZero();
+        // 之後再收回，得到的是「已經開始揀」的明確拒絕。
+        assertThatThrownBy(() -> unreleaseShipmentUsecase.execute(unreleaseCommand(shipmentId)))
+                .isInstanceOf(DomainConflictException.class);
+    }
+
+    @Test
+    void aPickCannotStartOnAShipmentThatWasJustUnreleased() throws Exception {
+        UUID stockOperationId = UUID.randomUUID();
+        var reserved = event(UUID.randomUUID(), stockOperationId, UUID.randomUUID());
+        emit(reserved);
+        UUID shipmentId = shipmentIdOf(stockOperationId);
+        release(shipmentId);
+        emit(assigned(reserved));
+        UUID pickTaskId = jdbcTemplate.queryForObject("SELECT id FROM outbound_pick_tasks", UUID.class);
+        var pick = new ConfirmPickCommand(pickTaskId, 1, PostgreSQLTestConfiguration.NOW);
+
+        // 揀貨工作已被收回刪掉，那一次揀貨確認找不到工作而整筆撤回。
+        loseWithStaleShipment(
+                shipmentId,
+                () -> confirmPickUsecase.handle(pick),
+                () -> unreleaseShipmentUsecase.execute(unreleaseCommand(shipmentId)),
+                IllegalStateException.class);
+
+        assertThat(shipmentStore.findById(shipmentId))
+                .hasValueSatisfying(shipment -> assertThat(shipment.status()).isEqualTo(ShipmentStatus.CREATED));
+        assertThat(count("outbound_picking_works")).isZero();
+        assertThat(unreleasedEventCount(shipmentId)).isOne();
+        assertThatThrownBy(() -> confirmPickUsecase.handle(pick)).hasMessageContaining("PickingWork not found");
     }
 
     @Test
@@ -427,6 +537,7 @@ class OutboundFulfillmentHandoffTransactionIntegrationTest {
         var cancellation = cancellationCommand(shipmentId);
         var picking = new CreatePickingWorkCommand(
                 stockOperationId,
+                shipmentStore.findById(shipmentId).orElseThrow().waveId(),
                 List.of(new CreatePickingWorkCommand.Pick(
                         reserved.getMoves().getFirst().orderLineId(),
                         reserved.getMoves().getFirst().moveId(),
@@ -452,6 +563,12 @@ class OutboundFulfillmentHandoffTransactionIntegrationTest {
 
     /** 輸的一方先讀到舊的出貨單，等贏的一方提交後才動手；必須失敗並整筆撤回。 */
     private void loseWithStaleShipment(UUID shipmentId, Runnable loserAction, Runnable winnerAction) throws Exception {
+        loseWithStaleShipment(shipmentId, loserAction, winnerAction, OptimisticLockingFailureException.class);
+    }
+
+    private void loseWithStaleShipment(
+            UUID shipmentId, Runnable loserAction, Runnable winnerAction, Class<? extends Throwable> failure)
+            throws Exception {
         var staleRead = new CountDownLatch(1);
         var winnerCommitted = new CountDownLatch(1);
         try (var executor = Executors.newSingleThreadExecutor()) {
@@ -472,8 +589,7 @@ class OutboundFulfillmentHandoffTransactionIntegrationTest {
             } finally {
                 winnerCommitted.countDown();
             }
-            assertThatThrownBy(() -> loser.get(10, TimeUnit.SECONDS))
-                    .hasCauseInstanceOf(OptimisticLockingFailureException.class);
+            assertThatThrownBy(() -> loser.get(10, TimeUnit.SECONDS)).hasCauseInstanceOf(failure);
         }
     }
 
@@ -572,9 +688,17 @@ class OutboundFulfillmentHandoffTransactionIntegrationTest {
                         reserved.getMoves().getFirst().quantity())));
     }
 
+    /** Inventory 帶回的放行識別碼，預設是出貨單當下的波次。 */
     private OrderAllocationCommittedIntegrationEvent assigned(
             OrderStockReservedIntegrationEvent reserved,
             List<OrderAllocationCommittedIntegrationEvent.BatchPick> picks) {
+        return assigned(reserved, picks, currentWaveOf(reserved.getStockOperationId()));
+    }
+
+    private OrderAllocationCommittedIntegrationEvent assigned(
+            OrderStockReservedIntegrationEvent reserved,
+            List<OrderAllocationCommittedIntegrationEvent.BatchPick> picks,
+            UUID releaseId) {
         var move = reserved.getMoves().getFirst();
         return new OrderAllocationCommittedIntegrationEvent(
                 UUID.randomUUID(),
@@ -589,7 +713,28 @@ class OutboundFulfillmentHandoffTransactionIntegrationTest {
                         move.orderLineId(), move.moveId(), move.skuCode(), move.quantity(), picks)),
                 reserved.getDispatchBy(),
                 reserved.getReleasePriority(),
-                PostgreSQLTestConfiguration.NOW);
+                PostgreSQLTestConfiguration.NOW,
+                releaseId);
+    }
+
+    private UUID currentWaveOf(UUID stockOperationId) {
+        return shipmentStore
+                .findByStockOperationId(stockOperationId)
+                .orElseThrow()
+                .waveId();
+    }
+
+    private UnreleaseShipmentCommand unreleaseCommand(UUID shipmentId) {
+        return new UnreleaseShipmentCommand(
+                shipmentId, AccessibleOwners.all(), STAFF_ID, "客戶要改地址", PostgreSQLTestConfiguration.NOW);
+    }
+
+    private int unreleasedEventCount(UUID shipmentId) {
+        return jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM event_outbox WHERE aggregateid = ? AND type = ?",
+                Integer.class,
+                shipmentId.toString(),
+                ShipmentUnreleasedIntegrationEvent.EVENT_TYPE);
     }
 
     private OrderStockReservedIntegrationEvent copyWithEventId(OrderStockReservedIntegrationEvent event, UUID eventId) {

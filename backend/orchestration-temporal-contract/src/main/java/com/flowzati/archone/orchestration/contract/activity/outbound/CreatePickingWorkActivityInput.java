@@ -5,8 +5,13 @@ import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 
-/** 儲位已決定，請 Outbound 建立揀貨工作。 */
-public record CreatePickingWorkActivityInput(String processId, UUID stockOperationId, List<AssignedStockMove> moves) {
+/**
+ * 儲位已決定，請 Outbound 建立揀貨工作。
+ *
+ * @param waveId 這份結果是為哪一次放行決定的；出貨單已被收回時 Outbound 不會建立揀貨工作。升級前排入的 Activity 沒有這一項
+ */
+public record CreatePickingWorkActivityInput(
+        String processId, UUID stockOperationId, UUID waveId, List<AssignedStockMove> moves) {
 
     public CreatePickingWorkActivityInput {
         if (processId == null || processId.isBlank()) {

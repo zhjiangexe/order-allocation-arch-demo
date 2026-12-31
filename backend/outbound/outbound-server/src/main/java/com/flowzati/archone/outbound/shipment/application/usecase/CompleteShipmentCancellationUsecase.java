@@ -46,8 +46,8 @@ public class CompleteShipmentCancellationUsecase {
             return;
         }
         shipmentStore.save(shipment);
-        shipmentRecordStore.save(
-                new ShipmentRecord(shipment.id(), ShipmentRecordType.CANCELLED, shipment.cancellationRequestId()));
+        shipmentRecordStore.save(ShipmentRecord.forCancellation(
+                shipment.id(), ShipmentRecordType.CANCELLED, shipment.cancellationRequestId()));
         shipmentCancellationCompletedPublisher.publish(new ShipmentCancellationCompleted(shipment.id(), completedAt));
         shipmentCancelledPublisher.publish(ShipmentCancelled.from(shipment));
     }

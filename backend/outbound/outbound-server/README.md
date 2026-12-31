@@ -5,7 +5,7 @@
 | Capability | 責任與 aggregate |
 | --- | --- |
 | `shipment` | 履約需求與整體進度 checkpoint；`Shipment` |
-| `wave` | 出庫批次規劃與釋放；`Wave`、`WavePlanner` |
+| `wave` | 一次放行的紀錄：誰、何時、選了什麼條件、放行哪些出貨單；`Wave` |
 | `picking` | 現場揀貨與短揀；`PickingWork`、`PickTask` |
 | `dispatch` | 包裝、集貨、承運商交接；`ShipmentDispatch` |
 | `process` | 跨 aggregate 的 application orchestration、排程與 Temporal adapter；不是 domain |
@@ -20,14 +20,13 @@ inventory.allocation-events
   → shared event_inbox transaction
   → CreateShipmentUsecase
   → outbound_shipments / outbound_shipment_lines
-  → 每秒掃描已等待滿 10 秒的 CREATED Shipment
-  → SimulateWarehouseOperationsUsecase
-  → PlanWaveUsecase
-  → ReleaseWaveUsecase
+  → 放行：人員在「出貨」頁選單（POST /waves），或模擬排程每秒掃描已等待滿 10 秒的 CREATED Shipment
+  → ReleaseWaveUsecase：寫入一個 Wave
       └─ WaveReleased（同步 Application Event）
-          └─ WarehouseProcessEventListener → ReleaseShipmentsToPickingUsecase
-              ├─ 建立 PickingWork / PickTask
-              └─ 更新 Shipment release checkpoint
+          └─ WarehouseProcessEventListener → ReleaseShipmentsUsecase
+              └─ Shipment 改為 RELEASED 並發布 ShipmentReleased（integration event / outbox）
+  → Inventory 指定儲位後回覆（events：inventory.allocation-events；temporal：createPickingWork activity）
+  → CreatePickingWorkUsecase：建立 PickingWork / PickTask；出貨單已不屬於這次放行的波次時略過
   → ConfirmPickUsecase
       └─ PickingWorkStatusChanged（同步 Application Event）
           └─ WarehouseProcessEventListener → RecordPickingProgressUsecase
@@ -37,6 +36,8 @@ inventory.allocation-events
           └─ WarehouseProcessEventListener → RecordDispatchProgressUsecase
               └─ 更新 Shipment pack / stage / handover checkpoint
                   └─ ShipmentHandedOver（integration event / outbox）
+  （收回：POST /shipments/{id}/unrelease → UnreleaseShipmentUsecase 刪除還沒開始的 PickingWork、Shipment 回到 CREATED，
+    並發布 ShipmentUnreleased 請 Inventory 拿掉儲位；開始揀貨後不能收回）
   （取消完成時：ShipmentCancellationCompleted → CloseCancelledShipmentWorkUsecase 收掉 PickingWork 與 ShipmentDispatch）
 ```
 
@@ -47,10 +48,11 @@ inventory.allocation-events
 `ShipmentHandedOver`、`ShipmentCancelled` 仍使用 durable outbox；若未來拆成不同服務，再把需要跨服務的
 內部事件升級為 outbox / inbox integration event。
 
-目前沒有串接真實的倉庫操作入口，因此 dev、stage、prod 都使用同一條模擬倉內作業線路。Scheduler 不在 JVM
-記憶體保存 10 秒 timer，而是使用 `Shipment.createdAt` 與持久化狀態找回到期工作；服務重啟不會遺失。
-每張 Shipment 在單一 transaction 內依序執行 synthetic Wave／PickingWork、完整 Pick、Pack、Stage
-與 carrier handover，並由 optimistic version 防止多個 instance 重複提交。
+放行、收回與調到最前面已有人員入口（`ShipmentReleaseRest`）；揀貨之後還沒有，因此 dev、stage、prod 預設仍開啟模擬倉內作業。
+Scheduler 不在 JVM 記憶體保存 10 秒 timer，而是使用 `Shipment.createdAt` 與持久化狀態找回到期工作；服務重啟不會遺失。
+模擬分兩次執行：先替到期的 CREATED Shipment 放行（每次放行一個 Wave，沒有操作的人）；Inventory 指定儲位、揀貨工作建立後，
+再於單一 transaction 內完成 Pick、Pack、Stage 與 carrier handover，並由 optimistic version 防止多個 instance 重複提交。
+關閉模擬（`archone.outbound.simulation.enabled=false`）後，Shipment 停在待放行，由人員放行；放行後會停在已放行，直到揀貨畫面完成。
 
 設定預設值：
 

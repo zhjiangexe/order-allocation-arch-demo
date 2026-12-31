@@ -20,8 +20,8 @@ class ShipmentMapperTest {
         ShipmentLine line = new ShipmentLine(id(3), id(4), "SKU-A", 3);
         Shipment shipment = Shipment.create(
                 shipmentId, id(6), id(7), id(8), id(9), List.of(line), CREATED_AT.plusSeconds(3_600), 80, CREATED_AT);
-        shipment.assignToWave(waveId, CREATED_AT.plusSeconds(1));
-        shipment.releaseToWave(waveId, CREATED_AT.plusSeconds(2));
+        shipment.expedite(CREATED_AT.plusSeconds(1));
+        shipment.release(waveId, CREATED_AT.plusSeconds(2));
         shipment.recordPickingStarted(CREATED_AT.plusSeconds(3));
         shipment.cancel(id(12), CREATED_AT.plusSeconds(4), "customer request", CREATED_AT.plusSeconds(5));
         shipment.completeCancellation(CREATED_AT.plusSeconds(6));

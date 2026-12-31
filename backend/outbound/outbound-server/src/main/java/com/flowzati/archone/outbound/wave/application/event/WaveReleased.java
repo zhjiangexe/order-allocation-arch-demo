@@ -4,8 +4,12 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
-/** Wave 已凍結且 release 成功；下游可依 assignments 建立不可再變動的 PickingWork。 */
-public record WaveReleased(UUID waveId, List<UUID> shipmentIds, Instant releasedAt) {
+/**
+ * 一個波次已放行；其中每張出貨單接著要標記為已放行。
+ *
+ * @param releasedBy 放行的人；系統放行是 {@code null}
+ */
+public record WaveReleased(UUID waveId, List<UUID> shipmentIds, Instant releasedAt, UUID releasedBy) {
 
     public WaveReleased {
         if (waveId == null || shipmentIds == null || shipmentIds.isEmpty() || releasedAt == null) {

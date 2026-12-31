@@ -262,7 +262,7 @@ class StockOperationAssignmentConcurrencyIntegrationTest {
 
     private StockLocationAssignment assign(UUID stockOperationId) {
         return transactionTemplate.execute(
-                ignored -> stockAssignmentService.assign(stockOperationId, TODAY, ASSIGNED_AT));
+                ignored -> stockAssignmentService.assign(stockOperationId, null, TODAY, ASSIGNED_AT));
     }
 
     private void seedGroup(UUID stockOperationId, UUID moveId, UUID sourceLineId, Instant enqueuedAt) {

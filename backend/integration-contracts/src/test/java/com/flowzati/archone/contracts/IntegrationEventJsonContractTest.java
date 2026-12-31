@@ -20,6 +20,7 @@ import com.flowzati.archone.contracts.outbound.v1.OutboundCancellationRequestRes
 import com.flowzati.archone.contracts.outbound.v1.ShipmentCancelledIntegrationEvent;
 import com.flowzati.archone.contracts.outbound.v1.ShipmentHandedOverIntegrationEvent;
 import com.flowzati.archone.contracts.outbound.v1.ShipmentReleasedIntegrationEvent;
+import com.flowzati.archone.contracts.outbound.v1.ShipmentUnreleasedIntegrationEvent;
 import com.flowzati.archone.messaging.events.IntegrationEvent;
 import java.io.InputStream;
 import java.time.Instant;
@@ -44,6 +45,7 @@ class IntegrationEventJsonContractTest {
     private static final UUID ORDER_LINE_ID = UUID.fromString("00000000-0000-0000-0000-000000000007");
     private static final UUID MOVE_ID = UUID.fromString("00000000-0000-0000-0000-000000000008");
     private static final UUID SHIPMENT_ID = UUID.fromString("00000000-0000-0000-0000-000000000009");
+    private static final UUID WAVE_ID = UUID.fromString("00000000-0000-0000-0000-00000000000e");
     private static final UUID CANCELLATION_REQUEST_ID = UUID.fromString("00000000-0000-0000-0000-000000000010");
     private static final UUID STOCK_QUANT_ID = UUID.fromString("00000000-0000-0000-0000-000000000014");
     private static final UUID PICKING_TYPE_ID = UUID.fromString("00000000-0000-0000-0000-000000000015");
@@ -172,7 +174,8 @@ class IntegrationEventJsonContractTest {
                                                 STOCK_QUANT_ID, LOCATION_ID, 3)))),
                                 OCCURRED_AT.plusSeconds(3600),
                                 80,
-                                OCCURRED_AT),
+                                OCCURRED_AT,
+                                WAVE_ID),
                         OrderAllocationCommittedIntegrationEvent.class),
                 Arguments.of(
                         "order-stock-reserved-v1.json",
@@ -195,8 +198,13 @@ class IntegrationEventJsonContractTest {
                 Arguments.of(
                         "shipment-released-v1.json",
                         new ShipmentReleasedIntegrationEvent(
-                                EVENT_ID, SHIPMENT_ID, ALLOCATION_ID, ORDER_ID, OCCURRED_AT),
+                                EVENT_ID, SHIPMENT_ID, ALLOCATION_ID, ORDER_ID, WAVE_ID, OCCURRED_AT),
                         ShipmentReleasedIntegrationEvent.class),
+                Arguments.of(
+                        "shipment-unreleased-v1.json",
+                        new ShipmentUnreleasedIntegrationEvent(
+                                EVENT_ID, SHIPMENT_ID, ALLOCATION_ID, ORDER_ID, WAVE_ID, OCCURRED_AT),
+                        ShipmentUnreleasedIntegrationEvent.class),
                 Arguments.of(
                         "shipment-cancelled-v1.json",
                         new ShipmentCancelledIntegrationEvent(

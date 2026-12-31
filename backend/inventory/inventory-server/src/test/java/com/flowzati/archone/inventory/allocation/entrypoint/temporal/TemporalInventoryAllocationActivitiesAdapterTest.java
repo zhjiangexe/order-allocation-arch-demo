@@ -8,16 +8,19 @@ import static org.mockito.Mockito.when;
 import com.flowzati.archone.inventory.allocation.application.enums.StockAssignmentOutcome;
 import com.flowzati.archone.inventory.allocation.application.invocation.AllocateOrderCommand;
 import com.flowzati.archone.inventory.allocation.application.invocation.AssignStockLocationsCommand;
+import com.flowzati.archone.inventory.allocation.application.invocation.UnassignStockLocationsCommand;
 import com.flowzati.archone.inventory.allocation.application.result.AssignedMove;
 import com.flowzati.archone.inventory.allocation.application.result.AssignedMoveLine;
 import com.flowzati.archone.inventory.allocation.application.result.StockLocationAssignment;
 import com.flowzati.archone.inventory.allocation.application.result.StockOperationAssignmentResult;
 import com.flowzati.archone.inventory.allocation.application.usecase.AllocateOrderUsecase;
 import com.flowzati.archone.inventory.allocation.application.usecase.AssignStockLocationsUsecase;
+import com.flowzati.archone.inventory.allocation.application.usecase.UnassignStockLocationsUsecase;
 import com.flowzati.archone.orchestration.contract.activity.inventory.AssignStockLocationsActivityInput;
 import com.flowzati.archone.orchestration.contract.activity.inventory.AssignStockLocationsActivityStatus;
 import com.flowzati.archone.orchestration.contract.activity.inventory.AssignedStockMove;
 import com.flowzati.archone.orchestration.contract.activity.inventory.RequestAllocationActivityInput;
+import com.flowzati.archone.orchestration.contract.activity.inventory.UnassignStockLocationsActivityInput;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -31,8 +34,18 @@ class TemporalInventoryAllocationActivitiesAdapterTest {
 
     private final AllocateOrderUsecase allocateOrderUsecase = mock(AllocateOrderUsecase.class);
     private final AssignStockLocationsUsecase assignStockLocationsUsecase = mock(AssignStockLocationsUsecase.class);
+    private final UnassignStockLocationsUsecase unassignStockLocationsUsecase =
+            mock(UnassignStockLocationsUsecase.class);
     private final TemporalInventoryAllocationActivitiesAdapter activities =
-            new TemporalInventoryAllocationActivitiesAdapter(allocateOrderUsecase, assignStockLocationsUsecase);
+            new TemporalInventoryAllocationActivitiesAdapter(
+                    allocateOrderUsecase, assignStockLocationsUsecase, unassignStockLocationsUsecase);
+
+    @Test
+    void mapsUnassignInputToTheUnassignCommand() {
+        activities.unassignStockLocations(new UnassignStockLocationsActivityInput("process-1", OPERATION_ID));
+
+        verify(unassignStockLocationsUsecase).execute(new UnassignStockLocationsCommand(OPERATION_ID));
+    }
 
     @Test
     void mapsWorkflowInputToAllocationCommand() {
@@ -62,7 +75,7 @@ class TemporalInventoryAllocationActivitiesAdapterTest {
                                 new AssignedMoveLine(new UUID(0, 11), locationA, 1),
                                 new AssignedMoveLine(new UUID(0, 12), locationB, 2),
                                 new AssignedMoveLine(new UUID(0, 13), locationA, 3)))));
-        when(assignStockLocationsUsecase.execute(new AssignStockLocationsCommand(OPERATION_ID)))
+        when(assignStockLocationsUsecase.execute(new AssignStockLocationsCommand(OPERATION_ID, null)))
                 .thenReturn(StockLocationAssignment.assigned(assignment));
 
         var result = activities.assignStockLocations(new AssignStockLocationsActivityInput("process-1", OPERATION_ID));
@@ -79,7 +92,7 @@ class TemporalInventoryAllocationActivitiesAdapterTest {
             value = StockAssignmentOutcome.class,
             names = {"WAITING_FOR_STOCK", "CLOSED"})
     void returnsTheOutcomeWithoutMoves(StockAssignmentOutcome outcome) {
-        when(assignStockLocationsUsecase.execute(new AssignStockLocationsCommand(OPERATION_ID)))
+        when(assignStockLocationsUsecase.execute(new AssignStockLocationsCommand(OPERATION_ID, null)))
                 .thenReturn(StockLocationAssignment.without(outcome));
 
         var result = activities.assignStockLocations(new AssignStockLocationsActivityInput("process-1", OPERATION_ID));

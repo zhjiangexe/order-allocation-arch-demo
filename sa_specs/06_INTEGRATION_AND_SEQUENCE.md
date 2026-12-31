@@ -29,7 +29,7 @@ sequenceDiagram
             DB-->>K: inventory.allocation-events
             K->>O: OrderStockReservedIntegrationEvent → ALLOCATED
             K->>W: 同事件 → 建立 Shipment
-            W->>DB: 波次放行 + Outbox
+            W->>DB: 人員或模擬排程放行（建立波次）+ Outbox
             DB-->>K: outbound.shipment-events
             K->>I: ShipmentReleasedIntegrationEvent
             I->>DB: 指定儲位 ASSIGNED + Outbox；COMMIT
@@ -189,6 +189,6 @@ flowchart LR
 | `outbound.handover-events` | `ShipmentHandedOverIntegrationEvent` |
 | `inventory.outbound-movement-events` | `OutboundMovementsCompletedIntegrationEvent` |
 | `fulfillment.cancellation-requests` | `OutboundCancellationRequestedIntegrationEvent` |
-| `outbound.shipment-events` | `ShipmentReleasedIntegrationEvent`、`ShipmentCancelledIntegrationEvent`、`OutboundCancellationRequestResolvedIntegrationEvent` |
+| `outbound.shipment-events` | `ShipmentReleasedIntegrationEvent`、`ShipmentUnreleasedIntegrationEvent`、`ShipmentCancelledIntegrationEvent`、`OutboundCancellationRequestResolvedIntegrationEvent` |
 | `fulfillment.ordering-cancellation-requests` | `OrderingCancellationRequestedIntegrationEvent` |
 | `ordering.cancellation-results` | `OrderingCancellationRequestResolvedIntegrationEvent` |

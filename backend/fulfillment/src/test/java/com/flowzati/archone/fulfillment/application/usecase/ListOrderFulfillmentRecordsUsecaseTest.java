@@ -51,7 +51,9 @@ class ListOrderFulfillmentRecordsUsecaseTest {
                                 T0.plusSeconds(30),
                                 List.of(new InventoryOperationRecordView.Line(locationId, "SKU-A", 6)))));
         when(shipments.findRecordsByOrderId(orderId))
-                .thenReturn(List.of(new OutboundShipmentRecordView("CREATED", T0.plusSeconds(20))));
+                .thenReturn(List.of(
+                        new OutboundShipmentRecordView("CREATED", T0.plusSeconds(20), null, null),
+                        new OutboundShipmentRecordView("UNRELEASED", T0.plusSeconds(35), userId, "客戶要改地址")));
         when(cancellations.findByOrderId(orderId))
                 .thenReturn(List.of(new CancellationRecordView(
                         CancellationRecordType.REQUESTED, T0.plusSeconds(40), userId, "customer request")));
@@ -63,6 +65,7 @@ class ListOrderFulfillmentRecordsUsecaseTest {
                 .containsExactly(
                         tuple(OrderRecordSource.ORDER, "CANCELLED"),
                         tuple(OrderRecordSource.CANCELLATION, "REQUESTED"),
+                        tuple(OrderRecordSource.SHIPMENT, "UNRELEASED"),
                         tuple(OrderRecordSource.STOCK, "LOCATIONS_ASSIGNED"),
                         tuple(OrderRecordSource.SHIPMENT, "CREATED"),
                         tuple(OrderRecordSource.STOCK, "RESERVED"),
@@ -75,7 +78,11 @@ class ListOrderFulfillmentRecordsUsecaseTest {
                         userId,
                         "customer request",
                         List.of()));
-        assertThat(entries.get(2).lines()).containsExactly(new OrderRecordEntry.Line(locationId, "SKU-A", 6));
+        assertThat(entries.get(2))
+                .as("收回出貨單的人與原因一併帶出")
+                .isEqualTo(new OrderRecordEntry(
+                        OrderRecordSource.SHIPMENT, "UNRELEASED", T0.plusSeconds(35), userId, "客戶要改地址", List.of()));
+        assertThat(entries.get(3).lines()).containsExactly(new OrderRecordEntry.Line(locationId, "SKU-A", 6));
         assertThat(entries.getLast().userId()).isEqualTo(userId);
     }
 

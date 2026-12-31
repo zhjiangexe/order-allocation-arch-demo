@@ -81,6 +81,7 @@ class IntegrationEventContractTest {
                                 UUID.randomUUID(), UUID.randomUUID(), 1)))),
                 occurredAt.plusSeconds(3600),
                 50,
-                committedAt);
+                committedAt,
+                UUID.randomUUID());
     }
 }

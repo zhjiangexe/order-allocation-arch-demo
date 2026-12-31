@@ -62,7 +62,12 @@ public class ListOrderFulfillmentRecordsUsecase {
         outboundShipmentQueryApi
                 .findRecordsByOrderId(orderId)
                 .forEach(entry -> entries.add(new OrderRecordEntry(
-                        OrderRecordSource.SHIPMENT, entry.type(), entry.at(), null, null, List.of())));
+                        OrderRecordSource.SHIPMENT,
+                        entry.type(),
+                        entry.at(),
+                        entry.userId(),
+                        entry.reason(),
+                        List.of())));
         entries.sort(Comparator.comparing(OrderRecordEntry::at));
         return entries.reversed();
     }

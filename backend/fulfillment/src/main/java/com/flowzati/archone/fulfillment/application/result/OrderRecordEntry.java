@@ -10,7 +10,7 @@ import java.util.UUID;
  *
  * @param type 各模組自己的動作名稱，與 {@code source} 合起來才能分辨
  * @param userId 操作的人；系統自動執行時為 {@code null}
- * @param reason 申請取消的原因；其他動作為 {@code null}
+ * @param reason 申請取消、收回出貨單或調到最前面的原因；其他動作為 {@code null}
  * @param lines 指定儲位時各儲位拿多少；其他動作為空
  */
 public record OrderRecordEntry(

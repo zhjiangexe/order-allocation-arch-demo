@@ -42,8 +42,8 @@ public class WarehouseProcessEventListener {
 
     @EventListener
     public void on(WaveReleased event) {
-        releaseShipmentsUsecase.execute(
-                new ReleaseShipmentsCommand(event.waveId(), event.shipmentIds(), event.releasedAt()));
+        releaseShipmentsUsecase.execute(new ReleaseShipmentsCommand(
+                event.waveId(), event.shipmentIds(), event.releasedAt(), event.releasedBy()));
     }
 
     @EventListener

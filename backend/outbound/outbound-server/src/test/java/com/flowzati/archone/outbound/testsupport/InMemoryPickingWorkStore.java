@@ -41,4 +41,9 @@ public class InMemoryPickingWorkStore implements PickingWorkStore {
     public void save(PickingWork pickingWork) {
         works.put(pickingWork.id(), pickingWork);
     }
+
+    @Override
+    public void delete(PickingWork pickingWork) {
+        works.remove(pickingWork.id());
+    }
 }

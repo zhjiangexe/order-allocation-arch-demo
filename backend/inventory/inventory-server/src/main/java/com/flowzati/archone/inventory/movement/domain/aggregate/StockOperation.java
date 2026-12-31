@@ -181,6 +181,18 @@ public class StockOperation {
         return true;
     }
 
+    /** 出貨單收回：退回已保留、還沒指定儲位，下次放行時重新決定。收貨沒有保留這一步，不能退回。 */
+    public boolean unassign() {
+        if (state == StockOperationState.RESERVED) {
+            return false;
+        }
+        if (state != StockOperationState.ASSIGNED || direction == StockOperationDirection.INBOUND) {
+            throw new IllegalStateException("Only an assigned outbound operation can be unassigned, was " + state);
+        }
+        state = StockOperationState.RESERVED;
+        return true;
+    }
+
     /** 放掉已保留或已指定的庫存，回到等待，可以重新保留。 */
     public boolean unreserve() {
         if (state == StockOperationState.CONFIRMED) {

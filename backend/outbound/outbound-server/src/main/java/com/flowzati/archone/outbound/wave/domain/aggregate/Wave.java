@@ -1,177 +1,38 @@
 package com.flowzati.archone.outbound.wave.domain.aggregate;
 
-import com.flowzati.archone.outbound.wave.domain.enums.WaveStatus;
-import com.flowzati.archone.outbound.wave.domain.valueobject.WaveAssignment;
-import com.flowzati.archone.outbound.wave.domain.valueobject.WavePlanningPolicy;
 import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
 import java.util.UUID;
 
 /**
- * 多張 Shipment 的 picking release aggregate。
+ * 一次放行的紀錄：誰、何時、選了什麼條件、放行哪些出貨單。寫入後不再改變。
  *
- * <p>第一版 Wave 有容量上限，Assignments 可安全放在 aggregate 內；日後若單一 Wave 成長到數千張
- * Shipment，應把 assignment persistence 分頁化，而不是無限制放大 aggregate。
+ * <p>波次只管放行，不決定之後怎麼揀；出貨單收回後不再指向波次，但曾經由哪一波放行仍留在這裡。
+ *
+ * @param ownerId 放行時選的貨主；沒有選是 {@code null}
+ * @param dispatchByCutoff 放行時選的出貨期限；沒有選是 {@code null}
+ * @param releasedBy 放行的人；系統放行是 {@code null}
  */
-public class Wave {
+public record Wave(
+        UUID id,
+        UUID facilityId,
+        UUID ownerId,
+        Instant dispatchByCutoff,
+        List<UUID> shipmentIds,
+        Instant releasedAt,
+        UUID releasedBy) {
 
-    private final UUID id;
-    private final UUID facilityId;
-    private final String templateCode;
-    private final Instant dispatchByCutoff;
-    private final int maxShipments;
-    private final int maxLines;
-    private final int maxUnits;
-    private final List<WaveAssignment> assignments;
-    private final Instant plannedAt;
-    private WaveStatus status;
-
-    private Wave(
-            UUID id,
-            UUID facilityId,
-            String templateCode,
-            WavePlanningPolicy policy,
-            List<WaveAssignment> assignments,
-            Instant plannedAt) {
-        if (id == null || facilityId == null || policy == null || plannedAt == null) {
-            throw new IllegalArgumentException("Wave requires IDs, policy and planning time");
+    public Wave {
+        if (id == null || facilityId == null || releasedAt == null) {
+            throw new IllegalArgumentException("Wave requires an ID, a facility and a release time");
         }
-        if (templateCode == null || templateCode.isBlank()) {
-            throw new IllegalArgumentException("Wave template code is required");
+        if (shipmentIds == null || shipmentIds.isEmpty()) {
+            throw new IllegalArgumentException("Wave requires at least one Shipment");
         }
-        if (!facilityId.equals(policy.facilityId())) {
-            throw new IllegalArgumentException("Wave facility must match planning policy");
+        shipmentIds = List.copyOf(shipmentIds);
+        if (new HashSet<>(shipmentIds).size() != shipmentIds.size()) {
+            throw new IllegalArgumentException("Wave cannot contain the same Shipment twice");
         }
-        if (assignments == null || assignments.isEmpty()) {
-            throw new IllegalArgumentException("Wave requires at least one Shipment assignment");
-        }
-        requireUniqueShipments(assignments);
-        requireWithinPolicy(assignments, policy);
-        this.id = id;
-        this.facilityId = facilityId;
-        this.templateCode = templateCode;
-        this.dispatchByCutoff = policy.dispatchByCutoff();
-        this.maxShipments = policy.maxShipments();
-        this.maxLines = policy.maxLines();
-        this.maxUnits = policy.maxUnits();
-        this.assignments = List.copyOf(assignments);
-        this.plannedAt = plannedAt;
-        this.status = WaveStatus.PLANNED;
-    }
-
-    public static Wave plan(
-            UUID id,
-            UUID facilityId,
-            String templateCode,
-            WavePlanningPolicy policy,
-            List<WaveAssignment> assignments,
-            Instant plannedAt) {
-        return new Wave(id, facilityId, templateCode, policy, assignments, plannedAt);
-    }
-
-    /** 由 persistence adapter 還原 aggregate，不重播 Wave commands。 */
-    public static Wave rehydrate(
-            UUID id,
-            UUID facilityId,
-            String templateCode,
-            WavePlanningPolicy policy,
-            List<WaveAssignment> assignments,
-            Instant plannedAt,
-            WaveStatus status) {
-        Wave wave = new Wave(id, facilityId, templateCode, policy, assignments, plannedAt);
-        if (status == null) {
-            throw new IllegalArgumentException("Persisted Wave state is invalid");
-        }
-        wave.status = status;
-        return wave;
-    }
-
-    public void release(Instant releasedAt) {
-        requireTime(releasedAt, "Wave release time is required");
-        if (status == WaveStatus.RELEASED || status == WaveStatus.COMPLETED) {
-            return;
-        }
-        this.status = WaveStatus.RELEASED;
-    }
-
-    public void complete(Instant completedAt) {
-        requireTime(completedAt, "Wave completion time is required");
-        if (status == WaveStatus.COMPLETED) {
-            return;
-        }
-        if (status != WaveStatus.RELEASED) {
-            throw new IllegalStateException("Only a released Wave can complete, was " + status);
-        }
-        status = WaveStatus.COMPLETED;
-    }
-
-    private static void requireUniqueShipments(List<WaveAssignment> assignments) {
-        Set<UUID> shipmentIds = new HashSet<>();
-        for (WaveAssignment assignment : assignments) {
-            if (assignment == null || !shipmentIds.add(assignment.shipmentId())) {
-                throw new IllegalArgumentException("Wave cannot contain null or duplicate Shipment assignments");
-            }
-        }
-    }
-
-    private static void requireWithinPolicy(List<WaveAssignment> assignments, WavePlanningPolicy policy) {
-        int totalLines = assignments.stream().map(WaveAssignment::lineCount).reduce(0, Math::addExact);
-        int totalUnits = assignments.stream().map(WaveAssignment::unitCount).reduce(0, Math::addExact);
-        boolean missesCutoff = assignments.stream()
-                .anyMatch(assignment -> assignment.dispatchBy().isAfter(policy.dispatchByCutoff()));
-        if (assignments.size() > policy.maxShipments()
-                || totalLines > policy.maxLines()
-                || totalUnits > policy.maxUnits()
-                || missesCutoff) {
-            throw new IllegalArgumentException("Wave assignments exceed planning policy");
-        }
-    }
-
-    private static void requireTime(Instant time, String message) {
-        if (time == null) {
-            throw new IllegalArgumentException(message);
-        }
-    }
-
-    public UUID id() {
-        return id;
-    }
-
-    public UUID facilityId() {
-        return facilityId;
-    }
-
-    public String templateCode() {
-        return templateCode;
-    }
-
-    public Instant dispatchByCutoff() {
-        return dispatchByCutoff;
-    }
-
-    public int maxShipments() {
-        return maxShipments;
-    }
-
-    public int maxLines() {
-        return maxLines;
-    }
-
-    public int maxUnits() {
-        return maxUnits;
-    }
-
-    public List<WaveAssignment> assignments() {
-        return assignments;
-    }
-
-    public Instant plannedAt() {
-        return plannedAt;
-    }
-
-    public WaveStatus status() {
-        return status;
     }
 }

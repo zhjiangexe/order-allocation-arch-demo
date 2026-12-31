@@ -5,8 +5,12 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
-/** Inventory 已決定這張單從哪些儲位拿貨。 */
-public record CreatePickingWorkCommand(UUID stockOperationId, List<Pick> picks) {
+/**
+ * Inventory 已決定這張單從哪些儲位拿貨。
+ *
+ * @param waveId 這份結果是為哪一次放行決定的；出貨單已收回或改由另一波放行時，這份結果已經過期。升級前送出的事件沒有這一項
+ */
+public record CreatePickingWorkCommand(UUID stockOperationId, UUID waveId, List<Pick> picks) {
 
     public CreatePickingWorkCommand {
         if (stockOperationId == null || picks == null || picks.isEmpty()) {

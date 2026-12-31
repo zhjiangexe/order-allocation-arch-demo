@@ -8,7 +8,11 @@ import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 
-/** Application event stating that a Stock Operation was durably assigned to concrete Stock Quants. */
+/**
+ * Application event stating that a Stock Operation was durably assigned to concrete Stock Quants.
+ *
+ * @param releaseId 這份結果是為哪一次放行決定的；要求的一方沒有提供時為 {@code null}
+ */
 public record StockOperationAssigned(
         UUID stockOperationId,
         UUID stockOperationTypeId,
@@ -20,6 +24,7 @@ public record StockOperationAssigned(
         Instant dispatchBy,
         int releasePriority,
         Instant assignedAt,
+        UUID releaseId,
         List<Move> moves) {
 
     public StockOperationAssigned {
@@ -45,7 +50,7 @@ public record StockOperationAssigned(
         }
     }
 
-    public static StockOperationAssigned from(StockOperationAssignmentResult result) {
+    public static StockOperationAssigned from(StockOperationAssignmentResult result, UUID releaseId) {
         Objects.requireNonNull(result, "Stock operation assignment result is required");
         return new StockOperationAssigned(
                 result.stockOperationId(),
@@ -58,6 +63,7 @@ public record StockOperationAssigned(
                 result.dispatchBy(),
                 result.releasePriority(),
                 result.assignedAt(),
+                releaseId,
                 result.moves().stream()
                         .map(move -> new Move(
                                 move.moveId(),

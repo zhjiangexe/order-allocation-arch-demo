@@ -89,19 +89,21 @@ public class StockAssignmentService {
      * 依效期決定整張單從哪些儲位拿。保留的數量不夠時整張退回等待，不會只指定一部分。
      *
      * <p>可能被重送：已指定過就重新發布同一份結果，已退回等待就再通知一次，讓下游能補齊。
+     *
+     * @param releaseId 這一次放行的識別碼，原樣放進結果；沒有提供時為 {@code null}
      */
-    public StockLocationAssignment assign(UUID stockOperationId, LocalDate today, Instant occurredAt) {
+    public StockLocationAssignment assign(UUID stockOperationId, UUID releaseId, LocalDate today, Instant occurredAt) {
         StockOperationComposite operationComposite = loadOperationCompositeForUpdate(stockOperationId);
         return switch (operationComposite.operation().state()) {
-            case RESERVED -> assignReserved(operationComposite, today, occurredAt);
-            case ASSIGNED -> published(reconstructCommittedResult(operationComposite));
+            case RESERVED -> assignReserved(operationComposite, releaseId, today, occurredAt);
+            case ASSIGNED -> published(reconstructCommittedResult(operationComposite), releaseId);
             case CONFIRMED -> waiting(operationComposite, occurredAt);
             case DONE, CANCELLED -> StockLocationAssignment.without(StockAssignmentOutcome.CLOSED);
         };
     }
 
     private StockLocationAssignment assignReserved(
-            StockOperationComposite operationComposite, LocalDate today, Instant occurredAt) {
+            StockOperationComposite operationComposite, UUID releaseId, LocalDate today, Instant occurredAt) {
         operationComposite.requireHomogeneous(
                 StockOperationState.RESERVED,
                 MoveState.RESERVED,
@@ -126,13 +128,47 @@ public class StockAssignmentService {
         List<StockQuant> stockQuants = allocationSet.validateAndOrder(
                 stockQuantStore.lockByIds(allocationSet.stockQuantIds()), operationComposite);
         List<StockMoveLine> moveLines = applyAllocation(operationComposite, allocationSet, stockQuants, occurredAt);
-        return published(createAssignmentResult(
-                operationComposite.operation(), operationComposite.moves(), moveLines, stockQuants, occurredAt));
+        return published(
+                createAssignmentResult(
+                        operationComposite.operation(), operationComposite.moves(), moveLines, stockQuants, occurredAt),
+                releaseId);
     }
 
-    private StockLocationAssignment published(StockOperationAssignmentResult result) {
-        assignmentPublisher.publish(StockOperationAssigned.from(result));
+    private StockLocationAssignment published(StockOperationAssignmentResult result, UUID releaseId) {
+        assignmentPublisher.publish(StockOperationAssigned.from(result, releaseId));
         return StockLocationAssignment.assigned(result);
+    }
+
+    /**
+     * 出貨單收回後拿掉已指定的儲位，數量仍然保留。可能被重送，也可能在儲位決定之前就到：沒有指定儲位時不做任何事。
+     *
+     * @return 是否由這次呼叫拿掉儲位
+     */
+    public boolean unassign(UUID stockOperationId) {
+        StockOperationComposite operationComposite = loadOperationCompositeForUpdate(stockOperationId);
+        if (operationComposite.operation().state() != StockOperationState.ASSIGNED) {
+            return false;
+        }
+        operationComposite.requireHomogeneous(
+                StockOperationState.ASSIGNED,
+                MoveState.ASSIGNED,
+                "Assigned stock operation has inconsistent stock-move state");
+        operationComposite.requireExactCoverage("Assigned move lines must exactly cover every stock move");
+        MoveQuantAllocationSet allocationSet = MoveQuantAllocationSet.fromMoveLines(operationComposite.lines());
+        List<StockQuant> stockQuants = allocationSet.validateAndOrder(
+                stockQuantStore.lockByIds(allocationSet.stockQuantIds()), operationComposite);
+        for (StockQuant stockQuant : stockQuants) {
+            stockQuant.unreserve(allocationSet.quantityForStockQuant(stockQuant.getId()));
+            stockQuantStore.save(stockQuant);
+        }
+        stockMoveLineStore.deleteByMoveIds(operationComposite.moveIds());
+        operationComposite.moves().forEach(StockMove::unassign);
+        stockMoveStore.saveAll(operationComposite.moves());
+        operationComposite.operation().unassign();
+        stockOperationStore.save(operationComposite.operation());
+        stockOperationRecordStore.save(StockOperationRecord.of(
+                stockOperationId(operationComposite), StockOperationRecordType.LOCATIONS_UNASSIGNED));
+        return true;
     }
 
     private StockLocationAssignment waiting(StockOperationComposite operationComposite, Instant occurredAt) {

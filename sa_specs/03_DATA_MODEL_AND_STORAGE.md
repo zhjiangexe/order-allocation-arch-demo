@@ -89,10 +89,9 @@ erDiagram
 ```mermaid
 erDiagram
     outbound_shipments ||--o{ outbound_shipment_lines : lines
-    outbound_shipments ||--o{ outbound_wave_assignments : assignment
-    outbound_waves ||--o{ outbound_wave_assignments : groups
+    outbound_shipments ||--o{ outbound_wave_shipments : released_in
+    outbound_waves ||--o{ outbound_wave_shipments : released
     outbound_shipments ||--o| outbound_picking_works : work
-    outbound_waves ||--o{ outbound_picking_works : release
     outbound_picking_works ||--o{ outbound_pick_tasks : tasks
     outbound_shipments ||--o| outbound_dispatches : dispatch
     inbound_orders ||--|{ inbound_order_lines : expected
@@ -111,7 +110,7 @@ erDiagram
         varchar cancellation_state
         bigint version
     }
-    outbound_wave_assignments {
+    outbound_wave_shipments {
         uuid wave_id PK,FK
         uuid shipment_id PK,FK
     }
@@ -126,7 +125,8 @@ erDiagram
 
 | Outbound 資料責任 | 說明 |
 | --- | --- |
-| 實體外鍵 | assignments、works、tasks、dispatches 有 Outbound 內部 FK；`outbound_shipments.wave_id` 本身未定義 FK |
+| 實體外鍵 | wave shipments、works、tasks、dispatches 有 Outbound 內部 FK；`outbound_shipments.wave_id` 本身未定義 FK |
+| 波次 | `outbound_waves` 與 `outbound_wave_shipments` 只能新增；出貨單收回後 `wave_id` 清空，曾經屬於哪一波留在 `outbound_wave_shipments` |
 | Outbound 與 Inventory | Shipment 保存 move／order line correlation，實際庫存餘額由 Inventory 管理 |
 | Inbound 模型 | `inbound_*` 由 `inbound` 模組負責，記錄到倉、驗收與上架；上架後由 Inventory 增加庫存；`POST /stock-receipts` 仍是直接增加庫存的收貨流程 |
 
@@ -204,7 +204,8 @@ View 的逐欄型別與來源見 [資料字典：stock_order_movement_sources](0
 | `CREATE INDEX idx_event_outbox_timestamp ON event_outbox ("timestamp");` | `event_outbox` |
 | `CREATE INDEX idx_outbound_shipments_due_simulation ON outbound_shipments (created_at, id) WHERE ((status)::TEXT = 'CREATED'::TEXT);` | `outbound_shipments` |
 | `CREATE INDEX idx_outbound_shipments_order ON outbound_shipments (order_id, created_at, id);` | `outbound_shipments` |
-| `CREATE INDEX idx_outbound_shipments_wave_candidates ON outbound_shipments (facility_id, release_priority DESC, dispatch_by, created_at, id) WHERE ((status)::TEXT = 'CREATED'::TEXT);` | `outbound_shipments` |
+| `CREATE INDEX idx_outbound_shipments_release_queue ON outbound_shipments (facility_id, status, expedited_at, release_priority DESC, dispatch_by, created_at, id) WHERE status IN ('CREATED', 'WAITING_FOR_STOCK', 'RELEASED');` | `outbound_shipments` |
+| `CREATE INDEX idx_outbound_wave_shipments_shipment ON outbound_wave_shipments (shipment_id);` | `outbound_wave_shipments` |
 | `CREATE INDEX idx_outbound_shipment_lines_shipment ON outbound_shipment_lines (shipment_id, order_line_id);` | `outbound_shipment_lines` |
 | `CREATE INDEX idx_outbound_picking_works_open ON outbound_picking_works (id) WHERE status = 'OPEN';` | `outbound_picking_works` |
 | `CREATE INDEX idx_outbound_pick_tasks_work ON outbound_pick_tasks (work_id, id);` | `outbound_pick_tasks` |
@@ -222,7 +223,7 @@ View 的逐欄型別與來源見 [資料字典：stock_order_movement_sources](0
 | `CREATE INDEX idx_stock_operation_records_operation ON stock_operation_records (stock_operation_id, id);` | `stock_operation_records` |
 | `CREATE INDEX idx_stock_operation_record_lines_record ON stock_operation_record_lines (record_id, id);` | `stock_operation_record_lines` |
 | `CREATE INDEX idx_outbound_shipment_records_shipment ON outbound_shipment_records (shipment_id, id);` | `outbound_shipment_records` |
-| `CREATE UNIQUE INDEX ux_outbound_shipment_records_once ON outbound_shipment_records (shipment_id, type) WHERE type <> 'RELEASED';` | `outbound_shipment_records` |
+| `CREATE UNIQUE INDEX ux_outbound_shipment_records_once ON outbound_shipment_records (shipment_id, type) WHERE type NOT IN ('RELEASED', 'UNRELEASED');` | `outbound_shipment_records` |
 | `CREATE INDEX idx_order_cancellation_records_order ON order_cancellation_records (order_id, id);` | `order_cancellation_records` |
 | `CREATE INDEX idx_inbound_order_record_changes_record ON inbound_order_record_changes (record_id, id);` | `inbound_order_record_changes` |
 | `CREATE UNIQUE INDEX ux_cancellation_process_active_order ON cancellation_processes (order_id) WHERE state IN ('WAITING_OUTBOUND', 'WAITING_ORDERING');` | `cancellation_processes` |
@@ -232,7 +233,7 @@ View 的逐欄型別與來源見 [資料字典：stock_order_movement_sources](0
 | 一座倉庫內 owner + sku 的有效批 FEFO | `idx_stock_quants_fefo` 支援 owner／sku 與 expiry_date／in_date／id；供給 SQL 另濾 `expiry_date IS NULL OR expiry_date >= today` 與可用數量 | 已存在 |
 | 待配貨 FIFO／dispatch deadline queue | `idx_stock_operations_confirmed_scope_queue` 與 `idx_stock_operations_dispatch_sequence`；partial predicate 限 CONFIRMED OUTBOUND | 已存在 |
 | 候選單是否包含 SKU、同 operation 行序 | `idx_stock_moves_confirmed_operation_sku`、`idx_stock_moves_operation_ordered` | 已存在 |
-| Outbound 波次候選 | `idx_outbound_shipments_wave_candidates` 的 facility、priority DESC、dispatch_by、created_at、id | 已存在 |
+| Outbound 派工清單 | `idx_outbound_shipments_release_queue` 的 facility、status、expedited_at、priority DESC、dispatch_by、created_at、id | 已存在 |
 | 最近訂單的 owner 篩選 | 現有 `idx_orders_recent(received_at DESC,id DESC)` 未以 owner 開頭 | 建議先 EXPLAIN ANALYZE；必要時新增 `(owner_id, received_at DESC, id DESC)`，尚未實作 |
 | Inbox 保留清理 | 現有 PK 與 event_id index，沒有 processed_at index | 若啟用大量時間窗清理，再評估 `(processed_at)`；不是現有自動清理功能 |
 

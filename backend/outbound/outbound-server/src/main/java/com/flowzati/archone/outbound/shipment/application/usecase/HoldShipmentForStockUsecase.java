@@ -5,7 +5,7 @@ import com.flowzati.archone.outbound.shipment.application.store.ShipmentStore;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** 放行後才發現貨不夠：出貨單離開波次等待，重新保留後由 {@link CreateShipmentUsecase} 讓它回到可排波次。 */
+/** 放行後才發現貨不夠：出貨單離開波次等待，重新保留後由 {@link CreateShipmentUsecase} 讓它回到待放行。 */
 @Service
 public class HoldShipmentForStockUsecase {
 

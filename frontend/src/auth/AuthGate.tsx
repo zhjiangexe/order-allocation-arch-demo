@@ -19,6 +19,10 @@ export function usePermissions() {
     handleInbound: role === 'WAREHOUSE_STAFF',
     createInboundOrder: role === 'WAREHOUSE_STAFF' || role === 'OWNER_STAFF',
     maintainProducts: role === 'WAREHOUSE_STAFF' || role === 'OWNER_STAFF',
+    /** 放行、收回、調到最前面。 */
+    dispatchShipments: role === 'WAREHOUSE_STAFF',
+    /** 派工清單列出整座倉庫的出貨單。 */
+    viewShipments: role === 'WAREHOUSE_STAFF' || role === 'SYSTEM_SUPPORT',
     /** 倉庫、儲位與貨主。 */
     maintainWarehouseSetup: role === 'WAREHOUSE_STAFF',
     viewWarehouseSetup: role === 'WAREHOUSE_STAFF' || role === 'SYSTEM_SUPPORT',

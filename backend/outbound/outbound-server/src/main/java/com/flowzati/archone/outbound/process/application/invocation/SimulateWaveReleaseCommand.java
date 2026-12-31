@@ -3,7 +3,7 @@ package com.flowzati.archone.outbound.process.application.invocation;
 import java.time.Instant;
 import java.util.UUID;
 
-/** 要求模擬作業把一張到期的出貨單排進波次並放行。 */
+/** 要求模擬作業放行一張到期的出貨單。 */
 public record SimulateWaveReleaseCommand(UUID shipmentId, Instant processedAt) {
 
     public SimulateWaveReleaseCommand {

@@ -29,7 +29,8 @@ public class OutboundShipmentQueryRpcRest implements OutboundShipmentQueryApi {
     @Override
     public List<OutboundShipmentRecordView> findRecordsByOrderId(UUID orderId) {
         return listOrderShipmentRecordsUsecase.list(orderId).stream()
-                .map(entry -> new OutboundShipmentRecordView(entry.type().name(), entry.at()))
+                .map(entry ->
+                        new OutboundShipmentRecordView(entry.type().name(), entry.at(), entry.userId(), entry.reason()))
                 .toList();
     }
 

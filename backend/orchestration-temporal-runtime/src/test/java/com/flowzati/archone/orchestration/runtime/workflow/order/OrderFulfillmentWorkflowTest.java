@@ -18,6 +18,7 @@ import com.flowzati.archone.orchestration.contract.activity.inventory.ConfirmSto
 import com.flowzati.archone.orchestration.contract.activity.inventory.InventoryAllocationActivities;
 import com.flowzati.archone.orchestration.contract.activity.inventory.InventoryMovementActivities;
 import com.flowzati.archone.orchestration.contract.activity.inventory.RequestAllocationActivityInput;
+import com.flowzati.archone.orchestration.contract.activity.inventory.UnassignStockLocationsActivityInput;
 import com.flowzati.archone.orchestration.contract.activity.ordering.CancelOrderActivityInput;
 import com.flowzati.archone.orchestration.contract.activity.ordering.CancelOrderActivityResult;
 import com.flowzati.archone.orchestration.contract.activity.ordering.CancelOrderActivityStatus;
@@ -37,6 +38,7 @@ import com.flowzati.archone.orchestration.contract.workflow.order.invocation.Res
 import com.flowzati.archone.orchestration.contract.workflow.order.invocation.ShipmentCancelledInput;
 import com.flowzati.archone.orchestration.contract.workflow.order.invocation.ShipmentHandedOverToCarrierInput;
 import com.flowzati.archone.orchestration.contract.workflow.order.invocation.ShipmentReleasedInput;
+import com.flowzati.archone.orchestration.contract.workflow.order.invocation.ShipmentUnreleasedInput;
 import com.flowzati.archone.orchestration.contract.workflow.order.invocation.StockReservedInput;
 import com.flowzati.archone.orchestration.contract.workflow.order.result.CancellationRequestResult;
 import com.flowzati.archone.orchestration.contract.workflow.order.result.CancellationRequestStatus;
@@ -883,6 +885,7 @@ public class OrderFulfillmentWorkflowTest {
         release(workflow, orderId, releasedAt);
         assertThat(recording.pickingWorks).singleElement().satisfies(work -> {
             assertThat(work.stockOperationId()).isEqualTo(reservation.stockOperationId());
+            assertThat(work.waveId()).isEqualTo(waveId(releasedAt));
             assertThat(work.moves()).containsExactlyElementsOf(recording.assignedMoves);
         });
 
@@ -943,6 +946,117 @@ public class OrderFulfillmentWorkflowTest {
     }
 
     @Test
+    protected void unassignsLocationsWhenUnreleasedAndAssignsAgainOnTheNextRelease() throws Exception {
+        UUID orderId = UUID.randomUUID();
+        Instant now = now();
+        OrderFulfillmentWorkflow workflow = newWorkflow(orderId);
+        CompletableFuture<Void> result =
+                WorkflowClient.execute(workflow::execute, new OrderFulfillmentInput(orderId, now));
+        awaitAllocationRequest();
+        workflow.stockReserved(stockReservation(orderId, now, now.plus(Duration.ofDays(1))));
+        awaitShipmentCreation();
+        Instant firstRelease = now.plusSeconds(1);
+        release(workflow, orderId, firstRelease);
+        awaitCall("createPickingWork");
+
+        unrelease(workflow, orderId, firstRelease, now.plusSeconds(10));
+        unrelease(workflow, orderId, firstRelease, now.plusSeconds(10));
+        awaitCall("unassignStockLocations");
+        environment.sleep(Duration.ofHours(1));
+        assertThat(recording.calls)
+                .as("收回後等人重新放行，不會自己再指定儲位")
+                .containsOnlyOnce("assignStockLocations", "createPickingWork", "unassignStockLocations");
+
+        Instant secondRelease = now.plusSeconds(20);
+        release(workflow, orderId, firstRelease);
+        release(workflow, orderId, secondRelease);
+        awaitCalls("createPickingWork", 2);
+        workflow.shipmentHandedOverToCarrier(
+                new ShipmentHandedOverToCarrierInput(orderId, recording.shipmentId, now.plusSeconds(30)));
+        result.get(5, TimeUnit.SECONDS);
+
+        assertThat(recording.calls)
+                .filteredOn(call -> call.contains("StockLocations") || call.equals("createPickingWork"))
+                .containsExactly(
+                        "assignStockLocations",
+                        "createPickingWork",
+                        "unassignStockLocations",
+                        "assignStockLocations",
+                        "createPickingWork");
+        assertThat(recording.pickingWorks)
+                .extracting(CreatePickingWorkActivityInput::waveId)
+                .containsExactly(waveId(firstRelease), waveId(secondRelease));
+        assertThat(recording.shipmentCreations).as("出貨單沒有重新建立").hasSize(1);
+        assertThat(workflow.state().outcome()).isEqualTo(FULFILLMENT_COMPLETED);
+        replay(orderId);
+    }
+
+    @Test
+    protected void unassignsLocationsDecidedWhileTheShipmentWasBeingUnreleased() throws Exception {
+        UUID orderId = UUID.randomUUID();
+        Instant now = now();
+        recording.assignmentGate = new CountDownLatch(1);
+        OrderFulfillmentWorkflow workflow = newWorkflow(orderId);
+        CompletableFuture<Void> result =
+                WorkflowClient.execute(workflow::execute, new OrderFulfillmentInput(orderId, now));
+        awaitAllocationRequest();
+        workflow.stockReserved(stockReservation(orderId, now, now.plus(Duration.ofDays(1))));
+        Instant firstRelease = now.plusSeconds(1);
+        release(workflow, orderId, firstRelease);
+        awaitCall("assignStockLocations");
+        try {
+            unrelease(workflow, orderId, firstRelease, now.plusSeconds(2));
+        } finally {
+            recording.assignmentGate.countDown();
+        }
+        awaitCall("unassignStockLocations");
+
+        Instant secondRelease = now.plusSeconds(20);
+        release(workflow, orderId, secondRelease);
+        awaitCalls("createPickingWork", 2);
+        workflow.shipmentHandedOverToCarrier(
+                new ShipmentHandedOverToCarrierInput(orderId, recording.shipmentId, now.plusSeconds(30)));
+        result.get(5, TimeUnit.SECONDS);
+
+        // 第一份結果仍會送給 Outbound，由它依波次判斷不建立揀貨工作；流程負責把儲位拿掉。
+        assertThat(recording.pickingWorks)
+                .extracting(CreatePickingWorkActivityInput::waveId)
+                .containsExactly(waveId(firstRelease), waveId(secondRelease));
+        assertThat(recording.calls).containsOnlyOnce("unassignStockLocations");
+        replay(orderId);
+    }
+
+    @Test
+    protected void ignoresAReleaseThatWasUnreleasedBeforeTheShipmentWasReady() throws Exception {
+        UUID orderId = UUID.randomUUID();
+        Instant now = now();
+        OrderFulfillmentWorkflow workflow = newWorkflow(orderId);
+        CompletableFuture<Void> result =
+                WorkflowClient.execute(workflow::execute, new OrderFulfillmentInput(orderId, now));
+        awaitAllocationRequest();
+        Instant firstRelease = now.plusSeconds(1);
+        release(workflow, orderId, firstRelease);
+        unrelease(workflow, orderId, firstRelease, now.plusSeconds(2));
+        workflow.stockReserved(stockReservation(orderId, now, now.plus(Duration.ofDays(1))));
+        awaitShipmentCreation();
+        environment.sleep(Duration.ofHours(1));
+        assertThat(recording.calls).doesNotContain("assignStockLocations", "unassignStockLocations");
+
+        Instant secondRelease = now.plusSeconds(20);
+        release(workflow, orderId, secondRelease);
+        awaitCall("createPickingWork");
+        workflow.shipmentHandedOverToCarrier(
+                new ShipmentHandedOverToCarrierInput(orderId, recording.shipmentId, now.plusSeconds(30)));
+        result.get(5, TimeUnit.SECONDS);
+
+        assertThat(recording.pickingWorks)
+                .extracting(CreatePickingWorkActivityInput::waveId)
+                .containsExactly(waveId(secondRelease));
+        assertThat(recording.calls).doesNotContain("unassignStockLocations");
+        replay(orderId);
+    }
+
+    @Test
     protected void cancelsAShipmentThatWaitsForStock() throws Exception {
         UUID orderId = UUID.randomUUID();
         UUID requestId = UUID.randomUUID();
@@ -999,8 +1113,26 @@ public class OrderFulfillmentWorkflowTest {
         replay(orderId);
     }
 
+    /** 每個放行時間對應一個波次：同一個時間重送就是同一次放行。 */
     private void release(OrderFulfillmentWorkflow workflow, UUID orderId, Instant releasedAt) {
-        workflow.shipmentReleased(new ShipmentReleasedInput(orderId, recording.shipmentId, releasedAt));
+        workflow.shipmentReleased(
+                new ShipmentReleasedInput(orderId, recording.shipmentId, waveId(releasedAt), releasedAt));
+    }
+
+    private void unrelease(OrderFulfillmentWorkflow workflow, UUID orderId, Instant releasedAt, Instant unreleasedAt) {
+        workflow.shipmentUnreleased(
+                new ShipmentUnreleasedInput(orderId, recording.shipmentId, waveId(releasedAt), unreleasedAt));
+    }
+
+    private static UUID waveId(Instant releasedAt) {
+        return UUID.nameUUIDFromBytes(releasedAt.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    }
+
+    private void awaitCalls(String call, int times) {
+        org.awaitility.Awaitility.await()
+                .atMost(Duration.ofSeconds(5))
+                .untilAsserted(() ->
+                        assertThat(recording.calls).filteredOn(call::equals).hasSize(times));
     }
 
     private void awaitCall(String call) {
@@ -1140,6 +1272,11 @@ public class OrderFulfillmentWorkflowTest {
             }
             return new AssignStockLocationsActivityResult(
                     AssignStockLocationsActivityStatus.ASSIGNED, recording.assignedMoves);
+        }
+
+        @Override
+        public void unassignStockLocations(UnassignStockLocationsActivityInput input) {
+            recording.calls.add("unassignStockLocations");
         }
     }
 

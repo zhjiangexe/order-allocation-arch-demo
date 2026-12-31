@@ -67,9 +67,11 @@ export E2E_INVENTORY_URL="${E2E_ORDERING_URL}"
 export E2E_FULFILLMENT_URL="${E2E_ORDERING_URL}"
 export E2E_LOGISTICS_DATA_URL="${E2E_ORDERING_URL}"
 export E2E_INBOUND_URL="${E2E_ORDERING_URL}"
+export E2E_OUTBOUND_URL="${E2E_ORDERING_URL}"
 if [ "${E2E_DEPLOYMENT}" = microservice ]; then
   E2E_INVENTORY_URL="http://localhost:$((E2E_APP_PORT + 1))"
   E2E_INBOUND_URL="http://localhost:$((E2E_APP_PORT + 2))"
+  E2E_OUTBOUND_URL="http://localhost:$((E2E_APP_PORT + 2))"
   E2E_FULFILLMENT_URL="http://localhost:$((E2E_APP_PORT + 3))"
   E2E_LOGISTICS_DATA_URL="http://localhost:$((E2E_APP_PORT + 4))"
 fi
@@ -167,6 +169,8 @@ start_app() {
   RUNNING_MODE="${mode}"
   local processing_delay="${2:-0s}"
   local phase_name="${3:-${mode}}"
+  # 關閉後出貨單停在待放行，由情境自己呼叫派工的入口。
+  local simulation="${4:-true}"
   # 取消釋放後由既有 reconciliation 喚醒等待訂單；取消階段縮短間隔，避免等待預設 15 分鐘。
   local reconciliation_delay=900000
   case "${phase_name}" in
@@ -177,7 +181,7 @@ start_app() {
     services=(ordering inventory wms fulfillment logistics-data)
   fi
   local service port jar log_file i=0
-  echo "啟動 ${E2E_DEPLOYMENT} / ${mode}（倉庫模擬 delay=${processing_delay}）..."
+  echo "啟動 ${E2E_DEPLOYMENT} / ${mode}（倉庫模擬=${simulation}，delay=${processing_delay}）..."
   for service in "${services[@]}"; do
     port=$((E2E_APP_PORT + i))
     jar="${APP_JAR}"
@@ -196,7 +200,7 @@ start_app() {
       --archone.security.access-token.signing-key=archone-karate-e2e-only-signing-key \
       --archone.fulfillment.orchestration-mode="${mode}" \
       --archone.temporal.target="localhost:${ARCHONE_TEMPORAL_PORT}" \
-      --archone.outbound.simulation.enabled=true \
+      --archone.outbound.simulation.enabled="${simulation}" \
       --archone.outbound.simulation.processing-delay="${processing_delay}" \
       --archone.allocation.reconciliation-scheduler-delay-ms="${reconciliation_delay}" \
       --archone.inbound.stock-update.attention-after=20s \
@@ -325,6 +329,9 @@ if [ "${E2E_MODE}" != "temporal" ]; then
   stop_app
   start_app events 30s events-cancellation-window
   run_feature "events-shipment-cancellation.feature" "events-shipment-cancellation"
+  stop_app
+  start_app events 0s events-manual-dispatch false
+  run_feature "manual-dispatch.feature" "events-manual-dispatch"
 fi
 
 if [ "${E2E_MODE}" != "events" ]; then
@@ -338,6 +345,9 @@ if [ "${E2E_MODE}" != "events" ]; then
   stop_app
   start_app temporal 30s temporal-cancellation-window
   run_feature "temporal-cancellation.feature" "temporal-cancellation"
+  stop_app
+  start_app temporal 0s temporal-manual-dispatch false
+  run_feature "manual-dispatch.feature" "temporal-manual-dispatch"
 fi
 
 # EXIT trap 在這之後停止 JVM 並移除環境；只有所有 feature 通過才印出此訊息。

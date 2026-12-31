@@ -28,18 +28,26 @@ partition "階段 1 - 保留數量" {
 partition "階段 2 - 倉內執行" {
   :WAREHOUSE_EXECUTION;
   repeat
-    :releaseToWarehouse Activity\n建立或重新排入出貨單;
-    :等待出貨單放行\n或取消請求;
-    :assignStockLocations Activity\n指定儲位;
-    if (貨還夠？) then (是)
-      :createPickingWork Activity;
-    else (否)
-      :holdShipmentForStock Activity\n等待重新保留;
-    endif
-  repeat while (還沒產生揀貨工作？) is (是) not (否)
+    :releaseToWarehouse Activity\n建立出貨單或讓它回到待放行;
+    repeat
+      :等待出貨單放行\n或取消請求;
+      :assignStockLocations Activity\n指定儲位;
+      if (貨還夠？) then (是)
+        :createPickingWork Activity\n帶著這次放行的波次;
+        :等待取消請求、承運商交接\n或這次放行被收回;
+        if (被收回？) then (是)
+          :unassignStockLocations Activity\n拿掉儲位，數量仍保留;
+        else (否)
+        endif
+      else (否)
+        :holdShipmentForStock Activity\n等待重新保留;
+      endif
+    repeat while (被收回，等下一次放行？) is (是) not (否)
+  repeat while (貨不夠，已重新保留？) is (是) not (否)
   note right
     任何等待期間收到取消請求，
     就離開迴圈並進入下方的取消處理。
+    收回後才送到的舊結果由 Outbound 依波次略過。
   end note
   :等待取消請求或承運商交接;
   if (收到取消請求\n且尚未確認交接？) then (是)

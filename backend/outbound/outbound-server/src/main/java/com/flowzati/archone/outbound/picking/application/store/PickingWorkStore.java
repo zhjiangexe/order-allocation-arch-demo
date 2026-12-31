@@ -15,4 +15,7 @@ public interface PickingWorkStore {
     List<UUID> findShipmentIdsWithOpenWork(int limit);
 
     void save(PickingWork pickingWork);
+
+    /** 收回出貨單時刪除還沒開始的揀貨工作；同時有人開始揀的話，只有一邊成功。 */
+    void delete(PickingWork pickingWork);
 }

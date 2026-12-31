@@ -7,13 +7,14 @@
 | `ordering.order-events` | `OrderPlacedIntegrationEvent` | Ordering | Inventory（events）；Fulfillment／Temporal（temporal） | 訂單已收到，啟動配貨或 workflow。 |
 | `ordering.order-events` | `OrderCancelledIntegrationEvent` | Ordering | Inventory（events） | 訂單取消後處理配貨／庫存側狀態。 |
 | `inventory.allocation-events` | `OrderStockReservedIntegrationEvent` | Inventory | Ordering；Outbound（events）；Fulfillment／Temporal（temporal） | 已保留整張單的數量，還沒決定儲位；Outbound 據此建立出貨單。 |
-| `inventory.allocation-events` | `OrderAllocationCommittedIntegrationEvent` | Inventory | Outbound（events） | 已決定從哪些儲位拿貨；Outbound 據此建立揀貨工作。 |
+| `inventory.allocation-events` | `OrderAllocationCommittedIntegrationEvent` | Inventory | Outbound（events） | 已決定從哪些儲位拿貨；Outbound 據此建立揀貨工作。`releaseId` 是觸發這次指定的波次，出貨單已不屬於這個波次時略過。 |
 | `inventory.allocation-events` | `OrderStockReservationLostIntegrationEvent` | Inventory | Outbound（events） | 指定儲位時貨不夠，整張單退回等待；Outbound 停止派工。 |
 | `inbound.putaway-events` | `PutawayConfirmedIntegrationEvent` | Inbound | Inventory（events）；Inbound／Temporal（temporal） | 貨已上架，請 Inventory 增加庫存；庫存尚未增加時會再發布一次。 |
 | `inventory.stock-events` | `StockAvailabilityIncreasedIntegrationEvent` | Inventory | Inventory Allocation | 庫存增加後重新評估配貨。 |
 | `inventory.stock-receipt-events` | `StockReceiptConfirmedIntegrationEvent` | Inventory | Inbound（events） | 收貨已加入庫存；重送相同收貨時會再發布一次。 |
 | `inventory.stock-operation-events` | `StockOperationLifecycleIntegrationEvent` | Inventory | 無本專案訂閱者 | 庫存操作生命週期稽核事實。 |
-| `outbound.shipment-events` | `ShipmentReleasedIntegrationEvent` | Outbound | Inventory（events）；Fulfillment／Temporal（temporal） | 出貨單已放行，請 Inventory 決定從哪些儲位拿貨。 |
+| `outbound.shipment-events` | `ShipmentReleasedIntegrationEvent` | Outbound | Inventory（events）；Fulfillment／Temporal（temporal） | 出貨單已放行，請 Inventory 決定從哪些儲位拿貨；`waveId` 是這次放行的波次。 |
+| `outbound.shipment-events` | `ShipmentUnreleasedIntegrationEvent` | Outbound | Inventory（events）；Fulfillment／Temporal（temporal） | 已放行、還沒開始揀的出貨單被收回，請 Inventory 拿掉儲位；數量仍然保留。 |
 | `outbound.handover-events` | `ShipmentHandedOverIntegrationEvent` | Outbound | Inventory（events）；Fulfillment／Temporal（temporal） | 出貨已交接給承運商。 |
 | `inventory.outbound-movement-events` | `OutboundMovementsCompletedIntegrationEvent` | Inventory | Ordering（events） | 出庫搬運完成，推進訂單履約。 |
 | `fulfillment.cancellation-requests` | `OutboundCancellationRequestedIntegrationEvent` | Fulfillment | Outbound（events） | 請 Outbound 處理出貨取消。 |

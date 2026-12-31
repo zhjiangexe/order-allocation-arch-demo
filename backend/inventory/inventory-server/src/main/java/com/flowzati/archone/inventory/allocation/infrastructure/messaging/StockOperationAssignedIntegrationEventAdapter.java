@@ -65,7 +65,8 @@ public class StockOperationAssignedIntegrationEventAdapter implements StockOpera
                         .toList(),
                 event.dispatchBy(),
                 event.releasePriority(),
-                event.assignedAt());
+                event.assignedAt(),
+                event.releaseId());
     }
 
     private static UUID parseUuid(String value, String field) {

@@ -21,6 +21,7 @@ public class AssignStockLocationsUsecase {
 
     @Transactional
     public StockLocationAssignment execute(AssignStockLocationsCommand command) {
-        return stockAssignmentService.assign(command.stockOperationId(), clock.today(), clock.instant());
+        return stockAssignmentService.assign(
+                command.stockOperationId(), command.releaseId(), clock.today(), clock.instant());
     }
 }

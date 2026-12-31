@@ -15,7 +15,7 @@ class PickingWorkMapperTest {
     void roundTripsTheCompletePickingWorkAggregateGraph() {
         PickTask firstTask = new PickTask(id(4), id(5), id(6), "SKU-A", id(7), 3);
         PickTask secondTask = new PickTask(id(8), id(9), id(10), "SKU-B", id(11), 2);
-        PickingWork work = new PickingWork(id(1), id(2), id(3), List.of(firstTask, secondTask));
+        PickingWork work = new PickingWork(id(1), id(2), List.of(firstTask, secondTask));
         work.confirmPick(firstTask.id(), 3, Instant.parse("2026-08-20T01:00:00Z"));
 
         PickingWork restored = PickingWorkMapper.toDomain(PickingWorkMapper.toEntity(work));

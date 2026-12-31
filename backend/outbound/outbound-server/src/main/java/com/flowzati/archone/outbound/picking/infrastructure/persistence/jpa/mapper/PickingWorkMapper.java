@@ -14,7 +14,6 @@ public final class PickingWorkMapper {
         Objects.requireNonNull(entity, "PickingWork entity is required");
         return PickingWork.rehydrate(
                 entity.getId(),
-                entity.getWaveId(),
                 entity.getShipmentId(),
                 entity.getPickTasks().stream().map(PickingWorkMapper::toDomain).toList(),
                 entity.getStatus());
@@ -30,7 +29,6 @@ public final class PickingWorkMapper {
         if (!entity.getId().equals(work.id())) {
             throw new IllegalArgumentException("Cannot map a different PickingWork to an existing entity");
         }
-        entity.setWaveId(work.waveId());
         entity.setShipmentId(work.shipmentId());
         entity.setStatus(work.status());
         entity.replacePickTasks(

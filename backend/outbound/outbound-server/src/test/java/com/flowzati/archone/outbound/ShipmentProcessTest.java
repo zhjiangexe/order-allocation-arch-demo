@@ -5,6 +5,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.flowzati.archone.contracts.outbound.v1.ShipmentCancelledIntegrationEvent;
 import com.flowzati.archone.contracts.outbound.v1.ShipmentHandedOverIntegrationEvent;
+import com.flowzati.archone.foundation.access.AccessibleOwners;
+import com.flowzati.archone.foundation.error.ApplicationConflictException;
+import com.flowzati.archone.foundation.error.BusinessAccessDeniedException;
 import com.flowzati.archone.foundation.error.DomainConflictException;
 import com.flowzati.archone.foundation.time.BusinessClock;
 import com.flowzati.archone.messaging.events.IntegrationEventPublication;
@@ -21,11 +24,15 @@ import com.flowzati.archone.outbound.picking.application.usecase.ConfirmPickUsec
 import com.flowzati.archone.outbound.picking.domain.aggregate.PickingWork;
 import com.flowzati.archone.outbound.picking.domain.enums.PickTaskStatus;
 import com.flowzati.archone.outbound.process.application.invocation.CreatePickingWorkCommand;
+import com.flowzati.archone.outbound.process.application.invocation.UnreleaseShipmentCommand;
 import com.flowzati.archone.outbound.process.application.usecase.CreatePickingWorkUsecase;
+import com.flowzati.archone.outbound.process.application.usecase.UnreleaseShipmentUsecase;
 import com.flowzati.archone.outbound.shipment.application.event.ShipmentReleased;
+import com.flowzati.archone.outbound.shipment.application.event.ShipmentUnreleased;
 import com.flowzati.archone.outbound.shipment.application.invocation.CancelShipmentCommand;
 import com.flowzati.archone.outbound.shipment.application.invocation.CompleteShipmentCancellationCommand;
 import com.flowzati.archone.outbound.shipment.application.invocation.CreateShipmentCommand;
+import com.flowzati.archone.outbound.shipment.application.invocation.ExpediteShipmentCommand;
 import com.flowzati.archone.outbound.shipment.application.invocation.HoldShipmentForStockCommand;
 import com.flowzati.archone.outbound.shipment.application.invocation.MovementLine;
 import com.flowzati.archone.outbound.shipment.application.result.CreateShipmentResult;
@@ -33,6 +40,7 @@ import com.flowzati.archone.outbound.shipment.application.store.ShipmentStore;
 import com.flowzati.archone.outbound.shipment.application.usecase.CancelShipmentUsecase;
 import com.flowzati.archone.outbound.shipment.application.usecase.CompleteShipmentCancellationUsecase;
 import com.flowzati.archone.outbound.shipment.application.usecase.CreateShipmentUsecase;
+import com.flowzati.archone.outbound.shipment.application.usecase.ExpediteShipmentUsecase;
 import com.flowzati.archone.outbound.shipment.application.usecase.HoldShipmentForStockUsecase;
 import com.flowzati.archone.outbound.shipment.domain.aggregate.Shipment;
 import com.flowzati.archone.outbound.shipment.domain.enums.CancelShipmentStatus;
@@ -47,16 +55,12 @@ import com.flowzati.archone.outbound.testsupport.InMemoryPickingWorkStore;
 import com.flowzati.archone.outbound.testsupport.InMemoryShipmentDispatchStore;
 import com.flowzati.archone.outbound.testsupport.InMemoryShipmentRecordStore;
 import com.flowzati.archone.outbound.testsupport.SynchronousOutboundDomainEvents;
-import com.flowzati.archone.outbound.wave.application.invocation.CompleteWaveCommand;
-import com.flowzati.archone.outbound.wave.application.invocation.PlanWaveCommand;
+import com.flowzati.archone.outbound.wave.application.enums.WaveApplicationErrorCode;
 import com.flowzati.archone.outbound.wave.application.invocation.ReleaseWaveCommand;
+import com.flowzati.archone.outbound.wave.application.result.ReleaseWaveResult;
 import com.flowzati.archone.outbound.wave.application.store.WaveStore;
-import com.flowzati.archone.outbound.wave.application.usecase.CompleteWaveUsecase;
-import com.flowzati.archone.outbound.wave.application.usecase.PlanWaveUsecase;
 import com.flowzati.archone.outbound.wave.application.usecase.ReleaseWaveUsecase;
 import com.flowzati.archone.outbound.wave.domain.aggregate.Wave;
-import com.flowzati.archone.outbound.wave.domain.enums.WaveStatus;
-import com.flowzati.archone.outbound.wave.domain.service.PriorityCapacityWavePlanner;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -65,8 +69,10 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -75,6 +81,7 @@ class ShipmentProcessTest {
     private static final Instant T0 = Instant.parse("2026-08-06T01:00:00Z");
     private static final UUID OWNER_ID = new UUID(0, 10);
     private static final UUID FACILITY_ID = new UUID(0, 20);
+    private static final UUID STAFF_ID = new UUID(0, 30);
 
     private final AtomicLong sequence = new AtomicLong(100);
     private final InMemoryShipmentStore shipmentRepository = new InMemoryShipmentStore();
@@ -84,13 +91,14 @@ class ShipmentProcessTest {
     private final InMemoryShipmentDispatchStore shipmentDispatchStore = new InMemoryShipmentDispatchStore();
     private final List<IntegrationEventPublication> publications = new ArrayList<>();
     private final List<ShipmentReleased> released = new ArrayList<>();
+    private final List<ShipmentUnreleased> unreleased = new ArrayList<>();
 
     private CreateShipmentUsecase createShipment;
     private HoldShipmentForStockUsecase holdShipment;
     private CreatePickingWorkUsecase createPickingWork;
-    private PlanWaveUsecase planWave;
     private ReleaseWaveUsecase releaseWave;
-    private CompleteWaveUsecase completeWave;
+    private UnreleaseShipmentUsecase unreleaseShipment;
+    private ExpediteShipmentUsecase expediteShipment;
     private ConfirmPickUsecase confirmPick;
     private PackShipmentUsecase packShipment;
     private StageShipmentUsecase stageShipment;
@@ -103,7 +111,6 @@ class ShipmentProcessTest {
         createShipment = new CreateShipmentUsecase(shipmentRepository, records);
         holdShipment = new HoldShipmentForStockUsecase(shipmentRepository);
         createPickingWork = new CreatePickingWorkUsecase(shipmentRepository, pickingWorkStore);
-        planWave = new PlanWaveUsecase(waveRepository, shipmentRepository, new PriorityCapacityWavePlanner());
         var shipmentHandedOverPublisher = new ShipmentHandedOverIntegrationEventAdapter(publications::add);
         var shipmentCancelledPublisher = new ShipmentCancelledIntegrationEventAdapter(publications::add);
         var domainEvents = new SynchronousOutboundDomainEvents(
@@ -113,8 +120,10 @@ class ShipmentProcessTest {
                 shipmentDispatchStore,
                 released::add,
                 shipmentHandedOverPublisher);
-        releaseWave = new ReleaseWaveUsecase(waveRepository, domainEvents);
-        completeWave = new CompleteWaveUsecase(waveRepository, shipmentRepository, pickingWorkStore);
+        releaseWave = new ReleaseWaveUsecase(waveRepository, shipmentRepository, domainEvents);
+        unreleaseShipment =
+                new UnreleaseShipmentUsecase(shipmentRepository, pickingWorkStore, records, unreleased::add);
+        expediteShipment = new ExpediteShipmentUsecase(shipmentRepository, records);
         confirmPick = new ConfirmPickUsecase(pickingWorkStore, domainEvents);
         packShipment = new PackShipmentUsecase(shipmentRepository, shipmentDispatchStore, domainEvents);
         stageShipment = new StageShipmentUsecase(shipmentDispatchStore, domainEvents);
@@ -129,36 +138,95 @@ class ShipmentProcessTest {
     void createsPickingWorkOnlyAfterReleaseAndLocationAssignment() {
         Shipment shipment = createTwoLineShipment(70, T0.plusSeconds(3_600));
         assertThat(shipment.status()).isEqualTo(ShipmentStatus.CREATED);
-
-        Wave wave = planSingleWave(T0.plusSeconds(7_200));
-        assertThat(shipment.status()).isEqualTo(ShipmentStatus.WAVE_PLANNED);
         assertThat(released).isEmpty();
 
-        releaseWave.handle(new ReleaseWaveCommand(wave.id(), T0.plusSeconds(10)));
+        Wave wave = release(shipment);
 
         assertThat(shipment.status()).isEqualTo(ShipmentStatus.RELEASED);
+        assertThat(shipment.waveId()).isEqualTo(wave.id());
         assertThat(released)
                 .containsExactly(new ShipmentReleased(
-                        shipment.id(), shipment.stockOperationId(), shipment.orderId(), T0.plusSeconds(10)));
+                        shipment.id(), shipment.stockOperationId(), shipment.orderId(), wave.id(), T0.plusSeconds(10)));
         assertThat(pickingWorkStore.findByShipmentId(shipment.id())).isEmpty();
 
         createPickingWork.execute(pickingWorkCommand(shipment));
 
-        assertThat(pickingWork(shipment).waveId()).isEqualTo(wave.id());
         assertThat(pickingWork(shipment).pickTasks()).hasSize(2);
         assertThat(shipment.status()).isEqualTo(ShipmentStatus.RELEASED);
     }
 
     @Test
+    void releasesSeveralShipmentsAsOneWaveAndRecordsWhoDidIt() {
+        Shipment first = createTwoLineShipment(70, T0.plusSeconds(3_600));
+        Shipment second = createTwoLineShipment(70, T0.plusSeconds(3_600));
+        Shipment third = createTwoLineShipment(70, T0.plusSeconds(3_600));
+
+        Wave wave = release(first, second, third);
+
+        assertThat(wave.shipmentIds()).containsExactly(first.id(), second.id(), third.id());
+        assertThat(wave.releasedBy()).isEqualTo(STAFF_ID);
+        assertThat(wave.releasedAt()).isEqualTo(T0.plusSeconds(10));
+        assertThat(List.of(first, second, third)).allSatisfy(shipment -> {
+            assertThat(shipment.status()).isEqualTo(ShipmentStatus.RELEASED);
+            assertThat(shipment.waveId()).isEqualTo(wave.id());
+        });
+        assertThat(records.all())
+                .filteredOn(saved -> saved.type() == ShipmentRecordType.RELEASED)
+                .containsExactly(
+                        ShipmentRecord.by(first.id(), ShipmentRecordType.RELEASED, STAFF_ID),
+                        ShipmentRecord.by(second.id(), ShipmentRecordType.RELEASED, STAFF_ID),
+                        ShipmentRecord.by(third.id(), ShipmentRecordType.RELEASED, STAFF_ID));
+        assertThat(waveRepository.waves).hasSize(1);
+    }
+
+    @Test
+    void skipsSelectedShipmentsThatAreNoLongerWaitingForRelease() {
+        Shipment cancelled = createTwoLineShipment(70, T0.plusSeconds(3_600));
+        Shipment waiting = createTwoLineShipment(70, T0.plusSeconds(3_600));
+        cancelShipment.handle(
+                new CancelShipmentCommand(nextId(), cancelled.id(), T0.plusSeconds(8), "customer request"));
+
+        ReleaseWaveResult result = releaseWave.handle(releaseCommand(nextId(), cancelled, waiting));
+
+        assertThat(result.releasedShipmentIds()).containsExactly(waiting.id());
+        assertThat(result.skippedShipmentIds()).containsExactly(cancelled.id());
+        assertThat(cancelled.status()).isEqualTo(ShipmentStatus.CANCELLED);
+        assertThat(released).extracting(ShipmentReleased::shipmentId).containsExactly(waiting.id());
+    }
+
+    @Test
+    void rejectsAShipmentThatDoesNotMatchTheRecordedSelection() {
+        Shipment shipment = createTwoLineShipment(70, T0.plusSeconds(3_600));
+
+        assertThatThrownBy(() -> releaseWave.handle(new ReleaseWaveCommand(
+                        nextId(),
+                        FACILITY_ID,
+                        null,
+                        T0.plusSeconds(1_800),
+                        List.of(shipment.id()),
+                        T0.plusSeconds(10),
+                        STAFF_ID)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("does not match the release selection");
+        assertThatThrownBy(() -> releaseWave.handle(new ReleaseWaveCommand(
+                        nextId(), new UUID(0, 21), null, null, List.of(shipment.id()), T0.plusSeconds(10), STAFF_ID)))
+                .isInstanceOf(IllegalArgumentException.class);
+
+        assertThat(shipment.status()).isEqualTo(ShipmentStatus.CREATED);
+        assertThat(waveRepository.waves).isEmpty();
+    }
+
+    @Test
     void createsOnePickTaskPerLocation() {
         Shipment shipment = createTwoLineShipment(70, T0.plusSeconds(3_600));
-        releaseWave.handle(
-                new ReleaseWaveCommand(planSingleWave(T0.plusSeconds(7_200)).id(), T0.plusSeconds(10)));
+        release(shipment);
         ShipmentLine first = shipment.lines().getFirst();
         ShipmentLine second = shipment.lines().getLast();
 
         createPickingWork.execute(new CreatePickingWorkCommand(
-                shipment.stockOperationId(), List.of(pick(first, 1), pick(first, 2), pick(second, 2))));
+                shipment.stockOperationId(),
+                shipment.waveId(),
+                List.of(pick(first, 1), pick(first, 2), pick(second, 2))));
 
         assertThat(pickingWork(shipment).pickTasks())
                 .extracting(task -> task.requestedQuantity())
@@ -168,11 +236,11 @@ class ShipmentProcessTest {
     @Test
     void rejectsPicksThatDoNotCoverTheShipment() {
         Shipment shipment = createTwoLineShipment(70, T0.plusSeconds(3_600));
-        releaseWave.handle(
-                new ReleaseWaveCommand(planSingleWave(T0.plusSeconds(7_200)).id(), T0.plusSeconds(10)));
+        release(shipment);
 
         assertThatThrownBy(() -> createPickingWork.execute(new CreatePickingWorkCommand(
                         shipment.stockOperationId(),
+                        shipment.waveId(),
                         List.of(pick(shipment.lines().getFirst(), 3)))))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("do not cover");
@@ -180,21 +248,18 @@ class ShipmentProcessTest {
     }
 
     @Test
-    void waitsForStockAndEntersAnotherWaveAfterStockIsReservedAgain() {
+    void waitsForStockAndIsReleasedAgainAfterStockIsReservedAgain() {
         CreateShipmentCommand command = createShipmentCommand(nextId(), nextId(), 70, T0.plusSeconds(3_600));
         Shipment shipment = shipmentRepository
                 .findById(createShipment.handle(command).shipmentId())
                 .orElseThrow();
-        Wave first = planSingleWave(T0.plusSeconds(7_200));
-        releaseWave.handle(new ReleaseWaveCommand(first.id(), T0.plusSeconds(10)));
+        Wave first = release(shipment);
 
         holdShipment.execute(new HoldShipmentForStockCommand(shipment.stockOperationId()));
 
         assertThat(shipment.status()).isEqualTo(ShipmentStatus.WAITING_FOR_STOCK);
         assertThat(shipment.waveId()).isNull();
-        completeWave.handle(new CompleteWaveCommand(first.id(), T0.plusSeconds(20)));
-        assertThat(first.status()).isEqualTo(WaveStatus.COMPLETED);
-        assertThatThrownBy(() -> planSingleWave(T0.plusSeconds(7_200))).isInstanceOf(IllegalStateException.class);
+        assertNothingToRelease(shipment);
 
         createShipment.handle(new CreateShipmentCommand(
                 nextId(),
@@ -209,16 +274,168 @@ class ShipmentProcessTest {
 
         assertThat(shipment.status()).isEqualTo(ShipmentStatus.CREATED);
         assertThat(shipment.createdAt()).isEqualTo(command.createdAt());
-        Wave second = planSingleWave(T0.plusSeconds(7_200));
-        releaseWithLocations(second);
-        assertThat(pickingWork(shipment).waveId()).isEqualTo(second.id());
+        Wave second = releaseWithLocations(shipment);
+        assertThat(second.id()).isNotEqualTo(first.id());
+        assertThat(shipment.waveId()).isEqualTo(second.id());
+        assertThat(pickingWork(shipment).pickTasks()).hasSize(2);
+        // 第一次放行的紀錄不會被改寫。
+        assertThat(waveRepository.findById(first.id())).contains(first);
+    }
+
+    @Test
+    void unreleasesOneShipmentWithoutTouchingTheOthersInItsWave() {
+        Shipment first = createTwoLineShipment(70, T0.plusSeconds(3_600));
+        Shipment second = createTwoLineShipment(70, T0.plusSeconds(3_600));
+        Shipment third = createTwoLineShipment(70, T0.plusSeconds(3_600));
+        Wave wave = releaseWithLocations(first, second, third);
+
+        boolean changed = unreleaseShipment.execute(unreleaseCommand(second, "客戶要改地址"));
+
+        assertThat(changed).isTrue();
+        assertThat(second.status()).isEqualTo(ShipmentStatus.CREATED);
+        assertThat(second.waveId()).isNull();
+        assertThat(pickingWorkStore.findByShipmentId(second.id())).isEmpty();
+        assertThat(unreleased)
+                .containsExactly(new ShipmentUnreleased(
+                        second.id(), second.stockOperationId(), second.orderId(), wave.id(), T0.plusSeconds(15)));
+        assertThat(records.all())
+                .filteredOn(saved -> saved.type() == ShipmentRecordType.UNRELEASED)
+                .containsExactly(
+                        ShipmentRecord.withReason(second.id(), ShipmentRecordType.UNRELEASED, STAFF_ID, "客戶要改地址"));
+        assertThat(List.of(first, third)).allSatisfy(shipment -> {
+            assertThat(shipment.status()).isEqualTo(ShipmentStatus.RELEASED);
+            assertThat(shipment.waveId()).isEqualTo(wave.id());
+            assertThat(pickingWork(shipment).pickTasks()).hasSize(2);
+        });
+        // 波次是放行當時的紀錄，收回不會改它。
+        assertThat(wave.shipmentIds()).containsExactly(first.id(), second.id(), third.id());
+
+        // 重送不會多一筆紀錄，也不會再通知一次。
+        assertThat(unreleaseShipment.execute(unreleaseCommand(second, "客戶要改地址")))
+                .isFalse();
+        assertThat(unreleased).hasSize(1);
+        assertThat(records.typesOf(second.id()))
+                .containsExactly(
+                        ShipmentRecordType.CREATED, ShipmentRecordType.RELEASED, ShipmentRecordType.UNRELEASED);
+
+        Wave again = releaseWithLocations(second);
+        assertThat(second.status()).isEqualTo(ShipmentStatus.RELEASED);
+        assertThat(second.waveId()).isEqualTo(again.id());
+        assertThat(pickingWork(second).pickTasks()).hasSize(2);
+    }
+
+    @Test
+    void ignoresLocationsDecidedForAReleaseThatWasUnreleased() {
+        Shipment shipment = createTwoLineShipment(70, T0.plusSeconds(3_600));
+        Wave first = release(shipment);
+        CreatePickingWorkCommand lateAnswer = pickingWorkCommand(shipment);
+        unreleaseShipment.execute(unreleaseCommand(shipment, "先不出"));
+
+        createPickingWork.execute(lateAnswer);
+        assertThat(pickingWorkStore.findByShipmentId(shipment.id())).isEmpty();
+
+        Wave second = release(shipment);
+        createPickingWork.execute(lateAnswer);
+        assertThat(lateAnswer.waveId()).isEqualTo(first.id());
+        assertThat(pickingWorkStore.findByShipmentId(shipment.id()))
+                .as("第一次放行的儲位已被拿掉，不能拿來建立第二次放行的揀貨工作")
+                .isEmpty();
+
+        createPickingWork.execute(pickingWorkCommand(shipment));
+        assertThat(shipment.waveId()).isEqualTo(second.id());
+        assertThat(pickingWork(shipment).pickTasks()).hasSize(2);
+    }
+
+    @Test
+    void rejectsUnreleaseOncePickingHasStarted() {
+        Shipment shipment = createTwoLineShipment(70, T0.plusSeconds(3_600));
+        Wave wave = releaseWithLocations(shipment);
+        var firstTask = pickingWork(shipment).pickTasks().getFirst();
+        confirmPick.handle(new ConfirmPickCommand(firstTask.id(), firstTask.requestedQuantity(), T0.plusSeconds(20)));
+
+        assertThatThrownBy(() -> unreleaseShipment.execute(unreleaseCommand(shipment, "太晚了")))
+                .isInstanceOfSatisfying(
+                        DomainConflictException.class,
+                        exception ->
+                                assertThat(exception.errorCode()).isEqualTo(ShipmentErrorCode.NOT_AWAITING_PICKING));
+
+        assertThat(shipment.status()).isEqualTo(ShipmentStatus.PICKING);
+        assertThat(shipment.waveId()).isEqualTo(wave.id());
+        assertThat(pickingWorkStore.findByShipmentId(shipment.id())).isPresent();
+        assertThat(unreleased).isEmpty();
+        assertThat(records.typesOf(shipment.id())).doesNotContain(ShipmentRecordType.UNRELEASED);
+    }
+
+    @Test
+    void doesNothingWhenUnreleasingAShipmentThatIsNotReleased() {
+        Shipment waiting = createTwoLineShipment(70, T0.plusSeconds(3_600));
+        Shipment shortOfStock = createTwoLineShipment(70, T0.plusSeconds(3_600));
+        release(shortOfStock);
+        holdShipment.execute(new HoldShipmentForStockCommand(shortOfStock.stockOperationId()));
+
+        assertThat(unreleaseShipment.execute(unreleaseCommand(waiting, "還沒放行"))).isFalse();
+        assertThat(unreleaseShipment.execute(unreleaseCommand(shortOfStock, "已在等貨")))
+                .isFalse();
+
+        assertThat(waiting.status()).isEqualTo(ShipmentStatus.CREATED);
+        assertThat(shortOfStock.status()).isEqualTo(ShipmentStatus.WAITING_FOR_STOCK);
+        assertThat(unreleased).isEmpty();
+    }
+
+    @Test
+    void refusesToUnreleaseOrExpediteAnotherOwnersShipment() {
+        Shipment shipment = createTwoLineShipment(70, T0.plusSeconds(3_600));
+        release(shipment);
+        AccessibleOwners otherOwner = AccessibleOwners.only(Set.of(new UUID(0, 11)));
+
+        assertThatThrownBy(() -> unreleaseShipment.execute(
+                        new UnreleaseShipmentCommand(shipment.id(), otherOwner, STAFF_ID, "不是我的", T0)))
+                .isInstanceOf(BusinessAccessDeniedException.class);
+        assertThatThrownBy(() -> expediteShipment.execute(
+                        new ExpediteShipmentCommand(shipment.id(), otherOwner, STAFF_ID, "不是我的", T0)))
+                .isInstanceOf(BusinessAccessDeniedException.class);
+
+        assertThat(shipment.status()).isEqualTo(ShipmentStatus.RELEASED);
+        assertThat(shipment.expeditedAt()).isNull();
+    }
+
+    @Test
+    void expeditesOnceAndRecordsWhoAndWhy() {
+        Shipment shipment = createTwoLineShipment(70, T0.plusSeconds(3_600));
+        ExpediteShipmentCommand command = new ExpediteShipmentCommand(
+                shipment.id(), AccessibleOwners.all(), STAFF_ID, "客戶加價急件", T0.plusSeconds(12));
+
+        assertThat(expediteShipment.execute(command)).isTrue();
+        assertThat(expediteShipment.execute(command)).isFalse();
+
+        assertThat(shipment.expeditedAt()).isEqualTo(T0.plusSeconds(12));
+        assertThat(shipment.status()).isEqualTo(ShipmentStatus.CREATED);
+        assertThat(records.all())
+                .filteredOn(saved -> saved.type() == ShipmentRecordType.EXPEDITED)
+                .containsExactly(
+                        ShipmentRecord.withReason(shipment.id(), ShipmentRecordType.EXPEDITED, STAFF_ID, "客戶加價急件"));
+    }
+
+    @Test
+    void rejectsExpediteOncePickingHasStarted() {
+        Shipment shipment = createTwoLineShipment(70, T0.plusSeconds(3_600));
+        releaseWithLocations(shipment);
+        var firstTask = pickingWork(shipment).pickTasks().getFirst();
+        confirmPick.handle(new ConfirmPickCommand(firstTask.id(), firstTask.requestedQuantity(), T0.plusSeconds(20)));
+
+        assertThatThrownBy(() -> expediteShipment.execute(new ExpediteShipmentCommand(
+                        shipment.id(), AccessibleOwners.all(), STAFF_ID, "太晚了", T0.plusSeconds(30))))
+                .isInstanceOfSatisfying(
+                        DomainConflictException.class,
+                        exception ->
+                                assertThat(exception.errorCode()).isEqualTo(ShipmentErrorCode.NOT_AWAITING_PICKING));
+        assertThat(shipment.expeditedAt()).isNull();
     }
 
     @Test
     void cancelsAShipmentThatIsWaitingForStock() {
         Shipment shipment = createTwoLineShipment(70, T0.plusSeconds(3_600));
-        releaseWave.handle(
-                new ReleaseWaveCommand(planSingleWave(T0.plusSeconds(7_200)).id(), T0.plusSeconds(10)));
+        release(shipment);
         holdShipment.execute(new HoldShipmentForStockCommand(shipment.stockOperationId()));
 
         cancelShipment.handle(
@@ -231,12 +448,12 @@ class ShipmentProcessTest {
     @Test
     void ignoresLocationsAndShortagesThatArriveAfterCancellation() {
         Shipment shipment = createTwoLineShipment(70, T0.plusSeconds(3_600));
-        releaseWave.handle(
-                new ReleaseWaveCommand(planSingleWave(T0.plusSeconds(7_200)).id(), T0.plusSeconds(10)));
+        release(shipment);
+        CreatePickingWorkCommand lateAnswer = pickingWorkCommand(shipment);
         cancelShipment.handle(
                 new CancelShipmentCommand(nextId(), shipment.id(), T0.plusSeconds(20), "customer request"));
 
-        createPickingWork.execute(pickingWorkCommand(shipment));
+        createPickingWork.execute(lateAnswer);
         holdShipment.execute(new HoldShipmentForStockCommand(shipment.stockOperationId()));
 
         assertThat(pickingWorkStore.findByShipmentId(shipment.id())).isEmpty();
@@ -266,9 +483,8 @@ class ShipmentProcessTest {
     }
 
     @Test
-    void cancelsWavePlannedShipmentWithoutPretendingPhysicalPutbackIsNeeded() {
+    void cancelsAShipmentBeforeReleaseWithoutPretendingPhysicalPutbackIsNeeded() {
         Shipment shipment = createTwoLineShipment(70, T0.plusSeconds(3_600));
-        Wave wave = planSingleWave(T0.plusSeconds(7_200));
 
         CancelShipmentStatus status = cancelShipment.handle(
                 new CancelShipmentCommand(nextId(), shipment.id(), T0.plusSeconds(8), "customer request"));
@@ -282,11 +498,9 @@ class ShipmentProcessTest {
             assertThat(publication.occurredAt()).isEqualTo(T0.plusSeconds(90));
         });
 
-        releaseWithLocations(wave);
-        completeWave.handle(new CompleteWaveCommand(wave.id(), T0.plusSeconds(11)));
+        assertNothingToRelease(shipment);
         assertThat(released).isEmpty();
         assertThat(pickingWorkStore.findByShipmentId(shipment.id())).isEmpty();
-        assertThat(wave.status()).isEqualTo(WaveStatus.COMPLETED);
     }
 
     @Test
@@ -316,36 +530,28 @@ class ShipmentProcessTest {
     }
 
     @Test
-    void doesNotPlanTheSameShipmentIntoAnotherWave() {
+    void doesNotReleaseTheSameShipmentIntoAnotherWave() {
         Shipment shipment = createTwoLineShipment(70, T0.plusSeconds(3_600));
-        Wave first = planSingleWave(T0.plusSeconds(7_200));
+        Wave first = release(shipment);
 
-        assertThatThrownBy(() -> planWave.handle(planCommand(nextId(), T0.plusSeconds(7_200))))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("No eligible Shipment");
+        assertNothingToRelease(shipment);
 
         assertThat(shipment.waveId()).isEqualTo(first.id());
         assertThat(waveRepository.waves).hasSize(1);
+        assertThat(released).hasSize(1);
     }
 
     @Test
-    void completesWavePickingAndTheRemainingShipmentDispatchFlow() {
+    void completesPickingAndTheRemainingShipmentDispatchFlow() {
         Shipment shipment = createTwoLineShipment(70, T0.plusSeconds(3_600));
-        Wave wave = planSingleWave(T0.plusSeconds(7_200));
-        releaseWithLocations(wave);
-
-        assertThatThrownBy(() -> completeWave.handle(new CompleteWaveCommand(wave.id(), T0.plusSeconds(15))))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("cannot complete");
+        releaseWithLocations(shipment);
 
         confirmAllPickTasks(shipment);
-        completeWave.handle(new CompleteWaveCommand(wave.id(), T0.plusSeconds(30)));
         packShipment.handle(new PackShipmentCommand(shipment.id(), T0.plusSeconds(40)));
         stageShipment.handle(new StageShipmentCommand(shipment.id(), T0.plusSeconds(50)));
         assertThat(shipment.status()).isEqualTo(ShipmentStatus.READY_FOR_DISPATCH);
         handOverShipment.handle(new HandOverShipmentCommand(shipment.id(), T0.plusSeconds(60)));
 
-        assertThat(wave.status()).isEqualTo(WaveStatus.COMPLETED);
         assertThat(shipment.status()).isEqualTo(ShipmentStatus.HANDED_OVER_TO_CARRIER);
         assertThat(pickingWork(shipment).pickTasks()).allMatch(task -> task.status() == PickTaskStatus.PICKED);
         assertThat(publications)
@@ -366,29 +572,22 @@ class ShipmentProcessTest {
     void allowsCompletedShipmentToPackBeforeTheOtherWaveWorkIsFinished() {
         Shipment first = createTwoLineShipment(80, T0.plusSeconds(3_600));
         Shipment second = createTwoLineShipment(70, T0.plusSeconds(3_600));
-        Wave wave = planSingleWave(T0.plusSeconds(7_200));
-        releaseWithLocations(wave);
+        releaseWithLocations(first, second);
 
         confirmAllPickTasks(first);
         packShipment.handle(new PackShipmentCommand(first.id(), T0.plusSeconds(40)));
 
         assertThat(first.status()).isEqualTo(ShipmentStatus.PACKED);
         assertThat(second.status()).isEqualTo(ShipmentStatus.RELEASED);
-        assertThat(wave.status()).isEqualTo(WaveStatus.RELEASED);
-        assertThatThrownBy(() -> completeWave.handle(new CompleteWaveCommand(wave.id(), T0.plusSeconds(45))))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("cannot complete");
 
         confirmAllPickTasks(second);
-        completeWave.handle(new CompleteWaveCommand(wave.id(), T0.plusSeconds(50)));
-        assertThat(wave.status()).isEqualTo(WaveStatus.COMPLETED);
+        assertThat(second.status()).isEqualTo(ShipmentStatus.PICKED);
     }
 
     @Test
     void cancelsReleasedWorkWithoutPhysicalPutback() {
         Shipment shipment = createTwoLineShipment(70, T0.plusSeconds(3_600));
-        Wave wave = planSingleWave(T0.plusSeconds(7_200));
-        releaseWithLocations(wave);
+        releaseWithLocations(shipment);
 
         CancelShipmentStatus status = cancelShipment.handle(
                 new CancelShipmentCommand(nextId(), shipment.id(), T0.plusSeconds(20), "customer request"));
@@ -396,16 +595,12 @@ class ShipmentProcessTest {
         assertThat(status).isEqualTo(CancelShipmentStatus.ACCEPTED);
         assertThat(shipment.status()).isEqualTo(ShipmentStatus.CANCELLED);
         assertThat(pickingWork(shipment).pickTasks()).allMatch(task -> task.status() == PickTaskStatus.CANCELLED);
-
-        completeWave.handle(new CompleteWaveCommand(wave.id(), T0.plusSeconds(30)));
-        assertThat(wave.status()).isEqualTo(WaveStatus.COMPLETED);
     }
 
     @Test
     void asksForPutbackAfterPhysicalPickingStarted() {
         Shipment shipment = createTwoLineShipment(70, T0.plusSeconds(3_600));
-        Wave wave = planSingleWave(T0.plusSeconds(7_200));
-        releaseWithLocations(wave);
+        releaseWithLocations(shipment);
         var firstTask = pickingWork(shipment).pickTasks().getFirst();
         confirmPick.handle(new ConfirmPickCommand(firstTask.id(), firstTask.requestedQuantity(), T0.plusSeconds(20)));
 
@@ -435,8 +630,7 @@ class ShipmentProcessTest {
     @Test
     void closesShipmentDispatchWhenAPackedShipmentCancellationCompletes() {
         Shipment shipment = createTwoLineShipment(70, T0.plusSeconds(3_600));
-        Wave wave = planSingleWave(T0.plusSeconds(7_200));
-        releaseWithLocations(wave);
+        releaseWithLocations(shipment);
         confirmAllPickTasks(shipment);
         packShipment.handle(new PackShipmentCommand(shipment.id(), T0.plusSeconds(40)));
 
@@ -458,14 +652,11 @@ class ShipmentProcessTest {
     @Test
     void treatsRepeatedCommandsAsIdempotentRedeliveries() {
         Shipment shipment = createTwoLineShipment(70, T0.plusSeconds(3_600));
-        PlanWaveCommand plan = planCommand(nextId(), T0.plusSeconds(7_200));
-        Wave wave = planWave.handle(plan);
-        assertThat(planWave.handle(plan)).isSameAs(wave);
-
-        ReleaseWaveCommand release = new ReleaseWaveCommand(wave.id(), T0.plusSeconds(10));
-        releaseWave.handle(release);
-        releaseWave.handle(release);
+        ReleaseWaveCommand release = releaseCommand(nextId(), shipment);
+        ReleaseWaveResult firstRelease = releaseWave.handle(release);
+        assertThat(releaseWave.handle(release)).isEqualTo(firstRelease);
         assertThat(released).hasSize(1);
+        assertThat(waveRepository.waves).hasSize(1);
         createPickingWork.execute(pickingWorkCommand(shipment));
         UUID workId = pickingWork(shipment).id();
         createPickingWork.execute(pickingWorkCommand(shipment));
@@ -506,8 +697,7 @@ class ShipmentProcessTest {
     @Test
     void rejectsCancellationAfterCustodyHandover() {
         Shipment shipment = createTwoLineShipment(70, T0.plusSeconds(3_600));
-        Wave wave = planSingleWave(T0.plusSeconds(7_200));
-        releaseWithLocations(wave);
+        releaseWithLocations(shipment);
         confirmAllPickTasks(shipment);
         packShipment.handle(new PackShipmentCommand(shipment.id(), T0.plusSeconds(40)));
         stageShipment.handle(new StageShipmentCommand(shipment.id(), T0.plusSeconds(50)));
@@ -524,22 +714,53 @@ class ShipmentProcessTest {
         assertThat(cancelShipment.handle(cancel)).isEqualTo(CancelShipmentStatus.REJECTED);
         assertThat(records.all())
                 .filteredOn(saved -> saved.type() == ShipmentRecordType.CANCELLATION_REJECTED)
-                .containsExactly(new ShipmentRecord(
+                .containsExactly(ShipmentRecord.forCancellation(
                         shipment.id(), ShipmentRecordType.CANCELLATION_REJECTED, cancel.requestId()));
     }
 
-    private void releaseWithLocations(Wave wave) {
-        releaseWave.handle(new ReleaseWaveCommand(wave.id(), T0.plusSeconds(10)));
-        wave.assignments().stream()
-                .map(assignment ->
-                        shipmentRepository.findById(assignment.shipmentId()).orElseThrow())
-                .filter(shipment -> shipment.status() == ShipmentStatus.RELEASED)
-                .forEach(shipment -> createPickingWork.execute(pickingWorkCommand(shipment)));
+    private Wave release(Shipment... shipments) {
+        UUID waveId = nextId();
+        releaseWave.handle(releaseCommand(waveId, shipments));
+        return waveRepository.findById(waveId).orElseThrow();
     }
 
+    private Wave releaseWithLocations(Shipment... shipments) {
+        Wave wave = release(shipments);
+        Stream.of(shipments)
+                .filter(shipment -> shipment.status() == ShipmentStatus.RELEASED)
+                .forEach(shipment -> createPickingWork.execute(pickingWorkCommand(shipment)));
+        return wave;
+    }
+
+    private ReleaseWaveCommand releaseCommand(UUID waveId, Shipment... shipments) {
+        return new ReleaseWaveCommand(
+                waveId,
+                FACILITY_ID,
+                null,
+                null,
+                Stream.of(shipments).map(Shipment::id).toList(),
+                T0.plusSeconds(10),
+                STAFF_ID);
+    }
+
+    private void assertNothingToRelease(Shipment shipment) {
+        assertThatThrownBy(() -> releaseWave.handle(releaseCommand(nextId(), shipment)))
+                .isInstanceOfSatisfying(
+                        ApplicationConflictException.class,
+                        exception -> assertThat(exception.errorCode())
+                                .isEqualTo(WaveApplicationErrorCode.NO_RELEASABLE_SHIPMENT));
+    }
+
+    private UnreleaseShipmentCommand unreleaseCommand(Shipment shipment, String reason) {
+        return new UnreleaseShipmentCommand(
+                shipment.id(), AccessibleOwners.all(), STAFF_ID, reason, T0.plusSeconds(15));
+    }
+
+    /** 儲位結果帶著出貨單當下的波次，跟 Inventory 帶回的一樣。 */
     private CreatePickingWorkCommand pickingWorkCommand(Shipment shipment) {
         return new CreatePickingWorkCommand(
                 shipment.stockOperationId(),
+                shipment.waveId(),
                 shipment.lines().stream()
                         .map(line -> pick(line, line.quantity()))
                         .toList());
@@ -547,14 +768,6 @@ class ShipmentProcessTest {
 
     private CreatePickingWorkCommand.Pick pick(ShipmentLine line, int quantity) {
         return new CreatePickingWorkCommand.Pick(line.orderLineId(), line.moveId(), line.skuCode(), nextId(), quantity);
-    }
-
-    private Wave planSingleWave(Instant cutoff) {
-        return planWave.handle(planCommand(nextId(), cutoff));
-    }
-
-    private PlanWaveCommand planCommand(UUID waveId, Instant cutoff) {
-        return new PlanWaveCommand(waveId, FACILITY_ID, "STANDARD", cutoff, 20, 10, 20, 100, T0.plusSeconds(5));
     }
 
     private void confirmAllPickTasks(Shipment shipment) {
@@ -633,20 +846,6 @@ class ShipmentProcessTest {
         public List<Shipment> findByOrderId(UUID orderId) {
             return shipments.values().stream()
                     .filter(shipment -> shipment.orderId().equals(orderId))
-                    .toList();
-        }
-
-        @Override
-        public List<Shipment> findWaveCandidates(UUID facilityId, int limit) {
-            return shipments.values().stream()
-                    .filter(shipment -> shipment.facilityId().equals(facilityId))
-                    .filter(Shipment::isWaveCandidate)
-                    .sorted(Comparator.comparingInt(Shipment::releasePriority)
-                            .reversed()
-                            .thenComparing(Shipment::dispatchBy)
-                            .thenComparing(Shipment::createdAt)
-                            .thenComparing(Shipment::id))
-                    .limit(limit)
                     .toList();
         }
 

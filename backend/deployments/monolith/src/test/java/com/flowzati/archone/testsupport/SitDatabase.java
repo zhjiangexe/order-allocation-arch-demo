@@ -26,12 +26,13 @@ public final class SitDatabase {
             }
             JdbcTemplate transaction = new JdbcTemplate(new SingleConnectionDataSource(connection, true));
             try {
-                // 操作紀錄不准刪除，測試之間只能整張清空。
+                // 操作紀錄與波次不准刪除，測試之間只能整張清空。
                 transaction.execute("TRUNCATE inbound_order_record_changes, inbound_order_records,"
                         + " stock_record_changes, stock_records, product_record_changes, product_records,"
                         + " facility_records, owner_records, stock_location_records,"
                         + " order_records, order_cancellation_records, stock_operation_record_lines,"
-                        + " stock_operation_records, outbound_shipment_records");
+                        + " stock_operation_records, outbound_shipment_records,"
+                        + " outbound_wave_shipments, outbound_waves");
                 for (String table : TABLES_IN_DELETE_ORDER) {
                     transaction.execute("DELETE FROM " + table);
                 }

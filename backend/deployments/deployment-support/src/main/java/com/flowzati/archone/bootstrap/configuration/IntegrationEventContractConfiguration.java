@@ -17,6 +17,7 @@ import com.flowzati.archone.contracts.outbound.v1.OutboundCancellationRequestRes
 import com.flowzati.archone.contracts.outbound.v1.ShipmentCancelledIntegrationEvent;
 import com.flowzati.archone.contracts.outbound.v1.ShipmentHandedOverIntegrationEvent;
 import com.flowzati.archone.contracts.outbound.v1.ShipmentReleasedIntegrationEvent;
+import com.flowzati.archone.contracts.outbound.v1.ShipmentUnreleasedIntegrationEvent;
 import com.flowzati.archone.messaging.events.IntegrationEventNameMapping;
 import com.flowzati.archone.messaging.events.MapBasedIntegrationEventNameMapping;
 import org.springframework.context.annotation.Bean;
@@ -97,6 +98,10 @@ public class IntegrationEventContractConfiguration {
                         ShipmentReleasedIntegrationEvent.class,
                         ShipmentReleasedIntegrationEvent.EVENT_TYPE,
                         ShipmentReleasedIntegrationEvent.CONTRACT_VERSION)
+                .map(
+                        ShipmentUnreleasedIntegrationEvent.class,
+                        ShipmentUnreleasedIntegrationEvent.EVENT_TYPE,
+                        ShipmentUnreleasedIntegrationEvent.CONTRACT_VERSION)
                 .build();
     }
 }

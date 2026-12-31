@@ -58,13 +58,16 @@
 
 ### 3-3 倉內正常出庫（圖 03）
 
-建立 Shipment → 規劃 Wave → Release Wave → Inventory 指定儲位 → 產生 PickingWork 與 PickTask → 確認各筆揀貨 → 完成 Wave → Pack → Stage → handover。
+建立 Shipment → 放行（建立一個 Wave）→ Inventory 指定儲位 → 產生 PickingWork 與 PickTask → 確認各筆揀貨 → Pack → Stage → handover。
 
-倉內作業由模擬排程分兩次執行：先放行波次；庫存指定儲位並產生揀貨工作後，再完成揀貨至交運。
+波次只記錄一次放行，沒有「規劃」與「完成」兩個步驟；圖 03 仍畫著這兩步，待倉內畫面全部完成後重畫。
 
-- 服務任務表示系統自動處理；人工操作介面不在本階段範圍內。
+放行可以由倉庫人員在「出貨」頁操作，也可以由模擬排程代做。模擬排程分兩次執行：先放行波次；庫存指定儲位並產生揀貨工作後，再完成揀貨至交運。
+
+- 服務任務表示系統自動處理；人工操作目前只有放行、收回與調到最前面。
+- 已放行、還沒開始揀的 Shipment 可以收回成 CREATED：揀貨工作刪除，Inventory 拿掉儲位但數量仍保留；之後可再放行。開始揀貨後不能收回。
 - 揀貨至交運在同一交易內推進，外部不一定能逐一觀察。
-- 指定儲位時貨已不夠，Shipment 改為 WAITING_FOR_STOCK 並離開波次；重新保留後再排入新的波次。
+- 指定儲位時貨已不夠，Shipment 改為 WAITING_FOR_STOCK 並離開波次；重新保留後回到待放行，由下一次放行帶走。
 - 同一張 Shipment 已被取消或已由其他執行者處理時，模擬器不應再次推進 CREATED 路徑。
 - 承運商交接由 Outbound 記錄；未串接承運商 API、簽收回傳或物流追蹤。
 - 倉內取消條件見第 4-2 節；已取消的 Shipment 不能沿圖 03 繼續交運。
@@ -107,7 +110,7 @@
 | Shipment 數量 | 0 | NO_SHIPMENT |
 | Shipment 數量 | 1 | 依 Shipment 狀態處理 |
 | Shipment 數量 | 大於 1 | MULTIPLE_SHIPMENTS，協調端記錄衝突 |
-| Shipment 狀態 | CREATED、WAITING_FOR_STOCK、WAVE_PLANNED、RELEASED | 可直接取消 |
+| Shipment 狀態 | CREATED、WAITING_FOR_STOCK、RELEASED | 可直接取消 |
 | Shipment 狀態 | 尚未交運的其餘可取消作業階段 | CANCELLING，等待取消完成處理 |
 | Shipment 狀態 | HANDED_OVER_TO_CARRIER | REJECTED |
 | 請求重送 | 同請求、同內容 | 回報既有取消結果，不重複處理 |

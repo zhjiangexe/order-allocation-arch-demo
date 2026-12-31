@@ -15,7 +15,7 @@ import java.util.Set;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** 庫存保留後建立出貨單；因貨不夠而等待的出貨單，重新保留後也由這裡回到可排波次。 */
+/** 庫存保留後建立出貨單；因貨不夠而等待的出貨單，重新保留後也由這裡回到待放行。 */
 @Service
 public class CreateShipmentUsecase {
 

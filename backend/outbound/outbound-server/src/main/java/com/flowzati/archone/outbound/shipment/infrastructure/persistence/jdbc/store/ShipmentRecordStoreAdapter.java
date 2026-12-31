@@ -17,12 +17,13 @@ import org.springframework.transaction.annotation.Transactional;
 public class ShipmentRecordStoreAdapter implements ShipmentRecordStore {
 
     private static final String INSERT = """
-      INSERT INTO outbound_shipment_records (shipment_id, type, cancellation_request_id)
-      VALUES (:shipmentId, :type, CAST(:cancellationRequestId AS UUID))
+      INSERT INTO outbound_shipment_records (shipment_id, type, cancellation_request_id, recorded_by, reason)
+      VALUES (:shipmentId, :type, CAST(:cancellationRequestId AS UUID), CAST(:recordedBy AS UUID),
+              CAST(:reason AS VARCHAR))
       """;
 
     private static final String BY_ORDER = """
-      SELECT record.type, record.recorded_at
+      SELECT record.type, record.recorded_at, record.recorded_by, record.reason
         FROM outbound_shipment_records record
         JOIN outbound_shipments shipment ON shipment.id = record.shipment_id
        WHERE shipment.order_id = ?
@@ -43,6 +44,8 @@ public class ShipmentRecordStoreAdapter implements ShipmentRecordStore {
                 .param("shipmentId", shipmentRecord.shipmentId())
                 .param("type", shipmentRecord.type().name())
                 .param("cancellationRequestId", shipmentRecord.cancellationRequestId())
+                .param("recordedBy", shipmentRecord.userId())
+                .param("reason", shipmentRecord.reason())
                 .update();
     }
 
@@ -58,6 +61,8 @@ public class ShipmentRecordStoreAdapter implements ShipmentRecordStore {
     private static ShipmentRecordView toView(ResultSet row, int ignored) throws SQLException {
         return new ShipmentRecordView(
                 ShipmentRecordType.valueOf(row.getString("type")),
-                row.getTimestamp("recorded_at").toInstant());
+                row.getTimestamp("recorded_at").toInstant(),
+                row.getObject("recorded_by", UUID.class),
+                row.getString("reason"));
     }
 }

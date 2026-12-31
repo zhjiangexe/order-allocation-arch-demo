@@ -20,6 +20,8 @@ tags:
     description: 同步收貨、庫存與待配貨佇列
   - name: Fulfillment
     description: 取消流程協調
+  - name: Outbound
+    description: 派工：放行、收回、調到最前面
   - name: Catalog
     description: 主檔；商品與規格可新增與修改
 x-security-note: 本合約未定義身份驗證；ownerId 為資料範圍，不代表使用者授權。部署環境須另行定義身份驗證與權限。
@@ -337,6 +339,134 @@ paths:
                 items:
                   $ref: "#/components/schemas/StockOperationResponse"
         "400":
+          $ref: "#/components/responses/Problem"
+  /shipments:
+    get:
+      operationId: listReleaseQueue
+      summary: 一座倉庫待放行與已放行、還沒開始揀的出貨單
+      description: >-
+        依處理順序排列：調到最前面的（先調的在前）、優先級高的、出貨期限早的、先建立的。
+        沒有權限或不存在的倉庫回傳空陣列。
+      tags:
+        - Outbound
+      parameters:
+        - name: facilityId
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: ownerId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: 成功。
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ReleaseQueueEntryResponse"
+        "400":
+          $ref: "#/components/responses/Problem"
+  /waves:
+    post:
+      operationId: releaseWave
+      summary: 放行一批出貨單；這一次放行就是一個波次
+      description: >-
+        同一個 waveId 重送回傳第一次的結果，不會再放行一次。
+        選到的出貨單不符合 facilityId、ownerId 或 dispatchByCutoff 時整批拒絕（400）。
+        送出前已被別人放行或取消的出貨單列在 skippedShipmentIds；全部都不能放行時回 409。
+      tags:
+        - Outbound
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReleaseWaveRequest"
+      responses:
+        "200":
+          description: 已放行。
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReleaseWaveResponse"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+  /shipments/{shipmentId}/unrelease:
+    post:
+      operationId: unreleaseShipment
+      summary: 收回已放行、還沒開始揀的出貨單
+      description: >-
+        出貨單回到待放行，還沒開始的揀貨工作刪除；Inventory 之後拿掉儲位，數量仍然保留。
+        出貨單不是已放行時不做任何事，changed 為 false。已經開始揀貨時回 409。
+      tags:
+        - Outbound
+      parameters:
+        - name: shipmentId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ShipmentReasonRequest"
+      responses:
+        "200":
+          description: 成功。
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ShipmentActionResponse"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+  /shipments/{shipmentId}/expedite:
+    post:
+      operationId: expediteShipment
+      summary: 把還沒開始揀的出貨單調到最前面
+      description: 已經調過時不做任何事，changed 為 false。
+      tags:
+        - Outbound
+      parameters:
+        - name: shipmentId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ShipmentReasonRequest"
+      responses:
+        "200":
+          description: 成功。
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ShipmentActionResponse"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
           $ref: "#/components/responses/Problem"
   /owners:
     get:
@@ -1596,8 +1726,8 @@ components:
           description: >-
             ORDER：PLACED、CANCELLED、CANCELLATION_REJECTED、FULFILLED。
             CANCELLATION：REQUESTED、REJECTED。
-            STOCK：RESERVED、LOCATIONS_ASSIGNED、RESERVATION_LOST、UNRESERVED。
-            SHIPMENT：CREATED、RELEASED、PICKED、PACKED、STAGED、HANDED_OVER、CANCELLED、CANCELLATION_REJECTED。
+            STOCK：RESERVED、LOCATIONS_ASSIGNED、LOCATIONS_UNASSIGNED、RESERVATION_LOST、UNRESERVED。
+            SHIPMENT：CREATED、RELEASED、UNRELEASED、EXPEDITED、PICKED、PACKED、STAGED、HANDED_OVER、CANCELLED、CANCELLATION_REJECTED。
         at:
           type: string
           format: date-time
@@ -1609,7 +1739,7 @@ components:
             - "null"
           format: uuid
         reason:
-          description: 申請取消時填的原因；其他步驟為 null。
+          description: 申請取消、收回出貨單、調到最前面時填的原因；其他步驟為 null。
           type:
             - string
             - "null"
@@ -1817,6 +1947,143 @@ components:
             - ASSIGNED
             - DONE
             - CANCELLED
+    ReleaseQueueEntryResponse:
+      type: object
+      required:
+        - shipmentId
+        - orderId
+        - ownerId
+        - status
+        - waveId
+        - dispatchBy
+        - releasePriority
+        - expeditedAt
+        - createdAt
+        - lineCount
+        - unitCount
+        - pickingWorkReady
+      properties:
+        shipmentId:
+          type: string
+          format: uuid
+        orderId:
+          type: string
+          format: uuid
+        ownerId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum:
+            - CREATED
+            - WAITING_FOR_STOCK
+            - RELEASED
+        waveId:
+          description: 目前由哪一個波次放行；還沒放行為 null。
+          type:
+            - string
+            - "null"
+          format: uuid
+        dispatchBy:
+          type: string
+          format: date-time
+        releasePriority:
+          type: integer
+          format: int32
+        expeditedAt:
+          description: 調到最前面的時間；沒有調過為 null。
+          type:
+            - string
+            - "null"
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+        lineCount:
+          type: integer
+          format: int32
+        unitCount:
+          type: integer
+          format: int32
+        pickingWorkReady:
+          type: boolean
+          description: 儲位已經決定、可以開始揀。
+    ReleaseWaveRequest:
+      type: object
+      required:
+        - waveId
+        - facilityId
+        - shipmentIds
+      properties:
+        waveId:
+          type: string
+          format: uuid
+          description: 由呼叫的一方產生；同一個 ID 重送不會再放行一次。
+        facilityId:
+          type: string
+          format: uuid
+        ownerId:
+          description: 選單時用的貨主條件；沒有選為 null。
+          type:
+            - string
+            - "null"
+          format: uuid
+        dispatchByCutoff:
+          description: 選單時用的出貨期限條件；沒有選為 null。
+          type:
+            - string
+            - "null"
+          format: date-time
+        shipmentIds:
+          type: array
+          minItems: 1
+          maxItems: 500
+          items:
+            type: string
+            format: uuid
+    ReleaseWaveResponse:
+      type: object
+      required:
+        - waveId
+        - releasedShipmentIds
+        - skippedShipmentIds
+      properties:
+        waveId:
+          type: string
+          format: uuid
+        releasedShipmentIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+        skippedShipmentIds:
+          description: 選到但沒有放行：送出前已被別人放行或取消。
+          type: array
+          items:
+            type: string
+            format: uuid
+    ShipmentReasonRequest:
+      type: object
+      required:
+        - reason
+      properties:
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 512
+          pattern: \S
+    ShipmentActionResponse:
+      type: object
+      required:
+        - shipmentId
+        - changed
+      properties:
+        shipmentId:
+          type: string
+          format: uuid
+        changed:
+          type: boolean
+          description: 這次呼叫是否改變了出貨單；重送或本來就是這個狀態時為 false。
     CommittableStockResponse:
       type: object
       required:

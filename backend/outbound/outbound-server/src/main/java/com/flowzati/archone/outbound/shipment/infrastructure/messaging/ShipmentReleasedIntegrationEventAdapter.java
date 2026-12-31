@@ -29,6 +29,7 @@ public class ShipmentReleasedIntegrationEventAdapter implements ShipmentReleased
                         event.shipmentId(),
                         event.stockOperationId(),
                         event.orderId(),
+                        event.waveId(),
                         event.releasedAt()),
                 new AggregateReference(
                         OutboundAggregateTypes.SHIPMENT, event.shipmentId().toString()),

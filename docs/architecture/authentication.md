@@ -88,6 +88,8 @@ Access Token 只放簽發者、使用者 ID、簽發時間與到期時間，有�
 | `POST /inbound-orders/{inboundOrderId}/cancellation` | 可 | 只限有權限 Owner 的入庫單 | 不可 |
 | 其他 `/inbound-orders/**` 操作 | 可 | 不可 | 不可 |
 | `POST /stock-receipts` | 可 | 不可 | 不可 |
+| `GET /shipments` | 可 | 只列出有權限 Owner 的出貨單，且限於這些 Owner 使用的 Facility | 可 |
+| `POST /waves`、`POST /shipments/{shipmentId}/unrelease`、`POST /shipments/{shipmentId}/expedite` | 可 | 不可 | 不可 |
 | `GET /demo/dead-letters/**` | 不可 | 不可 | 可 |
 | `/internal/**` | 不可 | 不可 | 不可 |
 | 健康檢查；management port 的監控指標 | 不需登入 | 不需登入 | 不需登入 |

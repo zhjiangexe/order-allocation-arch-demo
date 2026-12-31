@@ -80,6 +80,7 @@ source allocation unit
 | --- | --- | --- | --- |
 | 保留 | 收單或補貨後 | `RESERVED` | 只答應數量；沒有 move lines，quant 的 reserved 不變 |
 | 指定儲位 | 出貨單放行後 | `ASSIGNED` | 建立 move lines，增加 quant 的 reserved |
+| 拿掉儲位 | 出貨單收回後 | 回到 `RESERVED` | 刪除 move lines，減少 quant 的 reserved；數量仍然答應給這張單 |
 
 - 現行 policy 只有 `SHIP_COMPLETE`：同一 `StockOperation` 的全部 moves 必須在一個 transaction 內完整滿足，否則整張維持等待。
 - 還能答應的數量＝倉庫未過期的現貨 − 已指定儲位 − 已保留還沒指定；由 `CommittableStockStore` 即時計算，不另外保存。

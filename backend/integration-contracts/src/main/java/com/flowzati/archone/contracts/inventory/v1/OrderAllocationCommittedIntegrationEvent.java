@@ -27,6 +27,7 @@ public final class OrderAllocationCommittedIntegrationEvent extends IntegrationE
     private final Instant dispatchBy;
     private final int releasePriority;
     private final Instant assignedAt;
+    private final UUID releaseId;
 
     @JsonCreator
     public OrderAllocationCommittedIntegrationEvent(
@@ -41,7 +42,8 @@ public final class OrderAllocationCommittedIntegrationEvent extends IntegrationE
             @JsonProperty("moves") List<AssignedMove> moves,
             @JsonProperty("dispatchBy") Instant dispatchBy,
             @JsonProperty("releasePriority") int releasePriority,
-            @JsonProperty("assignedAt") Instant assignedAt) {
+            @JsonProperty("assignedAt") Instant assignedAt,
+            @JsonProperty("releaseId") UUID releaseId) {
         super(eventId);
         if (stockOperationId == null
                 || orderId == null
@@ -75,6 +77,7 @@ public final class OrderAllocationCommittedIntegrationEvent extends IntegrationE
         this.dispatchBy = dispatchBy;
         this.releasePriority = releasePriority;
         this.assignedAt = assignedAt;
+        this.releaseId = releaseId;
     }
 
     public UUID getStockOperationId() {
@@ -115,6 +118,14 @@ public final class OrderAllocationCommittedIntegrationEvent extends IntegrationE
 
     public int getReleasePriority() {
         return releasePriority;
+    }
+
+    /**
+     * 這份結果是為哪一次放行決定的，由要求指定儲位的一方提供，Inventory 原樣帶回。出貨單在這之後被收回或重新放行時，
+     * 收到的一方可以用它認出過期的結果。升級前送出的事件沒有這一項。
+     */
+    public UUID getReleaseId() {
+        return releaseId;
     }
 
     public Instant getAssignedAt() {

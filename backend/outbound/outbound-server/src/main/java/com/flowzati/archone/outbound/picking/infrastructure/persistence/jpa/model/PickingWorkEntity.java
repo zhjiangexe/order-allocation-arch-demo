@@ -25,9 +25,6 @@ public class PickingWorkEntity {
     @Id
     private UUID id;
 
-    @Column(name = "wave_id", nullable = false)
-    private UUID waveId;
-
     @Column(name = "shipment_id", nullable = false, unique = true)
     private UUID shipmentId;
 
@@ -52,14 +49,6 @@ public class PickingWorkEntity {
 
     public UUID getId() {
         return id;
-    }
-
-    public UUID getWaveId() {
-        return waveId;
-    }
-
-    public void setWaveId(UUID waveId) {
-        this.waveId = waveId;
     }
 
     public UUID getShipmentId() {

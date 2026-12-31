@@ -6,6 +6,7 @@ import com.flowzati.archone.orchestration.contract.activity.inventory.CompleteOu
 import com.flowzati.archone.orchestration.contract.activity.inventory.InventoryAllocationActivities;
 import com.flowzati.archone.orchestration.contract.activity.inventory.InventoryMovementActivities;
 import com.flowzati.archone.orchestration.contract.activity.inventory.RequestAllocationActivityInput;
+import com.flowzati.archone.orchestration.contract.activity.inventory.UnassignStockLocationsActivityInput;
 import com.flowzati.archone.orchestration.contract.activity.ordering.CancelOrderActivityInput;
 import com.flowzati.archone.orchestration.contract.activity.ordering.CancelOrderActivityResult;
 import com.flowzati.archone.orchestration.contract.activity.ordering.CancelOrderActivityStatus;
@@ -25,6 +26,7 @@ import com.flowzati.archone.orchestration.contract.workflow.order.invocation.Res
 import com.flowzati.archone.orchestration.contract.workflow.order.invocation.ShipmentCancelledInput;
 import com.flowzati.archone.orchestration.contract.workflow.order.invocation.ShipmentHandedOverToCarrierInput;
 import com.flowzati.archone.orchestration.contract.workflow.order.invocation.ShipmentReleasedInput;
+import com.flowzati.archone.orchestration.contract.workflow.order.invocation.ShipmentUnreleasedInput;
 import com.flowzati.archone.orchestration.contract.workflow.order.invocation.StockReservedInput;
 import com.flowzati.archone.orchestration.contract.workflow.order.result.CancellationRequestResult;
 import com.flowzati.archone.orchestration.contract.workflow.order.result.CancellationRequestStatus;
@@ -43,7 +45,8 @@ import java.util.UUID;
  * <p>Temporal retries retryable Activity failures; non-retryable failures remain visible as Workflow failures.
  * Cancellation Updates only record intent. The main flow must wait for an in-flight Activity to return successfully
  * before coordinating cancellation; a pending response does not imply that the external transaction has not committed.
- * Internal Pick, Pack, and Stage operations are not mirrored here. Signals carry facts produced later by people,
+ * Internal Pick, Pack, and Stage operations are not mirrored here; a Shipment unreleased before picking starts is,
+ * because Inventory must drop the assigned locations. Signals carry facts produced later by people,
  * equipment, or external systems.
  *
  * <p>Each execution supports one stock operation and one Shipment. Split shipments or warehouse reassignment
@@ -101,7 +104,7 @@ public final class OrderFulfillmentWorkflowImpl implements OrderFulfillmentWorkf
 
         // Stage 2 - 倉儲備貨
         enterPhase(OrderFulfillmentPhase.WAREHOUSE_EXECUTION);
-        prepareShipmentUntilPickable(processId);
+        runWarehouseUntilHandoverOrCancellation(processId);
         // Wait for a cancellation request that needs action or a Signal confirming carrier handover.
         Workflow.await(() -> cancellationState.isRequested() || shipmentState.hasHandover());
 
@@ -144,44 +147,66 @@ public final class OrderFulfillmentWorkflowImpl implements OrderFulfillmentWorkf
     }
 
     /**
-     * 建立出貨單，等它放行後指定儲位並產生揀貨工作。指定時貨不夠就停止派工，等重新保留後再走一次。
-     * 任何等待期間收到取消要求就返回，由主流程處理取消。
+     * 建立出貨單，等它放行後指定儲位並產生揀貨工作，再等到交運。指定時貨不夠就停止派工，等重新保留後再走一次。
+     * 收到取消要求或交運就返回，由主流程接手。
      */
-    private void prepareShipmentUntilPickable(String processId) {
+    private void runWarehouseUntilHandoverOrCancellation(String processId) {
         while (true) {
             StockReservedInput reservation = reservationState.latest();
             ReleaseToWarehouseActivityResult created =
                     shipmentActivities.releaseToWarehouse(new ReleaseToWarehouseActivityInput(processId, reservation));
             shipmentState.recordCreated(created.shipmentId());
 
-            Workflow.await(() -> cancellationState.isRequested() || shipmentState.hasPendingRelease());
-            if (cancellationState.isRequested()) {
+            if (!releaseUntilStockRunsOut(processId, reservation)) {
                 return;
-            }
-            shipmentState.markReleaseHandled();
-
-            AssignStockLocationsActivityResult assignment = inventoryAllocationActivities.assignStockLocations(
-                    new AssignStockLocationsActivityInput(processId, reservation.stockOperationId()));
-            switch (assignment.status()) {
-                case ASSIGNED -> {
-                    shipmentActivities.createPickingWork(new CreatePickingWorkActivityInput(
-                            processId, reservation.stockOperationId(), assignment.moves()));
-                    return;
-                }
-                case WAITING_FOR_STOCK -> {
-                    reservationState.markLost(reservation);
-                    shipmentActivities.holdShipmentForStock(
-                            new HoldShipmentForStockActivityInput(processId, reservation.stockOperationId()));
-                }
-                case CLOSED ->
-                    throw WorkflowFailures.invariantViolation(
-                            "Stock operation was closed before its Shipment was picked");
             }
 
             Workflow.await(() -> cancellationState.isRequested() || reservationState.isReserved());
             if (cancellationState.isRequested()) {
                 return;
             }
+        }
+    }
+
+    /**
+     * 每放行一次就指定儲位並產生揀貨工作；還沒開始揀就被收回時拿掉儲位，等下一次放行。
+     *
+     * @return {@code true} 表示指定時貨不夠，要等重新保留；{@code false} 表示已交運或收到取消要求
+     */
+    private boolean releaseUntilStockRunsOut(String processId, StockReservedInput reservation) {
+        while (true) {
+            Workflow.await(() -> cancellationState.isRequested() || shipmentState.hasPendingRelease());
+            if (cancellationState.isRequested()) {
+                return false;
+            }
+            ShipmentState.Release release = shipmentState.takePendingRelease();
+
+            AssignStockLocationsActivityResult assignment = inventoryAllocationActivities.assignStockLocations(
+                    new AssignStockLocationsActivityInput(processId, reservation.stockOperationId()));
+            switch (assignment.status()) {
+                case ASSIGNED ->
+                    // 這時出貨單可能已被收回：Outbound 依波次判斷，不會為已收回的那一次放行建立揀貨工作。
+                    shipmentActivities.createPickingWork(new CreatePickingWorkActivityInput(
+                            processId, reservation.stockOperationId(), release.waveId(), assignment.moves()));
+                case WAITING_FOR_STOCK -> {
+                    reservationState.markLost(reservation);
+                    shipmentActivities.holdShipmentForStock(
+                            new HoldShipmentForStockActivityInput(processId, reservation.stockOperationId()));
+                    return true;
+                }
+                case CLOSED ->
+                    throw WorkflowFailures.invariantViolation(
+                            "Stock operation was closed before its Shipment was picked");
+            }
+
+            Workflow.await(() -> cancellationState.isRequested()
+                    || shipmentState.hasHandover()
+                    || shipmentState.isUnreleased(release));
+            if (cancellationState.isRequested() || shipmentState.hasHandover()) {
+                return false;
+            }
+            inventoryAllocationActivities.unassignStockLocations(
+                    new UnassignStockLocationsActivityInput(processId, reservation.stockOperationId()));
         }
     }
 
@@ -200,7 +225,15 @@ public final class OrderFulfillmentWorkflowImpl implements OrderFulfillmentWorkf
         if (!workflowInput.orderId().equals(release.orderId())) {
             return;
         }
-        shipmentState.recordReleased(release.shipmentId(), release.releasedAt());
+        shipmentState.recordReleased(release.shipmentId(), release.waveId(), release.releasedAt());
+    }
+
+    @Override
+    public void shipmentUnreleased(ShipmentUnreleasedInput unrelease) {
+        if (!workflowInput.orderId().equals(unrelease.orderId())) {
+            return;
+        }
+        shipmentState.recordUnreleased(unrelease.shipmentId(), unrelease.waveId(), unrelease.unreleasedAt());
     }
 
     @Override

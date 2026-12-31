@@ -3,6 +3,7 @@ package com.flowzati.archone.outbound.bootstrap;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
+import com.flowzati.archone.foundation.access.CurrentUserAccess;
 import com.flowzati.archone.foundation.time.BusinessClock;
 import com.flowzati.archone.messaging.events.IntegrationEventDispatcherFactory;
 import com.flowzati.archone.messaging.events.IntegrationEventPublisher;
@@ -19,16 +20,16 @@ import com.flowzati.archone.outbound.process.application.usecase.ProcessDueShipm
 import com.flowzati.archone.outbound.process.application.usecase.ProcessOpenPickingWorksInteractor;
 import com.flowzati.archone.outbound.process.application.usecase.SimulatePickingToHandoverUsecase;
 import com.flowzati.archone.outbound.process.application.usecase.SimulateWaveReleaseUsecase;
+import com.flowzati.archone.outbound.process.application.usecase.UnreleaseShipmentUsecase;
 import com.flowzati.archone.outbound.shipment.application.usecase.CancelShipmentUsecase;
 import com.flowzati.archone.outbound.shipment.application.usecase.CompleteShipmentCancellationUsecase;
 import com.flowzati.archone.outbound.shipment.application.usecase.CreateShipmentUsecase;
+import com.flowzati.archone.outbound.shipment.application.usecase.ExpediteShipmentUsecase;
 import com.flowzati.archone.outbound.shipment.application.usecase.GetOrderShipmentsUsecase;
 import com.flowzati.archone.outbound.shipment.application.usecase.HoldShipmentForStockUsecase;
+import com.flowzati.archone.outbound.shipment.application.usecase.ListReleaseQueueUsecase;
 import com.flowzati.archone.outbound.shipment.infrastructure.persistence.jpa.repository.JpaShipmentRepository;
-import com.flowzati.archone.outbound.wave.application.usecase.CompleteWaveUsecase;
-import com.flowzati.archone.outbound.wave.application.usecase.PlanWaveUsecase;
 import com.flowzati.archone.outbound.wave.application.usecase.ReleaseWaveUsecase;
-import com.flowzati.archone.outbound.wave.infrastructure.persistence.jpa.repository.JpaWaveRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.convert.ApplicationConversionService;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
@@ -42,12 +43,12 @@ class OutboundApplicationConfigurationTest {
             .withUserConfiguration(OutboundApplicationConfiguration.class)
             .withBean(JpaShipmentRepository.class, () -> mock(JpaShipmentRepository.class))
             .withBean(JdbcClient.class, () -> mock(JdbcClient.class))
-            .withBean(JpaWaveRepository.class, () -> mock(JpaWaveRepository.class))
             .withBean(JpaPickingWorkRepository.class, () -> mock(JpaPickingWorkRepository.class))
             .withBean(JpaShipmentDispatchRepository.class, () -> mock(JpaShipmentDispatchRepository.class))
             .withBean(IntegrationEventPublisher.class, () -> mock(IntegrationEventPublisher.class))
             .withBean(IntegrationEventDispatcherFactory.class, () -> mock(IntegrationEventDispatcherFactory.class))
-            .withBean(BusinessClock.class, () -> mock(BusinessClock.class));
+            .withBean(BusinessClock.class, () -> mock(BusinessClock.class))
+            .withBean(CurrentUserAccess.class, () -> mock(CurrentUserAccess.class));
 
     @Test
     void exposesEveryOutboundUsecaseAsASpringBean() {
@@ -56,9 +57,10 @@ class OutboundApplicationConfigurationTest {
             assertThat(context).hasSingleBean(CancelShipmentUsecase.class);
             assertThat(context).hasSingleBean(CompleteShipmentCancellationUsecase.class);
             assertThat(context).hasSingleBean(GetOrderShipmentsUsecase.class);
-            assertThat(context).hasSingleBean(PlanWaveUsecase.class);
             assertThat(context).hasSingleBean(ReleaseWaveUsecase.class);
-            assertThat(context).hasSingleBean(CompleteWaveUsecase.class);
+            assertThat(context).hasSingleBean(UnreleaseShipmentUsecase.class);
+            assertThat(context).hasSingleBean(ExpediteShipmentUsecase.class);
+            assertThat(context).hasSingleBean(ListReleaseQueueUsecase.class);
             assertThat(context).hasSingleBean(ConfirmPickUsecase.class);
             assertThat(context).hasSingleBean(PackShipmentUsecase.class);
             assertThat(context).hasSingleBean(StageShipmentUsecase.class);

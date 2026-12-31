@@ -31,7 +31,10 @@ aggregate 或 persistence model。
 | Reserved | Inventory | 已被 Move Line 承諾、不可再次配置的數量 | 已揀貨 |
 | Available／ATP | Inventory | `onHand - reserved`，再套用效期等 allocation 條件後的可承諾量 | 另一個持久化餘額 |
 | Shipment | Outbound | 將已承諾需求帶入倉內出庫執行的工作單元 | 運送中的 parcel |
-| Wave | Outbound | 依容量與優先序分組／釋放候選倉內工作 | 釋放 inventory reservation |
+| Wave／波次 | Outbound | 一次放行的紀錄：誰、何時、選了什麼條件、放行哪些出貨單；寫入後不能修改 | 揀貨怎麼分組、整波的進度 |
+| Release／放行 | Outbound | 把出貨單交給倉庫開始揀；以波次為單位，一次一批 | Unreserve（釋放庫存） |
+| Unrelease／收回 | Outbound | 把已放行、還沒開始揀的出貨單退回待放行；以出貨單為單位，要填原因。儲位取消，數量仍然保留 | 取消訂單、Unreserve |
+| Expedite／調到最前面 | Outbound | 讓一張還沒開始揀的出貨單排在最前面，要填原因 | Release Priority（下單時給的優先級） |
 | Picking Work | Outbound | 一組可執行的揀貨工作與 Pick Tasks | Allocation |
 | Handover | Outbound | 貨物已由倉庫交付承運商的 terminal fact | Delivered |
 | Fulfilled | Ordering | Ordering 已記錄 Order 履約責任完成 | Outbound Handover 狀態 |

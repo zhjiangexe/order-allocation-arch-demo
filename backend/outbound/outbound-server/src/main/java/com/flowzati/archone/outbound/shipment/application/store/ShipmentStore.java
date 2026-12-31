@@ -23,12 +23,6 @@ public interface ShipmentStore {
     List<Shipment> findByOrderId(UUID orderId);
 
     /**
-     * 取得尚未 release 的候選。Implementation 必須在套用 limit 前依 priority DESC、dispatchBy、
-     * createdAt、Shipment ID 穩定排序，避免分頁讓高優先候選永遠進不了 planner。
-     */
-    List<Shipment> findWaveCandidates(UUID facilityId, int limit);
-
-    /**
      * 找出已等待到期、仍未開始倉內作業的 Shipment ID。
      *
      * <p>Implementation 必須依 createdAt、Shipment ID 穩定排序後再套用 limit。只回傳 ID，避免

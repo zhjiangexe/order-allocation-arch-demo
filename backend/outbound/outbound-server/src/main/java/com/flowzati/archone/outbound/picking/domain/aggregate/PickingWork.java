@@ -13,29 +13,26 @@ import java.util.UUID;
 public class PickingWork {
 
     private final UUID id;
-    private final UUID waveId;
     private final UUID shipmentId;
     private final List<PickTask> pickTasks;
     private PickingWorkStatus status;
 
-    public PickingWork(UUID id, UUID waveId, UUID shipmentId, List<PickTask> pickTasks) {
-        if (id == null || waveId == null || shipmentId == null) {
-            throw new IllegalArgumentException("Picking work requires work, Wave and Shipment IDs");
+    public PickingWork(UUID id, UUID shipmentId, List<PickTask> pickTasks) {
+        if (id == null || shipmentId == null) {
+            throw new IllegalArgumentException("Picking work requires work and Shipment IDs");
         }
         if (pickTasks == null || pickTasks.isEmpty()) {
             throw new IllegalArgumentException("Picking work requires PickTasks");
         }
         requireUniqueTaskIds(pickTasks);
         this.id = id;
-        this.waveId = waveId;
         this.shipmentId = shipmentId;
         this.pickTasks = List.copyOf(pickTasks);
         status = PickingWorkStatus.OPEN;
     }
 
-    public static PickingWork rehydrate(
-            UUID id, UUID waveId, UUID shipmentId, List<PickTask> pickTasks, PickingWorkStatus status) {
-        PickingWork work = new PickingWork(id, waveId, shipmentId, pickTasks);
+    public static PickingWork rehydrate(UUID id, UUID shipmentId, List<PickTask> pickTasks, PickingWorkStatus status) {
+        PickingWork work = new PickingWork(id, shipmentId, pickTasks);
         if (status == null) {
             throw new IllegalArgumentException("Persisted PickingWork status is required");
         }
@@ -78,6 +75,11 @@ public class PickingWork {
         status = PickingWorkStatus.CANCELLED;
     }
 
+    /** 儲位已決定、還沒有人開始揀。 */
+    public boolean isUnstarted() {
+        return status == PickingWorkStatus.OPEN;
+    }
+
     public boolean isTerminal() {
         return status == PickingWorkStatus.COMPLETED || status == PickingWorkStatus.CANCELLED;
     }
@@ -109,10 +111,6 @@ public class PickingWork {
 
     public UUID id() {
         return id;
-    }
-
-    public UUID waveId() {
-        return waveId;
     }
 
     public UUID shipmentId() {

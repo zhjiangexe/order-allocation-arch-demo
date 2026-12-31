@@ -14,9 +14,8 @@ const operationStateLabels: Record<string, string> = {
 };
 
 const shipmentStatusLabels: Record<string, string> = {
-  CREATED: '已建立',
+  CREATED: '待放行',
   WAITING_FOR_STOCK: '等待補貨',
-  WAVE_PLANNED: '已建立波次',
   RELEASED: '已放行',
   PICKING: '揀貨中',
   PICKED: '已揀貨',
@@ -191,10 +190,13 @@ const orderRecordLabels: Record<string, string> = {
   'CANCELLATION/REJECTED': '取消申請被拒絕',
   'STOCK/RESERVED': '保留庫存',
   'STOCK/LOCATIONS_ASSIGNED': '指定儲位',
+  'STOCK/LOCATIONS_UNASSIGNED': '取消指定的儲位',
   'STOCK/RESERVATION_LOST': '貨不夠，退回等待',
   'STOCK/UNRESERVED': '釋放庫存',
   'SHIPMENT/CREATED': '建立出貨單',
   'SHIPMENT/RELEASED': '放行',
+  'SHIPMENT/UNRELEASED': '收回',
+  'SHIPMENT/EXPEDITED': '調到最前面',
   'SHIPMENT/PICKED': '揀貨完成',
   'SHIPMENT/PACKED': '包裝完成',
   'SHIPMENT/STAGED': '集貨完成',
@@ -226,6 +228,8 @@ const errorLabels: Record<string, string> = {
   INVENTORY_STOCK_RESERVED: '一部分數量已經保留給訂單，不能更正。請關閉視窗後查看最新數量。',
   INVENTORY_STOCK_CHANGED: '庫存數量剛改變，請關閉視窗後看最新數量，重新點數。',
   INVENTORY_STOCK_CORRECTION_CONFLICT: '這筆更正已經送出過，但內容不同。請關閉視窗後查看最新數量，再重新操作。',
+  OUTBOUND_WAVE_NO_RELEASABLE_SHIPMENT: '勾選的出貨單都已經被別人放行或取消。請關閉視窗後查看最新清單。',
+  OUTBOUND_SHIPMENT_NOT_AWAITING_PICKING: '這張單已經開始揀貨，不能再收回或調到最前面。請關閉視窗後查看最新清單。',
   DATA_CONFLICT: '資料剛被別人改過，請再試一次；仍然失敗時，關閉視窗後查看最新狀態。',
 };
 

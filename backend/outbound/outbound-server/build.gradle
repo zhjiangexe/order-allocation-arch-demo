@@ -13,6 +13,7 @@ dependencies {
     implementation project(':archone-framework:messaging:messaging-events')
     implementation project(':archone-framework:messaging:messaging-spring-boot-autoconfigure')
     implementation libs.spring.boot.starter.data.jpa
+    implementation libs.spring.boot.starter.validation
     implementation libs.spring.boot.starter.webmvc
 
     testImplementation project(':archone-framework:architecture-rules')

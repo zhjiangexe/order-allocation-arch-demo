@@ -80,6 +80,7 @@ public class OutboundFulfillmentHandoffEventConsumer {
     void onStockOperationAssigned(OrderAllocationCommittedIntegrationEvent event) {
         createPickingWorkUsecase.execute(new CreatePickingWorkCommand(
                 event.getStockOperationId(),
+                event.getReleaseId(),
                 event.picksByLocation().stream()
                         .map(pick -> new CreatePickingWorkCommand.Pick(
                                 pick.orderLineId(), pick.moveId(), pick.skuCode(), pick.locationId(), pick.quantity()))

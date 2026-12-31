@@ -56,6 +56,9 @@ public class ShipmentEntity {
     @Column(name = "wave_id")
     private UUID waveId;
 
+    @Column(name = "expedited_at")
+    private Instant expeditedAt;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "cancellation_state")
     private ShipmentCancellationState cancellationState;
@@ -161,6 +164,14 @@ public class ShipmentEntity {
 
     public void setWaveId(UUID waveId) {
         this.waveId = waveId;
+    }
+
+    public Instant getExpeditedAt() {
+        return expeditedAt;
+    }
+
+    public void setExpeditedAt(Instant expeditedAt) {
+        this.expeditedAt = expeditedAt;
     }
 
     public ShipmentCancellationState getCancellationState() {

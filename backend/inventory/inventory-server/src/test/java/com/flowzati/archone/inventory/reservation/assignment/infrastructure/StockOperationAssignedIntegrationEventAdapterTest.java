@@ -35,7 +35,7 @@ class StockOperationAssignedIntegrationEventAdapterTest {
         var adapter = new StockOperationAssignedIntegrationEventAdapter(integrationEventPublisher);
         StockOperationAssignmentResult result = result(MovementSourceType.ORDER, uuid(2).toString());
 
-        adapter.publish(StockOperationAssigned.from(result));
+        adapter.publish(StockOperationAssigned.from(result, uuid(30)));
 
         ArgumentCaptor<IntegrationEventPublication> publication =
                 ArgumentCaptor.forClass(IntegrationEventPublication.class);
@@ -44,6 +44,7 @@ class StockOperationAssignedIntegrationEventAdapterTest {
                 .isInstanceOfSatisfying(OrderAllocationCommittedIntegrationEvent.class, event -> {
                     assertThat(event.getStockOperationId()).isEqualTo(uuid(1));
                     assertThat(event.getOrderId()).isEqualTo(uuid(2));
+                    assertThat(event.getReleaseId()).isEqualTo(uuid(30));
                     assertThat(event.getMoves().getFirst().orderLineId()).isEqualTo(uuid(10));
                     assertThat(event.getMoves()
                                     .getFirst()
@@ -65,7 +66,7 @@ class StockOperationAssignedIntegrationEventAdapterTest {
         IntegrationEventPublisher integrationEventPublisher = mock(IntegrationEventPublisher.class);
         var adapter = new StockOperationAssignedIntegrationEventAdapter(integrationEventPublisher);
 
-        adapter.publish(StockOperationAssigned.from(result(MovementSourceType.TRANSFER, "transfer-1")));
+        adapter.publish(StockOperationAssigned.from(result(MovementSourceType.TRANSFER, "transfer-1"), null));
 
         verify(integrationEventPublisher, never()).publish(any(IntegrationEventPublication.class));
     }

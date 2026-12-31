@@ -59,6 +59,7 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -303,6 +304,56 @@ class StockOperationAssignmentPersistenceIntegrationTest {
     }
 
     @Test
+    @DisplayName("收回時只拿掉儲位：數量仍然保留、可答應的數量不變，重新放行可以再指定一次")
+    void unassignsLocationsAndKeepsTheReservation() {
+        assertThat(reserve()).isTrue();
+        int committableWhileReserved = committable();
+        assign(ASSIGNED_AT);
+        entityManager.flush();
+        assertThat(committable()).isEqualTo(committableWhileReserved);
+
+        assertThat(stockAssignmentService.unassign(STOCK_OPERATION_ID)).isTrue();
+        entityManager.flush();
+        jdbcTemplate.execute("SET CONSTRAINTS ALL IMMEDIATE");
+        jdbcTemplate.execute("SET CONSTRAINTS ALL DEFERRED");
+
+        assertThat(operationState()).isEqualTo("RESERVED");
+        assertThat(jdbcTemplate.queryForList(
+                        "SELECT state FROM stock_moves WHERE stock_operation_id = ? AND assigned_at IS NULL"
+                                + " ORDER BY line_sequence",
+                        String.class,
+                        STOCK_OPERATION_ID))
+                .containsExactly("RESERVED", "RESERVED");
+        assertThat(jdbcTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM stock_move_lines line "
+                                + "JOIN stock_moves move ON move.id = line.move_id WHERE move.stock_operation_id = ?",
+                        Integer.class,
+                        STOCK_OPERATION_ID))
+                .isZero();
+        assertThat(reservedQuantity()).isZero();
+        assertThat(committable()).as("這張單仍然佔著 6 件，別張單不能因為收回就多答應").isEqualTo(committableWhileReserved);
+        assertThat(jdbcTemplate.queryForList(
+                        "SELECT type FROM stock_operation_records WHERE stock_operation_id = ? ORDER BY recorded_at, id",
+                        String.class,
+                        STOCK_OPERATION_ID))
+                .contains("LOCATIONS_ASSIGNED", "LOCATIONS_UNASSIGNED");
+
+        // 重送不會再做一次，也不會多一筆紀錄。
+        assertThat(stockAssignmentService.unassign(STOCK_OPERATION_ID)).isFalse();
+        assertThat(jdbcTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM stock_operation_records"
+                                + " WHERE stock_operation_id = ? AND type = 'LOCATIONS_UNASSIGNED'",
+                        Integer.class,
+                        STOCK_OPERATION_ID))
+                .isOne();
+
+        assign(ASSIGNED_AT.plusSeconds(60));
+        entityManager.flush();
+        assertThat(operationState()).isEqualTo("ASSIGNED");
+        assertThat(reservedQuantity()).isEqualTo(6);
+    }
+
+    @Test
     @DisplayName("completion consumes physical stock and retains exact move-line execution evidence")
     void completesTheAssignedGroupAndRetainsMoveLines() {
         assertThat(reserve()).isTrue();
@@ -387,7 +438,7 @@ class StockOperationAssignmentPersistenceIntegrationTest {
         when(businessClock.today()).thenReturn(later);
 
         assertThat(stockAssignmentService
-                        .assign(STOCK_OPERATION_ID, later, ASSIGNED_AT)
+                        .assign(STOCK_OPERATION_ID, null, later, ASSIGNED_AT)
                         .outcome())
                 .isEqualTo(StockAssignmentOutcome.WAITING_FOR_STOCK);
         entityManager.flush();
@@ -401,7 +452,7 @@ class StockOperationAssignmentPersistenceIntegrationTest {
         insertQuant(uuid(24), LocalDate.parse("2026-12-01"), 1);
         assertThat(reserve()).isTrue();
         assertThat(stockAssignmentService
-                        .assign(STOCK_OPERATION_ID, later, ASSIGNED_AT)
+                        .assign(STOCK_OPERATION_ID, null, later, ASSIGNED_AT)
                         .outcome())
                 .isEqualTo(StockAssignmentOutcome.ASSIGNED);
         entityManager.flush();
@@ -420,9 +471,16 @@ class StockOperationAssignmentPersistenceIntegrationTest {
 
     private StockOperationAssignmentResult assign(Instant assignedAt) {
         return stockAssignmentService
-                .assign(STOCK_OPERATION_ID, TODAY, assignedAt)
+                .assign(STOCK_OPERATION_ID, null, TODAY, assignedAt)
                 .assignment()
                 .orElseThrow();
+    }
+
+    private int committable() {
+        entityManager.flush();
+        return committableStockStore
+                .lockAndFind(OrderFixtures.OWNER_ID, OrderFixtures.FACILITY_ID, Set.of("SKU-A"), TODAY)
+                .get("SKU-A");
     }
 
     private String operationState() {

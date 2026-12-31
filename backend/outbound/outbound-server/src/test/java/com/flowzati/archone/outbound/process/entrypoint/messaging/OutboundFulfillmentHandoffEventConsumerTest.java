@@ -71,6 +71,7 @@ class OutboundFulfillmentHandoffEventConsumerTest {
     void createsOnePickPerLocationWhenLocationsAreAssigned() {
         UUID locationA = UUID.randomUUID();
         UUID locationB = UUID.randomUUID();
+        UUID waveId = UUID.randomUUID();
         consumer.onStockOperationAssigned(new OrderAllocationCommittedIntegrationEvent(
                 UUID.randomUUID(),
                 stockOperationId,
@@ -92,11 +93,15 @@ class OutboundFulfillmentHandoffEventConsumerTest {
                                         UUID.randomUUID(), locationB, 2)))),
                 DISPATCH_BY,
                 80,
-                NOW));
+                NOW,
+                waveId));
 
         ArgumentCaptor<CreatePickingWorkCommand> command = ArgumentCaptor.forClass(CreatePickingWorkCommand.class);
         verify(createPickingWork).execute(command.capture());
         assertThat(command.getValue().stockOperationId()).isEqualTo(stockOperationId);
+        assertThat(command.getValue().waveId())
+                .as("Inventory 帶回的放行識別碼，用來認出已收回那一次放行的結果")
+                .isEqualTo(waveId);
         assertThat(command.getValue().picks())
                 .containsExactlyInAnyOrder(
                         new CreatePickingWorkCommand.Pick(orderLineId, moveId, "SKU-1", locationA, 4),

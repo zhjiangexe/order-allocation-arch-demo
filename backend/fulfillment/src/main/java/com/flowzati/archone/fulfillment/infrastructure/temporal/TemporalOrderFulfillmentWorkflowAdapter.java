@@ -6,6 +6,7 @@ import static io.temporal.api.enums.v1.WorkflowIdReusePolicy.WORKFLOW_ID_REUSE_P
 import com.flowzati.archone.fulfillment.application.invocation.RecordShipmentCancelledCommand;
 import com.flowzati.archone.fulfillment.application.invocation.RecordShipmentHandedOverCommand;
 import com.flowzati.archone.fulfillment.application.invocation.RecordShipmentReleasedCommand;
+import com.flowzati.archone.fulfillment.application.invocation.RecordShipmentUnreleasedCommand;
 import com.flowzati.archone.fulfillment.application.invocation.RecordStockReservedCommand;
 import com.flowzati.archone.fulfillment.application.invocation.StartOrderFulfillmentCommand;
 import com.flowzati.archone.fulfillment.application.port.OrderFulfillmentWorkflowPort;
@@ -15,6 +16,7 @@ import com.flowzati.archone.orchestration.contract.workflow.order.invocation.Res
 import com.flowzati.archone.orchestration.contract.workflow.order.invocation.ShipmentCancelledInput;
 import com.flowzati.archone.orchestration.contract.workflow.order.invocation.ShipmentHandedOverToCarrierInput;
 import com.flowzati.archone.orchestration.contract.workflow.order.invocation.ShipmentReleasedInput;
+import com.flowzati.archone.orchestration.contract.workflow.order.invocation.ShipmentUnreleasedInput;
 import com.flowzati.archone.orchestration.contract.workflow.order.invocation.StockReservedInput;
 import io.temporal.client.WorkflowClient;
 import io.temporal.client.WorkflowExecutionAlreadyStarted;
@@ -71,8 +73,15 @@ public class TemporalOrderFulfillmentWorkflowAdapter implements OrderFulfillment
     @Override
     public void shipmentReleased(RecordShipmentReleasedCommand command) {
         workflow(command.orderId())
-                .shipmentReleased(
-                        new ShipmentReleasedInput(command.orderId(), command.shipmentId(), command.releasedAt()));
+                .shipmentReleased(new ShipmentReleasedInput(
+                        command.orderId(), command.shipmentId(), command.waveId(), command.releasedAt()));
+    }
+
+    @Override
+    public void shipmentUnreleased(RecordShipmentUnreleasedCommand command) {
+        workflow(command.orderId())
+                .shipmentUnreleased(new ShipmentUnreleasedInput(
+                        command.orderId(), command.shipmentId(), command.waveId(), command.unreleasedAt()));
     }
 
     @Override
