@@ -56,7 +56,23 @@ export interface OwnerDetails extends CodeAndName {
   facilityIds: string[];
 }
 
-/** 倉庫、儲位或貨主的一筆新增或修改紀錄；新增時 `before` 是 `null`。 */
+/** 貨怎麼離開倉庫：交給物流商、倉庫自己的車送，或貨主自己來取。 */
+export type DeliveryMethod = 'CARRIER' | 'OWN_FLEET' | 'OWNER_PICKUP';
+
+export interface CarrierDetails extends CodeAndName {
+  /** 包裝時每一箱都要填重量。 */
+  weightRequired: boolean;
+  /** 同一張出貨單的多個箱子可以共用一個物流單號。 */
+  sharedTrackingNoAllowed: boolean;
+  /** 停用後新訂單不能再指定；已經收下的訂單不受影響。 */
+  disabled: boolean;
+}
+
+export interface CarrierView extends CarrierDetails {
+  carrierId: string;
+}
+
+/** 倉庫、儲位、貨主或物流商的一筆新增或修改紀錄；新增時 `before` 是 `null`。 */
 export interface SetupRecordView<T extends CodeAndName = CodeAndName> {
   at: string;
   userId: string | null;
@@ -140,6 +156,10 @@ export interface OrderView {
   externalOrderNo: string;
   /** 這張單從哪個倉出。由上游指定，不是系統選的。 */
   facilityId: string;
+  /** `DeliveryMethod` 的其中一個值；保留原始字串，遇到這一版不認得的值時照樣顯示得出來。 */
+  deliveryMethod: string;
+  /** 交給物流商時是哪一家；其他方式是 null。 */
+  carrierId: string | null;
   shipToZone: string;
   shipToAddress: string;
   promisedDeliveryDate: string;
@@ -163,6 +183,9 @@ export interface PlaceOrderCommand {
   ownerId: string;
   externalOrderNo: string;
   facilityId: string;
+  deliveryMethod: DeliveryMethod;
+  /** 只有交給物流商時才帶。 */
+  carrierId?: string;
   shipToZone: string;
   shipToAddress: string;
   promisedDeliveryDate: string;

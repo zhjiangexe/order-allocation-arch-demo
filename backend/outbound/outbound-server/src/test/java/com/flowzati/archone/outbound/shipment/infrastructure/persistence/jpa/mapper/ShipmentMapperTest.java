@@ -3,6 +3,7 @@ package com.flowzati.archone.outbound.shipment.infrastructure.persistence.jpa.ma
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.flowzati.archone.outbound.shipment.domain.aggregate.Shipment;
+import com.flowzati.archone.outbound.shipment.domain.enums.DeliveryMethod;
 import com.flowzati.archone.outbound.shipment.domain.valueobject.ShipmentLine;
 import java.time.Instant;
 import java.util.List;
@@ -23,6 +24,8 @@ class ShipmentMapperTest {
                 id(6),
                 id(7),
                 "SO-1",
+                DeliveryMethod.OWN_FLEET,
+                null,
                 id(8),
                 id(9),
                 List.of(line),

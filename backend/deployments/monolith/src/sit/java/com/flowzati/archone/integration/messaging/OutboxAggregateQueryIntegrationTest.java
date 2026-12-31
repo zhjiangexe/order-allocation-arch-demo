@@ -126,6 +126,8 @@ class OutboxAggregateQueryIntegrationTest {
                 OrderFixtures.DISPATCH_BY,
                 OrderFixtures.RELEASE_PRIORITY,
                 OrderFixtures.FACILITY_ID,
+                com.flowzati.archone.ordering.domain.enums.DeliveryMethod.OWN_FLEET,
+                null,
                 null,
                 null,
                 java.util.List.of(new PlaceOrderCommand.Line(SKU, 3))));

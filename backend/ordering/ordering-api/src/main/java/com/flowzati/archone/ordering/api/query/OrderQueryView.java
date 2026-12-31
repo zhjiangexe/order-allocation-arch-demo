@@ -10,6 +10,10 @@ public record OrderQueryView(
         UUID ownerId,
         String externalOrderNo,
         UUID facilityId,
+        /** 貨怎麼離開倉庫：{@code CARRIER}、{@code OWN_FLEET} 或 {@code OWNER_PICKUP}。 */
+        String deliveryMethod,
+        /** 交給物流商時是哪一家；其他方式為 {@code null}。 */
+        UUID carrierId,
         String shipToZone,
         String shipToAddress,
         LocalDate promisedDeliveryDate,

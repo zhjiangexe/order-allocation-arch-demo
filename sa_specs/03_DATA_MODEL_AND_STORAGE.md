@@ -140,9 +140,10 @@ erDiagram
 | owners、products、skus、facilities、owner_facilities | Logistics Data 主檔，可由 API 新增與修改；倉庫要先有儲位才能寫入 owner_facilities | 貨主與商品識別資料，不包含本次未實作的 ERP 同步 |
 | product_records、product_record_changes | Logistics Data 商品異動紀錄，只能新增 | 由倉庫人員或貨主人員提出 |
 | facility_records、owner_records | Logistics Data 倉庫與貨主的異動紀錄，只能新增 | 由倉庫人員提出 |
+| carriers、carrier_records | Logistics Data 物流商主檔與它的異動紀錄；紀錄只能新增，停用也是一次修改 | 由倉庫人員提出 |
 | stock_locations、stock_operation_types | Inventory 庫位與作業配置；倉庫的第一個庫位建立時，同時建立收貨與出貨的作業類型 | facility 身分引用主檔 |
 | stock_location_records | Inventory 庫位的異動紀錄，只能新增 | 由倉庫人員提出 |
-| orders、order_lines | Ordering | externalOrderNo、shipTo、promisedDeliveryDate、dispatchBy、releasePriority、placedAt 由上游提供；receivedAt 由系統產生 |
+| orders、order_lines | Ordering | externalOrderNo、shipTo、promisedDeliveryDate、dispatchBy、releasePriority、deliveryMethod、carrierId、placedAt 由上游提供；receivedAt 由系統產生；指定的物流商由 `order_carrier_sources` view 檢查是否可用 |
 | stock_quants、stock_operations、stock_moves、stock_move_lines | Inventory | 訂單需求由 `stock_order_movement_sources` view 讀取；收貨由 receipt command 提供 |
 | owner_allocation_policies | Inventory 配貨設定 | 缺省使用 `DISPATCH_DATE_FIRST` |
 | stock_records、stock_record_changes | Inventory 庫存異動紀錄，只能新增 | 收貨帶入入庫單與上架的人；更正由倉庫人員提出 |
@@ -168,7 +169,7 @@ View 的逐欄型別與來源見 [資料字典：stock_order_movement_sources](0
 
 `stock_order_movement_sources` 是普通 view，僅排除 `orders.cancelled_at IS NOT NULL` 的訂單，不是另一個儲存的需求狀態，也沒有自帶 PK／索引。
 
-`shipment_order_sources` 是 Ordering → Outbound 的唯讀來源 view：Outbound 建立出貨單時讀一次貨主單號，記在 `outbound_shipments.external_order_no`，之後畫面與揀貨都用出貨單自己的這一欄，不再向訂單查。逐欄來源見 [資料字典：shipment_order_sources](04_DATA_DICTIONARY.md#shipment_order_sources)。
+`shipment_order_sources` 是 Ordering → Outbound 的唯讀來源 view：Outbound 建立出貨單時讀一次貨主單號、怎麼送與物流商，記在 `outbound_shipments` 的 `external_order_no`、`delivery_method`、`carrier_id`，之後畫面與揀貨都用出貨單自己的這幾欄，不再向訂單查。`order_carrier_sources` 是 Logistics Data → Ordering 的唯讀來源 view，只列沒有停用的物流商；Ordering 收單時用它檢查訂單指定的物流商，見 [資料字典：order_carrier_sources](04_DATA_DICTIONARY.md#order_carrier_sources)。逐欄來源見 [資料字典：shipment_order_sources](04_DATA_DICTIONARY.md#shipment_order_sources)。
 
 | 防呆條件 | 實作位置 | 失敗處置 |
 | --- | --- | --- |

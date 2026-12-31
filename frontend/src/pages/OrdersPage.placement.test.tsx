@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, useLocation } from 'react-router';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import * as client from '../api/client';
+import * as warehouseSetup from '../api/warehouseSetup';
 import { Catalog } from '../api/catalog';
 import type { OrderView, PlaceOrderCommand } from '../api/types';
 import { AsWarehouseStaff } from '../test/asWarehouseStaff';
@@ -10,7 +11,7 @@ import { OrdersPage } from './OrdersPage';
 
 const order = samples.events.order;
 const command: PlaceOrderCommand = { ownerId: order.ownerId, externalOrderNo: order.externalOrderNo,
-  facilityId: order.facilityId, shipToZone: order.shipToZone, shipToAddress: order.shipToAddress,
+  facilityId: order.facilityId, deliveryMethod: 'OWN_FLEET', shipToZone: order.shipToZone, shipToAddress: order.shipToAddress,
   promisedDeliveryDate: order.promisedDeliveryDate, dispatchBy: order.dispatchBy, releasePriority: 0,
   lines: order.lines.map(l => ({ skuCode: l.skuCode, quantity: l.quantity })) };
 const response: OrderView = { ...order, status: 'PENDING', lines: order.lines.map(l => ({ ...l, status: 'PENDING' })) };
@@ -23,6 +24,7 @@ beforeEach(() => {
   Object.defineProperty(HTMLDialogElement.prototype, 'showModal', { configurable: true, value: function (this: HTMLDialogElement) { this.setAttribute('open', ''); } });
   Object.defineProperty(HTMLDialogElement.prototype, 'close', { configurable: true, value: function (this: HTMLDialogElement) { this.removeAttribute('open'); } });
   vi.spyOn(client, 'listRecentOrders').mockResolvedValue([]);
+  vi.spyOn(warehouseSetup, 'listCarriers').mockResolvedValue([]);
   vi.spyOn(client, 'getOrderFulfillment').mockResolvedValue(samples.events);
 });
 afterEach(() => vi.restoreAllMocks());

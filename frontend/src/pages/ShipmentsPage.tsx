@@ -10,6 +10,7 @@ import { useCurrentUser, usePermissions } from '../auth/AuthGate';
 import { DataTable } from '../components/DataTable';
 import { ReasonField } from '../components/Field';
 import { SaveDialog } from '../components/SaveDialog';
+import { deliveryLabel, useCarriers } from '../hooks/useCarriers';
 import { Select, SelectOption } from '../components/Select';
 import { useUserNames } from '../hooks/useUserNames';
 import styles from '../inbound/Inbound.module.css';
@@ -53,6 +54,7 @@ function Queue({ facilityId, ownerId, until, owners }: {
   const { dispatchShipments, pickShipments } = usePermissions();
   const currentUserId = useCurrentUser()?.userId ?? null;
   const { entries, error, reload } = useReleaseQueue(facilityId, ownerId);
+  const { carriers } = useCarriers();
   const userName = useUserNames(useMemo(() => (entries ?? []).map(entry => entry.pickerId), [entries]));
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const [dialog, setDialog] = useState<Dialog | null>(null);
@@ -86,6 +88,7 @@ function Queue({ facilityId, ownerId, until, owners }: {
     return [
       entry.externalOrderNo,
       ownerName(entry.ownerId),
+      deliveryLabel(entry, carriers),
       <>{formatTime(entry.dispatchBy)}{overdue ? <span className={styles.bad}>　逾期</span> : null}</>,
       `${entry.lineCount} 項 ${entry.unitCount} 件`,
     ];
@@ -112,7 +115,7 @@ function Queue({ facilityId, ownerId, until, owners }: {
       </div>
       <p className={styles.muted}>由上到下是建議的處理順序：調到最前面的、優先度高的、出貨期限早的排前面。放行後倉庫才會開始揀。</p>
       <DataTable label="待放行的出貨單" empty={until ? '這個期限以前沒有待放行的出貨單。' : '沒有待放行的出貨單。'}
-        headers={dispatchShipments ? ['勾選', '訂單', '貨主', '出貨期限', '數量', '狀態', '操作'] : ['訂單', '貨主', '出貨期限', '數量', '狀態']}
+        headers={dispatchShipments ? ['勾選', '訂單', '貨主', '怎麼送', '出貨期限', '數量', '狀態', '操作'] : ['訂單', '貨主', '怎麼送', '出貨期限', '數量', '狀態']}
         rows={beforeRelease.map(entry => {
           const waiting = entry.status === 'WAITING_FOR_STOCK';
           const state = <>
@@ -134,7 +137,7 @@ function Queue({ facilityId, ownerId, until, owners }: {
       <h3>已放行，等待揀貨 {released.length} 張</h3>
       <p className={styles.muted}>開始揀貨以後就不能收回；要停止出貨請取消訂單。</p>
       <DataTable label="已放行的出貨單" empty="沒有已放行、等待揀貨的出貨單。"
-        headers={dispatchShipments ? ['訂單', '貨主', '出貨期限', '數量', '狀態', '操作'] : ['訂單', '貨主', '出貨期限', '數量', '狀態']}
+        headers={dispatchShipments ? ['訂單', '貨主', '怎麼送', '出貨期限', '數量', '狀態', '操作'] : ['訂單', '貨主', '怎麼送', '出貨期限', '數量', '狀態']}
         rows={released.map(entry => {
           const state = entry.pickingWorkReady ? '可以開始揀' : '正在決定儲位';
           return {
@@ -149,7 +152,7 @@ function Queue({ facilityId, ownerId, until, owners }: {
       <h3>揀貨中 {picking.length} 張</h3>
       <p className={styles.muted}>一張單由一個人揀到完。原本的人不能繼續時，由另一個人接手，已經揀好的部分照算。</p>
       <DataTable label="揀貨中的出貨單" empty="沒有正在揀的出貨單。"
-        headers={pickShipments ? ['訂單', '貨主', '出貨期限', '數量', '揀貨人', '進度', '操作'] : ['訂單', '貨主', '出貨期限', '數量', '揀貨人', '進度']}
+        headers={pickShipments ? ['訂單', '貨主', '怎麼送', '出貨期限', '數量', '揀貨人', '進度', '操作'] : ['訂單', '貨主', '怎麼送', '出貨期限', '數量', '揀貨人', '進度']}
         rows={picking.map(entry => {
           const progress = `已揀 ${entry.confirmedPickTaskCount}／${entry.pickTaskCount} 筆`;
           const mine = entry.pickerId === currentUserId;

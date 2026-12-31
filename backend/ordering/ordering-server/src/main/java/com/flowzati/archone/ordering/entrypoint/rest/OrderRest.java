@@ -68,6 +68,8 @@ public class OrderRest {
                 request.dispatchBy(),
                 request.releasePriority(),
                 request.facilityId(),
+                request.deliveryMethod(),
+                request.carrierId(),
                 request.placedAt(),
                 userId,
                 lines);

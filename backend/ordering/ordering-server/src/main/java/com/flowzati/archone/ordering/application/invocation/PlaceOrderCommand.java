@@ -1,5 +1,6 @@
 package com.flowzati.archone.ordering.application.invocation;
 
+import com.flowzati.archone.ordering.domain.enums.DeliveryMethod;
 import com.flowzati.archone.ordering.domain.valueobject.DeliveryTerms;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -28,6 +29,9 @@ public record PlaceOrderCommand(
         Instant dispatchBy,
         int releasePriority,
         UUID facilityId,
+        DeliveryMethod deliveryMethod,
+        /** 交給物流商時指定哪一家；其他方式為 {@code null}。 */
+        UUID carrierId,
         /** 上游說客戶下單的時刻。可為 {@code null}——上游沒有義務送這個值。 */
         Instant placedAt,
         /** 建立這張單的人；沒有登入功能的部署為 {@code null}。 */
@@ -38,6 +42,13 @@ public record PlaceOrderCommand(
 
     public DeliveryTerms toDeliveryTerms() {
         return new DeliveryTerms(
-                facilityId, shipToZone, shipToAddress, promisedDeliveryDate, dispatchBy, releasePriority);
+                facilityId,
+                shipToZone,
+                shipToAddress,
+                promisedDeliveryDate,
+                dispatchBy,
+                releasePriority,
+                deliveryMethod,
+                carrierId);
     }
 }

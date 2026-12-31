@@ -18,7 +18,8 @@ import { ShipmentsPage } from './ShipmentsPage';
 const OWNER = { ownerId: 'owner-1', code: 'OWNER-A', name: '甲貨主' };
 
 function entry(overrides: Partial<ReleaseQueueEntry> = {}): ReleaseQueueEntry {
-  return { shipmentId: 'shipment-1', orderId: 'order-1', externalOrderNo: 'SO-1', ownerId: OWNER.ownerId, status: 'CREATED', waveId: null,
+  return { shipmentId: 'shipment-1', orderId: 'order-1', externalOrderNo: 'SO-1', ownerId: OWNER.ownerId,
+    deliveryMethod: 'OWN_FLEET', carrierId: null, status: 'CREATED', waveId: null,
     dispatchBy: '2099-01-02T08:00:00Z', releasePriority: 50, expeditedAt: null, createdAt: '2026-12-30T01:00:00Z',
     lineCount: 2, unitCount: 5, pickingWorkReady: false,
     pickingWorkId: null, pickerId: null, pickingStartedAt: null, pickTaskCount: 0, confirmedPickTaskCount: 0, ...overrides };

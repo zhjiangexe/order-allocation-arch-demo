@@ -81,6 +81,8 @@ public class CreateShipmentUsecase {
                 command.stockOperationId(),
                 command.orderId(),
                 order.externalOrderNo(),
+                order.deliveryMethod(),
+                order.carrierId(),
                 command.ownerId(),
                 command.facilityId(),
                 lines,

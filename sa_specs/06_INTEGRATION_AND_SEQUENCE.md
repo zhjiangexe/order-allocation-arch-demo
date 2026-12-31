@@ -114,6 +114,8 @@ sequenceDiagram
 | --- | --- | --- | --- | --- |
 | 必填與數量 | `POST /orders` | UUID、日期不可空；字串 `@NotBlank`；lines 非空；quantity > 0；priority 0–100 | 不進入 usecase | 400；type `urn:archone:problem:request-validation`；`errors[].code` 為 `NotNull / NotBlank / NotEmpty / Positive / Min / Max`，無頂層 code |
 | 上游時間 | `POST /orders` | `placedAt <= receivedAt + 5 minutes`；可省略、不補系統時間 | 拒絕無效時間 | 400 `INVALID_REQUEST` |
+| 怎麼送 | `POST /orders` | `deliveryMethod` 必填；`CARRIER` 必須帶 `carrierId`，其他方式不可以帶 | 不建立訂單 | 400；缺 `deliveryMethod` 是 `request-validation`，兩者不相符是 `INVALID_REQUEST` |
+| 物流商可用 | `POST /orders` | `carrierId` 必須在 `order_carrier_sources`（存在而且沒有停用）；另有 FK 保底 | 不建立訂單 | 422 `ORDER_CARRIER_NOT_AVAILABLE` |
 | 重複外部單號 | `POST /orders` | unique `(owner_id, external_order_no)` | 不建立第二單、不回原單 | 409 `DATA_CONFLICT` |
 | 貨主／SKU／倉別 | `POST /orders` | DB FK：owner、owner-facility、owner-SKU 組合 | 整筆交易回滾 | 400 `DATA_INTEGRITY_VIOLATION` |
 | 訂單不存在 | `GET /orders/{orderId}` | usecase 找不到 Order | 拒絕查詢 | 404 `ORDER_NOT_FOUND` |

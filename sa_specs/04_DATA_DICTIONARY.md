@@ -14,14 +14,14 @@ flowchart TD
 
 | 分節 | 可直接查閱的表／View |
 | --- | --- |
-| [Logistics Data｜主檔](#logistics-data) | [owners](#owners)、[products](#products)、[skus](#skus)、[product_records](#product_records)、[product_record_changes](#product_record_changes)、[facilities](#facilities)、[owner_facilities](#owner_facilities)、[facility_records](#facility_records)、[owner_records](#owner_records) |
+| [Logistics Data｜主檔](#logistics-data) | [owners](#owners)、[products](#products)、[skus](#skus)、[product_records](#product_records)、[product_record_changes](#product_record_changes)、[facilities](#facilities)、[owner_facilities](#owner_facilities)、[facility_records](#facility_records)、[owner_records](#owner_records)、[carriers](#carriers)、[carrier_records](#carrier_records) |
 | [Ordering｜訂單](#ordering) | [orders](#orders)、[order_lines](#order_lines)、[order_records](#order_records) |
 | [Inventory｜庫位、庫存與移動](#inventory) | [stock_locations](#stock_locations)、[stock_quants](#stock_quants)、[owner_allocation_policies](#owner_allocation_policies)、[stock_operation_types](#stock_operation_types)、[stock_operations](#stock_operations)、[stock_moves](#stock_moves)、[stock_move_lines](#stock_move_lines)、[stock_operation_cancellations](#stock_operation_cancellations)、[stock_receipt_requests](#stock_receipt_requests)、[stock_records](#stock_records)、[stock_record_changes](#stock_record_changes)、[stock_location_records](#stock_location_records)、[stock_operation_records](#stock_operation_records)、[stock_operation_record_lines](#stock_operation_record_lines) |
 | [Outbound｜倉內作業](#outbound) | [outbound_shipments](#outbound_shipments)、[outbound_shipment_lines](#outbound_shipment_lines)、[outbound_waves](#outbound_waves)、[outbound_wave_shipments](#outbound_wave_shipments)、[outbound_picking_works](#outbound_picking_works)、[outbound_pick_tasks](#outbound_pick_tasks)、[outbound_dispatches](#outbound_dispatches)、[outbound_shipment_records](#outbound_shipment_records) |
 | [Inbound｜入庫](#inbound) | [inbound_orders](#inbound_orders)、[inbound_order_lines](#inbound_order_lines)、[inbound_arrivals](#inbound_arrivals)、[inbound_arrival_lines](#inbound_arrival_lines)、[inbound_putaways](#inbound_putaways)、[inbound_quantity_adjustments](#inbound_quantity_adjustments)、[inbound_order_records](#inbound_order_records)、[inbound_order_record_changes](#inbound_order_record_changes) |
 | [Fulfillment｜取消協調](#fulfillment) | [cancellation_processes](#cancellation_processes)、[order_cancellation_records](#order_cancellation_records) |
 | [Messaging｜事件基礎設施](#messaging) | [event_inbox](#event_inbox)、[event_outbox](#event_outbox) |
-| [需求來源 View](#source-view) | [stock_order_movement_sources](#stock_order_movement_sources)、[shipment_order_sources](#shipment_order_sources) |
+| [需求來源 View](#source-view) | [stock_order_movement_sources](#stock_order_movement_sources)、[shipment_order_sources](#shipment_order_sources)、[order_carrier_sources](#order_carrier_sources) |
 
 每一行是一個實體欄位。「無」表示資料庫未設定預設值；PK 隱含不可為空，複合 FK 須整組解讀。各表下方另列完整約束定義。
 
@@ -217,6 +217,55 @@ flowchart TD
 | `ck_owner_records_update_reason` | `CHECK (code_before IS NULL OR COALESCE(btrim(reason), '') <> '')` |
 | `fk_owner_records_owner` | `FOREIGN KEY (owner_id) REFERENCES owners(id)` |
 
+<a id="carriers"></a>
+
+### 1-10 物流商 `carriers`
+
+| 欄位 | 中文說明 | PostgreSQL 型別 | PK／FK | 允許 NULL | DEFAULT | Unique／Check／FK 約束 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `id` | 物流商的唯一識別碼。 | `UUID` | PK | 否 | `無` | `carriers_pkey` |
+| `code` | 物流商代碼。 | `VARCHAR(64)` | — | 否 | `無` | `uq_carriers_code` |
+| `name` | 物流商名稱。 | `VARCHAR(255)` | — | 否 | `無` | — |
+| `weight_required` | 包裝時每一箱是否都要填重量。 | `BOOLEAN` | — | 否 | `無` | — |
+| `shared_tracking_no_allowed` | 同一張出貨單的多個箱子是否可以共用一個物流單號。 | `BOOLEAN` | — | 否 | `無` | — |
+| `disabled` | 是否停用；停用後新訂單不能再指定，已經收下的訂單不受影響。 | `BOOLEAN` | — | 否 | `無` | — |
+
+| 約束 | 精確定義 |
+| --- | --- |
+| `carriers_pkey` | `PRIMARY KEY (id)` |
+| `uq_carriers_code` | `UNIQUE (code)` |
+
+<a id="carrier_records"></a>
+
+### 1-11 物流商異動紀錄 `carrier_records`
+
+只能新增；`trg_carrier_records_append_only` 會擋下修改與刪除。
+
+| 欄位 | 中文說明 | PostgreSQL 型別 | PK／FK | 允許 NULL | DEFAULT | Unique／Check／FK 約束 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `id` | 遞增編號，也是顯示順序。 | `BIGINT` | PK | 否 | `GENERATED ALWAYS AS IDENTITY` | `carrier_records_pkey` |
+| `carrier_id` | 所屬物流商。 | `UUID` | FK | 否 | `無` | `fk_carrier_records_carrier` |
+| `code_before` | 改前的代碼；新增時為空。 | `VARCHAR(64)` | — | 是 | `無` | `ck_carrier_records_before`<br>`ck_carrier_records_update_reason` |
+| `name_before` | 改前的名稱；新增時為空。 | `VARCHAR(255)` | — | 是 | `無` | `ck_carrier_records_before` |
+| `weight_required_before` | 改前是否每一箱都要填重量；新增時為空。 | `BOOLEAN` | — | 是 | `無` | `ck_carrier_records_before` |
+| `shared_tracking_no_allowed_before` | 改前是否可以共用一個物流單號；新增時為空。 | `BOOLEAN` | — | 是 | `無` | `ck_carrier_records_before` |
+| `disabled_before` | 改前是否停用；新增時為空。 | `BOOLEAN` | — | 是 | `無` | `ck_carrier_records_before` |
+| `code` | 改後的代碼。 | `VARCHAR(64)` | — | 否 | `無` | — |
+| `name` | 改後的名稱。 | `VARCHAR(255)` | — | 否 | `無` | — |
+| `weight_required` | 改後是否每一箱都要填重量。 | `BOOLEAN` | — | 否 | `無` | — |
+| `shared_tracking_no_allowed` | 改後是否可以共用一個物流單號。 | `BOOLEAN` | — | 否 | `無` | — |
+| `disabled` | 改後是否停用。 | `BOOLEAN` | — | 否 | `無` | — |
+| `reason` | 修改原因；新增時為空。 | `VARCHAR(512)` | — | 是 | `無` | `ck_carrier_records_update_reason` |
+| `recorded_at` | 發生時間。 | `TIMESTAMPTZ` | — | 否 | `無` | — |
+| `recorded_by` | 操作的使用者；沒有登入功能的部署為空。 | `UUID` | — | 是 | `無` | — |
+
+| 約束 | 精確定義 |
+| --- | --- |
+| `carrier_records_pkey` | `PRIMARY KEY (id)` |
+| `ck_carrier_records_before` | `CHECK ((code_before IS NULL) = (name_before IS NULL) AND (code_before IS NULL) = (weight_required_before IS NULL) AND (code_before IS NULL) = (shared_tracking_no_allowed_before IS NULL) AND (code_before IS NULL) = (disabled_before IS NULL))` |
+| `ck_carrier_records_update_reason` | `CHECK (code_before IS NULL OR COALESCE(btrim(reason), '') <> '')` |
+| `fk_carrier_records_carrier` | `FOREIGN KEY (carrier_id) REFERENCES carriers(id)` |
+
 <a id="ordering"></a>
 
 ## 2 Ordering｜訂單
@@ -236,6 +285,8 @@ flowchart TD
 | `dispatch_by` | 預定最晚出貨時間，供需求與波次排序使用。 | `TIMESTAMPTZ` | — | 否 | `無` | — |
 | `release_priority` | 出貨優先級，範圍 0–100；數值越高越優先。 | `INTEGER` | — | 否 | `無` | `ck_orders_release_priority` |
 | `facility_id` | 設施識別碼，指定作業所屬倉儲設施。 | `UUID` | FK（複合） | 否 | `無` | `fk_orders_owner_facility` |
+| `delivery_method` | 怎麼送：交給物流商 CARRIER、倉庫自己的車送 OWN_FLEET、貨主自己來倉庫取 OWNER_PICKUP。 | `VARCHAR(32)` | — | 否 | `無` | `ck_orders_delivery_carrier`<br>`ck_orders_delivery_method` |
+| `carrier_id` | 交給物流商時指定的那一家；其他方式為空。 | `UUID` | FK | 是 | `無` | `ck_orders_delivery_carrier`<br>`fk_orders_carrier` |
 | `status` | 訂單狀態：PENDING、ALLOCATED、FULFILLED、CANCELLED。 | `VARCHAR(32)` | — | 否 | `無` | — |
 | `received_at` | 系統受理訂單的時間。 | `TIMESTAMPTZ` | — | 否 | `無` | — |
 | `placed_at` | 上游建立訂單的時間；呼叫端可省略。 | `TIMESTAMPTZ` | — | 是 | `無` | — |
@@ -250,9 +301,12 @@ flowchart TD
 | 約束 | 精確定義 |
 | --- | --- |
 | `ck_orders_cancellation_correlation` | `CHECK ((cancellation_request_id IS NULL) = (cancellation_reason IS NULL))` |
+| `ck_orders_delivery_carrier` | `CHECK ((delivery_method = 'CARRIER') = (carrier_id IS NOT NULL))` |
+| `ck_orders_delivery_method` | `CHECK (delivery_method IN ('CARRIER', 'OWN_FLEET', 'OWNER_PICKUP'))` |
 | `ck_orders_release_priority` | `CHECK (release_priority BETWEEN 0 AND 100)` |
 | `orders_pkey` | `PRIMARY KEY (id)` |
 | `uq_orders_owner_external_no` | `UNIQUE (owner_id, external_order_no)` |
+| `fk_orders_carrier` | `FOREIGN KEY (carrier_id) REFERENCES carriers(id)` |
 | `fk_orders_owner` | `FOREIGN KEY (owner_id) REFERENCES owners(id)` |
 | `fk_orders_owner_facility` | `FOREIGN KEY (owner_id, facility_id) REFERENCES owner_facilities(owner_id, facility_id)` |
 
@@ -649,6 +703,8 @@ flowchart TD
 | `id` | 出貨單的唯一識別碼。 | `UUID` | PK | 否 | `無` | `outbound_shipments_pkey` |
 | `order_id` | 訂單識別碼。 | `UUID` | — | 否 | `無` | — |
 | `external_order_no` | 貨主單號；出貨單建立時從 [shipment_order_sources](#shipment_order_sources) 記下，之後不變。 | `VARCHAR(128)` | — | 否 | `無` | `ck_outbound_shipments_external_order_no` |
+| `delivery_method` | 怎麼送：CARRIER、OWN_FLEET 或 OWNER_PICKUP；與貨主單號同時記下，之後不變。 | `VARCHAR(32)` | — | 否 | `無` | `ck_outbound_shipments_delivery_carrier`<br>`ck_outbound_shipments_delivery_method` |
+| `carrier_id` | 訂單指定的物流商，與貨主單號同時記下，之後不變；不是交給物流商時為空。 | `UUID` | — | 是 | `無` | `ck_outbound_shipments_delivery_carrier` |
 | `owner_id` | 貨主識別碼，用於區分資料與庫存歸屬。 | `UUID` | — | 否 | `無` | — |
 | `facility_id` | 設施識別碼，指定作業所屬倉儲設施。 | `UUID` | — | 否 | `無` | — |
 | `created_at` | 資料建立時間。 | `TIMESTAMPTZ` | — | 否 | `無` | — |
@@ -670,6 +726,8 @@ flowchart TD
 | `ck_outbound_shipments_cancellation_matches_status` | `CHECK ( cancellation_state IS NULL OR (cancellation_state = 'REQUESTED' AND status = 'CANCELLING') OR (cancellation_state = 'COMPLETED' AND status = 'CANCELLED') OR (cancellation_state = 'REJECTED' AND status = 'HANDED_OVER_TO_CARRIER'))` |
 | `ck_outbound_shipments_cancellation_metadata` | `CHECK ( (cancellation_state IS NULL AND cancellation_request_id IS NULL AND cancellation_requested_at IS NULL AND cancellation_reason IS NULL AND cancelled_at IS NULL) OR (cancellation_state IN ('REQUESTED', 'REJECTED') AND cancellation_request_id IS NOT NULL AND cancellation_requested_at IS NOT NULL AND cancellation_reason IS NOT NULL AND cancelled_at IS NULL) OR (cancellation_state = 'COMPLETED' AND cancellation_request_id IS NOT NULL AND cancellation_requested_at IS NOT NULL AND cancellation_reason IS NOT NULL AND cancelled_at IS NOT NULL))` |
 | `ck_outbound_shipments_cancellation_state` | `CHECK ( cancellation_state IS NULL OR cancellation_state IN ('REQUESTED', 'COMPLETED', 'REJECTED'))` |
+| `ck_outbound_shipments_delivery_carrier` | `CHECK ((delivery_method = 'CARRIER') = (carrier_id IS NOT NULL))` |
+| `ck_outbound_shipments_delivery_method` | `CHECK (delivery_method IN ('CARRIER', 'OWN_FLEET', 'OWNER_PICKUP'))` |
 | `ck_outbound_shipments_external_order_no` | `CHECK (btrim(external_order_no) <> '')` |
 | `ck_outbound_shipments_release_priority` | `CHECK (release_priority BETWEEN 0 AND 100)` |
 | `ck_outbound_shipments_status` | `CHECK (status IN ( 'CREATED', 'WAITING_FOR_STOCK', 'RELEASED', 'PICKING', 'PICKED', 'PACKED', 'READY_FOR_DISPATCH', 'HANDED_OVER_TO_CARRIER', 'CANCELLING', 'CANCELLED'))` |
@@ -960,6 +1018,18 @@ View 篩選條件、用途與跨表一致性規則見 [資料模型與儲存](03
 | --- | --- | --- | --- |
 | order_id | 訂單識別碼 | UUID | orders.id |
 | external_order_no | 貨主單號 | VARCHAR(128) | orders.external_order_no |
+| delivery_method | 怎麼送 | VARCHAR(32) | orders.delivery_method |
+| carrier_id | 訂單指定的物流商；不是交給物流商時為空 | UUID，可 NULL | orders.carrier_id |
+
+<a id="order_carrier_sources"></a>
+
+### 7-3 訂單可指定的物流商檢視 `order_carrier_sources`
+
+普通 View，Ordering 下單時用它檢查指定的物流商可以使用；只列出沒有停用的物流商，不儲存獨立資料列，沒有自帶 PK、FK、DEFAULT 或索引。不存在的物流商另有外鍵 `fk_orders_carrier` 保底。
+
+| View 欄位 | 中文說明 | PostgreSQL 型別 | 資料來源 |
+| --- | --- | --- | --- |
+| carrier_id | 新訂單可以指定的物流商識別碼 | UUID | carriers.id |
 
 <a id="inbound"></a>
 

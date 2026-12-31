@@ -1,5 +1,6 @@
 package com.flowzati.archone.ordering.entrypoint.rest.request;
 
+import com.flowzati.archone.ordering.domain.enums.DeliveryMethod;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -32,6 +33,10 @@ public record PlaceOrderRequest(
         /** Outbound wave release 排程使用的必填 0..100 優先級；wrapper 用來區分缺欄位與明確的 0。 */
         @NotNull @Min(0) @Max(100) Integer releasePriority,
         @NotNull UUID facilityId,
+        /** 貨怎麼離開倉庫。 */
+        @NotNull DeliveryMethod deliveryMethod,
+        /** {@code deliveryMethod} 是 {@code CARRIER} 時必填，其他方式不可以填。 */
+        UUID carrierId,
         /**
          * 上游說客戶下單的時刻。可省略——上游系統沒有義務送這個值，省略時訂單就不帶它，
          * 不會被補成收單時刻。

@@ -32,7 +32,7 @@ paths:
       summary: 建立整單履約需求
       tags:
         - Ordering
-      description: 同 ownerId + externalOrderNo 重送回 DATA_CONFLICT，沒有返回原單的 HTTP 冪等機制；未讀取 X-Idempotency-Key。
+      description: 同 ownerId + externalOrderNo 重送回 DATA_CONFLICT，沒有返回原單的 HTTP 冪等機制；未讀取 X-Idempotency-Key。沒有說怎麼送，或 carrierId 與 deliveryMethod 不符時回 400；指定的物流商不存在或已停用時回 422 `ORDER_CARRIER_NOT_AVAILABLE`。
       requestBody:
         required: true
         content:
@@ -49,6 +49,8 @@ paths:
         "400":
           $ref: "#/components/responses/Problem"
         "409":
+          $ref: "#/components/responses/Problem"
+        "422":
           $ref: "#/components/responses/Problem"
         "500":
           $ref: "#/components/responses/Problem"
@@ -1161,6 +1163,101 @@ paths:
                   $ref: "#/components/schemas/CodeAndNameRecordResponse"
         "404":
           $ref: "#/components/responses/Problem"
+  /carriers:
+    get:
+      operationId: listCarriers
+      summary: 列出全部物流商，包含已停用的，以代碼排序
+      description: 停用的物流商 disabled 為 true，新訂單不能指定。
+      tags:
+        - Catalog
+      responses:
+        "200":
+          description: 成功。
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/CarrierResponse"
+    post:
+      operationId: createCarrier
+      summary: 新增物流商；新增的一律是啟用的
+      tags:
+        - Catalog
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateCarrierRequest"
+      responses:
+        "200":
+          description: 成功。
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CarrierResponse"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+  /carriers/{carrierId}:
+    put:
+      operationId: updateCarrier
+      summary: 修改物流商；停用與重新啟用也是一次修改
+      description: 每次修改留下一筆紀錄；內容沒有變時不留。停用後新訂單不能再指定，已經收下的訂單不受影響。
+      tags:
+        - Catalog
+      parameters:
+        - name: carrierId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateCarrierRequest"
+      responses:
+        "200":
+          description: 成功。
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CarrierResponse"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+  /carriers/{carrierId}/records:
+    get:
+      operationId: listCarrierRecords
+      summary: 物流商異動紀錄，由新到舊
+      tags:
+        - Catalog
+      parameters:
+        - name: carrierId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: 成功。
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/CarrierRecordResponse"
+        "404":
+          $ref: "#/components/responses/Problem"
 components:
   schemas:
     CodeAndName:
@@ -1305,6 +1402,110 @@ components:
             - string
             - "null"
           description: 新增時為 null。
+    CreateCarrierRequest:
+      type: object
+      required:
+        - code
+        - name
+        - weightRequired
+        - sharedTrackingNoAllowed
+      properties:
+        code:
+          type: string
+          pattern: "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+          description: 不可與其他物流商重複，否則回 409 `CATALOG_CARRIER_CODE_EXISTS`。
+        name:
+          type: string
+          minLength: 1
+          maxLength: 255
+          pattern: \S
+        weightRequired:
+          type: boolean
+          description: 包裝時每一箱都要填重量。
+        sharedTrackingNoAllowed:
+          type: boolean
+          description: 同一張出貨單的多個箱子可以共用一個物流單號。
+    UpdateCarrierRequest:
+      type: object
+      required:
+        - code
+        - name
+        - weightRequired
+        - sharedTrackingNoAllowed
+        - disabled
+        - reason
+      properties:
+        code:
+          type: string
+          pattern: "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+          description: 不可與其他物流商重複，否則回 409 `CATALOG_CARRIER_CODE_EXISTS`。
+        name:
+          type: string
+          minLength: 1
+          maxLength: 255
+          pattern: \S
+        weightRequired:
+          type: boolean
+          description: 包裝時每一箱都要填重量。
+        sharedTrackingNoAllowed:
+          type: boolean
+          description: 同一張出貨單的多個箱子可以共用一個物流單號。
+        disabled:
+          type: boolean
+          description: 停用後新訂單不能再指定；已經收下的訂單不受影響。
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 512
+          pattern: \S
+    CarrierDetails:
+      type: object
+      required:
+        - code
+        - name
+        - weightRequired
+        - sharedTrackingNoAllowed
+        - disabled
+      properties:
+        code:
+          type: string
+        name:
+          type: string
+        weightRequired:
+          type: boolean
+        sharedTrackingNoAllowed:
+          type: boolean
+        disabled:
+          type: boolean
+    CarrierRecordResponse:
+      type: object
+      required:
+        - at
+        - userId
+        - before
+        - after
+        - reason
+      properties:
+        at:
+          type: string
+          format: date-time
+        userId:
+          type:
+            - string
+            - "null"
+          format: uuid
+        before:
+          description: 新增時為 null。
+          anyOf:
+            - $ref: "#/components/schemas/CarrierDetails"
+            - type: "null"
+        after:
+          $ref: "#/components/schemas/CarrierDetails"
+        reason:
+          type:
+            - string
+            - "null"
+          description: 新增時為 null。
     PlaceOrderLine:
       type: object
       required:
@@ -1331,6 +1532,7 @@ components:
         - dispatchBy
         - releasePriority
         - facilityId
+        - deliveryMethod
         - lines
       properties:
         ownerId:
@@ -1366,6 +1568,19 @@ components:
         facilityId:
           type: string
           format: uuid
+        deliveryMethod:
+          type: string
+          enum:
+            - CARRIER
+            - OWN_FLEET
+            - OWNER_PICKUP
+          description: 怎麼送。CARRIER 交給物流商、OWN_FLEET 倉庫自己的車送、OWNER_PICKUP 貨主自己來倉庫取。
+        carrierId:
+          type:
+            - string
+            - "null"
+          format: uuid
+          description: deliveryMethod 是 CARRIER 時必填，而且要是沒有停用的物流商；其他方式不可以填。
         placedAt:
           type:
             - string
@@ -1416,6 +1631,8 @@ components:
         - promisedDeliveryDate
         - dispatchBy
         - releasePriority
+        - deliveryMethod
+        - carrierId
         - lines
         - status
         - receivedAt
@@ -1450,6 +1667,19 @@ components:
           format: int32
           minimum: 0
           maximum: 100
+        deliveryMethod:
+          type: string
+          enum:
+            - CARRIER
+            - OWN_FLEET
+            - OWNER_PICKUP
+          description: 怎麼送。CARRIER 交給物流商、OWN_FLEET 倉庫自己的車送、OWNER_PICKUP 貨主自己來倉庫取。
+        carrierId:
+          type:
+            - string
+            - "null"
+          format: uuid
+          description: 交給物流商時是哪一家；其他方式為 null。
         lines:
           type: array
           items:
@@ -2001,6 +2231,32 @@ components:
           type: string
         name:
           type: string
+    CarrierResponse:
+      type: object
+      required:
+        - carrierId
+        - code
+        - name
+        - weightRequired
+        - sharedTrackingNoAllowed
+        - disabled
+      properties:
+        carrierId:
+          type: string
+          format: uuid
+        code:
+          type: string
+        name:
+          type: string
+        weightRequired:
+          type: boolean
+          description: 包裝時每一箱都要填重量。
+        sharedTrackingNoAllowed:
+          type: boolean
+          description: 同一張出貨單的多個箱子可以共用一個物流單號。
+        disabled:
+          type: boolean
+          description: 停用後新訂單不能再指定；已經收下的訂單不受影響。
     StockLocationResponse:
       type: object
       required:
@@ -2105,6 +2361,8 @@ components:
         - orderId
         - externalOrderNo
         - ownerId
+        - deliveryMethod
+        - carrierId
         - status
         - waveId
         - dispatchBy
@@ -2132,6 +2390,19 @@ components:
         ownerId:
           type: string
           format: uuid
+        deliveryMethod:
+          type: string
+          enum:
+            - CARRIER
+            - OWN_FLEET
+            - OWNER_PICKUP
+          description: 怎麼送；出貨單建立時從訂單記下。
+        carrierId:
+          type:
+            - string
+            - "null"
+          format: uuid
+          description: 交給物流商時是哪一家；其他方式為 null。
         status:
           type: string
           enum:

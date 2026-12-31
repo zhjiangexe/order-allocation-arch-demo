@@ -18,7 +18,9 @@ public enum CatalogErrorCode implements ErrorCode {
     /** 還沒有儲位的倉庫不能收貨與出貨，因此不能分配給貨主。 */
     FACILITY_HAS_NO_LOCATION("CATALOG_FACILITY_HAS_NO_LOCATION"),
     /** 貨主在這座倉庫已經有訂單或入庫單，不能取消使用。 */
-    FACILITY_IN_USE("CATALOG_FACILITY_IN_USE");
+    FACILITY_IN_USE("CATALOG_FACILITY_IN_USE"),
+    CARRIER_NOT_FOUND("CATALOG_CARRIER_NOT_FOUND"),
+    CARRIER_CODE_EXISTS("CATALOG_CARRIER_CODE_EXISTS");
 
     private final String value;
 

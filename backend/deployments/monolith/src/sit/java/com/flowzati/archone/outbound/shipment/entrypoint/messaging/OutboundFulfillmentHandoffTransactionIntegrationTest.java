@@ -45,6 +45,7 @@ import com.flowzati.archone.outbound.shipment.application.store.ShipmentOrderSou
 import com.flowzati.archone.outbound.shipment.application.store.ShipmentStore;
 import com.flowzati.archone.outbound.shipment.application.usecase.CancelShipmentUsecase;
 import com.flowzati.archone.outbound.shipment.domain.enums.CancelShipmentStatus;
+import com.flowzati.archone.outbound.shipment.domain.enums.DeliveryMethod;
 import com.flowzati.archone.outbound.shipment.domain.enums.ShipmentCancellationState;
 import com.flowzati.archone.outbound.shipment.domain.enums.ShipmentStatus;
 import com.flowzati.archone.testsupport.PostgreSQLTestConfiguration;
@@ -97,7 +98,8 @@ class OutboundFulfillmentHandoffTransactionIntegrationTest {
     @BeforeEach
     void provideOrderNumbers() {
         when(shipmentOrderSourceStore.findByOrderId(any()))
-                .thenAnswer(call -> Optional.of(new ShipmentOrderSource("SO-" + call.getArgument(0))));
+                .thenAnswer(call -> Optional.of(
+                        new ShipmentOrderSource("SO-" + call.getArgument(0), DeliveryMethod.OWN_FLEET, null)));
     }
 
     @Autowired

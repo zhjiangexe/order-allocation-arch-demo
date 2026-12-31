@@ -44,6 +44,8 @@ public class OrderQueryRpcRest implements OrderQueryApi {
                 order.getOwnerId(),
                 order.getExternalOrderNo(),
                 delivery.facilityId(),
+                delivery.deliveryMethod().name(),
+                delivery.carrierId(),
                 delivery.shipToZone(),
                 delivery.shipToAddress(),
                 delivery.promisedDeliveryDate(),

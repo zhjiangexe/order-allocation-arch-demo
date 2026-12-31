@@ -1,4 +1,5 @@
 import { temporalWorkflowUrl } from '../fulfillment/temporalWorkflowUrl';
+import { deliveryLabel, useCarriers } from '../hooks/useCarriers';
 import { useEffect, useId, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { usePermissions } from '../auth/AuthGate';
@@ -138,6 +139,7 @@ export function FulfillmentDrawer({ orderId, catalog, onClose }: {
 
 /** 純內容元件，fixtures 可直接驗證，不必等待輪詢。 */
 export function FulfillmentDetails({ data, catalog }: { data: OrderFulfillmentView; catalog: Catalog }) {
+  const { carriers } = useCarriers();
   const { createInboundOrder } = usePermissions();
   const { order, stockOperation: stock, temporalWorkflow: workflow } = data;
   const workflowUrl = data.orchestrationMode === 'temporal' ? temporalWorkflowUrl(order.orderId) : null;
@@ -152,6 +154,7 @@ export function FulfillmentDetails({ data, catalog }: { data: OrderFulfillmentVi
         <dt>模式</dt><dd>{data.orchestrationMode === 'events' ? '事件驅動' : data.orchestrationMode === 'temporal' ? 'Temporal' : data.orchestrationMode}</dd>
         <dt>貨主</dt><dd>{catalog.owners.find(o => o.ownerId === order.ownerId)?.name ?? order.ownerId}</dd>
         <dt>設施</dt><dd>{catalog.findFacility(order.ownerId, order.facilityId)?.name ?? order.facilityId}</dd>
+        <dt>怎麼送</dt><dd>{deliveryLabel(order, carriers)}</dd>
         <dt>地址／分區</dt><dd>{order.shipToAddress}／{order.shipToZone}</dd>
         <dt>承諾到貨日</dt><dd>{order.promisedDeliveryDate}</dd>
         <dt>最晚離倉時間</dt><dd>{time(order.dispatchBy)}</dd>

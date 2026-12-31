@@ -46,6 +46,7 @@ public class ApiSecurityConfiguration {
                                 "/owners",
                                 "/facilities",
                                 "/facilities/*/locations",
+                                "/carriers",
                                 "/waves",
                                 "/shipments/*/unrelease",
                                 "/shipments/*/expedite",
@@ -60,7 +61,8 @@ public class ApiSecurityConfiguration {
                                 "/inbound-orders/*/note",
                                 "/owners/*",
                                 "/facilities/*",
-                                "/facilities/*/locations/*")
+                                "/facilities/*/locations/*",
+                                "/carriers/*")
                         .hasRole(Role.WAREHOUSE_STAFF.name())
                         .requestMatchers(
                                 HttpMethod.POST,
@@ -77,7 +79,8 @@ public class ApiSecurityConfiguration {
                                 "/owners/*/records",
                                 "/facilities",
                                 "/facilities/*/records",
-                                "/facilities/*/locations/*/records")
+                                "/facilities/*/locations/*/records",
+                                "/carriers/*/records")
                         .hasAnyRole(Role.WAREHOUSE_STAFF.name(), Role.SYSTEM_SUPPORT.name())
                         .requestMatchers(HttpMethod.GET, "/demo/dead-letters/**")
                         .hasRole(Role.SYSTEM_SUPPORT.name())
@@ -94,7 +97,8 @@ public class ApiSecurityConfiguration {
                                 "/stock-records",
                                 "/shipments",
                                 "/owners/**",
-                                "/facilities/*/locations")
+                                "/facilities/*/locations",
+                                "/carriers")
                         .authenticated()
                         .anyRequest()
                         .denyAll())

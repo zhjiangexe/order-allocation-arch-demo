@@ -1,5 +1,6 @@
 package com.flowzati.archone.outbound.shipment.application.result;
 
+import com.flowzati.archone.outbound.shipment.domain.enums.DeliveryMethod;
 import com.flowzati.archone.outbound.shipment.domain.enums.ShipmentStatus;
 import java.time.Instant;
 import java.util.UUID;
@@ -8,6 +9,8 @@ import java.util.UUID;
  * 佇列中的一張出貨單：待放行、等待補貨、已放行或正在揀。
  *
  * @param externalOrderNo 貨主給這張訂單的單號
+ * @param deliveryMethod 貨怎麼離開倉庫
+ * @param carrierId 交給物流商時是哪一家；其他方式為 {@code null}
  * @param waveId 目前由哪一個波次放行；還沒放行是 {@code null}
  * @param expeditedAt 調到最前面的時間；沒有調過是 {@code null}
  * @param pickingWorkId 揀貨工作；儲位還沒決定是 {@code null}
@@ -21,6 +24,8 @@ public record ReleaseQueueEntry(
         UUID orderId,
         String externalOrderNo,
         UUID ownerId,
+        DeliveryMethod deliveryMethod,
+        UUID carrierId,
         ShipmentStatus status,
         UUID waveId,
         Instant dispatchBy,

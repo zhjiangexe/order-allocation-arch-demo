@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 
-import type { CodeAndName, FacilityView, OwnerView, StockLocationView } from '../api/types';
+import type { CarrierView, CodeAndName, FacilityView, OwnerView, StockLocationView } from '../api/types';
 import {
-  createFacility, createOwner, createStockLocation, updateFacility, updateOwner, updateStockLocation,
+  createCarrier, createFacility, createOwner, createStockLocation, updateCarrier, updateFacility, updateOwner, updateStockLocation,
 } from '../api/warehouseSetup';
 import type { Warehouse } from '../hooks/useWarehouses';
 import { ReasonField, TextField } from './Field';
@@ -50,6 +50,35 @@ export function OwnerDialog({ owner, usedFacilityIds = [], warehouses, ...props 
           {name}（{code}）{unavailable ? '：還沒有儲位，不能使用' : ''}
         </label>;
       })}
+    </fieldset>
+  </CodeAndNameDialog>;
+}
+
+/** 停用只出現在修改：新增的物流商一律是啟用的。 */
+export function CarrierDialog({ carrier, ...props }: DialogProps & { carrier?: CarrierView }) {
+  const [weightRequired, setWeightRequired] = useState(carrier?.weightRequired ?? false);
+  const [sharedTrackingNoAllowed, setSharedTrackingNoAllowed] = useState(carrier?.sharedTrackingNoAllowed ?? false);
+  const [disabled, setDisabled] = useState(carrier?.disabled ?? false);
+
+  return <CodeAndNameDialog {...props} noun="物流商" current={carrier}
+    save={(fields, reason) => {
+      const details = { ...fields, weightRequired, sharedTrackingNoAllowed };
+      return carrier ? updateCarrier(carrier.carrierId, { ...details, disabled, reason }) : createCarrier(details);
+    }}>
+    <fieldset className={styles.warehouses}>
+      <legend>這家物流商的要求</legend>
+      <label>
+        <input type="checkbox" checked={weightRequired} onChange={event => setWeightRequired(event.target.checked)} />
+        每一箱都要填重量
+      </label>
+      <label>
+        <input type="checkbox" checked={sharedTrackingNoAllowed} onChange={event => setSharedTrackingNoAllowed(event.target.checked)} />
+        同一張單的多個箱子可以共用一個物流單號
+      </label>
+      {carrier ? <label>
+        <input type="checkbox" checked={disabled} onChange={event => setDisabled(event.target.checked)} />
+        停用：新訂單不能再指定這家，已經收下的訂單不受影響
+      </label> : null}
     </fieldset>
   </CodeAndNameDialog>;
 }

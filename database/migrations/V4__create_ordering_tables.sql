@@ -10,6 +10,9 @@ CREATE TABLE orders (
     dispatch_by TIMESTAMPTZ NOT NULL,
     release_priority INTEGER NOT NULL,
     facility_id UUID NOT NULL,
+    -- 貨怎麼離開倉庫；交給物流商時指定哪一家，自己的車與貨主自取沒有物流商。
+    delivery_method VARCHAR(32) NOT NULL,
+    carrier_id UUID,
     status VARCHAR(32) NOT NULL,
     received_at TIMESTAMPTZ NOT NULL,
     placed_at TIMESTAMPTZ,
@@ -21,9 +24,12 @@ CREATE TABLE orders (
     cancellation_reason VARCHAR(512),
     fulfilled_by_shipment_id UUID,
     CONSTRAINT ck_orders_cancellation_correlation CHECK ((cancellation_request_id IS NULL) = (cancellation_reason IS NULL)),
+    CONSTRAINT ck_orders_delivery_carrier CHECK ((delivery_method = 'CARRIER') = (carrier_id IS NOT NULL)),
+    CONSTRAINT ck_orders_delivery_method CHECK (delivery_method IN ('CARRIER', 'OWN_FLEET', 'OWNER_PICKUP')),
     CONSTRAINT ck_orders_release_priority CHECK (release_priority BETWEEN 0 AND 100),
     CONSTRAINT orders_pkey PRIMARY KEY (id),
     CONSTRAINT uq_orders_owner_external_no UNIQUE (owner_id, external_order_no),
+    CONSTRAINT fk_orders_carrier FOREIGN KEY (carrier_id) REFERENCES carriers(id),
     CONSTRAINT fk_orders_owner FOREIGN KEY (owner_id) REFERENCES owners(id),
     CONSTRAINT fk_orders_owner_facility FOREIGN KEY (owner_id, facility_id) REFERENCES owner_facilities(owner_id, facility_id)
 );
@@ -110,3 +116,9 @@ CREATE TRIGGER trg_order_cancellation_records_append_only
 CREATE TRIGGER trg_order_records_append_only
     BEFORE DELETE OR UPDATE ON order_records
     FOR EACH ROW EXECUTE FUNCTION reject_record_change();
+
+-- Logistics data → Ordering 的唯讀來源 View：新訂單可以指定的物流商，不含已停用的。
+CREATE VIEW order_carrier_sources AS
+SELECT c.id AS carrier_id
+  FROM carriers c
+ WHERE NOT c.disabled;

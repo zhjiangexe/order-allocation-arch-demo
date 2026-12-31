@@ -35,6 +35,7 @@ import com.flowzati.archone.outbound.shipment.application.store.ShipmentOrderSou
 import com.flowzati.archone.outbound.shipment.application.usecase.CreateShipmentUsecase;
 import com.flowzati.archone.outbound.shipment.application.usecase.ExpediteShipmentUsecase;
 import com.flowzati.archone.outbound.shipment.application.usecase.ListReleaseQueueUsecase;
+import com.flowzati.archone.outbound.shipment.domain.enums.DeliveryMethod;
 import com.flowzati.archone.outbound.shipment.domain.enums.ShipmentStatus;
 import com.flowzati.archone.outbound.wave.application.invocation.ReleaseWaveCommand;
 import com.flowzati.archone.outbound.wave.application.usecase.ReleaseWaveUsecase;
@@ -120,7 +121,8 @@ class StaffPickingIntegrationTest {
     @BeforeEach
     void provideOrderNumbers() {
         when(shipmentOrderSourceStore.findByOrderId(any()))
-                .thenAnswer(call -> Optional.of(new ShipmentOrderSource("SO-" + call.getArgument(0))));
+                .thenAnswer(call -> Optional.of(
+                        new ShipmentOrderSource("SO-" + call.getArgument(0), DeliveryMethod.OWN_FLEET, null)));
     }
 
     @AfterEach

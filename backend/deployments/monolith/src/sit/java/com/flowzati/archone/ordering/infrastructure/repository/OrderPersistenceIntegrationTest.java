@@ -338,6 +338,8 @@ class OrderPersistenceIntegrationTest {
                 OrderFixtures.DISPATCH_BY,
                 OrderFixtures.RELEASE_PRIORITY,
                 OrderFixtures.FACILITY_ID,
+                com.flowzati.archone.ordering.domain.enums.DeliveryMethod.OWN_FLEET,
+                null,
                 List.of(new OrderLineEntity(IdGenerator.nextId(), 1, ownerId, sku, 1)),
                 status,
                 receivedAt,

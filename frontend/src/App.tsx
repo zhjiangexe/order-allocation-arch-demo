@@ -5,6 +5,7 @@ import { AuthGate, usePermissions } from './auth/AuthGate';
 import { OwnerSessionProvider, useOwnerSession } from './owner/OwnerSession';
 import { AppHeader } from './components/AppHeader';
 import { AllocationsPage } from './pages/AllocationsPage';
+import { CarriersPage } from './pages/CarriersPage';
 import { InboundOrderPage } from './pages/InboundOrderPage';
 import { InboundPage } from './pages/InboundPage';
 import { OrdersPage } from './pages/OrdersPage';
@@ -35,6 +36,7 @@ function Workspace() {
             <Route path="/warehouses" element={<WarehousesPage />} />
             <Route path="/warehouses/:facilityId" element={<WarehousePage />} />
             <Route path="/owners" element={<OwnersPage />} />
+            <Route path="/carriers" element={<CarriersPage />} />
           </> : null}
           <Route element={<OwnerScope />}>
             <Route path="/inbound" element={<InboundPage />} />

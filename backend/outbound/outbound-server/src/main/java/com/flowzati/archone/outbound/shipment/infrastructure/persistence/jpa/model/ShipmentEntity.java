@@ -1,5 +1,6 @@
 package com.flowzati.archone.outbound.shipment.infrastructure.persistence.jpa.model;
 
+import com.flowzati.archone.outbound.shipment.domain.enums.DeliveryMethod;
 import com.flowzati.archone.outbound.shipment.domain.enums.ShipmentCancellationState;
 import com.flowzati.archone.outbound.shipment.domain.enums.ShipmentStatus;
 import jakarta.persistence.CascadeType;
@@ -36,6 +37,13 @@ public class ShipmentEntity {
 
     @Column(name = "external_order_no", nullable = false, updatable = false)
     private String externalOrderNo;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "delivery_method", nullable = false, updatable = false)
+    private DeliveryMethod deliveryMethod;
+
+    @Column(name = "carrier_id", updatable = false)
+    private UUID carrierId;
 
     @Column(name = "owner_id", nullable = false)
     private UUID ownerId;
@@ -119,6 +127,22 @@ public class ShipmentEntity {
 
     public void setExternalOrderNo(String externalOrderNo) {
         this.externalOrderNo = externalOrderNo;
+    }
+
+    public DeliveryMethod getDeliveryMethod() {
+        return deliveryMethod;
+    }
+
+    public void setDeliveryMethod(DeliveryMethod deliveryMethod) {
+        this.deliveryMethod = deliveryMethod;
+    }
+
+    public UUID getCarrierId() {
+        return carrierId;
+    }
+
+    public void setCarrierId(UUID carrierId) {
+        this.carrierId = carrierId;
     }
 
     public UUID getOwnerId() {

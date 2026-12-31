@@ -1,7 +1,7 @@
-import type { CodeAndName, OwnerDetails, SetupRecordView } from '../api/types';
+import type { CarrierDetails, CodeAndName, OwnerDetails, SetupRecordView } from '../api/types';
 import { RecordList } from './RecordList';
 
-/** 倉庫、儲位或貨主的異動紀錄。`load` 要用 `useCallback` 固定。 */
+/** 倉庫、儲位、貨主或物流商的異動紀錄。`load` 要用 `useCallback` 固定。 */
 export function SetupRecords<T extends CodeAndName>({ noun, load, otherChanges = () => [] }: {
   noun: string; load: (signal: AbortSignal) => Promise<Array<SetupRecordView<T>>>; otherChanges?: (entry: SetupRecordView<T>) => string[];
 }) {
@@ -21,6 +21,18 @@ export function facilityChanges({ before, after }: SetupRecordView<OwnerDetails>
     ...previous.filter(facilityId => !after.facilityIds.includes(facilityId)).map(facilityId => `不再使用倉庫：${facilityName(facilityId)}`),
   ];
 }
+
+export function carrierChanges({ before, after }: SetupRecordView<CarrierDetails>): string[] {
+  return [
+    ...changeOf('每一箱都要填重量', yesNo(before?.weightRequired), yesNo(after.weightRequired)!),
+    ...changeOf('多個箱子共用一個物流單號', allowed(before?.sharedTrackingNoAllowed), allowed(after.sharedTrackingNoAllowed)!),
+    ...(before ? changeOf('狀態', statusOf(before.disabled), statusOf(after.disabled)) : []),
+  ];
+}
+
+const yesNo = (value: boolean | undefined) => (value === undefined ? undefined : value ? '要' : '不用');
+const allowed = (value: boolean | undefined) => (value === undefined ? undefined : value ? '可以' : '不可以');
+const statusOf = (disabled: boolean) => (disabled ? '停用' : '啟用');
 
 function changeOf(label: string, before: string | undefined, after: string): string[] {
   if (before === undefined) return [`${label}：${after}`];

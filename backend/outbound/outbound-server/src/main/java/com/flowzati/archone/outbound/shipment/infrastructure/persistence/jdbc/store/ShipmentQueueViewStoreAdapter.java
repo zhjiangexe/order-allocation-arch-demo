@@ -3,6 +3,7 @@ package com.flowzati.archone.outbound.shipment.infrastructure.persistence.jdbc.s
 import com.flowzati.archone.foundation.access.AccessibleOwners;
 import com.flowzati.archone.outbound.shipment.application.result.ReleaseQueueEntry;
 import com.flowzati.archone.outbound.shipment.application.store.ShipmentQueueViewStore;
+import com.flowzati.archone.outbound.shipment.domain.enums.DeliveryMethod;
 import com.flowzati.archone.outbound.shipment.domain.enums.ShipmentStatus;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -16,7 +17,8 @@ import org.springframework.stereotype.Repository;
 public class ShipmentQueueViewStoreAdapter implements ShipmentQueueViewStore {
 
     private static final String SELECT = """
-      SELECT shipment.id, shipment.order_id, shipment.external_order_no, shipment.owner_id, shipment.status, shipment.wave_id,
+      SELECT shipment.id, shipment.order_id, shipment.external_order_no, shipment.owner_id,
+             shipment.delivery_method, shipment.carrier_id, shipment.status, shipment.wave_id,
              shipment.dispatch_by, shipment.release_priority, shipment.expedited_at, shipment.created_at,
              (SELECT count(*) FROM outbound_shipment_lines line WHERE line.shipment_id = shipment.id) AS line_count,
              (SELECT coalesce(sum(line.quantity), 0) FROM outbound_shipment_lines line
@@ -74,6 +76,8 @@ public class ShipmentQueueViewStoreAdapter implements ShipmentQueueViewStore {
                 row.getObject("order_id", UUID.class),
                 row.getString("external_order_no"),
                 row.getObject("owner_id", UUID.class),
+                DeliveryMethod.valueOf(row.getString("delivery_method")),
+                row.getObject("carrier_id", UUID.class),
                 ShipmentStatus.valueOf(row.getString("status")),
                 row.getObject("wave_id", UUID.class),
                 row.getTimestamp("dispatch_by").toInstant(),

@@ -5,11 +5,11 @@
 
 這些檔案對應 [`../spec/features/`](../spec/features/) 的 Karate 案例，保留相同檔名、Feature 名稱、
 Scenario 名稱、順序與 tags。每個檔案頂端註明對照檔案；以兩邊共用的 `case-id` 定位案例。
-目前共 9 個 feature、29 個 scenario。
+目前共 10 個 feature、31 個 scenario。
 
 | 業務規格 | Karate 實作 | 案例數 |
 | --- | --- | ---: |
-| [主檔與冪等](features/catalog-and-idempotency.feature) | [catalog-and-idempotency.feature](../spec/features/catalog-and-idempotency.feature) | 3 |
+| [主檔與冪等](features/catalog-and-idempotency.feature) | [catalog-and-idempotency.feature](../spec/features/catalog-and-idempotency.feature) | 4 |
 | [Events 履約](features/events-fulfillment.feature) | [events-fulfillment.feature](../spec/features/events-fulfillment.feature) | 7 |
 | [Events 取消](features/events-cancellation.feature) | [events-cancellation.feature](../spec/features/events-cancellation.feature) | 2 |
 | [Events Shipment 取消](features/events-shipment-cancellation.feature) | [events-shipment-cancellation.feature](../spec/features/events-shipment-cancellation.feature) | 1 |

@@ -7,6 +7,7 @@ function fn() {
   var ownerId = '00000000-0000-0000-0000-000000000001';
   var facilityId = '00000000-0000-0000-0000-000000000011';
   var locationId = '00000000-0000-0000-0000-000000000021';
+  var carrierId = '00000000-0000-0000-0000-000000000051';
 
   karate.configure('connectTimeout', 5000);
   karate.configure('readTimeout', 10000);
@@ -32,6 +33,8 @@ function fn() {
     ownerId: ownerId,
     facilityId: facilityId,
     locationId: locationId,
+    carrierId: carrierId,
+    disabledCarrierId: '00000000-0000-0000-0000-000000000053',
     isolationOwnerId: '00000000-0000-0000-0000-000000000002',
     isolationFacilityId: '00000000-0000-0000-0000-000000000012',
     isolationLocationId: '00000000-0000-0000-0000-000000000022',

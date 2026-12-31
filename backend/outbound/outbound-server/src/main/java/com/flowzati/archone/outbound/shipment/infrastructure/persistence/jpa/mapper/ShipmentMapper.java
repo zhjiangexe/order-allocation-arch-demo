@@ -18,6 +18,8 @@ public final class ShipmentMapper {
                 entity.getStockOperationId(),
                 entity.getOrderId(),
                 entity.getExternalOrderNo(),
+                entity.getDeliveryMethod(),
+                entity.getCarrierId(),
                 entity.getOwnerId(),
                 entity.getFacilityId(),
                 entity.getLines().stream().map(ShipmentMapper::toDomain).toList(),
@@ -51,6 +53,8 @@ public final class ShipmentMapper {
         entity.setStockOperationId(shipment.stockOperationId());
         entity.setOrderId(shipment.orderId());
         entity.setExternalOrderNo(shipment.externalOrderNo());
+        entity.setDeliveryMethod(shipment.deliveryMethod());
+        entity.setCarrierId(shipment.carrierId());
         entity.setOwnerId(shipment.ownerId());
         entity.setFacilityId(shipment.facilityId());
         entity.setCreatedAt(shipment.createdAt());

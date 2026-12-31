@@ -65,6 +65,7 @@ import com.flowzati.archone.outbound.shipment.application.usecase.ExpediteShipme
 import com.flowzati.archone.outbound.shipment.application.usecase.HoldShipmentForStockUsecase;
 import com.flowzati.archone.outbound.shipment.domain.aggregate.Shipment;
 import com.flowzati.archone.outbound.shipment.domain.enums.CancelShipmentStatus;
+import com.flowzati.archone.outbound.shipment.domain.enums.DeliveryMethod;
 import com.flowzati.archone.outbound.shipment.domain.enums.ShipmentCancellationState;
 import com.flowzati.archone.outbound.shipment.domain.enums.ShipmentErrorCode;
 import com.flowzati.archone.outbound.shipment.domain.enums.ShipmentRecordType;
@@ -138,7 +139,9 @@ class ShipmentProcessTest {
     @BeforeEach
     void setUp() {
         createShipment = new CreateShipmentUsecase(
-                shipmentRepository, records, orderId -> Optional.of(new ShipmentOrderSource("SO-" + orderId)));
+                shipmentRepository,
+                records,
+                orderId -> Optional.of(new ShipmentOrderSource("SO-" + orderId, DeliveryMethod.OWN_FLEET, null)));
         holdShipment = new HoldShipmentForStockUsecase(shipmentRepository);
         createPickingWork = new CreatePickingWorkUsecase(shipmentRepository, pickingWorkStore);
         var shipmentHandedOverPublisher = new ShipmentHandedOverIntegrationEventAdapter(publications::add);

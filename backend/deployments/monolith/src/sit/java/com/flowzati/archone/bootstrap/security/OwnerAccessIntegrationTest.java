@@ -433,7 +433,8 @@ class OwnerAccessIntegrationTest {
 
     private static String orderBody(UUID ownerId, String externalOrderNo) {
         return """
-                {"ownerId": "%s", "externalOrderNo": "%s", "facilityId": "%s", "shipToZone": "100",
+                {"ownerId": "%s", "externalOrderNo": "%s", "facilityId": "%s", "deliveryMethod": "OWN_FLEET",
+                 "shipToZone": "100",
                  "shipToAddress": "測試地址", "promisedDeliveryDate": "2026-08-01",
                  "dispatchBy": "2026-08-01T08:00:00Z", "releasePriority": 50,
                  "lines": [{"skuCode": "SKU-1", "quantity": 1}]}

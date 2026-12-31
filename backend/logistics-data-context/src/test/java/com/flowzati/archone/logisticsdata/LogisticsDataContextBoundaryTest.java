@@ -32,7 +32,7 @@ class LogisticsDataContextBoundaryTest {
             List.of("import com.flowzati.archone.ordering", "import com.flowzati.archone.inventory");
 
     /**
-     * 可以新增和修改的主檔：商品、規格、貨主與倉庫，每一項都有權限檢查與異動紀錄。新增其他寫入時
+     * 可以新增和修改的主檔：商品、規格、貨主、倉庫與物流商，每一項都有權限檢查與異動紀錄。新增其他寫入時
      * 必須同樣具備這兩項，再加進下面的允許清單。
      *
      * <p>repository 的 {@code save} 不在此列——seed 需要它，而它不是對外表面。
@@ -45,10 +45,15 @@ class LogisticsDataContextBoundaryTest {
             "CreateOwnerUsecase.java",
             "UpdateOwnerUsecase.java",
             "CreateFacilityUsecase.java",
-            "UpdateFacilityUsecase.java");
+            "UpdateFacilityUsecase.java",
+            "CreateCarrierUsecase.java",
+            "UpdateCarrierUsecase.java");
 
-    private static final List<String> ALLOWED_WRITE_RESTS =
-            List.of("ProductMaintenanceRest.java", "OwnerMaintenanceRest.java", "FacilityMaintenanceRest.java");
+    private static final List<String> ALLOWED_WRITE_RESTS = List.of(
+            "ProductMaintenanceRest.java",
+            "OwnerMaintenanceRest.java",
+            "FacilityMaintenanceRest.java",
+            "CarrierMaintenanceRest.java");
 
     private static final List<String> READ_VERBS = List.of("Get", "List");
 
@@ -74,7 +79,7 @@ class LogisticsDataContextBoundaryTest {
     }
 
     @Test
-    @DisplayName("寫入型的 usecase 只能維護商品、規格、貨主與倉庫")
+    @DisplayName("寫入型的 usecase 只能維護商品、規格、貨主、倉庫與物流商")
     void onlyMaintainsRecordedMasterData() {
         List<String> writeUsecases = javaSources()
                 .filter(path -> path.toString().contains("/application/usecase/"))

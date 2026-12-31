@@ -35,6 +35,12 @@ INSERT INTO owner_facilities (owner_id, facility_id)
 VALUES ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000011')
 ON CONFLICT DO NOTHING;
 
+-- 一家啟用、一家停用：測試訂單預設交給啟用的那一家，停用的用來驗證下單被退件。
+INSERT INTO carriers (id, code, name, weight_required, shared_tracking_no_allowed, disabled) VALUES
+    ('00000000-0000-0000-0000-000000000051', 'SWIFT', '迅捷貨運', TRUE, FALSE, FALSE),
+    ('00000000-0000-0000-0000-000000000053', 'OLDLINE', '舊線快遞', FALSE, FALSE, TRUE)
+ON CONFLICT DO NOTHING;
+
 INSERT INTO stock_operation_types (id, facility_id, code, name, default_from_location_id, default_to_location_id)
 VALUES
     ('00000000-0000-0000-0000-000000000031', '00000000-0000-0000-0000-000000000011',

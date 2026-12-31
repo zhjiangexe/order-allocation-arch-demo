@@ -20,8 +20,10 @@ CREATE TABLE outbound_shipments (
     stock_operation_id UUID NOT NULL,
     -- 調到最前面的時間；沒有調過是空的。排隊時先看這一欄。
     expedited_at TIMESTAMPTZ,
-    -- 貨主單號；建立時從 shipment_order_sources 讀一次並記下。
+    -- 貨主單號與怎麼送；建立時從 shipment_order_sources 讀一次並記下。
     external_order_no VARCHAR(128) NOT NULL,
+    delivery_method VARCHAR(32) NOT NULL,
+    carrier_id UUID,
     CONSTRAINT ck_outbound_shipments_cancellation_matches_status CHECK (
         cancellation_state IS NULL
         OR (cancellation_state = 'REQUESTED' AND status = 'CANCELLING')
@@ -47,6 +49,8 @@ CREATE TABLE outbound_shipments (
             AND cancelled_at IS NOT NULL)),
     CONSTRAINT ck_outbound_shipments_cancellation_state CHECK (
         cancellation_state IS NULL OR cancellation_state IN ('REQUESTED', 'COMPLETED', 'REJECTED')),
+    CONSTRAINT ck_outbound_shipments_delivery_carrier CHECK ((delivery_method = 'CARRIER') = (carrier_id IS NOT NULL)),
+    CONSTRAINT ck_outbound_shipments_delivery_method CHECK (delivery_method IN ('CARRIER', 'OWN_FLEET', 'OWNER_PICKUP')),
     CONSTRAINT ck_outbound_shipments_external_order_no CHECK (btrim(external_order_no) <> ''),
     CONSTRAINT ck_outbound_shipments_release_priority CHECK (release_priority BETWEEN 0 AND 100),
     -- 放行後才發現貨不夠時，出貨單退回 WAITING_FOR_STOCK，重新保留後可以再放行。
@@ -235,5 +239,5 @@ CREATE TRIGGER trg_outbound_wave_shipments_append_only
 
 -- Ordering → Outbound 的唯讀來源 View；出貨單建立時讀一次並記下，之後不再回頭查訂單。
 CREATE VIEW shipment_order_sources AS
-SELECT o.id AS order_id, o.external_order_no
+SELECT o.id AS order_id, o.external_order_no, o.delivery_method, o.carrier_id
   FROM orders o;

@@ -77,6 +77,8 @@ function order(overrides: Partial<OrderView> & Pick<OrderView, 'orderId' | 'owne
   return {
     externalOrderNo: 'PO-1',
     facilityId: '00000000-0000-0000-0000-000000000011',
+    deliveryMethod: 'OWN_FLEET',
+    carrierId: null,
     shipToZone: '100',
     shipToAddress: '台北市中正區重慶南路一段 122 號',
     promisedDeliveryDate: '2026-08-03',

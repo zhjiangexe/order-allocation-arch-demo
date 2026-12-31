@@ -28,6 +28,8 @@ Feature: 兩種模式的人員派工
     And match mine.map(x => x.shipmentId) == shipmentIds
     # 出貨單自己記著貨主單號，畫面不必再向訂單查。
     And match mine.map(x => x.externalOrderNo) == placed.map(x => x.externalOrderNo)
+    # 怎麼送也是建立時從訂單記下的；兩種模式走同一條路。
+    And match each mine contains { deliveryMethod: 'CARRIER', carrierId: '#(carrierId)' }
     And match each mine contains { status: 'CREATED', waveId: null, expeditedAt: null, pickingWorkReady: false }
     And match mine[2] contains { lineCount: 1, unitCount: 4 }
 

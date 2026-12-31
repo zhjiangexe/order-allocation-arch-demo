@@ -18,6 +18,7 @@ import com.flowzati.archone.outbound.process.application.invocation.SimulateWave
 import com.flowzati.archone.outbound.shipment.application.event.ShipmentReleased;
 import com.flowzati.archone.outbound.shipment.application.store.ShipmentStore;
 import com.flowzati.archone.outbound.shipment.domain.aggregate.Shipment;
+import com.flowzati.archone.outbound.shipment.domain.enums.DeliveryMethod;
 import com.flowzati.archone.outbound.shipment.domain.enums.ShipmentStatus;
 import com.flowzati.archone.outbound.shipment.domain.valueobject.ShipmentLine;
 import com.flowzati.archone.outbound.testsupport.InMemoryPickingWorkStore;
@@ -156,6 +157,8 @@ class SimulatedWarehouseFlowTest {
                 nextId(),
                 nextId(),
                 "SO-1",
+                DeliveryMethod.OWN_FLEET,
+                null,
                 nextId(),
                 nextId(),
                 List.of(

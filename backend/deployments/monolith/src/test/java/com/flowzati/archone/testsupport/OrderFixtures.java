@@ -3,6 +3,7 @@ package com.flowzati.archone.testsupport;
 import com.flowzati.archone.foundation.identity.IdGenerator;
 import com.flowzati.archone.ordering.domain.aggregate.Order;
 import com.flowzati.archone.ordering.domain.entity.OrderLine;
+import com.flowzati.archone.ordering.domain.enums.DeliveryMethod;
 import com.flowzati.archone.ordering.domain.enums.OrderStatus;
 import com.flowzati.archone.ordering.domain.valueobject.DeliveryTerms;
 import java.time.Instant;
@@ -187,7 +188,14 @@ public final class OrderFixtures {
 
     public static DeliveryTerms deliveryTerms(UUID facilityId) {
         return new DeliveryTerms(
-                facilityId, "100", "台北市中正區重慶南路一段 122 號", LocalDate.of(2026, 8, 1), DISPATCH_BY, RELEASE_PRIORITY);
+                facilityId,
+                "100",
+                "台北市中正區重慶南路一段 122 號",
+                LocalDate.of(2026, 8, 1),
+                DISPATCH_BY,
+                RELEASE_PRIORITY,
+                DeliveryMethod.OWN_FLEET,
+                null);
     }
 
     /** 一張從指定倉出貨、已在佇列裡的單。 */
@@ -216,7 +224,14 @@ public final class OrderFixtures {
 
     public static DeliveryTerms deliveryTerms() {
         return new DeliveryTerms(
-                FACILITY_ID, "100", "台北市中正區重慶南路一段 122 號", LocalDate.of(2026, 8, 1), DISPATCH_BY, RELEASE_PRIORITY);
+                FACILITY_ID,
+                "100",
+                "台北市中正區重慶南路一段 122 號",
+                LocalDate.of(2026, 8, 1),
+                DISPATCH_BY,
+                RELEASE_PRIORITY,
+                DeliveryMethod.OWN_FLEET,
+                null);
     }
 
     public static OrderLine line(String skuCode, int quantity) {

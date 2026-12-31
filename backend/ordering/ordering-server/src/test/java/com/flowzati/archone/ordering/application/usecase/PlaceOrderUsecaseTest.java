@@ -1,17 +1,22 @@
 package com.flowzati.archone.ordering.application.usecase;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 
+import com.flowzati.archone.foundation.error.ApplicationRuleViolationException;
 import com.flowzati.archone.foundation.identity.IdGenerator;
 import com.flowzati.archone.foundation.time.BusinessClock;
+import com.flowzati.archone.ordering.application.enums.OrderApplicationErrorCode;
 import com.flowzati.archone.ordering.application.event.OrderPlaced;
 import com.flowzati.archone.ordering.application.invocation.PlaceOrderCommand;
 import com.flowzati.archone.ordering.application.store.OrderRecordStore;
 import com.flowzati.archone.ordering.application.store.OrderStore;
 import com.flowzati.archone.ordering.domain.aggregate.Order;
+import com.flowzati.archone.ordering.domain.enums.DeliveryMethod;
 import com.flowzati.archone.ordering.domain.enums.OrderStatus;
 import com.flowzati.archone.ordering.domain.valueobject.OrderRecord;
 import com.flowzati.archone.ordering.testsupport.OrderingFixtures;
@@ -35,7 +40,8 @@ class PlaceOrderUsecaseTest {
         OrderRecordStore records = mock(OrderRecordStore.class);
         UUID userId = IdGenerator.nextId();
         List<OrderPlaced> events = new ArrayList<>();
-        PlaceOrderUsecase usecase = new PlaceOrderUsecase(repository, records, fixedClock(), events::add);
+        PlaceOrderUsecase usecase =
+                new PlaceOrderUsecase(repository, records, carrierId -> true, fixedClock(), events::add);
         ArgumentCaptor<Order> orderCaptor = ArgumentCaptor.forClass(Order.class);
 
         Order returnedOrder = usecase.placeOrder(new PlaceOrderCommand(
@@ -47,6 +53,8 @@ class PlaceOrderUsecaseTest {
                 OrderingFixtures.DISPATCH_BY,
                 OrderingFixtures.RELEASE_PRIORITY,
                 OrderingFixtures.FACILITY_ID,
+                DeliveryMethod.OWN_FLEET,
+                null,
                 null,
                 userId,
                 List.of(new PlaceOrderCommand.Line("SKU-1", 3))));
@@ -75,8 +83,8 @@ class PlaceOrderUsecaseTest {
     @DisplayName("命令帶上游下單時刻時原樣保留，且與收單時刻各自獨立")
     void shouldPreserveUpstreamPlacedTime() {
         OrderStore repository = mock(OrderStore.class);
-        PlaceOrderUsecase usecase =
-                new PlaceOrderUsecase(repository, mock(OrderRecordStore.class), fixedClock(), event -> {});
+        PlaceOrderUsecase usecase = new PlaceOrderUsecase(
+                repository, mock(OrderRecordStore.class), carrierId -> true, fixedClock(), event -> {});
         Instant upstreamPlacedAt = Instant.parse("2026-07-26T06:30:00Z");
 
         Order order = usecase.placeOrder(new PlaceOrderCommand(
@@ -88,6 +96,8 @@ class PlaceOrderUsecaseTest {
                 OrderingFixtures.DISPATCH_BY,
                 OrderingFixtures.RELEASE_PRIORITY,
                 OrderingFixtures.FACILITY_ID,
+                DeliveryMethod.OWN_FLEET,
+                null,
                 upstreamPlacedAt,
                 null,
                 List.of(new PlaceOrderCommand.Line("SKU-1", 3))));
@@ -108,5 +118,58 @@ class PlaceOrderUsecaseTest {
                 return RECEIVED_AT;
             }
         };
+    }
+
+    @Test
+    @DisplayName("指定的物流商不存在或已停用時不收單")
+    void rejectsAnUnavailableCarrier() {
+        OrderStore repository = mock(OrderStore.class);
+        PlaceOrderUsecase usecase = new PlaceOrderUsecase(
+                repository, mock(OrderRecordStore.class), carrierId -> false, fixedClock(), event -> {});
+
+        assertThatThrownBy(() -> usecase.placeOrder(new PlaceOrderCommand(
+                        OrderingFixtures.OWNER_ID,
+                        "EXT-3",
+                        "100",
+                        "台北市中正區重慶南路一段 122 號",
+                        java.time.LocalDate.of(2026, 8, 1),
+                        OrderingFixtures.DISPATCH_BY,
+                        OrderingFixtures.RELEASE_PRIORITY,
+                        OrderingFixtures.FACILITY_ID,
+                        DeliveryMethod.CARRIER,
+                        IdGenerator.nextId(),
+                        null,
+                        null,
+                        List.of(new PlaceOrderCommand.Line("SKU-1", 3)))))
+                .isInstanceOfSatisfying(
+                        ApplicationRuleViolationException.class,
+                        exception -> assertThat(exception.errorCode())
+                                .isEqualTo(OrderApplicationErrorCode.CARRIER_NOT_AVAILABLE));
+        verifyNoInteractions(repository);
+    }
+
+    @Test
+    @DisplayName("怎麼送與物流商互相矛盾時，先被當成無效的請求，而不是物流商無法使用")
+    void rejectsContradictoryDeliveryBeforeLookingUpTheCarrier() {
+        OrderStore repository = mock(OrderStore.class);
+        PlaceOrderUsecase usecase = new PlaceOrderUsecase(
+                repository, mock(OrderRecordStore.class), carrierId -> false, fixedClock(), event -> {});
+
+        assertThatThrownBy(() -> usecase.placeOrder(new PlaceOrderCommand(
+                        OrderingFixtures.OWNER_ID,
+                        "EXT-4",
+                        "100",
+                        "台北市中正區重慶南路一段 122 號",
+                        java.time.LocalDate.of(2026, 8, 1),
+                        OrderingFixtures.DISPATCH_BY,
+                        OrderingFixtures.RELEASE_PRIORITY,
+                        OrderingFixtures.FACILITY_ID,
+                        DeliveryMethod.OWN_FLEET,
+                        IdGenerator.nextId(),
+                        null,
+                        null,
+                        List.of(new PlaceOrderCommand.Line("SKU-1", 3)))))
+                .isInstanceOf(IllegalArgumentException.class);
+        verifyNoInteractions(repository);
     }
 }

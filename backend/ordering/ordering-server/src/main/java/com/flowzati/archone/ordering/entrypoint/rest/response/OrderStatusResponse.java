@@ -43,6 +43,8 @@ public record OrderStatusResponse(
         LocalDate promisedDeliveryDate,
         Instant dispatchBy,
         int releasePriority,
+        String deliveryMethod,
+        UUID carrierId,
         List<Line> lines,
         String status,
         Instant receivedAt,
@@ -65,6 +67,8 @@ public record OrderStatusResponse(
                 order.getDeliveryTerms().promisedDeliveryDate(),
                 order.getDeliveryTerms().dispatchBy(),
                 order.getDeliveryTerms().releasePriority(),
+                order.getDeliveryTerms().deliveryMethod().name(),
+                order.getDeliveryTerms().carrierId(),
                 order.getLines().stream()
                         .map(line -> toLine(line, order.getStatus()))
                         .toList(),

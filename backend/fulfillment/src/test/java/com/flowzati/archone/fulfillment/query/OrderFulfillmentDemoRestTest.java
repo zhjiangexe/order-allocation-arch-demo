@@ -154,6 +154,8 @@ class OrderFulfillmentDemoRestTest {
                 UUID.fromString("00000000-0000-7000-8000-000000000002"),
                 "DEMO-001",
                 UUID.fromString("00000000-0000-7000-8000-000000000003"),
+                "OWN_FLEET",
+                null,
                 "TW-N",
                 "Taipei",
                 LocalDate.parse("2026-08-21"),

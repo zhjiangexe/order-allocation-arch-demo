@@ -2,6 +2,7 @@ package com.flowzati.archone.outbound.shipment.infrastructure.persistence.jdbc.s
 
 import com.flowzati.archone.outbound.shipment.application.result.ShipmentOrderSource;
 import com.flowzati.archone.outbound.shipment.application.store.ShipmentOrderSourceStore;
+import com.flowzati.archone.outbound.shipment.domain.enums.DeliveryMethod;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -20,9 +21,16 @@ public class ShipmentOrderSourceStoreAdapter implements ShipmentOrderSourceStore
     @Override
     public Optional<ShipmentOrderSource> findByOrderId(UUID orderId) {
         return jdbcClient
-                .sql("SELECT external_order_no FROM shipment_order_sources WHERE order_id = :orderId")
+                .sql("""
+                  SELECT external_order_no, delivery_method, carrier_id
+                    FROM shipment_order_sources
+                   WHERE order_id = :orderId
+                  """)
                 .param("orderId", orderId)
-                .query((row, ignored) -> new ShipmentOrderSource(row.getString("external_order_no")))
+                .query((row, ignored) -> new ShipmentOrderSource(
+                        row.getString("external_order_no"),
+                        DeliveryMethod.valueOf(row.getString("delivery_method")),
+                        row.getObject("carrier_id", UUID.class)))
                 .optional();
     }
 }

@@ -1,5 +1,7 @@
 import { request } from './client';
-import type { CodeAndName, FacilityView, OwnerDetails, OwnerView, SetupRecordView, StockLocationView } from './types';
+import type {
+  CarrierDetails, CarrierView, CodeAndName, FacilityView, OwnerDetails, OwnerView, SetupRecordView, StockLocationView,
+} from './types';
 
 type WithReason<T> = T & { reason: string };
 
@@ -43,6 +45,24 @@ export function updateOwner(ownerId: string, owner: WithReason<OwnerDetails>): P
 
 export function listOwnerRecords(ownerId: string, signal?: AbortSignal): Promise<Array<SetupRecordView<OwnerDetails>>> {
   return request(`/owners/${encodeURIComponent(ownerId)}/records`, signal ? { signal } : {});
+}
+
+/** 全部物流商，包含已停用的。 */
+export function listCarriers(signal?: AbortSignal): Promise<CarrierView[]> {
+  return request('/carriers', signal ? { signal } : {});
+}
+
+/** 新增的物流商一律是啟用的；停用用修改。 */
+export function createCarrier(carrier: Omit<CarrierDetails, 'disabled'>): Promise<CarrierView> {
+  return send('/carriers', 'POST', carrier);
+}
+
+export function updateCarrier(carrierId: string, carrier: WithReason<CarrierDetails>): Promise<CarrierView> {
+  return send(`/carriers/${encodeURIComponent(carrierId)}`, 'PUT', carrier);
+}
+
+export function listCarrierRecords(carrierId: string, signal?: AbortSignal): Promise<Array<SetupRecordView<CarrierDetails>>> {
+  return request(`/carriers/${encodeURIComponent(carrierId)}/records`, signal ? { signal } : {});
 }
 
 function send<T>(path: string, method: 'POST' | 'PUT', body: object): Promise<T> {

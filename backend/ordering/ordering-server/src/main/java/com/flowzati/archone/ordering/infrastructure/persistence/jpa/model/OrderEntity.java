@@ -1,5 +1,6 @@
 package com.flowzati.archone.ordering.infrastructure.persistence.jpa.model;
 
+import com.flowzati.archone.ordering.domain.enums.DeliveryMethod;
 import com.flowzati.archone.ordering.domain.enums.OrderStatus;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
@@ -56,6 +57,13 @@ public class OrderEntity {
 
     @Column(name = "facility_id", nullable = false)
     private UUID facilityId;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "delivery_method", nullable = false)
+    private DeliveryMethod deliveryMethod;
+
+    @Column(name = "carrier_id")
+    private UUID carrierId;
 
     /**
      * 訂單與其行是同一個 aggregate：一起讀、一起寫、一起失效。以 cascade 表達這件事，讓
@@ -115,6 +123,8 @@ public class OrderEntity {
             Instant dispatchBy,
             int releasePriority,
             UUID facilityId,
+            DeliveryMethod deliveryMethod,
+            UUID carrierId,
             List<OrderLineEntity> lines,
             OrderStatus status,
             Instant receivedAt,
@@ -133,6 +143,8 @@ public class OrderEntity {
                 dispatchBy,
                 releasePriority,
                 facilityId,
+                deliveryMethod,
+                carrierId,
                 lines,
                 status,
                 receivedAt,
@@ -157,6 +169,8 @@ public class OrderEntity {
             Instant dispatchBy,
             int releasePriority,
             UUID facilityId,
+            DeliveryMethod deliveryMethod,
+            UUID carrierId,
             List<OrderLineEntity> lines,
             OrderStatus status,
             Instant receivedAt,
@@ -176,6 +190,8 @@ public class OrderEntity {
                 dispatchBy,
                 releasePriority,
                 facilityId,
+                deliveryMethod,
+                carrierId,
                 lines,
                 status,
                 receivedAt,
@@ -200,6 +216,8 @@ public class OrderEntity {
             Instant dispatchBy,
             int releasePriority,
             UUID facilityId,
+            DeliveryMethod deliveryMethod,
+            UUID carrierId,
             List<OrderLineEntity> lines,
             OrderStatus status,
             Instant receivedAt,
@@ -221,6 +239,8 @@ public class OrderEntity {
         this.dispatchBy = dispatchBy;
         this.releasePriority = releasePriority;
         this.facilityId = facilityId;
+        this.deliveryMethod = deliveryMethod;
+        this.carrierId = carrierId;
         this.lines = lines;
         this.status = status;
         this.receivedAt = receivedAt;
@@ -268,6 +288,14 @@ public class OrderEntity {
 
     public UUID getFacilityId() {
         return facilityId;
+    }
+
+    public DeliveryMethod getDeliveryMethod() {
+        return deliveryMethod;
+    }
+
+    public UUID getCarrierId() {
+        return carrierId;
     }
 
     public List<OrderLineEntity> getLines() {

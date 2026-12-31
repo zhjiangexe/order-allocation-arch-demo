@@ -2,6 +2,7 @@ package com.flowzati.archone.outbound.shipment.domain.aggregate;
 
 import com.flowzati.archone.foundation.error.DomainConflictException;
 import com.flowzati.archone.outbound.shipment.domain.enums.CancelShipmentStatus;
+import com.flowzati.archone.outbound.shipment.domain.enums.DeliveryMethod;
 import com.flowzati.archone.outbound.shipment.domain.enums.ShipmentCancellationState;
 import com.flowzati.archone.outbound.shipment.domain.enums.ShipmentErrorCode;
 import com.flowzati.archone.outbound.shipment.domain.enums.ShipmentStatus;
@@ -24,6 +25,8 @@ public class Shipment {
     private final UUID stockOperationId;
     private final UUID orderId;
     private final String externalOrderNo;
+    private final DeliveryMethod deliveryMethod;
+    private final UUID carrierId;
     private final UUID ownerId;
     private final UUID facilityId;
     private final List<ShipmentLine> lines;
@@ -44,6 +47,8 @@ public class Shipment {
             UUID stockOperationId,
             UUID orderId,
             String externalOrderNo,
+            DeliveryMethod deliveryMethod,
+            UUID carrierId,
             UUID ownerId,
             UUID facilityId,
             List<ShipmentLine> lines,
@@ -55,6 +60,10 @@ public class Shipment {
         }
         if (externalOrderNo == null || externalOrderNo.isBlank()) {
             throw new IllegalArgumentException("Shipment requires the owner's order number");
+        }
+        if (deliveryMethod == null || (deliveryMethod == DeliveryMethod.CARRIER) != (carrierId != null)) {
+            throw new IllegalArgumentException(
+                    "Shipment requires a delivery method, and a carrier only for delivery by carrier");
         }
         if (lines == null || lines.isEmpty()) {
             throw new IllegalArgumentException("Shipment requires movement lines");
@@ -73,6 +82,8 @@ public class Shipment {
         this.stockOperationId = stockOperationId;
         this.orderId = orderId;
         this.externalOrderNo = externalOrderNo;
+        this.deliveryMethod = deliveryMethod;
+        this.carrierId = carrierId;
         this.ownerId = ownerId;
         this.facilityId = facilityId;
         this.lines = List.copyOf(lines);
@@ -87,6 +98,8 @@ public class Shipment {
             UUID stockOperationId,
             UUID orderId,
             String externalOrderNo,
+            DeliveryMethod deliveryMethod,
+            UUID carrierId,
             UUID ownerId,
             UUID facilityId,
             List<ShipmentLine> lines,
@@ -98,6 +111,8 @@ public class Shipment {
                 stockOperationId,
                 orderId,
                 externalOrderNo,
+                deliveryMethod,
+                carrierId,
                 ownerId,
                 facilityId,
                 lines,
@@ -112,6 +127,8 @@ public class Shipment {
             UUID stockOperationId,
             UUID orderId,
             String externalOrderNo,
+            DeliveryMethod deliveryMethod,
+            UUID carrierId,
             UUID ownerId,
             UUID facilityId,
             List<ShipmentLine> lines,
@@ -131,6 +148,8 @@ public class Shipment {
                 stockOperationId,
                 orderId,
                 externalOrderNo,
+                deliveryMethod,
+                carrierId,
                 ownerId,
                 facilityId,
                 lines,
@@ -388,6 +407,15 @@ public class Shipment {
     /** 貨主給這張訂單的單號；建立出貨單時記下，之後不變。 */
     public String externalOrderNo() {
         return externalOrderNo;
+    }
+
+    public DeliveryMethod deliveryMethod() {
+        return deliveryMethod;
+    }
+
+    /** 交給物流商時是哪一家；其他方式為 {@code null}。 */
+    public UUID carrierId() {
+        return carrierId;
     }
 
     public UUID ownerId() {

@@ -72,7 +72,7 @@ runner 將位址傳給 Karate，並設定 Fulfillment 查詢其他服務的 HTTP
 | `fulfillmentUrl`／`E2E_FULFILLMENT_URL` | 履約聚合查詢、取消請求與 process 查詢 |
 | `inboundUrl`／`E2E_INBOUND_URL` | 入庫單、到倉、驗收與上架（microservice 由 `wms-service` 提供） |
 | `outboundUrl`／`E2E_OUTBOUND_URL` | 派工：出貨清單、放行、收回、調到最前面（microservice 由 `wms-service` 提供） |
-| `logisticsDataUrl`／`E2E_LOGISTICS_DATA_URL` | 貨主、商品、SKU 與可用倉 |
+| `logisticsDataUrl`／`E2E_LOGISTICS_DATA_URL` | 貨主、商品、SKU、可用倉與物流商 |
 
 Monolith 的五個 URL 都指向同一服務；直接執行 Karate 時，未提供具名 URL 會退回 `E2E_BASE_URL`。
 Outbound 由事件推進，再由 Fulfillment 經 HTTP 查詢結果，沿用原本的業務案例。
@@ -94,7 +94,7 @@ Karate 只從 HTTP 與 Connect 管理契約觀察系統，涵蓋下列使用者�
 | 分類 | 案例 |
 | --- | --- |
 | 下單前置 | 貨主 → 商品 → SKU、可用倉、倉內庫位查詢 |
-| 命令安全 | 重複上游單號拒絕、收貨 retry 冪等、同 receiptId 不同內容拒絕 |
+| 命令安全 | 沒有說怎麼送、物流商不存在或已停用時拒絕下單，重複上游單號拒絕、收貨 retry 冪等、同 receiptId 不同內容拒絕 |
 | Events 配貨 | 立即配貨、缺貨等待與補貨喚醒、ship-complete、同 SKU 多行加總、嚴格 FIFO |
 | Events 取消 | 待配貨取消、取消後不再被喚醒、Shipment 建立後取消、交運後拒絕取消 |
 | 入庫（Events 與 Temporal 各跑一次） | 分批上架、超量確認與重複送出、逾期、分兩車與提前結束；訊息中斷而無法增加庫存時標示需要處理，重試後補上 |

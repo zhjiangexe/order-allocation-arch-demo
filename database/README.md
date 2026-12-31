@@ -76,12 +76,12 @@ application rollback 不等於 schema rollback；本入口不自動回退 SQL。
 | Migration | 模組 | 內容 |
 | --- | --- | --- |
 | `V1__create_messaging_tables.sql` | 共用的事件基礎設施 | Subscriber-aware Inbox 與含 headers 的 Outbox |
-| `V2__create_logistics_data_tables.sql` | logistics-data | 貨主、倉庫、貨主可用的倉庫、商品、規格（含條碼），以及貨主、倉庫、商品的操作紀錄 |
+| `V2__create_logistics_data_tables.sql` | logistics-data | 貨主、倉庫、貨主可用的倉庫、物流商、商品、規格（含條碼），以及貨主、倉庫、物流商、商品的操作紀錄 |
 | `V3__create_identity_tables.sql` | identity | 使用者帳號、角色、密碼雜湊，以及貨主人員能看的貨主 |
-| `V4__create_ordering_tables.sql` | ordering | 訂單、訂單明細、訂單的操作紀錄與取消申請紀錄 |
+| `V4__create_ordering_tables.sql` | ordering | 訂單（含怎麼送與指定的物流商）、訂單明細、訂單的操作紀錄與取消申請紀錄；Logistics Data 來源 View |
 | `V5__create_inventory_tables.sql` | inventory | 儲位、庫存餘額、配貨政策、StockOperation／Move、收貨冪等記錄、庫存的操作紀錄；交易結束時檢查的跨表限制；Ordering 來源 View |
 | `V6__create_inbound_tables.sql` | inbound | 入庫單、到倉、驗收、數量調整、上架，以及入庫單的操作紀錄 |
-| `V7__create_outbound_tables.sql` | outbound | 出貨單、波次（放行紀錄）、揀貨工作與任務、交運、出貨單的操作紀錄；Ordering 來源 View |
+| `V7__create_outbound_tables.sql` | outbound | 出貨單（含從訂單記下的貨主單號、怎麼送與物流商）、波次（放行紀錄）、揀貨工作與任務、交運、出貨單的操作紀錄；Ordering 來源 View |
 | `V8__create_fulfillment_tables.sql` | fulfillment | Events 模式的取消流程 |
 
 每個檔案裡的排法相同：資料表依參照順序排列，欄位、PRIMARY KEY、UNIQUE、CHECK 與 FOREIGN KEY 都寫在

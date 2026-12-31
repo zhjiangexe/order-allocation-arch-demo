@@ -97,6 +97,7 @@ async function selectDownTo(user: User, owner: OwnerView) {
   fireEvent.change(screen.getByLabelText(/^最晚離倉時間/), { target: { value: '2099-01-01T12:00' } });
   await selectOption(user, screen.getByLabelText('貨主'), owner.ownerId);
   await selectOption(user, screen.getByLabelText('履約設施'), CENTRAL_FACILITY_ID);
+  await selectOption(user, screen.getByLabelText('怎麼送'), 'OWN_FLEET');
   await selectOption(user, product(1), 'P-TEA');
   await selectOption(user, sku(1), 'SKU-AVAILABLE');
 }
@@ -135,6 +136,7 @@ describe('PlaceOrderForm', () => {
       expect.objectContaining({
         ownerId: OWNER_A.ownerId,
         facilityId: CENTRAL_FACILITY_ID,
+        deliveryMethod: 'OWN_FLEET',
         externalOrderNo: 'PO-8891',
         dispatchBy: new Date('2099-01-01T12:00').toISOString(),
         releasePriority: 0,
@@ -390,6 +392,49 @@ describe('必填交付欄位', () => {
   });
 });
 
+describe('怎麼送', () => {
+  const CARRIERS = [
+    { carrierId: 'carrier-1', code: 'SWIFT', name: '迅捷貨運', weightRequired: true, sharedTrackingNoAllowed: false, disabled: false },
+    { carrierId: 'carrier-2', code: 'OLDLINE', name: '舊線快遞', weightRequired: false, sharedTrackingNoAllowed: false, disabled: true },
+  ];
+  const view = (onSubmit = vi.fn()) =>
+    <PlaceOrderForm catalog={catalogOf(OWNER_A)} carriers={CARRIERS} onSubmit={onSubmit} pending={false} />;
+
+  it('列出沒有停用的物流商、自己的車與貨主自取，一開始沒有選', () => {
+    render(view());
+    expect(screen.getByLabelText('怎麼送')).toHaveValue('');
+    expect(optionValues('怎麼送')).toEqual(['', 'CARRIER:carrier-1', 'OWN_FLEET', 'OWNER_PICKUP']);
+  });
+
+  it('沒有選怎麼送時不送出，並說明原因', async () => {
+    const onSubmit = vi.fn();
+    render(view(onSubmit));
+    const user = userEvent.setup();
+    await selectDownTo(user, OWNER_A);
+    await selectOption(user, screen.getByLabelText('怎麼送'), '');
+    await user.type(screen.getByLabelText('上游單號'), 'PO-1');
+    await user.click(screen.getByRole('button', { name: '送出' }));
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(screen.getByRole('alert')).toHaveTextContent('請選擇怎麼送');
+  });
+
+  it('選物流商時送出方式與那一家；選自己的車時不帶物流商', async () => {
+    const onSubmit = vi.fn();
+    render(view(onSubmit));
+    const user = userEvent.setup();
+    await selectDownTo(user, OWNER_A);
+    await user.type(screen.getByLabelText('上游單號'), 'PO-1');
+    await selectOption(user, screen.getByLabelText('怎麼送'), 'CARRIER:carrier-1');
+    await user.click(screen.getByRole('button', { name: '送出' }));
+    expect(onSubmit).toHaveBeenLastCalledWith(expect.objectContaining({ deliveryMethod: 'CARRIER', carrierId: 'carrier-1' }));
+
+    await selectOption(user, screen.getByLabelText('怎麼送'), 'OWN_FLEET');
+    await user.click(screen.getByRole('button', { name: '送出' }));
+    expect(onSubmit).toHaveBeenLastCalledWith(expect.objectContaining({ deliveryMethod: 'OWN_FLEET' }));
+    expect(onSubmit.mock.lastCall![0]).not.toHaveProperty('carrierId');
+  });
+});
+
 it('uses the fixed header owner for submission even when another owner has the same SKU code', async () => {
   const onSubmit = vi.fn();
   render(<PlaceOrderForm ownerId={OWNER_B.ownerId} catalog={catalogOf(OWNER_A, OWNER_B)} onSubmit={onSubmit} pending={false} />);
@@ -397,10 +442,11 @@ it('uses the fixed header owner for submission even when another owner has the s
   expect(screen.queryByLabelText('貨主')).not.toBeInTheDocument();
   fireEvent.change(screen.getByLabelText(/^最晚離倉時間/), { target: { value: '2099-01-01T12:00' } });
   await selectOption(user, screen.getByLabelText('履約設施'), CENTRAL_FACILITY_ID);
+  await selectOption(user, screen.getByLabelText('怎麼送'), 'OWNER_PICKUP');
   await fillLine(user, 1, 'P-TEA', 'SKU-AVAILABLE', '3');
   await user.type(screen.getByLabelText('上游單號'), 'FIXED-B');
   await user.click(screen.getByRole('button', { name: '送出' }));
-  expect(onSubmit).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ ownerId: OWNER_B.ownerId, externalOrderNo: 'FIXED-B' }));
+  expect(onSubmit).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ ownerId: OWNER_B.ownerId, externalOrderNo: 'FIXED-B', deliveryMethod: 'OWNER_PICKUP' }));
 });
 
 it('cascades a sole facility, product and SKU after catalog loading without losing other lines', async () => {

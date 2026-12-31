@@ -12,6 +12,7 @@ import { OrderTable } from '../components/OrderTable';
 import { PlaceOrderForm } from '../components/PlaceOrderForm';
 import { detailUrl } from '../fulfillment/navigation';
 import { useAsyncAction } from '../hooks/useAsyncAction';
+import { useCarriers } from '../hooks/useCarriers';
 import { useCatalog } from '../hooks/useCatalog';
 import styles from './OrdersPage.module.css';
 
@@ -28,6 +29,7 @@ export function OrdersPage() {
   const selectedOwnerId = useOwnerSession()?.owner?.ownerId;
   const permissions = usePermissions();
   const catalog = useCatalog();
+  const { carriers, error: carriersError, reload: reloadCarriers } = useCarriers();
   const orderFormId = useId();
   const listOrders = useCallback((limit: number) => listRecentOrders(limit, undefined, selectedOwnerId)
     .then(rows => selectedOwnerId ? rows.filter(row => row.ownerId === selectedOwnerId) : rows), [selectedOwnerId]);
@@ -98,7 +100,8 @@ export function OrdersPage() {
           setFormKey(key => key + 1);
         }
       }}>
-      <PlaceOrderForm key={formKey} formId={orderFormId} ownerId={selectedOwnerId} catalog={catalog} onSubmit={handlePlaceOrder}
+      {carriersError && !carriers ? <p role="alert">物流商載入失敗，暫時只能選自己的車或貨主自取：{carriersError} <button type="button" onClick={reloadCarriers}>重試</button></p> : null}
+      <PlaceOrderForm key={formKey} formId={orderFormId} ownerId={selectedOwnerId} catalog={catalog} carriers={carriers ?? []} onSubmit={handlePlaceOrder}
         pending={placement.state === 'pending'} blocked={placement.state === 'uncertain' || placement.state === 'success'} />
       {placement.message ? <p role={placement.state === 'success' ? 'status' : 'alert'}>{placement.message}</p> : null}
       {placement.state === 'uncertain' ? <>

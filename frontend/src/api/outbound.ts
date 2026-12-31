@@ -6,6 +6,10 @@ export interface ReleaseQueueEntry {
   /** 貨主給這張訂單的單號。 */
   externalOrderNo: string;
   ownerId: string;
+  /** `CARRIER`、`OWN_FLEET` 或 `OWNER_PICKUP`。 */
+  deliveryMethod: string;
+  /** 交給物流商時是哪一家；其他方式是 null。 */
+  carrierId: string | null;
   status: 'CREATED' | 'WAITING_FOR_STOCK' | 'RELEASED' | 'PICKING';
   /** 目前由哪一個波次放行；還沒放行是 null。 */
   waveId: string | null;

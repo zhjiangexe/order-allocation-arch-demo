@@ -110,6 +110,8 @@ export default function (data) {
     JSON.stringify({
       ownerId: data.ownerId,
       facilityId: data.facilityId,
+      // 壓測量的是配貨，不需要物流商主檔。
+      deliveryMethod: 'OWN_FLEET',
       externalOrderNo: `PERF-${data.runId}-${__VU}`,
       shipToZone: '100',
       shipToAddress: '台北市中正區重慶南路一段 122 號',

@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.flowzati.archone.foundation.identity.IdGenerator;
 import com.flowzati.archone.ordering.domain.aggregate.Order;
 import com.flowzati.archone.ordering.domain.entity.OrderLine;
+import com.flowzati.archone.ordering.domain.enums.DeliveryMethod;
 import com.flowzati.archone.ordering.domain.enums.OrderStatus;
 import com.flowzati.archone.ordering.domain.valueobject.DeliveryTerms;
 import com.flowzati.archone.ordering.infrastructure.persistence.jpa.mapper.OrderMapper;
@@ -24,6 +25,7 @@ class OrderMapperTest {
 
     private static final UUID ORDER_ID = UUID.fromString("00000000-0000-0000-0000-000000000001");
     private static final UUID OWNER_ID = OrderingFixtures.OWNER_ID;
+    private static final UUID CARRIER_ID = UUID.fromString("00000000-0000-0000-0000-000000000051");
     private static final UUID FACILITY_ID = OrderingFixtures.FACILITY_ID;
     private static final Instant RECEIVED_AT = Instant.parse("2026-07-23T08:00:00Z");
     /** 上游說客戶下單的時刻，刻意早於收單——兩者相同的話，往返測試分不出欄位是否對調。 */
@@ -80,6 +82,8 @@ class OrderMapperTest {
                 OrderingFixtures.DISPATCH_BY,
                 OrderingFixtures.RELEASE_PRIORITY,
                 FACILITY_ID,
+                DeliveryMethod.CARRIER,
+                CARRIER_ID,
                 List.of(lineEntity(1, "SKU-1", 3)),
                 OrderStatus.CANCELLED,
                 RECEIVED_AT,
@@ -105,7 +109,9 @@ class OrderMapperTest {
                         "台北市中正區重慶南路一段 122 號",
                         LocalDate.of(2026, 8, 1),
                         OrderingFixtures.DISPATCH_BY,
-                        OrderingFixtures.RELEASE_PRIORITY));
+                        OrderingFixtures.RELEASE_PRIORITY,
+                        DeliveryMethod.CARRIER,
+                        CARRIER_ID));
         assertThat(order.getDemand()).isEqualTo(Map.of("SKU-1", 3));
         assertThat(order.getStatus()).isEqualTo(OrderStatus.CANCELLED);
         // 兩個時間戳各自還原，不互相污染——它們在建構子裡相鄰，對調不會編譯失敗。

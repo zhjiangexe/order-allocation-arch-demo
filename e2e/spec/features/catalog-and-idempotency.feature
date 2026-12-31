@@ -102,3 +102,62 @@ Feature: 下單前主檔與同步命令的邊界行為
     When method post
     Then status 409
     And match response.code == 'INVENTORY_STOCK_RECEIPT_REQUEST_CONFLICT'
+
+  # case-id: CAT-004
+  Scenario: 下單一定要說怎麼送；交給物流商時那一家必須存在而且沒有停用
+    # 下單畫面列出的就是這份清單裡沒有停用的那幾家。
+    Given url logisticsDataUrl
+    And path 'carriers'
+    When method get
+    Then status 200
+    And match response contains deep { carrierId: '#(carrierId)', code: 'SWIFT', disabled: false }
+    And match response contains deep { carrierId: '#(disabledCarrierId)', code: 'OLDLINE', disabled: true }
+
+    * def lines = [{ skuCode: 'E2E-ORDER-DUPLICATE', quantity: 1 }]
+    * def rejected = function(change){ var order = buildOrderRequest({ ownerId: ownerId, facilityId: facilityId, externalOrderNo: 'KARATE-DELIVERY-' + newId(), lines: lines }); change(order); return order }
+
+    # 沒有說怎麼送。
+    Given url orderingUrl
+    And path 'orders'
+    And request rejected(function(order){ delete order.deliveryMethod; delete order.carrierId })
+    When method post
+    Then status 400
+
+    # 交給物流商，卻沒有說哪一家。
+    Given url orderingUrl
+    And path 'orders'
+    And request rejected(function(order){ delete order.carrierId })
+    When method post
+    Then status 400
+
+    # 自己的車不經過物流商，帶了反而是矛盾的指示。
+    Given url orderingUrl
+    And path 'orders'
+    And request rejected(function(order){ order.deliveryMethod = 'OWN_FLEET' })
+    When method post
+    Then status 400
+
+    # 已停用的物流商不再接新訂單。
+    Given url orderingUrl
+    And path 'orders'
+    And request rejected(function(order){ order.carrierId = disabledCarrierId })
+    When method post
+    Then status 422
+    And match response.code == 'ORDER_CARRIER_NOT_AVAILABLE'
+
+    # 不存在的物流商得到同一個說得出原因的錯誤。
+    Given url orderingUrl
+    And path 'orders'
+    And request rejected(function(order){ order.carrierId = newId() })
+    When method post
+    Then status 422
+    And match response.code == 'ORDER_CARRIER_NOT_AVAILABLE'
+
+    # 貨主自取不需要物流商。
+    * def pickup = buildOrderRequest({ ownerId: ownerId, facilityId: facilityId, externalOrderNo: 'KARATE-PICKUP-' + newId(), deliveryMethod: 'OWNER_PICKUP', lines: lines })
+    Given url orderingUrl
+    And path 'orders'
+    And request pickup
+    When method post
+    Then status 200
+    And match response contains { deliveryMethod: 'OWNER_PICKUP', carrierId: '#null' }

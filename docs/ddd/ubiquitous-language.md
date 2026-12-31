@@ -12,11 +12,13 @@ aggregate 或 persistence model。
 | Tenant | Platform／Identity | 營運 Archone 的 3PL provider／legal organization | Owner |
 | Owner／貨主 | Logistics Data／全域 identity | tenant 內委託 3PL 保管與履約的一方；ACL 與庫存的強制隔離維度 | tenant、Facility |
 | Facility／設施 | Logistics Data | 上游指定的履約節點／倉庫 identity | 最細 Stock Location |
+| Carrier／物流商 | Logistics Data | 替倉庫送貨的公司；記著它對包裝的要求：每一箱要不要填重量、同一張出貨單的多個箱子能不能共用一個物流單號。停用後新訂單不能再指定，已經收下的訂單不受影響 | Delivery Method（自己的車與貨主自取不是物流商） |
 | Product／商品 | Logistics Data | 貨主的一款商品；溫層與是否有效期由底下所有規格共用 | SKU（實際開單、上架與出貨的單位） |
 | SKU／規格 | Logistics Data | 商品底下可以單獨計算庫存的一種規格，例如紅色、500ml | Product |
 | Product Record／商品異動紀錄 | Logistics Data | 每次新增或修改商品與規格的操作人、時間、改前與改後、原因；只能新增 | Stock Record（現有數量的改變） |
 | Order | Ordering | 由 Ordering 管理生命週期的正式履約需求 | StockOperation、Shipment |
 | Order Line | Ordering | Order 中一個 SKU 與數量的需求明細 | StockMove |
+| Delivery Method／怎麼送 | Ordering | 訂單指定貨怎麼離開倉庫，下單必填：`CARRIER` 交給物流商（要指定哪一家）、`OWN_FLEET` 倉庫自己的車送、`OWNER_PICKUP` 貨主自己來倉庫取。出貨單建立時記下同一份，倉庫照做 | Carrier（哪一家物流商） |
 | Allocation／配貨 | Inventory | 讓完整需求取得可用庫存，分成 Reservation 與 Location Assignment 兩步 | Picking |
 | Reservation／保留 | Inventory | 收單時答應整張單的數量，還不決定從哪個儲位拿；狀態為 `RESERVED` | 指定儲位 |
 | Location Assignment／指定儲位 | Inventory | 出貨單放行後，決定從哪些儲位的哪一批拿；狀態為 `ASSIGNED` | 揀貨 |

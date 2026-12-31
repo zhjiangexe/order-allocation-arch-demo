@@ -21,18 +21,22 @@ import com.flowzati.archone.inventory.movement.domain.enums.MovementAssignmentPo
 import com.flowzati.archone.inventory.movement.domain.enums.StockOperationDirection;
 import com.flowzati.archone.inventory.movement.domain.enums.StockOperationState;
 import com.flowzati.archone.inventory.movement.domain.valueobject.StockOperationSource;
+import com.flowzati.archone.logisticsdata.application.store.CarrierStore;
 import com.flowzati.archone.logisticsdata.application.store.FacilityStore;
 import com.flowzati.archone.logisticsdata.application.store.OwnerStore;
 import com.flowzati.archone.logisticsdata.application.store.ProductStore;
 import com.flowzati.archone.logisticsdata.application.store.SkuStore;
+import com.flowzati.archone.logisticsdata.domain.aggregate.Carrier;
 import com.flowzati.archone.logisticsdata.domain.aggregate.Facility;
 import com.flowzati.archone.logisticsdata.domain.aggregate.Owner;
 import com.flowzati.archone.logisticsdata.domain.aggregate.Product;
 import com.flowzati.archone.logisticsdata.domain.aggregate.Sku;
 import com.flowzati.archone.logisticsdata.domain.enums.TemperatureZoneType;
+import com.flowzati.archone.logisticsdata.domain.valueobject.CarrierDetails;
 import com.flowzati.archone.ordering.application.store.OrderStore;
 import com.flowzati.archone.ordering.domain.aggregate.Order;
 import com.flowzati.archone.ordering.domain.entity.OrderLine;
+import com.flowzati.archone.ordering.domain.enums.DeliveryMethod;
 import com.flowzati.archone.ordering.domain.enums.OrderStatus;
 import com.flowzati.archone.ordering.domain.valueobject.DeliveryTerms;
 import jakarta.transaction.Transactional;
@@ -106,6 +110,15 @@ public class DevSeedDataInitializer implements ApplicationRunner {
     public static final UUID VENDORS_LOCATION_ID = UUID.fromString("00000000-0000-0000-0000-000000000024");
     public static final UUID CUSTOMERS_LOCATION_ID = UUID.fromString("00000000-0000-0000-0000-000000000025");
     public static final UUID INVENTORY_ADJUSTMENT_LOCATION_ID = UUID.fromString("00000000-0000-0000-0000-000000000026");
+
+    /** 要求重量、每箱各有物流單號的物流商；示範訂單都指定這一家。 */
+    public static final UUID FIRST_CARRIER_ID = UUID.fromString("00000000-0000-0000-0000-000000000051");
+
+    /** 不要求重量、同一張單的箱子可以共用物流單號。 */
+    public static final UUID SECOND_CARRIER_ID = UUID.fromString("00000000-0000-0000-0000-000000000052");
+
+    /** 已停用，下單畫面不會列出。 */
+    public static final UUID DISABLED_CARRIER_ID = UUID.fromString("00000000-0000-0000-0000-000000000053");
 
     /** 每個倉一個出庫作業類型。入庫與內部調撥還沒有產生者，因此不建。 */
     public static final UUID NORTH_OUTBOUND_TYPE_ID = UUID.fromString("00000000-0000-0000-0000-000000000031");
@@ -181,6 +194,7 @@ public class DevSeedDataInitializer implements ApplicationRunner {
     private final ProductStore productStore;
     private final SkuStore skuStore;
     private final FacilityStore facilityStore;
+    private final CarrierStore carrierStore;
     private final StockLocationStore stockLocationStore;
     private final StockQuantStore stockQuantStore;
     private final OrderStore orderStore;
@@ -197,6 +211,7 @@ public class DevSeedDataInitializer implements ApplicationRunner {
             ProductStore productStore,
             SkuStore skuStore,
             FacilityStore facilityStore,
+            CarrierStore carrierStore,
             StockLocationStore stockLocationStore,
             StockQuantStore stockQuantStore,
             OrderStore orderStore,
@@ -211,6 +226,7 @@ public class DevSeedDataInitializer implements ApplicationRunner {
         this.productStore = productStore;
         this.skuStore = skuStore;
         this.facilityStore = facilityStore;
+        this.carrierStore = carrierStore;
         this.stockLocationStore = stockLocationStore;
         this.stockQuantStore = stockQuantStore;
         this.orderStore = orderStore;
@@ -228,6 +244,7 @@ public class DevSeedDataInitializer implements ApplicationRunner {
     public void run(ApplicationArguments args) {
         seedCatalog();
         seedFacilities();
+        seedCarriers();
         seedStockQuants();
         seedOrders();
         seedUsers();
@@ -276,6 +293,16 @@ public class DevSeedDataInitializer implements ApplicationRunner {
         product(SECOND_OWNER_ID, 13, AMBIENT_PRODUCT_CODE, "麥茶", TemperatureZoneType.AMBIENT);
         sku(SECOND_OWNER_ID, 24, AVAILABLE_SKU, AMBIENT_PRODUCT_CODE, "600ml", 610, "2000000000244");
         sku(SECOND_OWNER_ID, 25, EMPTY_SKU, AMBIENT_PRODUCT_CODE, "1L", 1050, null);
+    }
+
+    /** 物流商必須先於訂單建立：示範訂單都指定第一家。 */
+    private void seedCarriers() {
+        if (carrierStore.findById(FIRST_CARRIER_ID).isPresent()) {
+            return;
+        }
+        carrierStore.save(new Carrier(FIRST_CARRIER_ID, new CarrierDetails("SWIFT", "迅捷貨運", true, false, false)));
+        carrierStore.save(new Carrier(SECOND_CARRIER_ID, new CarrierDetails("ISLAND", "環島物流", false, true, false)));
+        carrierStore.save(new Carrier(DISABLED_CARRIER_ID, new CarrierDetails("OLDLINE", "舊線快遞", false, false, true)));
     }
 
     /**
@@ -598,7 +625,9 @@ public class DevSeedDataInitializer implements ApplicationRunner {
                 "台北市中正區重慶南路一段 122 號",
                 LocalDate.of(2026, 1, 5),
                 PARTIALLY_RESERVED_AT.plusSeconds(86_400),
-                50);
+                50,
+                DeliveryMethod.CARRIER,
+                FIRST_CARRIER_ID);
     }
 
     /**

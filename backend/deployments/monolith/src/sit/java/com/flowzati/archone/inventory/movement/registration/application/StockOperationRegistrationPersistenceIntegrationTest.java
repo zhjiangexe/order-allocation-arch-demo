@@ -132,10 +132,10 @@ class StockMovementRegistrationPersistenceIntegrationTest {
         jdbcTemplate.update(
                 """
         INSERT INTO orders
-            (id, owner_id, external_order_no, ship_to_zone, ship_to_address,
+            (delivery_method, id, owner_id, external_order_no, ship_to_zone, ship_to_address,
              promised_delivery_date, dispatch_by, release_priority, facility_id,
              status, received_at, version)
-        VALUES (?, ?, 'EXT-MOVEMENT-1', '100', 'Movement test', ?, ?, 50, ?, 'PENDING', ?, 0)
+        VALUES ('OWN_FLEET', ?, ?, 'EXT-MOVEMENT-1', '100', 'Movement test', ?, ?, 50, ?, 'PENDING', ?, 0)
         """,
                 ORDER_ID,
                 OrderFixtures.OWNER_ID,

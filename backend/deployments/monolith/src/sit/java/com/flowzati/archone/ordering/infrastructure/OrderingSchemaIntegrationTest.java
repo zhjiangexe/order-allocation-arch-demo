@@ -428,9 +428,9 @@ class OrderingSchemaIntegrationTest {
         jdbcTemplate.update(
                 """
         INSERT INTO orders (
-            id, owner_id, external_order_no, facility_id, ship_to_zone, ship_to_address,
+            delivery_method, id, owner_id, external_order_no, facility_id, ship_to_zone, ship_to_address,
             promised_delivery_date, dispatch_by, release_priority, status, received_at)
-        VALUES (?, ?, ?, ?, '100', '台北市中正區重慶南路一段 122 號', ?, ?, 50,
+        VALUES ('OWN_FLEET', ?, ?, ?, ?, '100', '台北市中正區重慶南路一段 122 號', ?, ?, 50,
                 'PENDING', ?)
         """,
                 id,

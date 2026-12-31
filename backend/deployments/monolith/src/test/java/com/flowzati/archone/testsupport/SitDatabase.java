@@ -29,7 +29,7 @@ public final class SitDatabase {
                 // 操作紀錄與波次不准刪除，測試之間只能整張清空。
                 transaction.execute("TRUNCATE inbound_order_record_changes, inbound_order_records,"
                         + " stock_record_changes, stock_records, product_record_changes, product_records,"
-                        + " facility_records, owner_records, stock_location_records,"
+                        + " facility_records, owner_records, stock_location_records, carrier_records,"
                         + " order_records, order_cancellation_records, stock_operation_record_lines,"
                         + " stock_operation_records, outbound_shipment_records,"
                         + " outbound_wave_shipments, outbound_waves");
@@ -90,6 +90,7 @@ public final class SitDatabase {
         "owners",
         // 位置在最後，倉再最後：作業類型、單據、搬運、庫存全都指向位置。
         "stock_locations",
-        "facilities"
+        "facilities",
+        "carriers"
     };
 }

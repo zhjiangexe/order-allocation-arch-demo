@@ -16,7 +16,7 @@ export function AppHeader() {
   const navigate = useNavigate();
   const needsAttention = useInboundCounts()?.needsAttention ?? 0;
   // 這些頁面不只看一個貨主，選了也沒有作用。
-  const showsOwner = !['/dead-letters', '/inbound', '/shipments', '/picking', '/warehouses', '/owners'].some(path => location.pathname.startsWith(path));
+  const showsOwner = !['/dead-letters', '/inbound', '/shipments', '/picking', '/warehouses', '/owners', '/carriers'].some(path => location.pathname.startsWith(path));
   useEffect(() => { void refreshInboundCounts(); }, [location.pathname]);
   return (
     <header className={styles.header}>
@@ -49,6 +49,9 @@ export function AppHeader() {
           </NavLink>
           <NavLink to="/owners" className={linkClass}>
             貨主
+          </NavLink>
+          <NavLink to="/carriers" className={linkClass}>
+            物流商
           </NavLink>
         </> : null}
         {viewDeadLetters ? <NavLink to="/dead-letters" className={linkClass}>

@@ -48,6 +48,7 @@ class OrderRestTest {
         "ownerId": "00000000-0000-0000-0000-0000000000a1",
         "externalOrderNo": "EXT-1",
         "facilityId": "00000000-0000-0000-0000-0000000000b1",
+        "deliveryMethod": "OWN_FLEET",
         "shipToZone": "100",
         "shipToAddress": "台北市中正區重慶南路一段 122 號",
         "promisedDeliveryDate": "2026-08-01",
@@ -62,6 +63,7 @@ class OrderRestTest {
       {
         "ownerId": "00000000-0000-0000-0000-0000000000a1",
         "externalOrderNo": "EXT-1",
+        "deliveryMethod": "OWN_FLEET",
         "shipToZone": "100",
         "shipToAddress": "台北市中正區重慶南路一段 122 號",
         "promisedDeliveryDate": "2026-08-01",
@@ -76,6 +78,7 @@ class OrderRestTest {
         "ownerId": "00000000-0000-0000-0000-0000000000a1",
         "externalOrderNo": "EXT-1",
         "facilityId": "00000000-0000-0000-0000-0000000000b1",
+        "deliveryMethod": "OWN_FLEET",
         "shipToZone": "100",
         "shipToAddress": "台北市中正區重慶南路一段 122 號",
         "promisedDeliveryDate": "2026-08-01",

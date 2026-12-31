@@ -85,6 +85,8 @@ export const workflowAllocationLabel = (value: string | null | undefined) => lab
 export const workflowCancellationLabel = (value: string | null | undefined) => labelOf(workflowCancellationLabels, value);
 export const workflowOutcomeLabel = (value: string | null | undefined) => labelOf(workflowOutcomeLabels, value, '尚無最終結果');
 export const workflowShipmentTerminalLabel = (value: string | null | undefined) => labelOf(workflowShipmentTerminalLabels, value, '尚無終態');
+const deliveryMethodLabels: Record<string, string> = { CARRIER: '物流商', OWN_FLEET: '自己的車', OWNER_PICKUP: '貨主自取' };
+export const deliveryMethodLabel = (value: string | null | undefined) => labelOf(deliveryMethodLabels, value);
 export const temperatureZoneLabel = (value: string | null | undefined) => labelOf(temperatureZoneLabels, value);
 export const sourceTypeLabel = (value: string | null | undefined) => labelOf(sourceTypeLabels, value);
 export const operationUnitLabel = (value: string | null | undefined) => labelOf(operationUnitLabels, value);
@@ -219,6 +221,9 @@ const errorLabels: Record<string, string> = {
   CATALOG_EXPIRY_SETTING_IN_USE: '這個商品已經上架過，不能再改是否有效期。',
   CATALOG_OWNER_CODE_EXISTS: '這個貨主代碼已經有人用了，請換一個。',
   CATALOG_FACILITY_CODE_EXISTS: '這個倉庫代碼已經有人用了，請換一個。',
+  CATALOG_CARRIER_CODE_EXISTS: '這個物流商代碼已經有人用了，請換一個。',
+  CATALOG_CARRIER_NOT_FOUND: '找不到這家物流商，可能已經被移除。請關閉視窗後重新整理。',
+  ORDER_CARRIER_NOT_AVAILABLE: '選的物流商已經停用或不存在，請重新選擇怎麼送。',
   CATALOG_FACILITY_HAS_NO_LOCATION: '勾選的倉庫還沒有儲位，請先到「倉庫與儲位」新增儲位。',
   CATALOG_FACILITY_IN_USE: '貨主在取消勾選的倉庫已經有訂單或入庫單，不能取消使用。',
   INVENTORY_STOCK_LOCATION_CODE_EXISTS: '這座倉庫已經有相同代碼的儲位，請換一個。',

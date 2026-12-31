@@ -69,6 +69,50 @@ CREATE TABLE facility_records (
 CREATE INDEX idx_facility_records_facility
     ON facility_records (facility_id, id);
 
+-- 物流商：貨交給誰送。重量是否必填、多箱能不能共用一個物流單號是各家的規定，包裝時照這裡檢查。
+-- 停用之後新訂單不能再指定它；已經指定的訂單不受影響。
+CREATE TABLE carriers (
+    id UUID NOT NULL,
+    code VARCHAR(64) NOT NULL,
+    name VARCHAR(255) NOT NULL,
+    weight_required BOOLEAN NOT NULL,
+    shared_tracking_no_allowed BOOLEAN NOT NULL,
+    disabled BOOLEAN NOT NULL,
+    CONSTRAINT carriers_pkey PRIMARY KEY (id),
+    CONSTRAINT uq_carriers_code UNIQUE (code)
+);
+
+-- 物流商的操作紀錄，做法與貨主、倉庫的相同。
+CREATE TABLE carrier_records (
+    id BIGINT GENERATED ALWAYS AS IDENTITY,
+    carrier_id UUID NOT NULL,
+    code_before VARCHAR(64),
+    name_before VARCHAR(255),
+    weight_required_before BOOLEAN,
+    shared_tracking_no_allowed_before BOOLEAN,
+    disabled_before BOOLEAN,
+    code VARCHAR(64) NOT NULL,
+    name VARCHAR(255) NOT NULL,
+    weight_required BOOLEAN NOT NULL,
+    shared_tracking_no_allowed BOOLEAN NOT NULL,
+    disabled BOOLEAN NOT NULL,
+    reason VARCHAR(512),
+    recorded_at TIMESTAMPTZ NOT NULL,
+    recorded_by UUID,
+    CONSTRAINT ck_carrier_records_before CHECK (
+        (code_before IS NULL) = (name_before IS NULL)
+        AND (code_before IS NULL) = (weight_required_before IS NULL)
+        AND (code_before IS NULL) = (shared_tracking_no_allowed_before IS NULL)
+        AND (code_before IS NULL) = (disabled_before IS NULL)),
+    CONSTRAINT ck_carrier_records_update_reason CHECK (
+        code_before IS NULL OR COALESCE(btrim(reason), '') <> ''),
+    CONSTRAINT carrier_records_pkey PRIMARY KEY (id),
+    CONSTRAINT fk_carrier_records_carrier FOREIGN KEY (carrier_id) REFERENCES carriers(id)
+);
+
+CREATE INDEX idx_carrier_records_carrier
+    ON carrier_records (carrier_id, id);
+
 CREATE TABLE products (
     id UUID NOT NULL,
     owner_id UUID NOT NULL,
@@ -154,6 +198,10 @@ $$;
 
 CREATE TRIGGER trg_facility_records_append_only
     BEFORE DELETE OR UPDATE ON facility_records
+    FOR EACH ROW EXECUTE FUNCTION reject_record_change();
+
+CREATE TRIGGER trg_carrier_records_append_only
+    BEFORE DELETE OR UPDATE ON carrier_records
     FOR EACH ROW EXECUTE FUNCTION reject_record_change();
 
 CREATE TRIGGER trg_owner_records_append_only

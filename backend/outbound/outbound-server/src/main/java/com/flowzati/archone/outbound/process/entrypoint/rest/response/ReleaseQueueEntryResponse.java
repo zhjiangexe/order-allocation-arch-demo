@@ -6,6 +6,8 @@ import java.util.UUID;
 
 /**
  * @param externalOrderNo 貨主給這張訂單的單號
+ * @param deliveryMethod 貨怎麼離開倉庫：{@code CARRIER}、{@code OWN_FLEET} 或 {@code OWNER_PICKUP}
+ * @param carrierId 交給物流商時是哪一家；其他方式為 {@code null}
  * @param waveId 目前由哪一個波次放行；還沒放行是 {@code null}
  * @param expeditedAt 調到最前面的時間；沒有調過是 {@code null}
  * @param pickingWorkReady 儲位是否已決定、可以開始揀
@@ -20,6 +22,8 @@ public record ReleaseQueueEntryResponse(
         UUID orderId,
         String externalOrderNo,
         UUID ownerId,
+        String deliveryMethod,
+        UUID carrierId,
         String status,
         UUID waveId,
         Instant dispatchBy,
@@ -41,6 +45,8 @@ public record ReleaseQueueEntryResponse(
                 entry.orderId(),
                 entry.externalOrderNo(),
                 entry.ownerId(),
+                entry.deliveryMethod().name(),
+                entry.carrierId(),
                 entry.status().name(),
                 entry.waveId(),
                 entry.dispatchBy(),

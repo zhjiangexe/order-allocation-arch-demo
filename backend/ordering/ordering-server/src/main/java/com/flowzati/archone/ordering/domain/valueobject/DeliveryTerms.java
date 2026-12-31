@@ -1,6 +1,7 @@
 package com.flowzati.archone.ordering.domain.valueobject;
 
 import com.flowzati.archone.ordering.domain.aggregate.Order;
+import com.flowzati.archone.ordering.domain.enums.DeliveryMethod;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.UUID;
@@ -25,6 +26,9 @@ import java.util.UUID;
  * <p>{@code releasePriority} 是上游給 Outbound wave planning 的 0..100 排程事實。它不是訂單狀態，
  * 也不改變 allocation 的 FEFO／ship-complete 決策；目前只有 fulfillment handoff 與 Outbound 使用。
  *
+ * <p>{@code deliveryMethod} 是貨怎麼離開倉庫；交給物流商時 {@code carrierId} 指定哪一家，其他方式沒有物流商。
+ * 兩者都由訂單指定，倉庫不替訂單挑。
+ *
  * <p>屆時第一件會變的是**缺貨佇列的排序鍵**：從到達順序改為承諾交期。一張今天到期的單該
  * 排在昨天下的、下週才要的單前面，而那也會一併修正「新單插隊拿走補貨餘量」這個目前已知
  * 且刻意接受的取捨。
@@ -35,7 +39,9 @@ public record DeliveryTerms(
         String shipToAddress,
         LocalDate promisedDeliveryDate,
         Instant dispatchBy,
-        int releasePriority) {
+        int releasePriority,
+        DeliveryMethod deliveryMethod,
+        UUID carrierId) {
 
     public DeliveryTerms {
         if (facilityId == null) {
@@ -55,6 +61,12 @@ public record DeliveryTerms(
         }
         if (releasePriority < 0 || releasePriority > 100) {
             throw new IllegalArgumentException("Release priority must be between 0 and 100");
+        }
+        if (deliveryMethod == null) {
+            throw new IllegalArgumentException("Delivery method is required");
+        }
+        if ((deliveryMethod == DeliveryMethod.CARRIER) != (carrierId != null)) {
+            throw new IllegalArgumentException("A carrier is required for, and only for, delivery by carrier");
         }
     }
 }

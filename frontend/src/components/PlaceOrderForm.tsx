@@ -2,8 +2,8 @@ import { Select, SelectOption } from './Select';
 import { useId, useState } from 'react';
 
 import type { Catalog } from '../api/catalog';
-import type { PlaceOrderCommand } from '../api/types';
-import { temperatureZoneLabel } from '../i18n/labels';
+import type { CarrierView, DeliveryMethod, PlaceOrderCommand } from '../api/types';
+import { deliveryMethodLabel, temperatureZoneLabel } from '../i18n/labels';
 import styles from './PlaceOrderForm.module.css';
 
 interface PlaceOrderFormProps {
@@ -11,6 +11,8 @@ interface PlaceOrderFormProps {
   formId?: string;
   ownerId?: string | undefined;
   catalog: Catalog;
+  /** 可以指定的物流商；已停用的不會列出。還沒載入時只能選自己的車或貨主自取。 */
+  carriers?: readonly CarrierView[];
   onSubmit: (command: PlaceOrderCommand) => void;
   pending: boolean;
   blocked?: boolean;
@@ -42,12 +44,17 @@ interface DraftLine {
  * 三層選項都讀 `catalog`，不自己發請求：訂單列表為了把代碼還原成看得懂的字，本來就已經把整份
  * 主檔載進來了，表單再抓一次只會抓到同一批資料。因此選貨主、選款都不產生任何往返。
  *
+ * 「怎麼送」是一個選單而不是「方式」加「物流商」兩個：各家物流商、自己的車、貨主自取對下單的人
+ * 是同一層的選擇，分成兩格只會多出「選了物流商卻沒選哪一家」這種送不出去的組合。沒有預設值——
+ * 這決定倉庫怎麼包、交給誰，猜錯的代價比多選一次高。
+ *
  * 同一個規格出現在兩條行上是允許的，不是被容忍的：收單接受它，需求讀成兩者的加總。在這裡擋
  * 下只會讓操作台拒絕系統處理得了的訂單。
  */
-export function PlaceOrderForm({ formId, ownerId: fixedOwnerId, catalog, onSubmit, pending, blocked = false }: PlaceOrderFormProps) {
+export function PlaceOrderForm({ formId, ownerId: fixedOwnerId, catalog, carriers = [], onSubmit, pending, blocked = false }: PlaceOrderFormProps) {
   const ownerId = useId();
   const facilityId = useId();
+  const deliveryId = useId();
   const externalOrderNoId = useId();
   const lineFieldId = useId();
   const zoneId = useId();
@@ -60,6 +67,7 @@ export function PlaceOrderForm({ formId, ownerId: fixedOwnerId, catalog, onSubmi
 
   const [selectedOwner, setSelectedOwner] = useState(fixedOwnerId ?? '');
   const [selectedFacility, setSelectedFacility] = useState('');
+  const [delivery, setDelivery] = useState('');
   const [externalOrderNo, setExternalOrderNo] = useState('');
   const [lines, setLines] = useState<DraftLine[]>([emptyLine(0)]);
   const [nextKey, setNextKey] = useState(1);
@@ -99,7 +107,9 @@ export function PlaceOrderForm({ formId, ownerId: fixedOwnerId, catalog, onSubmi
   function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
     if (pending || blocked) return;
+    const chosenDelivery = parseDelivery(delivery);
     const reason = validate(selectedOwner, selectedFacility, externalOrderNo, lines)
+      ?? (chosenDelivery === null ? '請選擇怎麼送' : null)
       ?? (!shipToZone.trim() ? '配送分區不可為空' : null)
       ?? (!shipToAddress.trim() ? '收件地址不可為空' : null)
       ?? (!promisedDeliveryDate ? '請填寫承諾到貨日' : null)
@@ -107,12 +117,13 @@ export function PlaceOrderForm({ formId, ownerId: fixedOwnerId, catalog, onSubmi
       ?? (!releasePriority.trim() || !Number.isInteger(Number(releasePriority))
         || Number(releasePriority) < 0 || Number(releasePriority) > 100 ? '放行優先級必須為 0～100 的整數' : null);
     setInvalidReason(reason);
-    if (reason !== null) {
+    if (reason !== null || chosenDelivery === null) {
       return;
     }
     onSubmit({
       ownerId: selectedOwner,
       facilityId: selectedFacility,
+      ...chosenDelivery,
       externalOrderNo: externalOrderNo.trim(),
       shipToZone: shipToZone.trim(),
       shipToAddress: shipToAddress.trim(),
@@ -164,6 +175,25 @@ export function PlaceOrderForm({ formId, ownerId: fixedOwnerId, catalog, onSubmi
               {facility.name}（{facility.code}）
             </SelectOption>
           ))}
+        </Select>
+      </div>
+
+      <div className={styles.field}>
+        <label className={styles.label} htmlFor={deliveryId}>怎麼送</label>
+        <Select
+          id={deliveryId}
+          className={styles.input}
+          value={delivery}
+          onValueChange={value => setDelivery(value)}
+        >
+          <SelectOption value="">請選擇</SelectOption>
+          {carriers.filter(carrier => !carrier.disabled).map((carrier) => (
+            <SelectOption key={carrier.carrierId} value={`${CARRIER_PREFIX}${carrier.carrierId}`}>
+              {carrier.name}（{carrier.code}）
+            </SelectOption>
+          ))}
+          <SelectOption value="OWN_FLEET">{deliveryMethodLabel('OWN_FLEET')}</SelectOption>
+          <SelectOption value="OWNER_PICKUP">{deliveryMethodLabel('OWNER_PICKUP')}</SelectOption>
         </Select>
       </div>
 
@@ -335,6 +365,14 @@ function validate(
     }
   }
   return null;
+}
+
+const CARRIER_PREFIX = 'CARRIER:';
+
+/** 選單的值還原成訂單的兩個欄位；還沒選是 null。 */
+function parseDelivery(value: string): { deliveryMethod: DeliveryMethod; carrierId?: string } | null {
+  if (value.startsWith(CARRIER_PREFIX)) return { deliveryMethod: 'CARRIER', carrierId: value.slice(CARRIER_PREFIX.length) };
+  return value === 'OWN_FLEET' || value === 'OWNER_PICKUP' ? { deliveryMethod: value } : null;
 }
 
 function emptyLine(key: number): DraftLine {

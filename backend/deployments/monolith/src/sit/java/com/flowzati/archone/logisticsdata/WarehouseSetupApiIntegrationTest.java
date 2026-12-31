@@ -133,7 +133,8 @@ class WarehouseSetupApiIntegrationTest {
                         """)))
                 .isEqualTo(200);
         assertThat(status(post(warehouse, "/orders", """
-                        {"ownerId": "%s", "externalOrderNo": "FIRST", "facilityId": "%s", "shipToZone": "100",
+                        {"ownerId": "%s", "externalOrderNo": "FIRST", "facilityId": "%s", "deliveryMethod": "OWN_FLEET",
+                 "shipToZone": "100",
                          "shipToAddress": "測試地址", "promisedDeliveryDate": "2026-08-01",
                          "dispatchBy": "2026-08-01T08:00:00Z", "releasePriority": 50,
                          "lines": [{"skuCode": "NEW-1", "quantity": 1}]}
@@ -222,7 +223,8 @@ class WarehouseSetupApiIntegrationTest {
         String used = OrderFixtures.FACILITY_ID.toString();
         String unused = OrderFixtures.OTHER_FACILITY_ID.toString();
         assertThat(status(post(warehouse, "/orders", """
-                        {"ownerId": "%s", "externalOrderNo": "USED", "facilityId": "%s", "shipToZone": "100",
+                        {"ownerId": "%s", "externalOrderNo": "USED", "facilityId": "%s", "deliveryMethod": "OWN_FLEET",
+                 "shipToZone": "100",
                          "shipToAddress": "測試地址", "promisedDeliveryDate": "2026-08-01",
                          "dispatchBy": "2026-08-01T08:00:00Z", "releasePriority": 50,
                          "lines": [{"skuCode": "SKU-1", "quantity": 1}]}

@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.flowzati.archone.foundation.identity.IdGenerator;
 import com.flowzati.archone.ordering.domain.entity.OrderLine;
+import com.flowzati.archone.ordering.domain.enums.DeliveryMethod;
 import com.flowzati.archone.ordering.domain.enums.OrderCancellationOutcome;
 import com.flowzati.archone.ordering.domain.enums.OrderStatus;
 import com.flowzati.archone.ordering.domain.valueobject.DeliveryTerms;
@@ -417,7 +418,9 @@ class OrderTest {
                 "台北市中正區重慶南路一段 122 號",
                 LocalDate.of(2026, 8, 1),
                 Instant.parse("2026-08-01T08:00:00Z"),
-                50);
+                50,
+                DeliveryMethod.OWN_FLEET,
+                null);
     }
 
     private OrderLine line(int lineNo, String skuCode, int quantity) {
