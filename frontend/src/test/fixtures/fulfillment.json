@@ -107,7 +107,8 @@
             "requestedQuantity": 3,
             "pickedQuantity": 3,
             "status": "PICKED",
-            "confirmedAt": "2026-09-09T06:53:03.116998Z"
+            "confirmedAt": "2026-09-09T06:53:03.116998Z",
+            "pickedBy": null
           }
         ],
         "cartons": [
@@ -246,7 +247,8 @@
             "requestedQuantity": 4,
             "pickedQuantity": 4,
             "status": "PICKED",
-            "confirmedAt": "2026-09-09T06:54:54.905123Z"
+            "confirmedAt": "2026-09-09T06:54:54.905123Z",
+            "pickedBy": null
           }
         ],
         "cartons": [],

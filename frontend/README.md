@@ -11,7 +11,7 @@
 選單只列出有權限的貨主。驗收、上架、更正庫存、新建訂單與 DLT 依角色顯示（`usePermissions`），真正的權限由後端檢查。
 
 同一前端支援 Events 與 Temporal；
-模式由後端啟動設定決定。範圍為 allocation 正常履約，不提供取消或手動倉庫操作。
+模式由後端啟動設定決定。範圍為正常履約、取消訂單與手動倉庫操作。
 
 只想開啟完整系統，請見[一鍵 demo](../docs/operations/demo.md)；主機與 IDE 開發見[本機開發](../docs/development/local-development.md)。
 
@@ -91,8 +91,8 @@ npm --prefix frontend run dev -- --port 28495
 ## 查看履約與自動追蹤
 
 Monolith 的 `GET /demo/orders/{orderId}/fulfillment` 組合 Order、StockOperation／movement／批次與 Outbound Shipment；
-Temporal 模式另帶 Workflow state。取消 API `POST /orders/{orderId}/cancellation-requests` 尚未接入前端，
-重試同一次取消請求時須原樣重送 `requestId`、`requestedAt` 與 `reason`，流程見[履約架構](../docs/architecture/fulfillment-orchestration.md#cancellation)。
+Temporal 模式另帶 Workflow state。「取消訂單」呼叫 `POST /orders/{orderId}/cancellation-requests`，
+倉庫人員與貨主人員都能用；送出失敗後用同樣的原因再送，會原樣重送 `requestId`、`requestedAt` 與 `reason`，流程見[履約架構](../docs/architecture/fulfillment-orchestration.md#cancellation)。
 
 詳情抽屜可由 URL 深連結恢復，按「關閉詳情」、Escape 或側邊欄外的遮罩即可關閉並回原頁。分區顯示訂單、庫存作業、movement／批次、Shipment
 及技術資訊。狀態橫列列出訂單狀態，當前 `order.status` 使用綠色，滑鼠移入可看說明。
@@ -107,7 +107,7 @@ Temporal 協調階段、Outcome 與查詢狀況收在「流程協調技術資訊
 
 - 開啟詳情立即查詢，前次請求結束後約 2 秒再次查詢，不重疊請求；列表與佇列不自動輪詢。
 - 「暫停」停止後續排程，在途請求仍可完成。「重新整理」執行一次查詢，不解除手動暫停。
-- 「繼續追蹤」重新查詢並依新結果判斷是否繼續；成功完成、未知狀態或外部取消會停止追蹤。
+- 「繼續追蹤」重新查詢並依新結果判斷是否繼續；成功完成、未知狀態會停止追蹤；取消的單會追蹤到訂單已取消、保留的貨也釋放為止。
 - 履約 API 查詢錯誤會停止並保留最後資料與更新時間；可手動重試。
 - API 成功回傳但 Workflow `UNAVAILABLE` 時，仍更新本次業務資料，依共同業務條件繼續或停止追蹤。
 - Workflow `NOT_FOUND` 不表示業務未完成，也不保證稍後一定啟動；只在技術資訊提示，追蹤仍依業務條件判斷。

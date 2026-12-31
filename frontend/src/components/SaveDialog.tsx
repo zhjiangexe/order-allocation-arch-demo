@@ -7,8 +7,8 @@ import { FormDialog } from './FormDialog';
 import styles from './SaveDialog.module.css';
 
 /** 開啟就顯示的表單視窗。`save` 丟出的錯誤顯示在表單下方，填好的內容保留。 */
-export function SaveDialog<T>({ title, submitLabel, blocked = false, save, onSaved, onClose, children }: {
-  title: string; submitLabel?: string; blocked?: boolean;
+export function SaveDialog<T>({ title, submitLabel, closeLabel, blocked = false, save, onSaved, onClose, children }: {
+  title: string; submitLabel?: string; closeLabel?: string; blocked?: boolean;
   save: () => Promise<T>; onSaved: (result: T) => void; onClose: () => void; children: ReactNode;
 }) {
   const formId = useId();
@@ -23,7 +23,7 @@ export function SaveDialog<T>({ title, submitLabel, blocked = false, save, onSav
     if (result) onSaved(result.saved);
   }
 
-  return <FormDialog title={title} {...(submitLabel ? { submitLabel } : {})} open confirmDiscard pending={pending} blocked={blocked}
+  return <FormDialog title={title} {...(submitLabel ? { submitLabel } : {})} {...(closeLabel ? { closeLabel } : {})} open confirmDiscard pending={pending} blocked={blocked}
     formId={formId} onClose={onClose}>
     <form id={formId} onSubmit={event => void submit(event)}>
       <fieldset disabled={pending} className={styles.form}>

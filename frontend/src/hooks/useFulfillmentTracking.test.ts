@@ -121,7 +121,7 @@ describe('useFulfillmentTracking', () => {
     await advance(20000);
     expect(get).toHaveBeenCalledTimes(11);
     expect(result.current.progress?.state).toBe('waiting');
-    get.mockResolvedValue({ ...data, order: { ...data.order, status: 'CANCELLED' } });
+    get.mockResolvedValue({ ...data, order: { ...data.order, status: 'CANCELLED' }, stockOperation: null });
     await advance(2000);
     expect(result.current.progress?.state).toBe('cancelled');
     await advance(10000);

@@ -76,7 +76,8 @@ public class OutboundShipmentQueryRpcRest implements OutboundShipmentQueryApi {
                                 task.requestedQuantity(),
                                 task.pickedQuantity(),
                                 task.status(),
-                                task.confirmedAt()))
+                                task.confirmedAt(),
+                                task.pickedBy()))
                         .toList(),
                 shipment.cartons().stream()
                         .map(carton -> new OutboundCartonView(

@@ -37,6 +37,16 @@ it('lists the cartons of a packed shipment', () => {
   const cartons = screen.getByRole('table', { name: '這張出貨單的箱子' });
   expect(within(cartons).getByText('CTN0000000001').closest('tr')).toHaveTextContent('E2E-EVT-HAPPY 3 件未填1 公斤已裝箱');
 });
+it('shows who picked each line once it is confirmed', () => {
+  const shipment = samples.events.shipments[0]!;
+  const task = shipment.pickTasks[0]!;
+  const pending = { ...task, pickTaskId: 'pending', status: 'PENDING', confirmedAt: null, pickedQuantity: 0 };
+  render(<MemoryRouter><FulfillmentDetails catalog={catalog}
+    data={{ ...samples.events, shipments: [{ ...shipment, pickTasks: [task, pending] }] }} /></MemoryRouter>, { wrapper: AsWarehouseStaff });
+  const rows = within(screen.getByRole('table', { name: '這張出貨單的揀貨' })).getAllByRole('row');
+  expect(rows).toHaveLength(2);
+  expect(rows[1]).toHaveTextContent(`${task.skuCode}${task.pickedQuantity} 件系統`);
+});
 it('renders empty allocation and NOT_FOUND without calling it Events', () => {
   render(<MemoryRouter><FulfillmentDetails data={{ ...samples.temporal, stockOperation: null,
     shipments: [], temporalWorkflow: null, workflowQueryStatus: 'NOT_FOUND' }} catalog={catalog} /></MemoryRouter>, { wrapper: AsWarehouseStaff });
@@ -61,6 +71,37 @@ it('lists the order records under the details and reads them again on refresh', 
   fireEvent.click(screen.getByRole('button', { name: '重新查詢履約' }));
   await waitFor(() => expect(records.mock.calls.length).toBeGreaterThan(calls));
   expect(screen.getByText('建立訂單')).toBeVisible();
+});
+function openOrder(view: typeof samples.events) {
+  const get = vi.spyOn(client, 'getOrderFulfillment').mockResolvedValue(view);
+  render(<MemoryRouter initialEntries={[`/orders?orderId=${view.order.orderId}`]}>
+    <FulfillmentDrawerRoute catalog={catalog} />
+  </MemoryRouter>, { wrapper: AsWarehouseStaff });
+  return get;
+}
+const packed = () => ({ ...samples.events, order: { ...samples.events.order, status: 'ALLOCATED' },
+  shipments: samples.events.shipments.map(shipment => ({ ...shipment, status: 'PACKED' })) });
+it('requests the cancellation with a reason and resends the same request after a failure', async () => {
+  const cancel = vi.spyOn(client, 'cancelOrder').mockRejectedValueOnce(new Error('HTTP 503')).mockResolvedValue(undefined);
+  const get = openOrder(packed());
+  fireEvent.click(await screen.findByRole('button', { name: '取消訂單' }));
+  const dialog = screen.getByRole('dialog', { name: /^取消訂單 / });
+  fireEvent.change(within(dialog).getByRole('textbox'), { target: { value: ' 客戶不要了 ' } });
+  fireEvent.click(within(dialog).getByRole('button', { name: '確認取消訂單' }));
+  expect(await within(dialog).findByRole('alert')).toHaveTextContent('HTTP 503');
+  const queries = get.mock.calls.length;
+  fireEvent.click(within(dialog).getByRole('button', { name: '確認取消訂單' }));
+  expect(await screen.findByText(/已送出取消申請/)).toBeVisible();
+  expect(screen.queryByRole('button', { name: '取消訂單' })).not.toBeInTheDocument();
+  expect(cancel.mock.calls[0]).toEqual([samples.events.order.orderId, expect.objectContaining({ reason: '客戶不要了' })]);
+  expect(cancel.mock.calls[1]).toEqual(cancel.mock.calls[0]);
+  await waitFor(() => expect(get.mock.calls.length).toBeGreaterThan(queries));
+});
+it.each(['HANDED_OVER_TO_CARRIER', 'CANCELLING'])('offers no cancellation once the shipment is %s', async status => {
+  const view = packed();
+  openOrder({ ...view, shipments: view.shipments.map(shipment => ({ ...shipment, status })) });
+  await screen.findByText(view.order.externalOrderNo);
+  expect(screen.queryByRole('button', { name: '取消訂單' })).not.toBeInTheDocument();
 });
 function LocationProbe() { const location = useLocation(); return <output data-testid="url">{location.pathname}{location.search}</output>; }
 it.each(['/orders', '/allocations'])('deep link on %s closes with filters and restores focus', async page => {

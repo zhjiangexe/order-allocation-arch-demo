@@ -92,6 +92,19 @@ describe('fulfillmentProgress', () => {
       expect(fulfillmentProgress(temporal)).toEqual(fulfillmentProgress(view));
     },
   );
+  it('keeps tracking a cancellation until the reserved stock is released', () => {
+    const view = fixture('events');
+    view.order.status = 'ALLOCATED';
+    view.order.fulfilledByShipmentId = null;
+    view.stockOperation!.operation.state = 'ASSIGNED';
+    view.shipments[0]!.status = 'CANCELLING';
+    expect(fulfillmentProgress(view)).toMatchObject({ state: 'cancelling', stopTracking: false });
+    view.shipments[0]!.status = 'CANCELLED';
+    view.order.status = 'CANCELLED';
+    expect(fulfillmentProgress(view)).toMatchObject({ state: 'cancelled', stopTracking: false, message: expect.stringContaining('還沒釋放') });
+    view.stockOperation!.operation.state = 'CANCELLED';
+    expect(fulfillmentProgress(view)).toMatchObject({ state: 'cancelled', stopTracking: true, message: '訂單已取消' });
+  });
   it.each(['CANCELLED', 'NEW_STATE', null])('stops safely on order status %s', status => {
     const view = fixture('events');
     view.order.status = status;

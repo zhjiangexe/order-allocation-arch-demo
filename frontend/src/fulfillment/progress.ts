@@ -1,7 +1,7 @@
 import type { OrderFulfillmentView } from '../api/types';
 
 export interface FulfillmentProgress {
-  state: 'waiting' | 'unconfirmed' | 'completed' | 'cancelled' | 'unknown';
+  state: 'waiting' | 'unconfirmed' | 'completed' | 'cancelling' | 'cancelled' | 'unknown';
   stopTracking: boolean;
   message: string;
   businessComplete: boolean;
@@ -34,9 +34,12 @@ export function fulfillmentProgress(view: OrderFulfillmentView): FulfillmentProg
   if (!['events', 'temporal'].includes(view.orchestrationMode)) {
     return result('unknown', true, '未知履約模式，請手動重新查詢');
   }
-  if (order.status === 'CANCELLED' || operation?.state === 'CANCELLED'
-    || related.some(s => s.status === 'CANCELLED' || s.status === 'CANCELLING')) {
-    return result('cancelled', true, '觀察到外部取消，已暫停追蹤；可手動刷新');
+  if (order.status === 'CANCELLED') {
+    const holdsStock = ['CONFIRMED', 'RESERVED', 'ASSIGNED'].includes(operation?.state ?? '');
+    return result('cancelled', !holdsStock, holdsStock ? '訂單已取消，保留的貨還沒釋放' : '訂單已取消');
+  }
+  if (operation?.state === 'CANCELLED' || related.some(s => s.status === 'CANCELLED' || s.status === 'CANCELLING')) {
+    return result('cancelling', false, '取消處理中，現場已停止作業');
   }
   if (!orderStates.includes(order.status ?? '')
     || (operation && !operationStates.includes(operation.state ?? ''))

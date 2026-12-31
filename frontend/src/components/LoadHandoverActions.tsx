@@ -82,7 +82,7 @@ function CancelLoadDialog({ facilityId, load, onDone, onClose }: {
   facilityId: string; load: OutboundLoad; onDone: () => void; onClose: () => void;
 }) {
   const [reason, setReason] = useState('');
-  return <SaveDialog title="取消班車" submitLabel="取消這班車" save={() => cancelLoad(facilityId, load.loadId, reason.trim())} onSaved={onDone} onClose={onClose}>
+  return <SaveDialog title="取消班車" submitLabel="取消這班車" closeLabel="返回" save={() => cancelLoad(facilityId, load.loadId, reason.trim())} onSaved={onDone} onClose={onClose}>
     <p className={styles.full}>{load.shipments.length > 0
       ? `上面的 ${load.shipments.length} 張出貨單會一起移出，要再排到別班車。` : '這班車沒有出貨單。'}</p>
     <ReasonField value={reason} onChange={setReason} />

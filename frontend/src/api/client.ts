@@ -127,6 +127,31 @@ export function listOrderRecords(orderId: string, signal?: AbortSignal): Promise
   return request<OrderRecordView[]>(`/orders/${encodeURIComponent(orderId)}/records`, signal ? { signal } : {});
 }
 
+/** 同一次申請重送時三個欄位都要相同，後端才會當成同一筆。 */
+export interface OrderCancellation {
+  requestId: string;
+  requestedAt: string;
+  reason: string;
+}
+
+/**
+ * 申請取消訂單。成功代表已受理：已經揀的貨處理完，訂單才會變成已取消。
+ *
+ * 後端用 409 加上 `status` 說明為什麼不能取消，不是一般的錯誤格式，這裡換成人看得懂的原因。
+ */
+export async function cancelOrder(orderId: string, cancellation: OrderCancellation): Promise<void> {
+  try {
+    await request(`/orders/${encodeURIComponent(orderId)}/cancellation-requests`,
+      { method: 'POST', body: JSON.stringify(cancellation) });
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 409) {
+      if (error.message.includes('"REJECTED"')) throw new ApiError(409, '貨已經交給物流商，不能取消。');
+      if (error.message.includes('"CONFLICT"')) throw new ApiError(409, '這張訂單已經有另一筆取消申請，請關閉視窗後查看最新狀態。');
+    }
+    throw error;
+  }
+}
+
 /** 僅查詢目前打開的詳情；AbortSignal 不用於建單命令。 */
 export async function getOrderFulfillment(orderId: string, signal?: AbortSignal): Promise<OrderFulfillmentView> {
   const view = await request<Omit<OrderFulfillmentView, 'orchestrationMode'> & { orchestrationMode?: string }>(

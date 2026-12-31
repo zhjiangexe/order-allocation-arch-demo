@@ -344,6 +344,8 @@ export interface ShipmentView {
     pickedQuantity: number;
     status: string;
     confirmedAt: string | null;
+    /** 系統確認或還沒確認時是 null。 */
+    pickedBy: string | null;
   }>;
   /** 還在的箱子，不含已移除的；還沒包裝時是空的。 */
   cartons: Array<{

@@ -15,6 +15,7 @@ export function usePermissions() {
   return {
     correctStock: role === 'WAREHOUSE_STAFF',
     placeOrder: role === 'WAREHOUSE_STAFF' || role === 'OWNER_STAFF',
+    cancelOrder: role === 'WAREHOUSE_STAFF' || role === 'OWNER_STAFF',
     /** 到倉、驗收、上架等倉庫內的操作。 */
     handleInbound: role === 'WAREHOUSE_STAFF',
     createInboundOrder: role === 'WAREHOUSE_STAFF' || role === 'OWNER_STAFF',

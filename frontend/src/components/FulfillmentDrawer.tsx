@@ -1,13 +1,15 @@
 import { temporalWorkflowUrl } from '../fulfillment/temporalWorkflowUrl';
 import { deliveryLabel, useCarriers } from '../hooks/useCarriers';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { usePermissions } from '../auth/AuthGate';
 import type { Catalog } from '../api/catalog';
 import type { OrderFulfillmentView } from '../api/types';
 import { detailUrl, parseDetail } from '../fulfillment/navigation';
 import { NewOrderLink } from '../inbound/NewOrderLink';
+import { CancelOrderDialog } from './CancelOrderDialog';
 import { OrderRecords } from './OrderRecords';
+import { useUserNames } from '../hooks/useUserNames';
 import { useFulfillmentTracking } from '../hooks/useFulfillmentTracking';
 import {
   cartonStatusLabel,
@@ -53,6 +55,10 @@ export function FulfillmentDrawer({ orderId, catalog, onClose }: {
   const dialog = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const [copyMessage, setCopyMessage] = useState('');
+  const { cancelOrder } = usePermissions();
+  const [cancelling, setCancelling] = useState(false);
+  const [cancelRequested, setCancelRequested] = useState(false);
+  const cancellable = cancelOrder && !cancelRequested && tracking.data !== null && canRequestCancellation(tracking.data);
   useEffect(() => {
     const previous = document.activeElement;
     const element = dialog.current!;
@@ -78,7 +84,7 @@ export function FulfillmentDrawer({ orderId, catalog, onClose }: {
       setCopyMessage('已複製 IDs');
     } catch { setCopyMessage('無法複製，請從下方技術資訊手動選取'); }
   }
-  return <dialog ref={dialog} className={styles.drawer} aria-labelledby={titleId}
+  return <><dialog ref={dialog} className={styles.drawer} aria-labelledby={titleId}
     onCancel={event => { event.preventDefault(); onClose(); }}
     onClick={event => {
       if (event.target !== event.currentTarget) return;
@@ -100,11 +106,14 @@ export function FulfillmentDrawer({ orderId, catalog, onClose }: {
         {workflowUrl ? <button type="button" title="在 Temporal UI 查看工作流程（新分頁）"
           onClick={() => window.open(workflowUrl, '_blank', 'noopener,noreferrer')}>Temporal</button> : null}
         <button onClick={() => void copyIds()}>複製 IDs</button>
+        {cancellable ? <button type="button" onClick={() => setCancelling(true)}>取消訂單</button> : null}
       </div>
       <p aria-live="polite">{tracking.loading ? '查詢中…' : tracking.paused ? '自動追蹤已停止' : '自動追蹤中（每次查詢完成後間隔 2 秒）'}</p>
       <p>快照取得時間：{time(tracking.fetchedAt)}</p>
       {tracking.error ? <p role="alert" className={styles.error}>{tracking.error}。資料可能過時，請重新查詢。</p> : null}
       {copyMessage ? <p role="status">{copyMessage}</p> : null}
+      {cancelRequested && tracking.data?.order.status !== 'CANCELLED'
+        ? <p role="status">已送出取消申請，結果會出現在下方的操作紀錄。</p> : null}
       {tracking.data ? <div className={styles.progress}>
         <ul className={styles.orderStatuses} aria-label="所有訂單狀態">
           {orderStatuses.map(status => <li key={status.value}>
@@ -136,7 +145,20 @@ export function FulfillmentDrawer({ orderId, catalog, onClose }: {
         {tracking.data?.shipments.map(s => <p key={s.shipmentId}>shipmentId：{s.shipmentId}</p>)}
       </details>
     </div>
-  </dialog>;
+  </dialog>
+  {cancelling && tracking.data ? <CancelOrderDialog order={tracking.data.order} onClose={() => setCancelling(false)}
+    onRequested={() => {
+      setCancelling(false);
+      setCancelRequested(true);
+      tracking.resume();
+    }} /> : null}
+  </>;
+}
+
+/** 已交接、已取消或正在取消的訂單不顯示按鈕；真正能不能取消由後端決定。 */
+function canRequestCancellation({ order, shipments }: OrderFulfillmentView) {
+  return (order.status === 'PENDING' || order.status === 'ALLOCATED')
+    && !shipments.some(shipment => ['HANDED_OVER_TO_CARRIER', 'CANCELLING', 'CANCELLED'].includes(shipment.status ?? ''));
 }
 
 /** 純內容元件，fixtures 可直接驗證，不必等待輪詢。 */
@@ -146,6 +168,8 @@ export function FulfillmentDetails({ data, catalog }: { data: OrderFulfillmentVi
   const { order, stockOperation: stock, temporalWorkflow: workflow } = data;
   const workflowUrl = data.orchestrationMode === 'temporal' ? temporalWorkflowUrl(order.orderId) : null;
   const operation = stock?.operation;
+  const userName = useUserNames(useMemo(
+    () => data.shipments.flatMap(shipment => shipment.pickTasks.map(task => task.pickedBy)), [data.shipments]));
   const location = catalog.locationsOf(order.facilityId).find(l => l.locationId === operation?.fromLocationId);
   // 已配到貨或已結束的訂單不需要補貨。
   const canSupply = createInboundOrder && order.status === 'PENDING' && catalog.findFacility(order.ownerId, order.facilityId);
@@ -194,6 +218,13 @@ export function FulfillmentDetails({ data, catalog }: { data: OrderFulfillmentVi
         <p>出貨作業識別碼：{shipment.shipmentId}</p>
         <p>作業：{shipment.stockOperationId}</p>
         <p>品項 {shipment.lines.length} 行 · 揀貨 {shipment.pickTasks.filter(t => t.status === 'PICKED').length}／{shipment.pickTasks.length} 筆</p>
+        {shipment.pickTasks.some(task => task.confirmedAt) ? <div className={styles.scroll}><table aria-label="這張出貨單的揀貨">
+          <thead><tr><th>儲位</th><th>商品</th><th>數量</th><th>揀貨人</th><th>時間</th></tr></thead>
+          <tbody>{shipment.pickTasks.filter(task => task.confirmedAt).map(task => <tr key={task.pickTaskId}>
+            <td>{catalog.locationsOf(order.facilityId).find(l => l.locationId === task.sourceLocationId)?.name ?? task.sourceLocationId}</td>
+            <td>{task.skuCode}</td><td>{task.pickedQuantity} 件</td><td>{userName(task.pickedBy)}</td><td>{time(task.confirmedAt)}</td>
+          </tr>)}</tbody>
+        </table></div> : null}
         {shipment.load ? <p>班車：{time(shipment.load.plannedDepartureAt)} 離開，門口 {shipment.load.dockDoorCode}
           {shipment.load.handedOverAt ? `，${time(shipment.load.handedOverAt)} 已交接` : ''}
           {shipment.load.receiverName ? `給 ${shipment.load.receiverName}` : ''}</p> : null}
