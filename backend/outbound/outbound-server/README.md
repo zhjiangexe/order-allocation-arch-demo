@@ -61,8 +61,12 @@ archone.outbound.simulation.enabled=true
 archone.outbound.simulation.processing-delay=10s
 archone.outbound.simulation.scheduler-delay-ms=1000
 archone.outbound.simulation.batch-limit=100
-archone.outbound.simulation.cancellation-batch-limit=100
+archone.outbound.automatic-putback.enabled=true
+archone.outbound.automatic-putback.batch-limit=100
 ```
+
+`automatic-putback` 是另一個開關，不跟著模擬關閉：已經揀了貨的出貨單被取消時，由 `AutomaticPutbackScheduler` 當作貨已放回原儲位，
+完成取消並釋放庫存。人員放回的畫面完成後才會關掉它；現在關掉的話，這些單會停在「取消中」，沒有畫面能結束。
 
 完整線路以 `SimulatedWarehouseOperationsScheduler` 與其測試為準。未來由倉庫人員的操作取代
 該 scheduler，後續 handover event、Inventory 出庫完成與 Ordering fulfillment contract 不變。

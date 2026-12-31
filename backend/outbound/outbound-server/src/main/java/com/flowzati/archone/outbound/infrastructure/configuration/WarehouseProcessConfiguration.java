@@ -44,7 +44,7 @@ public class WarehouseProcessConfiguration {
             ShipmentStore shipmentStore,
             CompleteShipmentCancellationUsecase completeShipmentCancellationUsecase,
             BusinessClock appClock,
-            @Value("${archone.outbound.simulation.cancellation-batch-limit:100}") int batchLimit) {
+            @Value("${archone.outbound.automatic-putback.batch-limit:100}") int batchLimit) {
         return new ProcessCancellingShipmentsInteractor(
                 shipmentStore, completeShipmentCancellationUsecase, appClock, batchLimit);
     }
