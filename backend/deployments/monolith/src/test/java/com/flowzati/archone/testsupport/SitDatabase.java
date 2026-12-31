@@ -61,7 +61,6 @@ public final class SitDatabase {
         "event_inbox",
         "outbound_pick_tasks",
         "outbound_picking_works",
-        "outbound_dispatches",
         "outbound_load_shipments",
         "outbound_loads",
         "outbound_cartons",

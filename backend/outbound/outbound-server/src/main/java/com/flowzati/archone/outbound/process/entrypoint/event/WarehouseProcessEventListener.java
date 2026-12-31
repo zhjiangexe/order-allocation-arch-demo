@@ -1,13 +1,10 @@
 package com.flowzati.archone.outbound.process.entrypoint.event;
 
-import com.flowzati.archone.outbound.dispatch.application.event.ShipmentDispatchStatusChanged;
 import com.flowzati.archone.outbound.picking.application.event.PickingWorkStatusChanged;
 import com.flowzati.archone.outbound.process.application.invocation.CloseCancelledShipmentWorkCommand;
-import com.flowzati.archone.outbound.process.application.invocation.RecordDispatchProgressCommand;
 import com.flowzati.archone.outbound.process.application.invocation.RecordPickingProgressCommand;
 import com.flowzati.archone.outbound.process.application.invocation.ReleaseShipmentsCommand;
 import com.flowzati.archone.outbound.process.application.usecase.CloseCancelledShipmentWorkUsecase;
-import com.flowzati.archone.outbound.process.application.usecase.RecordDispatchProgressUsecase;
 import com.flowzati.archone.outbound.process.application.usecase.RecordPickingProgressUsecase;
 import com.flowzati.archone.outbound.process.application.usecase.ReleaseShipmentsUsecase;
 import com.flowzati.archone.outbound.shipment.application.event.ShipmentCancellationCompleted;
@@ -27,17 +24,14 @@ public class WarehouseProcessEventListener {
     private final ReleaseShipmentsUsecase releaseShipmentsUsecase;
     private final RecordPickingProgressUsecase recordPickingProgressUsecase;
     private final CloseCancelledShipmentWorkUsecase closeCancelledShipmentWorkUsecase;
-    private final RecordDispatchProgressUsecase recordDispatchProgressUsecase;
 
     public WarehouseProcessEventListener(
             ReleaseShipmentsUsecase releaseShipmentsUsecase,
             RecordPickingProgressUsecase recordPickingProgressUsecase,
-            CloseCancelledShipmentWorkUsecase closeCancelledShipmentWorkUsecase,
-            RecordDispatchProgressUsecase recordDispatchProgressUsecase) {
+            CloseCancelledShipmentWorkUsecase closeCancelledShipmentWorkUsecase) {
         this.releaseShipmentsUsecase = releaseShipmentsUsecase;
         this.recordPickingProgressUsecase = recordPickingProgressUsecase;
         this.closeCancelledShipmentWorkUsecase = closeCancelledShipmentWorkUsecase;
-        this.recordDispatchProgressUsecase = recordDispatchProgressUsecase;
     }
 
     @EventListener
@@ -55,11 +49,5 @@ public class WarehouseProcessEventListener {
     @EventListener
     public void on(ShipmentCancellationCompleted event) {
         closeCancelledShipmentWorkUsecase.execute(new CloseCancelledShipmentWorkCommand(event.shipmentId()));
-    }
-
-    @EventListener
-    public void on(ShipmentDispatchStatusChanged event) {
-        recordDispatchProgressUsecase.execute(new RecordDispatchProgressCommand(
-                event.shipmentId(), event.status(), event.occurredAt(), event.changedBy()));
     }
 }

@@ -1,10 +1,6 @@
 package com.flowzati.archone.outbound.process.application.usecase;
 
 import com.flowzati.archone.foundation.access.AccessibleOwners;
-import com.flowzati.archone.outbound.dispatch.application.invocation.HandOverShipmentCommand;
-import com.flowzati.archone.outbound.dispatch.application.invocation.StageShipmentCommand;
-import com.flowzati.archone.outbound.dispatch.application.usecase.HandOverShipmentUsecase;
-import com.flowzati.archone.outbound.dispatch.application.usecase.StageShipmentUsecase;
 import com.flowzati.archone.outbound.picking.application.invocation.ConfirmPickCommand;
 import com.flowzati.archone.outbound.picking.application.invocation.StartPickingWorkCommand;
 import com.flowzati.archone.outbound.picking.application.store.PickingWorkStore;
@@ -17,6 +13,10 @@ import com.flowzati.archone.outbound.process.application.invocation.PackCartonsC
 import com.flowzati.archone.outbound.process.application.invocation.SimulatePickingToHandoverCommand;
 import com.flowzati.archone.outbound.process.application.invocation.StartPackingCommand;
 import com.flowzati.archone.outbound.process.application.result.PackingView;
+import com.flowzati.archone.outbound.shipment.application.invocation.HandOverShipmentCommand;
+import com.flowzati.archone.outbound.shipment.application.invocation.StageShipmentCommand;
+import com.flowzati.archone.outbound.shipment.application.usecase.HandOverShipmentUsecase;
+import com.flowzati.archone.outbound.shipment.application.usecase.StageShipmentUsecase;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;

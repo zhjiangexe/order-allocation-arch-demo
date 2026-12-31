@@ -1,8 +1,6 @@
 package com.flowzati.archone.outbound.process.application.usecase;
 
 import com.flowzati.archone.foundation.error.ApplicationConflictException;
-import com.flowzati.archone.outbound.dispatch.application.invocation.StageShipmentCommand;
-import com.flowzati.archone.outbound.dispatch.application.usecase.StageShipmentUsecase;
 import com.flowzati.archone.outbound.loading.application.store.OutboundLoadStore;
 import com.flowzati.archone.outbound.loading.domain.aggregate.OutboundLoad;
 import com.flowzati.archone.outbound.packing.application.store.CartonRecordStore;
@@ -14,6 +12,8 @@ import com.flowzati.archone.outbound.process.application.invocation.StageCartonC
 import com.flowzati.archone.outbound.process.application.result.CartonStagingView;
 import com.flowzati.archone.outbound.process.application.service.CartonStagingService;
 import com.flowzati.archone.outbound.process.application.service.CartonStagingService.StageableCarton;
+import com.flowzati.archone.outbound.shipment.application.invocation.StageShipmentCommand;
+import com.flowzati.archone.outbound.shipment.application.usecase.StageShipmentUsecase;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.stereotype.Service;

@@ -98,7 +98,6 @@ erDiagram
     outbound_shipments ||--o{ outbound_cartons : cartons
     outbound_cartons ||--|{ outbound_carton_lines : contents
     outbound_cartons ||--o{ outbound_carton_records : records
-    outbound_shipments ||--o| outbound_dispatches : dispatch
     outbound_dock_doors ||--o{ outbound_dock_door_records : records
     outbound_dock_doors ||--o{ outbound_loads : parked_at
     outbound_dock_doors |o--o{ outbound_cartons : staged_at
@@ -139,7 +138,7 @@ erDiagram
 
 | Outbound 資料責任 | 說明 |
 | --- | --- |
-| 實體外鍵 | wave shipments、works、tasks、dispatches 有 Outbound 內部 FK；`outbound_shipments.wave_id` 本身未定義 FK |
+| 實體外鍵 | wave shipments、works、tasks、cartons、load shipments 有 Outbound 內部 FK；`outbound_shipments.wave_id` 本身未定義 FK |
 | 波次 | `outbound_waves` 與 `outbound_wave_shipments` 只能新增；出貨單收回後 `wave_id` 清空，曾經屬於哪一波留在 `outbound_wave_shipments` |
 | 門口與出貨設定 | `outbound_dock_doors`、`outbound_facility_settings` 以 FK 指向 `facilities`，每次修改都留在只能新增的 `*_records`；集貨設定在放行時記到出貨單上，之後修改不影響已經放行的單 |
 | 班車與集貨 | `outbound_load_shipments` 以出貨單為主鍵，一張單同時只在一班車上；箱子在哪個門口記在 `outbound_cartons.dock_door_id`，「到齊了沒」由箱子的門口和班車現在的門口比對得出，不另外存 |

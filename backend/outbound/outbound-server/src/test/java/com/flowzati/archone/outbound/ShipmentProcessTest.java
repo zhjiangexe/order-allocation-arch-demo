@@ -14,12 +14,6 @@ import com.flowzati.archone.foundation.error.DomainConflictException;
 import com.flowzati.archone.foundation.error.DomainRuleViolationException;
 import com.flowzati.archone.foundation.time.BusinessClock;
 import com.flowzati.archone.messaging.events.IntegrationEventPublication;
-import com.flowzati.archone.outbound.dispatch.application.invocation.HandOverShipmentCommand;
-import com.flowzati.archone.outbound.dispatch.application.invocation.StageShipmentCommand;
-import com.flowzati.archone.outbound.dispatch.application.usecase.HandOverShipmentUsecase;
-import com.flowzati.archone.outbound.dispatch.application.usecase.StageShipmentUsecase;
-import com.flowzati.archone.outbound.dispatch.domain.enums.ShipmentDispatchStatus;
-import com.flowzati.archone.outbound.dispatch.infrastructure.messaging.ShipmentHandedOverIntegrationEventAdapter;
 import com.flowzati.archone.outbound.packing.application.enums.PackingApplicationErrorCode;
 import com.flowzati.archone.outbound.packing.domain.enums.CartonRecordType;
 import com.flowzati.archone.outbound.packing.domain.enums.PackingErrorCode;
@@ -75,8 +69,10 @@ import com.flowzati.archone.outbound.shipment.application.invocation.CancelShipm
 import com.flowzati.archone.outbound.shipment.application.invocation.CompleteShipmentCancellationCommand;
 import com.flowzati.archone.outbound.shipment.application.invocation.CreateShipmentCommand;
 import com.flowzati.archone.outbound.shipment.application.invocation.ExpediteShipmentCommand;
+import com.flowzati.archone.outbound.shipment.application.invocation.HandOverShipmentCommand;
 import com.flowzati.archone.outbound.shipment.application.invocation.HoldShipmentForStockCommand;
 import com.flowzati.archone.outbound.shipment.application.invocation.MovementLine;
+import com.flowzati.archone.outbound.shipment.application.invocation.StageShipmentCommand;
 import com.flowzati.archone.outbound.shipment.application.result.CreateShipmentResult;
 import com.flowzati.archone.outbound.shipment.application.result.ShipmentOrderSource;
 import com.flowzati.archone.outbound.shipment.application.store.ShipmentStore;
@@ -84,7 +80,9 @@ import com.flowzati.archone.outbound.shipment.application.usecase.CancelShipment
 import com.flowzati.archone.outbound.shipment.application.usecase.CompleteShipmentCancellationUsecase;
 import com.flowzati.archone.outbound.shipment.application.usecase.CreateShipmentUsecase;
 import com.flowzati.archone.outbound.shipment.application.usecase.ExpediteShipmentUsecase;
+import com.flowzati.archone.outbound.shipment.application.usecase.HandOverShipmentUsecase;
 import com.flowzati.archone.outbound.shipment.application.usecase.HoldShipmentForStockUsecase;
+import com.flowzati.archone.outbound.shipment.application.usecase.StageShipmentUsecase;
 import com.flowzati.archone.outbound.shipment.domain.aggregate.Shipment;
 import com.flowzati.archone.outbound.shipment.domain.enums.CancelShipmentStatus;
 import com.flowzati.archone.outbound.shipment.domain.enums.DeliveryMethod;
@@ -95,10 +93,10 @@ import com.flowzati.archone.outbound.shipment.domain.enums.ShipmentStatus;
 import com.flowzati.archone.outbound.shipment.domain.valueobject.ShipmentLine;
 import com.flowzati.archone.outbound.shipment.domain.valueobject.ShipmentRecord;
 import com.flowzati.archone.outbound.shipment.infrastructure.messaging.ShipmentCancelledIntegrationEventAdapter;
+import com.flowzati.archone.outbound.shipment.infrastructure.messaging.ShipmentHandedOverIntegrationEventAdapter;
 import com.flowzati.archone.outbound.testsupport.InMemoryOutboundSettingsStore;
 import com.flowzati.archone.outbound.testsupport.InMemoryPackingStores;
 import com.flowzati.archone.outbound.testsupport.InMemoryPickingWorkStore;
-import com.flowzati.archone.outbound.testsupport.InMemoryShipmentDispatchStore;
 import com.flowzati.archone.outbound.testsupport.InMemoryShipmentRecordStore;
 import com.flowzati.archone.outbound.testsupport.SynchronousOutboundDomainEvents;
 import com.flowzati.archone.outbound.wave.application.enums.WaveApplicationErrorCode;
@@ -139,7 +137,6 @@ class ShipmentProcessTest {
     private final InMemoryShipmentRecordStore records = new InMemoryShipmentRecordStore();
     private final InMemoryWaveStore waveRepository = new InMemoryWaveStore();
     private final InMemoryPickingWorkStore pickingWorkStore = new InMemoryPickingWorkStore();
-    private final InMemoryShipmentDispatchStore shipmentDispatchStore = new InMemoryShipmentDispatchStore();
     private final InMemoryOutboundSettingsStore outboundSettingsStore = new InMemoryOutboundSettingsStore();
     private final InMemoryPackingStores packingStores = new InMemoryPackingStores();
     private final Map<UUID, CarrierRequirements> carrierRequirements = new HashMap<>();
@@ -189,14 +186,7 @@ class ShipmentProcessTest {
         var shipmentHandedOverPublisher = new ShipmentHandedOverIntegrationEventAdapter(publications::add);
         var shipmentCancelledPublisher = new ShipmentCancelledIntegrationEventAdapter(publications::add);
         var domainEvents = new SynchronousOutboundDomainEvents(
-                shipmentRepository,
-                outboundSettingsStore,
-                records,
-                pickingWorkStore,
-                shipmentDispatchStore,
-                packingStores,
-                released::add,
-                shipmentHandedOverPublisher);
+                shipmentRepository, outboundSettingsStore, records, pickingWorkStore, packingStores, released::add);
         releaseWave = new ReleaseWaveUsecase(waveRepository, shipmentRepository, domainEvents);
         unreleaseShipment =
                 new UnreleaseShipmentUsecase(shipmentRepository, pickingWorkStore, records, unreleased::add);
@@ -222,16 +212,10 @@ class ShipmentProcessTest {
         changeCartonShippingDetails = new ChangeCartonShippingDetailsUsecase(
                 packingService, packingStores.cartons(), packingStores.records());
         removeCartons = new RemoveCartonsUsecase(packingService, packingStores.cartons(), packingStores.records());
-        stageShipment = new StageShipmentUsecase(shipmentDispatchStore, domainEvents);
+        stageShipment = new StageShipmentUsecase(shipmentRepository, records);
         completePacking = new CompletePackingUsecase(
-                packingService,
-                packingStores.works(),
-                packingStores.cartons(),
-                shipmentRepository,
-                records,
-                shipmentDispatchStore,
-                stageShipment);
-        handOverShipment = new HandOverShipmentUsecase(shipmentDispatchStore, domainEvents);
+                packingService, packingStores.works(), packingStores.cartons(), shipmentRepository, records);
+        handOverShipment = new HandOverShipmentUsecase(shipmentRepository, records, shipmentHandedOverPublisher);
         cancelShipment = new CancelShipmentUsecase(
                 shipmentRepository, records, shipmentCancelledPublisher, domainEvents, fixedClock());
         completeShipmentCancellation = new CompleteShipmentCancellationUsecase(
@@ -743,7 +727,7 @@ class ShipmentProcessTest {
     }
 
     @Test
-    void completesPickingAndTheRemainingShipmentDispatchFlow() {
+    void completesPickingThroughHandover() {
         Shipment shipment = createTwoLineShipment(70, T0.plusSeconds(3_600));
         releaseWithLocations(shipment);
 
@@ -989,7 +973,7 @@ class ShipmentProcessTest {
     }
 
     @Test
-    void closesShipmentDispatchWhenAPackedShipmentCancellationCompletes() {
+    void rejectsStagingAfterAPackedShipmentIsCancelled() {
         Shipment shipment = createTwoLineShipment(70, T0.plusSeconds(3_600));
         releaseWithLocations(shipment);
         confirmAllPickTasks(shipment);
@@ -1001,14 +985,10 @@ class ShipmentProcessTest {
                 new CompleteShipmentCancellationCommand(shipment.id(), T0.plusSeconds(60)));
 
         assertThat(shipment.status()).isEqualTo(ShipmentStatus.CANCELLED);
-        assertThat(shipmentDispatchStore
-                        .findByShipmentId(shipment.id())
-                        .map(shipmentDispatch -> shipmentDispatch.status()))
-                .contains(ShipmentDispatchStatus.CANCELLED);
         assertThatThrownBy(
                         () -> stageShipment.handle(new StageShipmentCommand(shipment.id(), T0.plusSeconds(70), null)))
                 .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("Only a packed ShipmentDispatch");
+                .hasMessageContaining("Only a packed shipment can be staged");
     }
 
     @Test
@@ -1242,7 +1222,7 @@ class ShipmentProcessTest {
         completePacking.handle(completeCommand(shipment));
         assertThat(records.typesOf(shipment.id()))
                 .containsOnlyOnce(ShipmentRecordType.PACKING_STARTED, ShipmentRecordType.PACKED);
-        assertThat(shipmentDispatchStore.findByShipmentId(shipment.id())).isPresent();
+        assertThat(shipment.status()).isEqualTo(ShipmentStatus.PACKED);
     }
 
     @Test

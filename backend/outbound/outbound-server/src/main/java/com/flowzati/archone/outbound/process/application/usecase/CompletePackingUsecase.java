@@ -1,10 +1,5 @@
 package com.flowzati.archone.outbound.process.application.usecase;
 
-import com.flowzati.archone.foundation.identity.IdGenerator;
-import com.flowzati.archone.outbound.dispatch.application.invocation.StageShipmentCommand;
-import com.flowzati.archone.outbound.dispatch.application.store.ShipmentDispatchStore;
-import com.flowzati.archone.outbound.dispatch.application.usecase.StageShipmentUsecase;
-import com.flowzati.archone.outbound.dispatch.domain.aggregate.ShipmentDispatch;
 import com.flowzati.archone.outbound.packing.application.store.CartonStore;
 import com.flowzati.archone.outbound.packing.application.store.PackingWorkStore;
 import com.flowzati.archone.outbound.packing.domain.aggregate.PackingWork;
@@ -24,7 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
  * 完成包裝；人員與模擬作業共用。
  *
  * <p>各商品的裝箱數量必須等於揀到的數量，物流商要求的重量與物流單號也要符合，否則拒絕；還有哪些問題由包裝畫面一次列出。
- * 完成後出貨單變成已包裝，並建立出庫作業等待集貨；放行時倉庫關閉集貨的單直接算已集貨。已經完成的單再送一次，直接回傳目前的內容。
+ * 完成後出貨單變成已包裝，等待集貨；放行時倉庫關閉集貨的單直接算已集貨。已經完成的單再送一次，直接回傳目前的內容。
  */
 @Service
 public class CompletePackingUsecase {
@@ -34,24 +29,18 @@ public class CompletePackingUsecase {
     private final CartonStore cartonStore;
     private final ShipmentStore shipmentStore;
     private final ShipmentRecordStore shipmentRecordStore;
-    private final ShipmentDispatchStore shipmentDispatchStore;
-    private final StageShipmentUsecase stageShipmentUsecase;
 
     public CompletePackingUsecase(
             PackingService packingService,
             PackingWorkStore packingWorkStore,
             CartonStore cartonStore,
             ShipmentStore shipmentStore,
-            ShipmentRecordStore shipmentRecordStore,
-            ShipmentDispatchStore shipmentDispatchStore,
-            StageShipmentUsecase stageShipmentUsecase) {
+            ShipmentRecordStore shipmentRecordStore) {
         this.packingService = packingService;
         this.packingWorkStore = packingWorkStore;
         this.cartonStore = cartonStore;
         this.shipmentStore = shipmentStore;
         this.shipmentRecordStore = shipmentRecordStore;
-        this.shipmentDispatchStore = shipmentDispatchStore;
-        this.stageShipmentUsecase = stageShipmentUsecase;
     }
 
     @Transactional
@@ -69,13 +58,11 @@ public class CompletePackingUsecase {
                 command.completedAt());
         packingWorkStore.save(work);
         shipment.recordPackingCompleted(command.completedAt());
+        boolean staged = !shipment.stagingRequired() && shipment.stage(command.completedAt());
         shipmentStore.save(shipment);
         shipmentRecordStore.save(ShipmentRecord.by(shipment.id(), ShipmentRecordType.PACKED, command.userId()));
-        shipmentDispatchStore.save(ShipmentDispatch.pack(IdGenerator.nextId(), shipment.id(), command.completedAt()));
-        if (!shipment.stagingRequired()) {
-            stageShipmentUsecase.handle(new StageShipmentCommand(shipment.id(), command.completedAt(), null));
-            // 集貨由事件更新出貨單，重新讀取才是最新的狀態。
-            shipment = packingService.requireShipment(command.shipmentId(), command.owners());
+        if (staged) {
+            shipmentRecordStore.save(ShipmentRecord.of(shipment.id(), ShipmentRecordType.STAGED));
         }
         return packingService.view(shipment);
     }

@@ -331,13 +331,15 @@ public class Shipment {
         status = ShipmentStatus.PACKED;
     }
 
-    public void stage(Instant stagedAt) {
+    /** @return 是否由這次呼叫改成已集貨；已經集貨或交給物流商時為 {@code false} */
+    public boolean stage(Instant stagedAt) {
         requireTime(stagedAt, "Stage time is required");
-        if (status == ShipmentStatus.STAGED) {
-            return;
+        if (status == ShipmentStatus.STAGED || status == ShipmentStatus.HANDED_OVER_TO_CARRIER) {
+            return false;
         }
         requireStatus(ShipmentStatus.PACKED, "Only a packed shipment can be staged");
         status = ShipmentStatus.STAGED;
+        return true;
     }
 
     public boolean handOverToCarrier(Instant handedOverAt) {

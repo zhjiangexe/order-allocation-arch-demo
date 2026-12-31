@@ -1,4 +1,4 @@
-package com.flowzati.archone.outbound.dispatch.application.event;
+package com.flowzati.archone.outbound.shipment.application.event;
 
 import com.flowzati.archone.outbound.shipment.domain.aggregate.Shipment;
 import com.flowzati.archone.outbound.shipment.domain.valueobject.ShipmentLine;

@@ -128,7 +128,6 @@ class StaffPickingIntegrationTest {
     @AfterEach
     void clearDatabase() {
         jdbcTemplate.update("DELETE FROM event_outbox");
-        jdbcTemplate.update("DELETE FROM outbound_dispatches");
         jdbcTemplate.execute("TRUNCATE outbound_carton_records");
         jdbcTemplate.update("DELETE FROM outbound_cartons");
         jdbcTemplate.update("DELETE FROM outbound_packing_works");

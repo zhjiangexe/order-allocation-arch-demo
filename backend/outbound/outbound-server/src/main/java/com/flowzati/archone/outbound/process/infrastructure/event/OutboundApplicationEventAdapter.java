@@ -1,7 +1,5 @@
 package com.flowzati.archone.outbound.process.infrastructure.event;
 
-import com.flowzati.archone.outbound.dispatch.application.event.ShipmentDispatchStatusChanged;
-import com.flowzati.archone.outbound.dispatch.application.port.ShipmentDispatchStatusChangedPublisher;
 import com.flowzati.archone.outbound.picking.application.event.PickingWorkStatusChanged;
 import com.flowzati.archone.outbound.picking.application.port.PickingWorkStatusChangedPublisher;
 import com.flowzati.archone.outbound.shipment.application.event.ShipmentCancellationCompleted;
@@ -14,10 +12,7 @@ import org.springframework.stereotype.Component;
 /** Outbound 內部的 Application Event 發布：同步交給 entrypoint.event 的 Listener，Listener 失敗會讓原交易一起 rollback。 */
 @Component
 public class OutboundApplicationEventAdapter
-        implements WaveReleasedPublisher,
-                PickingWorkStatusChangedPublisher,
-                ShipmentCancellationCompletedPublisher,
-                ShipmentDispatchStatusChangedPublisher {
+        implements WaveReleasedPublisher, PickingWorkStatusChangedPublisher, ShipmentCancellationCompletedPublisher {
 
     private final ApplicationEventPublisher events;
 
@@ -37,11 +32,6 @@ public class OutboundApplicationEventAdapter
 
     @Override
     public void publish(ShipmentCancellationCompleted event) {
-        events.publishEvent(event);
-    }
-
-    @Override
-    public void publish(ShipmentDispatchStatusChanged event) {
         events.publishEvent(event);
     }
 }

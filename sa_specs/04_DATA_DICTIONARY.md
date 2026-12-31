@@ -17,7 +17,7 @@ flowchart TD
 | [Logistics Data｜主檔](#logistics-data) | [owners](#owners)、[products](#products)、[skus](#skus)、[product_records](#product_records)、[product_record_changes](#product_record_changes)、[facilities](#facilities)、[owner_facilities](#owner_facilities)、[facility_records](#facility_records)、[owner_records](#owner_records)、[carriers](#carriers)、[carrier_records](#carrier_records) |
 | [Ordering｜訂單](#ordering) | [orders](#orders)、[order_lines](#order_lines)、[order_records](#order_records) |
 | [Inventory｜庫位、庫存與移動](#inventory) | [stock_locations](#stock_locations)、[stock_quants](#stock_quants)、[owner_allocation_policies](#owner_allocation_policies)、[stock_operation_types](#stock_operation_types)、[stock_operations](#stock_operations)、[stock_moves](#stock_moves)、[stock_move_lines](#stock_move_lines)、[stock_operation_cancellations](#stock_operation_cancellations)、[stock_receipt_requests](#stock_receipt_requests)、[stock_records](#stock_records)、[stock_record_changes](#stock_record_changes)、[stock_location_records](#stock_location_records)、[stock_operation_records](#stock_operation_records)、[stock_operation_record_lines](#stock_operation_record_lines) |
-| [Outbound｜倉內作業](#outbound) | [outbound_shipments](#outbound_shipments)、[outbound_shipment_lines](#outbound_shipment_lines)、[outbound_waves](#outbound_waves)、[outbound_wave_shipments](#outbound_wave_shipments)、[outbound_picking_works](#outbound_picking_works)、[outbound_pick_tasks](#outbound_pick_tasks)、[outbound_packing_works](#outbound_packing_works)、[outbound_packing_lines](#outbound_packing_lines)、[outbound_cartons](#outbound_cartons)、[outbound_carton_lines](#outbound_carton_lines)、[outbound_carton_records](#outbound_carton_records)、[outbound_dispatches](#outbound_dispatches)、[outbound_shipment_records](#outbound_shipment_records)、[outbound_facility_settings](#outbound_facility_settings)、[outbound_facility_settings_records](#outbound_facility_settings_records)、[outbound_dock_doors](#outbound_dock_doors)、[outbound_dock_door_records](#outbound_dock_door_records)、[outbound_loads](#outbound_loads)、[outbound_load_shipments](#outbound_load_shipments)、[outbound_load_records](#outbound_load_records) |
+| [Outbound｜倉內作業](#outbound) | [outbound_shipments](#outbound_shipments)、[outbound_shipment_lines](#outbound_shipment_lines)、[outbound_waves](#outbound_waves)、[outbound_wave_shipments](#outbound_wave_shipments)、[outbound_picking_works](#outbound_picking_works)、[outbound_pick_tasks](#outbound_pick_tasks)、[outbound_packing_works](#outbound_packing_works)、[outbound_packing_lines](#outbound_packing_lines)、[outbound_cartons](#outbound_cartons)、[outbound_carton_lines](#outbound_carton_lines)、[outbound_carton_records](#outbound_carton_records)、[outbound_shipment_records](#outbound_shipment_records)、[outbound_facility_settings](#outbound_facility_settings)、[outbound_facility_settings_records](#outbound_facility_settings_records)、[outbound_dock_doors](#outbound_dock_doors)、[outbound_dock_door_records](#outbound_dock_door_records)、[outbound_loads](#outbound_loads)、[outbound_load_shipments](#outbound_load_shipments)、[outbound_load_records](#outbound_load_records) |
 | [Inbound｜入庫](#inbound) | [inbound_orders](#inbound_orders)、[inbound_order_lines](#inbound_order_lines)、[inbound_arrivals](#inbound_arrivals)、[inbound_arrival_lines](#inbound_arrival_lines)、[inbound_putaways](#inbound_putaways)、[inbound_quantity_adjustments](#inbound_quantity_adjustments)、[inbound_order_records](#inbound_order_records)、[inbound_order_record_changes](#inbound_order_record_changes) |
 | [Fulfillment｜取消協調](#fulfillment) | [cancellation_processes](#cancellation_processes)、[order_cancellation_records](#order_cancellation_records) |
 | [Messaging｜事件基礎設施](#messaging) | [event_inbox](#event_inbox)、[event_outbox](#event_outbox) |
@@ -972,31 +972,9 @@ flowchart TD
 | `fk_outbound_carton_records_dock_door_before` | `FOREIGN KEY (dock_door_id_before) REFERENCES outbound_dock_doors(id)` |
 | `idx_outbound_carton_records_carton` | `INDEX (carton_id, id)` |
 
-<a id="outbound_dispatches"></a>
-
-### 4-12 交運作業 `outbound_dispatches`
-
-| 欄位 | 中文說明 | PostgreSQL 型別 | PK／FK | 允許 NULL | DEFAULT | Unique／Check／FK 約束 |
-| --- | --- | --- | --- | --- | --- | --- |
-| `id` | 交運作業的唯一識別碼。 | `UUID` | PK | 否 | `無` | `outbound_dispatches_pkey` |
-| `shipment_id` | 出貨單識別碼。 | `UUID` | FK | 否 | `無` | `uq_outbound_dispatches_shipment`<br>`fk_outbound_dispatches_shipment` |
-| `status` | 交運狀態，記錄待交運及交接階段；包裝完成時建立。 | `VARCHAR(32)` | — | 否 | `無` | `ck_outbound_dispatches_status`<br>`ck_outbound_dispatches_timestamps` |
-| `packed_at` | 包裝完成時間。 | `TIMESTAMPTZ` | — | 否 | `無` | — |
-| `staged_at` | 移至待交運區的時間。 | `TIMESTAMPTZ` | — | 是 | `無` | `ck_outbound_dispatches_timestamps` |
-| `handed_over_at` | 交接給承運商的時間。 | `TIMESTAMPTZ` | — | 是 | `無` | `ck_outbound_dispatches_timestamps` |
-| `version` | 樂觀鎖版本號，用於偵測並行更新衝突。 | `BIGINT` | — | 否 | `0` | — |
-
-| 約束 | 精確定義 |
-| --- | --- |
-| `ck_outbound_dispatches_status` | `CHECK (status IN ('PACKED', 'STAGED', 'HANDED_OVER', 'CANCELLED'))` |
-| `ck_outbound_dispatches_timestamps` | `CHECK ( (status = 'PACKED' AND staged_at IS NULL AND handed_over_at IS NULL) OR (status = 'STAGED' AND staged_at IS NOT NULL AND handed_over_at IS NULL) OR (status = 'HANDED_OVER' AND staged_at IS NOT NULL AND handed_over_at IS NOT NULL) OR (status = 'CANCELLED' AND handed_over_at IS NULL))` |
-| `uq_outbound_dispatches_shipment` | `UNIQUE (shipment_id)` |
-| `outbound_dispatches_pkey` | `PRIMARY KEY (id)` |
-| `fk_outbound_dispatches_shipment` | `FOREIGN KEY (shipment_id) REFERENCES outbound_shipments(id)` |
-
 <a id="outbound_shipment_records"></a>
 
-### 4-13 出貨單操作紀錄 `outbound_shipment_records`
+### 4-12 出貨單操作紀錄 `outbound_shipment_records`
 
 只能新增；`trg_outbound_shipment_records_append_only` 會擋下修改與刪除。人員放行、收回、調到最前面、開始揀貨、接手揀貨、揀貨完成、開始包裝、包裝完成有操作的人；模擬程式與事件觸發的沒有。
 
@@ -1176,7 +1154,7 @@ View 篩選條件、用途與跨表一致性規則見 [資料模型與儲存](03
 
 <a id="outbound_facility_settings"></a>
 
-### 4-14 倉庫的出貨設定 `outbound_facility_settings`
+### 4-13 倉庫的出貨設定 `outbound_facility_settings`
 
 沒有資料列的倉庫使用預設值：要集貨。修改只影響之後放行的出貨單，放行當下的值記在 `outbound_shipments.staging_required`。
 
@@ -1192,7 +1170,7 @@ View 篩選條件、用途與跨表一致性規則見 [資料模型與儲存](03
 
 <a id="outbound_facility_settings_records"></a>
 
-### 4-15 倉庫出貨設定的異動紀錄 `outbound_facility_settings_records`
+### 4-14 倉庫出貨設定的異動紀錄 `outbound_facility_settings_records`
 
 只能新增；`trg_outbound_facility_settings_records_append_only` 會擋下修改與刪除。
 
@@ -1215,7 +1193,7 @@ View 篩選條件、用途與跨表一致性規則見 [資料模型與儲存](03
 
 <a id="outbound_dock_doors"></a>
 
-### 4-16 門口 `outbound_dock_doors`
+### 4-15 門口 `outbound_dock_doors`
 
 | 欄位 | 中文說明 | PostgreSQL 型別 | PK／FK | 允許 NULL | DEFAULT | Unique／Check／FK 約束 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -1233,7 +1211,7 @@ View 篩選條件、用途與跨表一致性規則見 [資料模型與儲存](03
 
 <a id="outbound_dock_door_records"></a>
 
-### 4-17 門口異動紀錄 `outbound_dock_door_records`
+### 4-16 門口異動紀錄 `outbound_dock_door_records`
 
 只能新增；`trg_outbound_dock_door_records_append_only` 會擋下修改與刪除。
 
@@ -1261,7 +1239,7 @@ View 篩選條件、用途與跨表一致性規則見 [資料模型與儲存](03
 
 <a id="outbound_loads"></a>
 
-### 4-18 班車 `outbound_loads`
+### 4-17 班車 `outbound_loads`
 
 一次載走的一批出貨單。送法與物流商開了就不改；換門口與改時間留在 `outbound_load_records`。
 
@@ -1288,7 +1266,7 @@ View 篩選條件、用途與跨表一致性規則見 [資料模型與儲存](03
 
 <a id="outbound_load_shipments"></a>
 
-### 4-19 班車上的出貨單 `outbound_load_shipments`
+### 4-18 班車上的出貨單 `outbound_load_shipments`
 
 只存目前的安排；加入與移出的經過在 `outbound_load_records`。以出貨單為主鍵，所以一張單同時只在一班車上。
 
@@ -1306,7 +1284,7 @@ View 篩選條件、用途與跨表一致性規則見 [資料模型與儲存](03
 
 <a id="outbound_load_records"></a>
 
-### 4-20 班車的紀錄 `outbound_load_records`
+### 4-19 班車的紀錄 `outbound_load_records`
 
 只能新增；`trg_outbound_load_records_append_only` 會擋下修改與刪除。
 

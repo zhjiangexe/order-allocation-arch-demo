@@ -5,9 +5,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.flowzati.archone.contracts.outbound.v1.ShipmentHandedOverIntegrationEvent;
 import com.flowzati.archone.foundation.identity.IdGenerator;
 import com.flowzati.archone.messaging.events.IntegrationEventPublication;
-import com.flowzati.archone.outbound.dispatch.application.usecase.HandOverShipmentUsecase;
-import com.flowzati.archone.outbound.dispatch.application.usecase.StageShipmentUsecase;
-import com.flowzati.archone.outbound.dispatch.infrastructure.messaging.ShipmentHandedOverIntegrationEventAdapter;
 import com.flowzati.archone.outbound.packing.domain.valueobject.CartonLine;
 import com.flowzati.archone.outbound.picking.application.usecase.ConfirmPickUsecase;
 import com.flowzati.archone.outbound.picking.application.usecase.StartPickingWorkUsecase;
@@ -18,15 +15,17 @@ import com.flowzati.archone.outbound.process.application.invocation.SimulateWave
 import com.flowzati.archone.outbound.process.application.service.PackingService;
 import com.flowzati.archone.outbound.shipment.application.event.ShipmentReleased;
 import com.flowzati.archone.outbound.shipment.application.store.ShipmentStore;
+import com.flowzati.archone.outbound.shipment.application.usecase.HandOverShipmentUsecase;
+import com.flowzati.archone.outbound.shipment.application.usecase.StageShipmentUsecase;
 import com.flowzati.archone.outbound.shipment.domain.aggregate.Shipment;
 import com.flowzati.archone.outbound.shipment.domain.enums.DeliveryMethod;
 import com.flowzati.archone.outbound.shipment.domain.enums.ShipmentStatus;
 import com.flowzati.archone.outbound.shipment.domain.valueobject.ShipTo;
 import com.flowzati.archone.outbound.shipment.domain.valueobject.ShipmentLine;
+import com.flowzati.archone.outbound.shipment.infrastructure.messaging.ShipmentHandedOverIntegrationEventAdapter;
 import com.flowzati.archone.outbound.testsupport.InMemoryOutboundSettingsStore;
 import com.flowzati.archone.outbound.testsupport.InMemoryPackingStores;
 import com.flowzati.archone.outbound.testsupport.InMemoryPickingWorkStore;
-import com.flowzati.archone.outbound.testsupport.InMemoryShipmentDispatchStore;
 import com.flowzati.archone.outbound.testsupport.InMemoryShipmentRecordStore;
 import com.flowzati.archone.outbound.testsupport.SynchronousOutboundDomainEvents;
 import com.flowzati.archone.outbound.wave.application.store.WaveStore;
@@ -51,7 +50,6 @@ class SimulatedWarehouseFlowTest {
     private final InMemoryShipmentStore shipmentRepository = new InMemoryShipmentStore();
     private final InMemoryWaveStore waveRepository = new InMemoryWaveStore();
     private final InMemoryPickingWorkStore pickingWorkStore = new InMemoryPickingWorkStore();
-    private final InMemoryShipmentDispatchStore shipmentDispatchStore = new InMemoryShipmentDispatchStore();
     private final InMemoryPackingStores packingStores = new InMemoryPackingStores();
     private final InMemoryShipmentRecordStore records = new InMemoryShipmentRecordStore();
     private final List<IntegrationEventPublication> publications = new java.util.ArrayList<>();
@@ -61,10 +59,8 @@ class SimulatedWarehouseFlowTest {
             new InMemoryOutboundSettingsStore(),
             records,
             pickingWorkStore,
-            shipmentDispatchStore,
             packingStores,
-            released::add,
-            new ShipmentHandedOverIntegrationEventAdapter(publications::add));
+            released::add);
     private final ReleaseWaveUsecase releaseWaveUsecase =
             new ReleaseWaveUsecase(waveRepository, shipmentRepository, domainEvents);
     private final ConfirmPickUsecase confirmPickUsecase = new ConfirmPickUsecase(pickingWorkStore, domainEvents);
@@ -74,10 +70,9 @@ class SimulatedWarehouseFlowTest {
             packingStores.works(),
             packingStores.cartons(),
             carrierId -> Optional.empty());
-    private final StageShipmentUsecase stageShipmentUsecase =
-            new StageShipmentUsecase(shipmentDispatchStore, domainEvents);
-    private final HandOverShipmentUsecase handOverShipmentUsecase =
-            new HandOverShipmentUsecase(shipmentDispatchStore, domainEvents);
+    private final StageShipmentUsecase stageShipmentUsecase = new StageShipmentUsecase(shipmentRepository, records);
+    private final HandOverShipmentUsecase handOverShipmentUsecase = new HandOverShipmentUsecase(
+            shipmentRepository, records, new ShipmentHandedOverIntegrationEventAdapter(publications::add));
     private final SimulateWaveReleaseUsecase releaseSimulation =
             new SimulateWaveReleaseUsecase(shipmentRepository, releaseWaveUsecase);
     private final CreatePickingWorkUsecase createPickingWork =
@@ -89,13 +84,7 @@ class SimulatedWarehouseFlowTest {
             new StartPackingUsecase(packingService, packingStores.works(), shipmentRepository, records),
             new PackCartonsUsecase(packingService, packingStores.cartons(), packingStores.records()),
             new CompletePackingUsecase(
-                    packingService,
-                    packingStores.works(),
-                    packingStores.cartons(),
-                    shipmentRepository,
-                    records,
-                    shipmentDispatchStore,
-                    stageShipmentUsecase),
+                    packingService, packingStores.works(), packingStores.cartons(), shipmentRepository, records),
             stageShipmentUsecase,
             handOverShipmentUsecase);
 

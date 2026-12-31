@@ -1,4 +1,4 @@
-package com.flowzati.archone.outbound.dispatch.application.invocation;
+package com.flowzati.archone.outbound.shipment.application.invocation;
 
 import java.time.Instant;
 import java.util.UUID;

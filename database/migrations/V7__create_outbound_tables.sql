@@ -422,25 +422,6 @@ CREATE TABLE outbound_load_records (
 CREATE INDEX idx_outbound_load_records_load
     ON outbound_load_records (load_id, id);
 
-CREATE TABLE outbound_dispatches (
-    id UUID NOT NULL,
-    shipment_id UUID NOT NULL,
-    status VARCHAR(32) NOT NULL,
-    packed_at TIMESTAMPTZ NOT NULL,
-    staged_at TIMESTAMPTZ,
-    handed_over_at TIMESTAMPTZ,
-    version BIGINT DEFAULT 0 NOT NULL,
-    CONSTRAINT ck_outbound_dispatches_status CHECK (status IN ('PACKED', 'STAGED', 'HANDED_OVER', 'CANCELLED')),
-    CONSTRAINT ck_outbound_dispatches_timestamps CHECK (
-           (status = 'PACKED' AND staged_at IS NULL AND handed_over_at IS NULL)
-        OR (status = 'STAGED' AND staged_at IS NOT NULL AND handed_over_at IS NULL)
-        OR (status = 'HANDED_OVER' AND staged_at IS NOT NULL AND handed_over_at IS NOT NULL)
-        OR (status = 'CANCELLED' AND handed_over_at IS NULL)),
-    CONSTRAINT outbound_dispatches_pkey PRIMARY KEY (id),
-    CONSTRAINT uq_outbound_dispatches_shipment UNIQUE (shipment_id),
-    CONSTRAINT fk_outbound_dispatches_shipment FOREIGN KEY (shipment_id) REFERENCES outbound_shipments(id)
-);
-
 -- 出貨單的操作紀錄；系統做的不填人。收回、調到最前面與換人接手一定要有原因。
 CREATE TABLE outbound_shipment_records (
     id BIGINT GENERATED ALWAYS AS IDENTITY,

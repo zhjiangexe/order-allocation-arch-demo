@@ -7,9 +7,6 @@ import com.flowzati.archone.foundation.access.CurrentUserAccess;
 import com.flowzati.archone.foundation.time.BusinessClock;
 import com.flowzati.archone.messaging.events.IntegrationEventDispatcherFactory;
 import com.flowzati.archone.messaging.events.IntegrationEventPublisher;
-import com.flowzati.archone.outbound.dispatch.application.usecase.HandOverShipmentUsecase;
-import com.flowzati.archone.outbound.dispatch.application.usecase.StageShipmentUsecase;
-import com.flowzati.archone.outbound.dispatch.infrastructure.persistence.jpa.repository.JpaShipmentDispatchRepository;
 import com.flowzati.archone.outbound.infrastructure.configuration.OutboundApplicationConfiguration;
 import com.flowzati.archone.outbound.loading.application.usecase.ChangeOutboundLoadUsecase;
 import com.flowzati.archone.outbound.loading.application.usecase.CreateDockDoorUsecase;
@@ -41,8 +38,10 @@ import com.flowzati.archone.outbound.shipment.application.usecase.CompleteShipme
 import com.flowzati.archone.outbound.shipment.application.usecase.CreateShipmentUsecase;
 import com.flowzati.archone.outbound.shipment.application.usecase.ExpediteShipmentUsecase;
 import com.flowzati.archone.outbound.shipment.application.usecase.GetOrderShipmentsUsecase;
+import com.flowzati.archone.outbound.shipment.application.usecase.HandOverShipmentUsecase;
 import com.flowzati.archone.outbound.shipment.application.usecase.HoldShipmentForStockUsecase;
 import com.flowzati.archone.outbound.shipment.application.usecase.ListReleaseQueueUsecase;
+import com.flowzati.archone.outbound.shipment.application.usecase.StageShipmentUsecase;
 import com.flowzati.archone.outbound.shipment.infrastructure.persistence.jpa.repository.JpaShipmentRepository;
 import com.flowzati.archone.outbound.wave.application.usecase.ReleaseWaveUsecase;
 import org.junit.jupiter.api.Test;
@@ -59,7 +58,6 @@ class OutboundApplicationConfigurationTest {
             .withBean(JpaShipmentRepository.class, () -> mock(JpaShipmentRepository.class))
             .withBean(JdbcClient.class, () -> mock(JdbcClient.class))
             .withBean(JpaPickingWorkRepository.class, () -> mock(JpaPickingWorkRepository.class))
-            .withBean(JpaShipmentDispatchRepository.class, () -> mock(JpaShipmentDispatchRepository.class))
             .withBean(JpaPackingWorkRepository.class, () -> mock(JpaPackingWorkRepository.class))
             .withBean(JpaCartonRepository.class, () -> mock(JpaCartonRepository.class))
             .withBean(JpaDockDoorRepository.class, () -> mock(JpaDockDoorRepository.class))

@@ -139,7 +139,6 @@ class OutboundFulfillmentHandoffTransactionIntegrationTest {
     void clearDatabase() {
         jdbcTemplate.update("DELETE FROM event_inbox");
         jdbcTemplate.update("DELETE FROM event_outbox");
-        jdbcTemplate.update("DELETE FROM outbound_dispatches");
         jdbcTemplate.execute("TRUNCATE outbound_carton_records");
         jdbcTemplate.update("DELETE FROM outbound_cartons");
         jdbcTemplate.update("DELETE FROM outbound_packing_works");
@@ -213,7 +212,7 @@ class OutboundFulfillmentHandoffTransactionIntegrationTest {
                 assertThat(line.quantity()).isEqualTo(7);
             });
             // 交運時庫存只認搬運編號，同一筆搬運不能重複出現。
-            assertThat(com.flowzati.archone.outbound.dispatch.application.event.ShipmentHandedOver.from(
+            assertThat(com.flowzati.archone.outbound.shipment.application.event.ShipmentHandedOver.from(
                                     shipment, reserved.getReservedAt())
                             .movementIds())
                     .containsExactly(moveId);
@@ -516,15 +515,8 @@ class OutboundFulfillmentHandoffTransactionIntegrationTest {
             } finally {
                 winnerCommitted.countDown();
             }
-            if (cancellationWins) {
-                assertThatThrownBy(() -> loser.get(10, TimeUnit.SECONDS))
-                        .hasCauseInstanceOf(OptimisticLockingFailureException.class);
-            } else {
-                // Dispatch already reflects handover and rejects cancellation before the stale Shipment is flushed.
-                assertThatThrownBy(() -> loser.get(10, TimeUnit.SECONDS))
-                        .hasCauseInstanceOf(IllegalStateException.class)
-                        .hasRootCauseMessage("A handed-over ShipmentDispatch cannot be cancelled");
-            }
+            assertThatThrownBy(() -> loser.get(10, TimeUnit.SECONDS))
+                    .hasCauseInstanceOf(OptimisticLockingFailureException.class);
         }
 
         assertThat(shipmentStore.findById(shipmentId))

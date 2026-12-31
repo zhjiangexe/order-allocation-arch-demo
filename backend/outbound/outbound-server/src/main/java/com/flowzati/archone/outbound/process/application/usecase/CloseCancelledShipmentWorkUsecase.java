@@ -1,6 +1,5 @@
 package com.flowzati.archone.outbound.process.application.usecase;
 
-import com.flowzati.archone.outbound.dispatch.application.store.ShipmentDispatchStore;
 import com.flowzati.archone.outbound.packing.application.store.CartonRecordStore;
 import com.flowzati.archone.outbound.packing.application.store.CartonStore;
 import com.flowzati.archone.outbound.packing.application.store.PackingWorkStore;
@@ -12,24 +11,21 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-/** 出貨單完成取消後，收掉它的揀貨工作、包裝工作、箱子與出庫作業。 */
+/** 出貨單完成取消後，收掉它的揀貨工作、包裝工作與箱子。 */
 @Service
 public class CloseCancelledShipmentWorkUsecase {
 
     private final PickingWorkStore pickingWorkStore;
-    private final ShipmentDispatchStore shipmentDispatchStore;
     private final PackingWorkStore packingWorkStore;
     private final CartonStore cartonStore;
     private final CartonRecordStore cartonRecordStore;
 
     public CloseCancelledShipmentWorkUsecase(
             PickingWorkStore pickingWorkStore,
-            ShipmentDispatchStore shipmentDispatchStore,
             PackingWorkStore packingWorkStore,
             CartonStore cartonStore,
             CartonRecordStore cartonRecordStore) {
         this.pickingWorkStore = pickingWorkStore;
-        this.shipmentDispatchStore = shipmentDispatchStore;
         this.packingWorkStore = packingWorkStore;
         this.cartonStore = cartonStore;
         this.cartonRecordStore = cartonRecordStore;
@@ -41,12 +37,6 @@ public class CloseCancelledShipmentWorkUsecase {
         pickingWorkStore.findByShipmentId(command.shipmentId()).ifPresent(work -> {
             work.completeCancellationRecovery();
             pickingWorkStore.save(work);
-        });
-        // 已經交給物流商的出貨單不能取消，由這一步拒絕；所以排在作廢箱子之前。
-        shipmentDispatchStore.findByShipmentId(command.shipmentId()).ifPresent(shipmentDispatch -> {
-            if (shipmentDispatch.cancel()) {
-                shipmentDispatchStore.save(shipmentDispatch);
-            }
         });
         packingWorkStore.lockByShipmentId(command.shipmentId()).ifPresent(work -> {
             if (work.cancel()) {

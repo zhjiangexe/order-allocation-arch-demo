@@ -180,7 +180,6 @@ class PackingIntegrationTest {
     @AfterEach
     void clearDatabase() {
         jdbcTemplate.update("DELETE FROM event_outbox");
-        jdbcTemplate.update("DELETE FROM outbound_dispatches");
         // 箱子、波次與出貨單的操作紀錄不准刪除，只能整張清空。
         jdbcTemplate.execute("TRUNCATE outbound_carton_records");
         jdbcTemplate.update("DELETE FROM outbound_cartons");
@@ -239,9 +238,6 @@ class PackingIntegrationTest {
                         String.class,
                         picked.shipmentId()))
                 .containsExactly("PACKING_STARTED:" + STAFF_ID, "PACKED:" + OTHER_STAFF_ID);
-        assertThat(count("outbound_dispatches WHERE shipment_id = '" + picked.shipmentId() + "'"))
-                .as("後面的集貨與交運接得上")
-                .isOne();
         assertThat(getOrderShipmentsUsecase.query(picked.orderId()))
                 .singleElement()
                 .satisfies(shipment -> {
@@ -496,8 +492,6 @@ class PackingIntegrationTest {
 
         assertThat(shipmentStatus(releasedBefore)).isEqualTo("PACKED");
         assertThat(shipmentStatus(releasedAfter)).isEqualTo("STAGED");
-        assertThat(count("outbound_dispatches WHERE status = 'STAGED' AND staged_at IS NOT NULL"))
-                .isEqualTo(1);
         assertThat(jdbcTemplate.queryForList(
                         "SELECT type FROM outbound_shipment_records WHERE shipment_id = ? ORDER BY id DESC LIMIT 2",
                         String.class,

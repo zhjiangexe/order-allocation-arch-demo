@@ -4,13 +4,12 @@
 
 | Capability | 責任與 aggregate |
 | --- | --- |
-| `shipment` | 履約需求與整體進度 checkpoint；`Shipment` |
+| `shipment` | 履約需求與整體進度，包含已集貨與交給物流商；`Shipment` |
 | `wave` | 一次放行的紀錄：誰、何時、選了什麼條件、放行哪些出貨單；`Wave` |
 | `picking` | 現場揀貨與短揀：由誰揀、每一筆的掃描確認；`PickingWork`、`PickTask` |
 | `packing` | 包裝：要裝的內容、箱子、箱子的紀錄；`PackingWork`、`Carton` |
 | `loading` | 倉庫的門口、班車與各自的異動紀錄；`DockDoor`、`OutboundLoad` |
 | `settings` | 一座倉庫的出貨設定與異動紀錄，目前有「要不要集貨」；`OutboundSettings` |
-| `dispatch` | 出貨單的集貨與承運商交接進度；`ShipmentDispatch`（包裝完成時建立） |
 | `process` | 跨 aggregate 的 application orchestration、排程與 Temporal adapter；不是 domain |
 
 到貨、驗收與上架由獨立的 `inbound` 模組負責，本模組只處理出貨方向的倉內作業。
@@ -45,7 +44,7 @@ inventory.allocation-events
          同一個 requestId 重送不會再建一次。裝箱數量不能超過揀到的數量
       └─ 修改物流單號與重量 PUT …/cartons/{cartonId}/shipping-details、移除 POST …/packing/carton-removals（要寫原因，箱子留著）
       └─ 完成 POST …/packing/complete → CompletePackingUsecase：數量相符、物流商要求的重量都填了、不允許共用的物流單號沒有重複才能完成；
-         Shipment 改為 PACKED，並建立 ShipmentDispatch；放行時倉庫關閉集貨的單，在同一個 transaction 接著改為 STAGED
+         Shipment 改為 PACKED；放行時倉庫關閉集貨的單，在同一個 transaction 接著改為 STAGED
       （同一張出貨單的包裝動作都先鎖住 PackingWork 那一列，所以兩個人同時包同一張單不會多裝；
         同一家物流商的物流單號先以 advisory lock 排隊再檢查，資料庫的 exclusion constraint 是最後一道）
   → 班車：POST /facilities/{id}/outbound-loads → OpenOutboundLoadUsecase；加入出貨單 POST …/{loadId}/shipments → AddShipmentsToLoadUsecase
@@ -53,19 +52,16 @@ inventory.allocation-events
       └─ 換門口、改時間與移出都要寫原因；已經有箱子到門口的單不能移出，除非訂單已取消
   → 集貨：掃箱號 GET /facilities/{id}/cartons/{cartonNo}/staging 查要放哪個門口，再掃門口 POST 同一個路徑 → StageCartonUsecase
       └─ 掃到的門口必須是班車現在的門口；箱子記下目前在哪個門口，每次搬動留一筆紀錄
-      └─ 整張單的箱子都在班車現在的門口後，呼叫 StageShipmentUsecase，記下掃最後一箱的人
+      └─ 整張單的箱子都在班車現在的門口後，呼叫 StageShipmentUsecase：Shipment 改為 STAGED，記下掃最後一箱的人
       （同一張單的集貨先鎖 PackingWork 那一列，再以 FOR SHARE 鎖班車；換門口以 FOR UPDATE 鎖班車，所以換門與掃描不會交錯）
-  → Stage / HandOver use cases
-      └─ ShipmentDispatchStatusChanged（同步 Application Event）
-          └─ WarehouseProcessEventListener → RecordDispatchProgressUsecase
-              └─ 更新 Shipment stage / handover checkpoint
-                  └─ ShipmentHandedOver（integration event / outbox）
+  → 交運：HandOverShipmentUsecase（目前只有模擬程式使用）
+      └─ Shipment 改為 HANDED_OVER_TO_CARRIER，並發布 ShipmentHandedOver（integration event / outbox）
   （收回：POST /shipments/{id}/unrelease → UnreleaseShipmentUsecase 刪除還沒開始的 PickingWork、Shipment 回到 CREATED，
     並發布 ShipmentUnreleased 請 Inventory 拿掉儲位；開始揀貨後不能收回）
-  （取消完成時：ShipmentCancellationCompleted → CloseCancelledShipmentWorkUsecase 收掉 PickingWork、ShipmentDispatch、PackingWork 與還在的 Carton）
+  （取消完成時：ShipmentCancellationCompleted → CloseCancelledShipmentWorkUsecase 收掉 PickingWork、PackingWork 與還在的 Carton）
 ```
 
-`Wave`、`PickingWork`、`PackingWork`、`Carton`、`ShipmentDispatch` 各自擁有狀態與資料表；`Shipment` 不再內嵌現場揀貨、包裝細節，
+`Wave`、`PickingWork`、`PackingWork`、`Carton`、`OutboundLoad` 各自擁有狀態與資料表；`Shipment` 不再內嵌現場揀貨、包裝細節，
 只保留跨流程查詢和取消判斷所需的 checkpoint。Outbound 內部事件由 `process.infrastructure.event.OutboundApplicationEventAdapter`
 以 Spring 同步發布，`process.entrypoint.event.WarehouseProcessEventListener` 只把事件轉成 Command 交給 `process`
 的 Usecase。這些 Usecase 宣告 `Propagation.MANDATORY`，必須在發布者的 transaction 內執行，任何一步失敗都整筆 rollback。跨 bounded context 的
