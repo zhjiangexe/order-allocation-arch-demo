@@ -10,7 +10,7 @@ export interface ReleaseQueueEntry {
   deliveryMethod: string;
   /** 交給物流商時是哪一家；其他方式是 null。 */
   carrierId: string | null;
-  status: 'CREATED' | 'WAITING_FOR_STOCK' | 'RELEASED' | 'PICKING';
+  status: 'CREATED' | 'WAITING_FOR_STOCK' | 'RELEASED' | 'PICKING' | 'PICKED' | 'PACKING';
   /** 目前由哪一個波次放行；還沒放行是 null。 */
   waveId: string | null;
   dispatchBy: string;
@@ -29,6 +29,8 @@ export interface ReleaseQueueEntry {
   pickingStartedAt: string | null;
   pickTaskCount: number;
   confirmedPickTaskCount: number;
+  /** 已經建好、還在的箱子數量。 */
+  cartonCount: number;
 }
 
 export interface ReleaseWaveRequest {
@@ -53,7 +55,7 @@ export interface ShipmentActionResult {
   changed: boolean;
 }
 
-/** 一座倉庫待放行、已放行與揀貨中的出貨單，依處理順序排列。 */
+/** 一座倉庫從待放行到包裝中的出貨單，依處理順序排列。 */
 export function listReleaseQueue(facilityId: string, ownerId: string, signal?: AbortSignal): Promise<ReleaseQueueEntry[]> {
   const parameters = new URLSearchParams({ facilityId });
   if (ownerId) parameters.set('ownerId', ownerId);
@@ -141,4 +143,118 @@ export function confirmPick(pickTaskId: string, confirmation: PickConfirmation):
 
 export function takeOverPickingWork(pickingWorkId: string, reason: string): Promise<PickingWorkActionResult> {
   return request(`/picking-works/${encodeURIComponent(pickingWorkId)}/takeover`, { method: 'POST', body: JSON.stringify({ reason }) });
+}
+
+export interface Carton {
+  cartonId: string;
+  cartonNo: string;
+  status: 'PACKED' | 'REMOVED' | 'CANCELLED';
+  /** 第幾箱，只算還在的箱子；已移除或已取消的是 null。 */
+  sequenceNo: number | null;
+  /** 這張出貨單還在的箱子共幾箱。 */
+  cartonCount: number;
+  trackingNo: string | null;
+  weightGrams: number | null;
+  packedAt: string;
+  /** 由系統模擬時是 null。 */
+  packedBy: string | null;
+  lines: Array<{ skuCode: string; quantity: number }>;
+}
+
+/** 還不能完成包裝的原因；用到哪些欄位看 `type`。 */
+export interface PackingProblem {
+  type: 'QUANTITY_MISMATCH' | 'WEIGHT_MISSING' | 'TRACKING_NO_SHARED';
+  skuCode: string | null;
+  pickedQuantity: number | null;
+  packedQuantity: number | null;
+  cartonNo: string | null;
+  trackingNo: string | null;
+}
+
+/** 一張出貨單的包裝：要裝的貨、已經建好的箱子，以及還不能完成的原因。 */
+export interface Packing {
+  shipmentId: string;
+  orderId: string;
+  externalOrderNo: string;
+  ownerId: string;
+  facilityId: string;
+  dispatchBy: string;
+  deliveryMethod: string;
+  carrierId: string | null;
+  shipToZone: string;
+  shipToAddress: string;
+  shipmentStatus: string;
+  /** 訂單已申請取消或已取消，不能再包。 */
+  stoppedByCancellation: boolean;
+  status: 'NOT_STARTED' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED';
+  startedAt: string | null;
+  startedBy: string | null;
+  completedAt: string | null;
+  completedBy: string | null;
+  /** 這家物流商要求每一箱都填重量。 */
+  weightRequired: boolean;
+  /** 這家物流商允許同一張出貨單的多個箱子共用一個物流單號。 */
+  sharedTrackingNoAllowed: boolean;
+  lines: Array<{ skuCode: string; pickedQuantity: number; packedQuantity: number }>;
+  /** 含已移除與已取消的箱子，依箱號排序。 */
+  cartons: Carton[];
+  problems: PackingProblem[];
+}
+
+export interface PackCartonsRequest {
+  /** 由畫面產生；同一個 ID 重送不會再建一次。 */
+  requestId: string;
+  /** 內容相同的箱子一次建幾箱。 */
+  cartonCount: number;
+  /** 每一箱裝的內容。 */
+  lines: Array<{ skuCode: string; quantity: number }>;
+  trackingNo?: string;
+  weightGrams?: number;
+}
+
+export interface CartonRecord {
+  type: 'PACKED' | 'SHIPPING_DETAILS_CHANGED' | 'REMOVED' | 'CANCELLED';
+  at: string;
+  trackingNoBefore: string | null;
+  weightGramsBefore: number | null;
+  trackingNo: string | null;
+  weightGrams: number | null;
+  /** 由系統處理時是 null。 */
+  userId: string | null;
+  reason: string | null;
+}
+
+const packingPath = (shipmentId: string) => `/shipments/${encodeURIComponent(shipmentId)}/packing`;
+
+export function getPacking(shipmentId: string, signal?: AbortSignal): Promise<Packing> {
+  return request(packingPath(shipmentId), signal ? { signal } : {});
+}
+
+/** 已經開始的再按一次不會有變化。 */
+export function startPacking(shipmentId: string): Promise<Packing> {
+  return request(`${packingPath(shipmentId)}/start`, { method: 'POST' });
+}
+
+export function packCartons(shipmentId: string, cartons: PackCartonsRequest): Promise<Packing> {
+  return request(`${packingPath(shipmentId)}/cartons`, { method: 'POST', body: JSON.stringify(cartons) });
+}
+
+/** 兩個欄位都要送：沒有的送 null，表示清掉。 */
+export function changeCartonShippingDetails(
+  shipmentId: string, cartonId: string, details: { trackingNo: string | null; weightGrams: number | null },
+): Promise<Packing> {
+  return request(`${packingPath(shipmentId)}/cartons/${encodeURIComponent(cartonId)}/shipping-details`,
+    { method: 'PUT', body: JSON.stringify(details) });
+}
+
+export function removeCartons(shipmentId: string, cartonIds: string[], reason: string): Promise<Packing> {
+  return request(`${packingPath(shipmentId)}/carton-removals`, { method: 'POST', body: JSON.stringify({ cartonIds, reason }) });
+}
+
+export function completePacking(shipmentId: string): Promise<Packing> {
+  return request(`${packingPath(shipmentId)}/complete`, { method: 'POST' });
+}
+
+export function listCartonRecords(cartonId: string, signal?: AbortSignal): Promise<CartonRecord[]> {
+  return request(`/cartons/${encodeURIComponent(cartonId)}/records`, signal ? { signal } : {});
 }

@@ -14,7 +14,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-/** 出庫作業包裝、暫存、交給物流時，同步更新出貨單；交給物流時對外發布「已交接」。 */
+/** 出庫作業集貨、交給物流時，同步更新出貨單；交給物流時對外發布「已交接」。 */
 @Service
 public class RecordDispatchProgressUsecase {
 
@@ -40,10 +40,7 @@ public class RecordDispatchProgressUsecase {
         ShipmentStatus statusBefore = shipment.status();
         boolean publishHandover = false;
         ShipmentRecordType recordType;
-        if (command.status() == ShipmentDispatchStatus.PACKED) {
-            shipment.pack(command.occurredAt());
-            recordType = ShipmentRecordType.PACKED;
-        } else if (command.status() == ShipmentDispatchStatus.STAGED) {
+        if (command.status() == ShipmentDispatchStatus.STAGED) {
             shipment.stage(command.occurredAt());
             recordType = ShipmentRecordType.STAGED;
         } else if (command.status() == ShipmentDispatchStatus.HANDED_OVER) {

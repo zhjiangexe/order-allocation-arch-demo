@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, useLocation, Route, Routes } from 'react-router';
 import { beforeEach, afterEach, expect, it, vi } from 'vitest';
 import { Catalog } from '../api/catalog';
@@ -30,6 +30,11 @@ it.each(['events', 'temporal'] as const)('renders %s evidence without polling', 
     expect(screen.getByText('履約完成')).toBeVisible();
   }
   else expect(screen.queryByText('Temporal 工作流程')).not.toBeInTheDocument();
+});
+it('lists the cartons of a packed shipment', () => {
+  render(<MemoryRouter><FulfillmentDetails data={samples.events} catalog={catalog} /></MemoryRouter>, { wrapper: AsWarehouseStaff });
+  const cartons = screen.getByRole('table', { name: '這張出貨單的箱子' });
+  expect(within(cartons).getByText('CTN0000000001').closest('tr')).toHaveTextContent('E2E-EVT-HAPPY 3 件未填1 公斤已裝箱');
 });
 it('renders empty allocation and NOT_FOUND without calling it Events', () => {
   render(<MemoryRouter><FulfillmentDetails data={{ ...samples.temporal, stockOperation: null,

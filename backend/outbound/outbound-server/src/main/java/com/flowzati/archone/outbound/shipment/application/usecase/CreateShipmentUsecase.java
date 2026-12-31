@@ -10,6 +10,7 @@ import com.flowzati.archone.outbound.shipment.application.store.ShipmentRecordSt
 import com.flowzati.archone.outbound.shipment.application.store.ShipmentStore;
 import com.flowzati.archone.outbound.shipment.domain.aggregate.Shipment;
 import com.flowzati.archone.outbound.shipment.domain.enums.ShipmentRecordType;
+import com.flowzati.archone.outbound.shipment.domain.valueobject.ShipTo;
 import com.flowzati.archone.outbound.shipment.domain.valueobject.ShipmentLine;
 import com.flowzati.archone.outbound.shipment.domain.valueobject.ShipmentRecord;
 import java.util.List;
@@ -83,6 +84,7 @@ public class CreateShipmentUsecase {
                 order.externalOrderNo(),
                 order.deliveryMethod(),
                 order.carrierId(),
+                new ShipTo(order.shipToZone(), order.shipToAddress()),
                 command.ownerId(),
                 command.facilityId(),
                 lines,

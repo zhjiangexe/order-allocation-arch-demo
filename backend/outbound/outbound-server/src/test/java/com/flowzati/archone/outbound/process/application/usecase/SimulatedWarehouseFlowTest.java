@@ -6,21 +6,24 @@ import com.flowzati.archone.contracts.outbound.v1.ShipmentHandedOverIntegrationE
 import com.flowzati.archone.foundation.identity.IdGenerator;
 import com.flowzati.archone.messaging.events.IntegrationEventPublication;
 import com.flowzati.archone.outbound.dispatch.application.usecase.HandOverShipmentUsecase;
-import com.flowzati.archone.outbound.dispatch.application.usecase.PackShipmentUsecase;
 import com.flowzati.archone.outbound.dispatch.application.usecase.StageShipmentUsecase;
 import com.flowzati.archone.outbound.dispatch.infrastructure.messaging.ShipmentHandedOverIntegrationEventAdapter;
+import com.flowzati.archone.outbound.packing.domain.valueobject.CartonLine;
 import com.flowzati.archone.outbound.picking.application.usecase.ConfirmPickUsecase;
 import com.flowzati.archone.outbound.picking.application.usecase.StartPickingWorkUsecase;
 import com.flowzati.archone.outbound.picking.domain.enums.PickTaskStatus;
 import com.flowzati.archone.outbound.process.application.invocation.CreatePickingWorkCommand;
 import com.flowzati.archone.outbound.process.application.invocation.SimulatePickingToHandoverCommand;
 import com.flowzati.archone.outbound.process.application.invocation.SimulateWaveReleaseCommand;
+import com.flowzati.archone.outbound.process.application.service.PackingService;
 import com.flowzati.archone.outbound.shipment.application.event.ShipmentReleased;
 import com.flowzati.archone.outbound.shipment.application.store.ShipmentStore;
 import com.flowzati.archone.outbound.shipment.domain.aggregate.Shipment;
 import com.flowzati.archone.outbound.shipment.domain.enums.DeliveryMethod;
 import com.flowzati.archone.outbound.shipment.domain.enums.ShipmentStatus;
+import com.flowzati.archone.outbound.shipment.domain.valueobject.ShipTo;
 import com.flowzati.archone.outbound.shipment.domain.valueobject.ShipmentLine;
+import com.flowzati.archone.outbound.testsupport.InMemoryPackingStores;
 import com.flowzati.archone.outbound.testsupport.InMemoryPickingWorkStore;
 import com.flowzati.archone.outbound.testsupport.InMemoryShipmentDispatchStore;
 import com.flowzati.archone.outbound.testsupport.InMemoryShipmentRecordStore;
@@ -48,20 +51,27 @@ class SimulatedWarehouseFlowTest {
     private final InMemoryWaveStore waveRepository = new InMemoryWaveStore();
     private final InMemoryPickingWorkStore pickingWorkStore = new InMemoryPickingWorkStore();
     private final InMemoryShipmentDispatchStore shipmentDispatchStore = new InMemoryShipmentDispatchStore();
+    private final InMemoryPackingStores packingStores = new InMemoryPackingStores();
+    private final InMemoryShipmentRecordStore records = new InMemoryShipmentRecordStore();
     private final List<IntegrationEventPublication> publications = new java.util.ArrayList<>();
     private final List<ShipmentReleased> released = new java.util.ArrayList<>();
     private final SynchronousOutboundDomainEvents domainEvents = new SynchronousOutboundDomainEvents(
             shipmentRepository,
-            new InMemoryShipmentRecordStore(),
+            records,
             pickingWorkStore,
             shipmentDispatchStore,
+            packingStores,
             released::add,
             new ShipmentHandedOverIntegrationEventAdapter(publications::add));
     private final ReleaseWaveUsecase releaseWaveUsecase =
             new ReleaseWaveUsecase(waveRepository, shipmentRepository, domainEvents);
     private final ConfirmPickUsecase confirmPickUsecase = new ConfirmPickUsecase(pickingWorkStore, domainEvents);
-    private final PackShipmentUsecase packShipmentUsecase =
-            new PackShipmentUsecase(shipmentRepository, shipmentDispatchStore, domainEvents);
+    private final PackingService packingService = new PackingService(
+            shipmentRepository,
+            pickingWorkStore,
+            packingStores.works(),
+            packingStores.cartons(),
+            carrierId -> Optional.empty());
     private final StageShipmentUsecase stageShipmentUsecase =
             new StageShipmentUsecase(shipmentDispatchStore, domainEvents);
     private final HandOverShipmentUsecase handOverShipmentUsecase =
@@ -74,7 +84,15 @@ class SimulatedWarehouseFlowTest {
             pickingWorkStore,
             new StartPickingWorkUsecase(pickingWorkStore, domainEvents),
             confirmPickUsecase,
-            packShipmentUsecase,
+            new StartPackingUsecase(packingService, packingStores.works(), shipmentRepository, records),
+            new PackCartonsUsecase(packingService, packingStores.cartons(), packingStores.records()),
+            new CompletePackingUsecase(
+                    packingService,
+                    packingStores.works(),
+                    packingStores.cartons(),
+                    shipmentRepository,
+                    records,
+                    shipmentDispatchStore),
             stageShipmentUsecase,
             handOverShipmentUsecase);
 
@@ -106,6 +124,13 @@ class SimulatedWarehouseFlowTest {
                 .hasValueSatisfying(work -> assertThat(work.pickTasks())
                         .hasSize(2)
                         .allMatch(task -> task.status() == PickTaskStatus.PICKED));
+        // 模擬把揀到的全部裝成一箱，操作的人是系統，重量是固定值。
+        assertThat(packingStores.cartonsOf(shipment.id())).singleElement().satisfies(carton -> {
+            assertThat(carton.lines())
+                    .containsExactlyInAnyOrder(new CartonLine("SKU-A", 3), new CartonLine("SKU-B", 2));
+            assertThat(carton.packedBy()).isNull();
+            assertThat(carton.weightGrams()).isEqualTo(1_000);
+        });
         assertThat(publications)
                 .singleElement()
                 .satisfies(publication ->
@@ -159,6 +184,7 @@ class SimulatedWarehouseFlowTest {
                 "SO-1",
                 DeliveryMethod.OWN_FLEET,
                 null,
+                new ShipTo("100", "台北市測試路 1 號"),
                 nextId(),
                 nextId(),
                 List.of(

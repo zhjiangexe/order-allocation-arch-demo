@@ -33,12 +33,18 @@ public class SynchronousOutboundDomainEvents
             ShipmentRecordStore shipmentRecordStore,
             PickingWorkStore pickingWorkStore,
             ShipmentDispatchStore shipmentDispatchStore,
+            InMemoryPackingStores packingStores,
             ShipmentReleasedPublisher shipmentReleasedPublisher,
             ShipmentHandedOverPublisher shipmentHandedOverPublisher) {
         handlers = new WarehouseProcessEventListener(
                 new ReleaseShipmentsUsecase(shipmentStore, shipmentRecordStore, shipmentReleasedPublisher),
                 new RecordPickingProgressUsecase(shipmentStore, shipmentRecordStore),
-                new CloseCancelledShipmentWorkUsecase(pickingWorkStore, shipmentDispatchStore),
+                new CloseCancelledShipmentWorkUsecase(
+                        pickingWorkStore,
+                        shipmentDispatchStore,
+                        packingStores.works(),
+                        packingStores.cartons(),
+                        packingStores.records()),
                 new RecordDispatchProgressUsecase(shipmentStore, shipmentRecordStore, shipmentHandedOverPublisher));
     }
 

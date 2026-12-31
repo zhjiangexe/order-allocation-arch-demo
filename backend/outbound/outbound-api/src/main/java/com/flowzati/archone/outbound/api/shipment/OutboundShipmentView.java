@@ -22,10 +22,12 @@ public record OutboundShipmentView(
         Instant cancelledAt,
         String cancellationState,
         List<OutboundShipmentLineView> lines,
-        List<OutboundPickTaskView> pickTasks) {
+        List<OutboundPickTaskView> pickTasks,
+        List<OutboundCartonView> cartons) {
 
     public OutboundShipmentView {
         lines = List.copyOf(lines);
         pickTasks = List.copyOf(pickTasks);
+        cartons = List.copyOf(cartons);
     }
 }

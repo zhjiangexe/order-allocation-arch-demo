@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.flowzati.archone.outbound.shipment.domain.aggregate.Shipment;
 import com.flowzati.archone.outbound.shipment.domain.enums.DeliveryMethod;
+import com.flowzati.archone.outbound.shipment.domain.valueobject.ShipTo;
 import com.flowzati.archone.outbound.shipment.domain.valueobject.ShipmentLine;
 import java.time.Instant;
 import java.util.List;
@@ -26,6 +27,7 @@ class ShipmentMapperTest {
                 "SO-1",
                 DeliveryMethod.OWN_FLEET,
                 null,
+                new ShipTo("100", "台北市測試路 1 號"),
                 id(8),
                 id(9),
                 List.of(line),

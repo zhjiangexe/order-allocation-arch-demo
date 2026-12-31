@@ -1,6 +1,7 @@
 package com.flowzati.archone.outbound.shipment.infrastructure.persistence.jpa.mapper;
 
 import com.flowzati.archone.outbound.shipment.domain.aggregate.Shipment;
+import com.flowzati.archone.outbound.shipment.domain.valueobject.ShipTo;
 import com.flowzati.archone.outbound.shipment.domain.valueobject.ShipmentLine;
 import com.flowzati.archone.outbound.shipment.infrastructure.persistence.jpa.model.ShipmentEntity;
 import com.flowzati.archone.outbound.shipment.infrastructure.persistence.jpa.model.ShipmentLineEntity;
@@ -20,6 +21,7 @@ public final class ShipmentMapper {
                 entity.getExternalOrderNo(),
                 entity.getDeliveryMethod(),
                 entity.getCarrierId(),
+                new ShipTo(entity.getShipToZone(), entity.getShipToAddress()),
                 entity.getOwnerId(),
                 entity.getFacilityId(),
                 entity.getLines().stream().map(ShipmentMapper::toDomain).toList(),
@@ -55,6 +57,8 @@ public final class ShipmentMapper {
         entity.setExternalOrderNo(shipment.externalOrderNo());
         entity.setDeliveryMethod(shipment.deliveryMethod());
         entity.setCarrierId(shipment.carrierId());
+        entity.setShipToZone(shipment.shipTo().zone());
+        entity.setShipToAddress(shipment.shipTo().address());
         entity.setOwnerId(shipment.ownerId());
         entity.setFacilityId(shipment.facilityId());
         entity.setCreatedAt(shipment.createdAt());

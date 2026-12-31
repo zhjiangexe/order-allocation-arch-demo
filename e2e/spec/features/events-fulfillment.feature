@@ -55,10 +55,10 @@ Feature: Events 模式的配貨與履約流程
     When method get
     Then status 200
     * def steps = response.map(x => x.source + '/' + x.type)
-    And match steps == ['ORDER/FULFILLED', 'SHIPMENT/HANDED_OVER', 'SHIPMENT/STAGED', 'SHIPMENT/PACKED', 'SHIPMENT/PICKED', 'SHIPMENT/PICKING_STARTED', 'STOCK/LOCATIONS_ASSIGNED', 'SHIPMENT/RELEASED', 'SHIPMENT/CREATED', 'STOCK/RESERVED', 'ORDER/PLACED']
-    * assert (response[10].userId != null) == signedIn
+    And match steps == ['ORDER/FULFILLED', 'SHIPMENT/HANDED_OVER', 'SHIPMENT/STAGED', 'SHIPMENT/PACKED', 'SHIPMENT/PACKING_STARTED', 'SHIPMENT/PICKED', 'SHIPMENT/PICKING_STARTED', 'STOCK/LOCATIONS_ASSIGNED', 'SHIPMENT/RELEASED', 'SHIPMENT/CREATED', 'STOCK/RESERVED', 'ORDER/PLACED']
+    * assert (response[11].userId != null) == signedIn
     * assert response.filter(x => x.userId != null).length == (signedIn ? 1 : 0)
-    And match response[6].lines == [{ locationId: '#uuid', skuCode: '#(sku)', quantity: 3 }]
+    And match response[7].lines == [{ locationId: '#uuid', skuCode: '#(sku)', quantity: 3 }]
 
   # case-id: EVT-FUL-002
   Scenario: 缺貨訂單會等待，收貨後由 availability event 喚醒並完成

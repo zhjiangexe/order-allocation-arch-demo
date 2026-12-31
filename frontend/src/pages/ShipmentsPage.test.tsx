@@ -22,7 +22,7 @@ function entry(overrides: Partial<ReleaseQueueEntry> = {}): ReleaseQueueEntry {
     deliveryMethod: 'OWN_FLEET', carrierId: null, status: 'CREATED', waveId: null,
     dispatchBy: '2099-01-02T08:00:00Z', releasePriority: 50, expeditedAt: null, createdAt: '2026-12-30T01:00:00Z',
     lineCount: 2, unitCount: 5, pickingWorkReady: false,
-    pickingWorkId: null, pickerId: null, pickingStartedAt: null, pickTaskCount: 0, confirmedPickTaskCount: 0, ...overrides };
+    pickingWorkId: null, pickerId: null, pickingStartedAt: null, pickTaskCount: 0, confirmedPickTaskCount: 0, cartonCount: 0, ...overrides };
 }
 
 const QUEUE = [
@@ -30,6 +30,7 @@ const QUEUE = [
   entry({ shipmentId: 'shipment-2', orderId: 'order-2', externalOrderNo: 'SO-2', dispatchBy: '2099-01-05T08:00:00Z', unitCount: 3 }),
   entry({ shipmentId: 'shipment-3', orderId: 'order-3', externalOrderNo: 'SO-3', status: 'WAITING_FOR_STOCK' }),
   entry({ shipmentId: 'shipment-4', orderId: 'order-4', externalOrderNo: 'SO-4', status: 'RELEASED', waveId: 'wave-0', pickingWorkReady: true }),
+  entry({ shipmentId: 'shipment-9', orderId: 'order-9', externalOrderNo: 'SO-9', status: 'PICKED' }),
 ];
 
 beforeEach(() => {
@@ -161,11 +162,25 @@ describe('ShipmentsPage', () => {
     expect(takeOver).toHaveBeenLastCalledWith('work-5', '原本的人下班了');
   });
 
+  it('揀完的單列在待包裝，看得到建了幾箱，可以點進去包裝', async () => {
+    vi.mocked(outbound.listReleaseQueue).mockResolvedValue([
+      entry({ shipmentId: 'shipment-7', externalOrderNo: 'SO-7', status: 'PICKED' }),
+      entry({ shipmentId: 'shipment-8', externalOrderNo: 'SO-8', status: 'PACKING', cartonCount: 3 }),
+    ]);
+    open();
+    const packing = await table('待包裝的出貨單');
+    expect(screen.getByRole('heading', { name: '待包裝 2 張' })).toBeInTheDocument();
+    expect(rowOf(packing, 'SO-7')).toHaveTextContent('還沒開始包');
+    expect(rowOf(packing, 'SO-8')).toHaveTextContent('包裝中，已建 3 箱');
+    expect(within(rowOf(packing, 'SO-8')).getByRole('link', { name: '包裝' })).toHaveAttribute('href', '/packing/shipment-8');
+  });
+
   it('不是倉庫人員時只能看，沒有放行、收回、調到最前面', async () => {
     open(page => <CurrentUserContext.Provider value={{ userId: 'support', displayName: '系統維運', role: 'SYSTEM_SUPPORT' }}>{page}</CurrentUserContext.Provider>);
     const waiting = await table('待放行的出貨單');
     expect(within(waiting).getByText('SO-1')).toBeInTheDocument();
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /放行|收回|調到最前面|全部勾選|接手/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: '包裝' })).not.toBeInTheDocument();
   });
 });

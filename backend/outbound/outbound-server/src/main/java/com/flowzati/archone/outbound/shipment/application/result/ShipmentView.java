@@ -1,5 +1,8 @@
 package com.flowzati.archone.outbound.shipment.application.result;
 
+import com.flowzati.archone.outbound.packing.domain.aggregate.Carton;
+import com.flowzati.archone.outbound.packing.domain.enums.CartonStatus;
+import com.flowzati.archone.outbound.packing.domain.valueobject.CartonLine;
 import com.flowzati.archone.outbound.picking.application.result.PickTaskView;
 import com.flowzati.archone.outbound.picking.domain.aggregate.PickingWork;
 import com.flowzati.archone.outbound.picking.domain.entity.PickTask;
@@ -26,14 +29,17 @@ public record ShipmentView(
         Instant cancelledAt,
         String cancellationState,
         List<ShipmentLineView> lines,
-        List<PickTaskView> pickTasks) {
+        List<PickTaskView> pickTasks,
+        List<CartonView> cartons) {
 
     public ShipmentView {
         lines = List.copyOf(lines);
         pickTasks = List.copyOf(pickTasks);
+        cartons = List.copyOf(cartons);
     }
 
-    public static ShipmentView from(Shipment shipment, PickingWork pickingWork) {
+    /** @param cartons 這張出貨單的箱子；包裝時移除的不列出 */
+    public static ShipmentView from(Shipment shipment, PickingWork pickingWork, List<Carton> cartons) {
         List<PickTask> pickTasks = pickingWork == null ? List.of() : pickingWork.pickTasks();
         return new ShipmentView(
                 shipment.id(),
@@ -55,6 +61,23 @@ public record ShipmentView(
                         .map(line -> new ShipmentLineView(
                                 line.orderLineId(), line.moveId(), line.skuCode(), line.quantity()))
                         .toList(),
-                pickTasks.stream().map(PickTaskView::from).toList());
+                pickTasks.stream().map(PickTaskView::from).toList(),
+                cartons.stream()
+                        .filter(carton -> carton.status() != CartonStatus.REMOVED)
+                        .map(carton -> new CartonView(
+                                carton.cartonNo(),
+                                carton.status().name(),
+                                carton.trackingNo(),
+                                carton.weightGrams(),
+                                carton.lines()))
+                        .toList());
+    }
+
+    /** 一個箱子：箱號、物流單號、重量與內容。 */
+    public record CartonView(
+            String cartonNo, String status, String trackingNo, Integer weightGrams, List<CartonLine> lines) {
+        public CartonView {
+            lines = List.copyOf(lines);
+        }
     }
 }

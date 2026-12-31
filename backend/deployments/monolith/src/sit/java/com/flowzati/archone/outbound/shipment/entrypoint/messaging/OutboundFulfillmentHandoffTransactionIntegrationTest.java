@@ -98,8 +98,8 @@ class OutboundFulfillmentHandoffTransactionIntegrationTest {
     @BeforeEach
     void provideOrderNumbers() {
         when(shipmentOrderSourceStore.findByOrderId(any()))
-                .thenAnswer(call -> Optional.of(
-                        new ShipmentOrderSource("SO-" + call.getArgument(0), DeliveryMethod.OWN_FLEET, null)));
+                .thenAnswer(call -> Optional.of(new ShipmentOrderSource(
+                        "SO-" + call.getArgument(0), DeliveryMethod.OWN_FLEET, null, "100", "台北市測試路 1 號")));
     }
 
     @Autowired
@@ -140,6 +140,9 @@ class OutboundFulfillmentHandoffTransactionIntegrationTest {
         jdbcTemplate.update("DELETE FROM event_inbox");
         jdbcTemplate.update("DELETE FROM event_outbox");
         jdbcTemplate.update("DELETE FROM outbound_dispatches");
+        jdbcTemplate.execute("TRUNCATE outbound_carton_records");
+        jdbcTemplate.update("DELETE FROM outbound_cartons");
+        jdbcTemplate.update("DELETE FROM outbound_packing_works");
         jdbcTemplate.update("DELETE FROM outbound_pick_tasks");
         jdbcTemplate.update("DELETE FROM outbound_picking_works");
         jdbcTemplate.update("DELETE FROM outbound_shipment_lines");

@@ -42,6 +42,10 @@ aggregate 或 persistence model。
 | Start Picking／開始揀貨 | Outbound | 人員按「開始」領取排最前面的一張揀貨工作；兩個人不會領到同一張 | Release（放行只是允許開始揀） |
 | Confirm Pick／確認揀貨 | Outbound | 掃儲位、掃商品、核對數量（同儲位有不同效期時再確認效期）後確認一筆 Pick Task；掃不了要寫原因 | 包裝時的複核 |
 | Take Over／接手 | Outbound | 把別人還沒揀完的揀貨工作改成自己揀，要填原因；已確認的部分照算 | Unrelease（收回會讓整張單退回待放行） |
+| Packing／包裝 | Outbound | 把一張出貨單揀到的貨分進箱子。按「開始包裝」後才能建箱；裝箱的數量等於揀到的數量、物流商的要求都符合，才能完成 | Confirm Pick（揀貨時的掃描確認） |
+| Carton／箱子 | Outbound | 包裝產生的一箱：箱號、內容、重量、物流單號。內容建好就不改，裝錯了移除再重新建；移除的箱子與原因都留著 | 揀貨時裝貨的容器、棧板 |
+| Carton No／箱號 | Outbound | 系統給每一個箱子的編號，整個系統不重複，移除後也不重複使用；印在箱號標籤上 | Tracking No |
+| Tracking No／物流單號 | Outbound | 物流商給的託運編號，是箱子的一項資料，可以之後再填。同一家物流商的同一個單號只能用在一張出貨單；同一張單的多個箱子能不能共用，看物流商的設定 | Carton No、External Order No |
 | Handover | Outbound | 貨物已由倉庫交付承運商的 terminal fact | Delivered |
 | Fulfilled | Ordering | Ordering 已記錄 Order 履約責任完成 | Outbound Handover 狀態 |
 | Cancellation Request | Fulfillment | 具 immutable identity、時間與原因的跨 context 協調請求 | 已取消 |

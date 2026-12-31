@@ -16,6 +16,7 @@ import java.util.UUID;
  * @param pickingStartedAt 開始揀的時間；還沒開始是 {@code null}
  * @param pickTaskCount 要揀幾筆（一個儲位的一種效期算一筆）
  * @param confirmedPickTaskCount 已經確認幾筆
+ * @param cartonCount 已經裝了幾箱，不含已移除的
  */
 public record ReleaseQueueEntryResponse(
         UUID shipmentId,
@@ -37,7 +38,8 @@ public record ReleaseQueueEntryResponse(
         UUID pickerId,
         Instant pickingStartedAt,
         int pickTaskCount,
-        int confirmedPickTaskCount) {
+        int confirmedPickTaskCount,
+        int cartonCount) {
 
     public static ReleaseQueueEntryResponse from(ReleaseQueueEntry entry) {
         return new ReleaseQueueEntryResponse(
@@ -60,6 +62,7 @@ public record ReleaseQueueEntryResponse(
                 entry.pickerId(),
                 entry.pickingStartedAt(),
                 entry.pickTaskCount(),
-                entry.confirmedPickTaskCount());
+                entry.confirmedPickTaskCount(),
+                entry.cartonCount());
     }
 }

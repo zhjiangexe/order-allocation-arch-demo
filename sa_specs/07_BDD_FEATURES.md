@@ -63,3 +63,9 @@ Feature 檔案保留業務描述與案例識別碼，供需求討論與驗收閱
 [下載 Feature](biz-bdd/staff-picking.feature)
 
 <!-- feature: staff-picking.feature -->
+
+## 11 兩種模式的人員包裝
+
+[下載 Feature](biz-bdd/staff-packing.feature)
+
+<!-- feature: staff-packing.feature -->

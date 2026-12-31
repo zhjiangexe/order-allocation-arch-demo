@@ -45,6 +45,12 @@ public class ShipmentEntity {
     @Column(name = "carrier_id", updatable = false)
     private UUID carrierId;
 
+    @Column(name = "ship_to_zone", nullable = false, updatable = false)
+    private String shipToZone;
+
+    @Column(name = "ship_to_address", nullable = false, updatable = false)
+    private String shipToAddress;
+
     @Column(name = "owner_id", nullable = false)
     private UUID ownerId;
 
@@ -143,6 +149,22 @@ public class ShipmentEntity {
 
     public void setCarrierId(UUID carrierId) {
         this.carrierId = carrierId;
+    }
+
+    public String getShipToZone() {
+        return shipToZone;
+    }
+
+    public void setShipToZone(String shipToZone) {
+        this.shipToZone = shipToZone;
+    }
+
+    public String getShipToAddress() {
+        return shipToAddress;
+    }
+
+    public void setShipToAddress(String shipToAddress) {
+        this.shipToAddress = shipToAddress;
     }
 
     public UUID getOwnerId() {

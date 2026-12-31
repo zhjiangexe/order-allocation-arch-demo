@@ -7,7 +7,8 @@
 | `shipment` | 履約需求與整體進度 checkpoint；`Shipment` |
 | `wave` | 一次放行的紀錄：誰、何時、選了什麼條件、放行哪些出貨單；`Wave` |
 | `picking` | 現場揀貨與短揀：由誰揀、每一筆的掃描確認；`PickingWork`、`PickTask` |
-| `dispatch` | 包裝、集貨、承運商交接；`ShipmentDispatch` |
+| `packing` | 包裝：要裝的內容、箱子、箱子的紀錄；`PackingWork`、`Carton` |
+| `dispatch` | 集貨、承運商交接；`ShipmentDispatch`（包裝完成時建立） |
 | `process` | 跨 aggregate 的 application orchestration、排程與 Temporal adapter；不是 domain |
 
 到貨、驗收與上架由獨立的 `inbound` 模組負責，本模組只處理出貨方向的倉內作業。
@@ -37,29 +38,37 @@ inventory.allocation-events
           └─ WarehouseProcessEventListener → RecordPickingProgressUsecase
               └─ 更新 Shipment picking checkpoint，並記下「開始揀貨」「揀貨完成」
   （接手：POST /picking-works/{id}/takeover → TakeOverPickingWorkUsecase，要寫原因，留下「接手揀貨」；自己手上還有工作時拒絕）
-  → Pack / Stage / HandOver use cases
+  → 包裝：POST /shipments/{id}/packing/start → StartPackingUsecase：Shipment 改為 PACKING，建立 PackingWork 並記下要裝的內容（揀到的數量）
+      └─ 建箱 POST …/packing/cartons → PackCartonsUsecase：內容相同的箱子一次建一箱或多箱（最多 200），箱號由資料庫序號產生；
+         同一個 requestId 重送不會再建一次。裝箱數量不能超過揀到的數量
+      └─ 修改物流單號與重量 PUT …/cartons/{cartonId}/shipping-details、移除 POST …/packing/carton-removals（要寫原因，箱子留著）
+      └─ 完成 POST …/packing/complete → CompletePackingUsecase：數量相符、物流商要求的重量都填了、不允許共用的物流單號沒有重複才能完成；
+         Shipment 改為 PACKED，並建立 ShipmentDispatch
+      （同一張出貨單的包裝動作都先鎖住 PackingWork 那一列，所以兩個人同時包同一張單不會多裝；
+        同一家物流商的物流單號先以 advisory lock 排隊再檢查，資料庫的 exclusion constraint 是最後一道）
+  → Stage / HandOver use cases
       └─ ShipmentDispatchStatusChanged（同步 Application Event）
           └─ WarehouseProcessEventListener → RecordDispatchProgressUsecase
-              └─ 更新 Shipment pack / stage / handover checkpoint
+              └─ 更新 Shipment stage / handover checkpoint
                   └─ ShipmentHandedOver（integration event / outbox）
   （收回：POST /shipments/{id}/unrelease → UnreleaseShipmentUsecase 刪除還沒開始的 PickingWork、Shipment 回到 CREATED，
     並發布 ShipmentUnreleased 請 Inventory 拿掉儲位；開始揀貨後不能收回）
-  （取消完成時：ShipmentCancellationCompleted → CloseCancelledShipmentWorkUsecase 收掉 PickingWork 與 ShipmentDispatch）
+  （取消完成時：ShipmentCancellationCompleted → CloseCancelledShipmentWorkUsecase 收掉 PickingWork、ShipmentDispatch、PackingWork 與還在的 Carton）
 ```
 
-`Wave`、`PickingWork`、`ShipmentDispatch` 各自擁有狀態與資料表；`Shipment` 不再內嵌現場揀貨、包裝細節，
+`Wave`、`PickingWork`、`PackingWork`、`Carton`、`ShipmentDispatch` 各自擁有狀態與資料表；`Shipment` 不再內嵌現場揀貨、包裝細節，
 只保留跨流程查詢和取消判斷所需的 checkpoint。Outbound 內部事件由 `process.infrastructure.event.OutboundApplicationEventAdapter`
 以 Spring 同步發布，`process.entrypoint.event.WarehouseProcessEventListener` 只把事件轉成 Command 交給 `process`
 的 Usecase。這些 Usecase 宣告 `Propagation.MANDATORY`，必須在發布者的 transaction 內執行，任何一步失敗都整筆 rollback。跨 bounded context 的
 `ShipmentHandedOver`、`ShipmentCancelled` 仍使用 durable outbox；若未來拆成不同服務，再把需要跨服務的
 內部事件升級為 outbox / inbox integration event。
 
-放行、收回與調到最前面（`ShipmentReleaseRest`）、領單與確認揀貨（`PickingRest`）已有人員入口；包裝之後還沒有，因此 dev、stage、prod 預設仍開啟模擬倉內作業。
+放行、收回與調到最前面（`ShipmentReleaseRest`）、領單與確認揀貨（`PickingRest`）、包裝（`PackingRest`）已有人員入口；集貨與交運還沒有，因此 dev、stage、prod 預設仍開啟模擬倉內作業。
 這一段揀到的數量必須等於要揀的數量；少揀與貨壞了的處理還沒有。沒有登入功能的部署分不出是誰在揀，所有人共用同一張進行中的工作。
 Scheduler 不在 JVM 記憶體保存 10 秒 timer，而是使用 `Shipment.createdAt` 與持久化狀態找回到期工作；服務重啟不會遺失。
 模擬分兩次執行：先替到期的 CREATED Shipment 放行（每次放行一個 Wave，沒有操作的人）；Inventory 指定儲位、揀貨工作建立後，
 再於單一 transaction 內完成 Pick、Pack、Stage 與 carrier handover，並由 optimistic version 防止多個 instance 重複提交。
-關閉模擬（`archone.outbound.simulation.enabled=false`）後，Shipment 停在待放行，由人員放行、領單、揀貨；揀完後停在已揀貨，直到包裝畫面完成。
+關閉模擬（`archone.outbound.simulation.enabled=false`）後，Shipment 停在待放行，由人員放行、領單、揀貨、包裝；包裝完成後停在已包裝，直到集貨與交運的畫面完成。模擬時每張出貨單裝成一箱。
 
 設定預設值：
 

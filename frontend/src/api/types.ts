@@ -321,6 +321,14 @@ export interface ShipmentView {
     status: string;
     confirmedAt: string | null;
   }>;
+  /** 還在的箱子，不含已移除的；還沒包裝時是空的。 */
+  cartons: Array<{
+    cartonNo: string;
+    status: string;
+    trackingNo: string | null;
+    weightGrams: number | null;
+    lines: Array<{ skuCode: string; quantity: number }>;
+  }>;
 }
 
 export interface TemporalWorkflowSnapshot {

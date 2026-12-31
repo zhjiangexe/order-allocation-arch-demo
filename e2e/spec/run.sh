@@ -333,6 +333,7 @@ if [ "${E2E_MODE}" != "temporal" ]; then
   start_app events 0s events-manual-dispatch false
   run_feature "manual-dispatch.feature" "events-manual-dispatch"
   run_feature "staff-picking.feature" "events-staff-picking"
+  run_feature "staff-packing.feature" "events-staff-packing"
 fi
 
 if [ "${E2E_MODE}" != "events" ]; then
@@ -350,6 +351,7 @@ if [ "${E2E_MODE}" != "events" ]; then
   start_app temporal 0s temporal-manual-dispatch false
   run_feature "manual-dispatch.feature" "temporal-manual-dispatch"
   run_feature "staff-picking.feature" "temporal-staff-picking"
+  run_feature "staff-packing.feature" "temporal-staff-packing"
 fi
 
 # EXIT trap 在這之後停止 JVM 並移除環境；只有所有 feature 通過才印出此訊息。

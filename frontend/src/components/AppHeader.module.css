@@ -41,3 +41,8 @@
 
 .badge { display: inline-block; min-width: 1.4rem; margin-left: 0.3rem; padding: 0 0.4rem; border-radius: 99px; background: var(--danger); color: var(--surface); text-align: center; }
 @media (max-width: 600px) { .nav { flex-wrap: wrap; } }
+
+/* 列印箱號標籤時只印標籤。 */
+@media print {
+  .header { display: none; }
+}

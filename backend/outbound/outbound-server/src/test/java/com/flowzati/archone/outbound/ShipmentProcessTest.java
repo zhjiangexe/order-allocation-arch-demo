@@ -11,16 +11,22 @@ import com.flowzati.archone.foundation.error.ApplicationConflictException;
 import com.flowzati.archone.foundation.error.ApplicationRuleViolationException;
 import com.flowzati.archone.foundation.error.BusinessAccessDeniedException;
 import com.flowzati.archone.foundation.error.DomainConflictException;
+import com.flowzati.archone.foundation.error.DomainRuleViolationException;
 import com.flowzati.archone.foundation.time.BusinessClock;
 import com.flowzati.archone.messaging.events.IntegrationEventPublication;
 import com.flowzati.archone.outbound.dispatch.application.invocation.HandOverShipmentCommand;
-import com.flowzati.archone.outbound.dispatch.application.invocation.PackShipmentCommand;
 import com.flowzati.archone.outbound.dispatch.application.invocation.StageShipmentCommand;
 import com.flowzati.archone.outbound.dispatch.application.usecase.HandOverShipmentUsecase;
-import com.flowzati.archone.outbound.dispatch.application.usecase.PackShipmentUsecase;
 import com.flowzati.archone.outbound.dispatch.application.usecase.StageShipmentUsecase;
 import com.flowzati.archone.outbound.dispatch.domain.enums.ShipmentDispatchStatus;
 import com.flowzati.archone.outbound.dispatch.infrastructure.messaging.ShipmentHandedOverIntegrationEventAdapter;
+import com.flowzati.archone.outbound.packing.application.enums.PackingApplicationErrorCode;
+import com.flowzati.archone.outbound.packing.domain.enums.CartonRecordType;
+import com.flowzati.archone.outbound.packing.domain.enums.PackingErrorCode;
+import com.flowzati.archone.outbound.packing.domain.valueobject.CarrierRequirements;
+import com.flowzati.archone.outbound.packing.domain.valueobject.CartonLine;
+import com.flowzati.archone.outbound.packing.domain.valueobject.CartonRecord;
+import com.flowzati.archone.outbound.packing.domain.valueobject.PackingProblem;
 import com.flowzati.archone.outbound.picking.application.invocation.ConfirmPickCommand;
 import com.flowzati.archone.outbound.picking.application.invocation.StartPickingWorkCommand;
 import com.flowzati.archone.outbound.picking.application.result.PickTaskView;
@@ -31,20 +37,33 @@ import com.flowzati.archone.outbound.picking.domain.entity.PickTask;
 import com.flowzati.archone.outbound.picking.domain.enums.PickTaskStatus;
 import com.flowzati.archone.outbound.picking.domain.enums.PickingErrorCode;
 import com.flowzati.archone.outbound.picking.domain.enums.PickingWorkStatus;
+import com.flowzati.archone.outbound.process.application.enums.PackingProcessErrorCode;
 import com.flowzati.archone.outbound.process.application.enums.PickingProcessErrorCode;
+import com.flowzati.archone.outbound.process.application.invocation.ChangeCartonShippingDetailsCommand;
+import com.flowzati.archone.outbound.process.application.invocation.CompletePackingCommand;
 import com.flowzati.archone.outbound.process.application.invocation.ConfirmScannedPickCommand;
 import com.flowzati.archone.outbound.process.application.invocation.CreatePickingWorkCommand;
 import com.flowzati.archone.outbound.process.application.invocation.GetCurrentPickingWorkQuery;
+import com.flowzati.archone.outbound.process.application.invocation.PackCartonsCommand;
+import com.flowzati.archone.outbound.process.application.invocation.RemoveCartonsCommand;
 import com.flowzati.archone.outbound.process.application.invocation.StartNextPickingWorkCommand;
+import com.flowzati.archone.outbound.process.application.invocation.StartPackingCommand;
 import com.flowzati.archone.outbound.process.application.invocation.TakeOverPickingWorkCommand;
 import com.flowzati.archone.outbound.process.application.invocation.UnreleaseShipmentCommand;
+import com.flowzati.archone.outbound.process.application.result.PackingView;
 import com.flowzati.archone.outbound.process.application.result.PickingWorkView;
+import com.flowzati.archone.outbound.process.application.service.PackingService;
 import com.flowzati.archone.outbound.process.application.service.PickingWorkViewService;
 import com.flowzati.archone.outbound.process.application.store.PickingQueueStore;
+import com.flowzati.archone.outbound.process.application.usecase.ChangeCartonShippingDetailsUsecase;
+import com.flowzati.archone.outbound.process.application.usecase.CompletePackingUsecase;
 import com.flowzati.archone.outbound.process.application.usecase.ConfirmScannedPickUsecase;
 import com.flowzati.archone.outbound.process.application.usecase.CreatePickingWorkUsecase;
 import com.flowzati.archone.outbound.process.application.usecase.GetCurrentPickingWorkUsecase;
+import com.flowzati.archone.outbound.process.application.usecase.PackCartonsUsecase;
+import com.flowzati.archone.outbound.process.application.usecase.RemoveCartonsUsecase;
 import com.flowzati.archone.outbound.process.application.usecase.StartNextPickingWorkUsecase;
+import com.flowzati.archone.outbound.process.application.usecase.StartPackingUsecase;
 import com.flowzati.archone.outbound.process.application.usecase.TakeOverPickingWorkUsecase;
 import com.flowzati.archone.outbound.process.application.usecase.UnreleaseShipmentUsecase;
 import com.flowzati.archone.outbound.shipment.application.event.ShipmentReleased;
@@ -73,6 +92,7 @@ import com.flowzati.archone.outbound.shipment.domain.enums.ShipmentStatus;
 import com.flowzati.archone.outbound.shipment.domain.valueobject.ShipmentLine;
 import com.flowzati.archone.outbound.shipment.domain.valueobject.ShipmentRecord;
 import com.flowzati.archone.outbound.shipment.infrastructure.messaging.ShipmentCancelledIntegrationEventAdapter;
+import com.flowzati.archone.outbound.testsupport.InMemoryPackingStores;
 import com.flowzati.archone.outbound.testsupport.InMemoryPickingWorkStore;
 import com.flowzati.archone.outbound.testsupport.InMemoryShipmentDispatchStore;
 import com.flowzati.archone.outbound.testsupport.InMemoryShipmentRecordStore;
@@ -87,6 +107,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -114,6 +135,11 @@ class ShipmentProcessTest {
     private final InMemoryWaveStore waveRepository = new InMemoryWaveStore();
     private final InMemoryPickingWorkStore pickingWorkStore = new InMemoryPickingWorkStore();
     private final InMemoryShipmentDispatchStore shipmentDispatchStore = new InMemoryShipmentDispatchStore();
+    private final InMemoryPackingStores packingStores = new InMemoryPackingStores();
+    private final Map<UUID, CarrierRequirements> carrierRequirements = new HashMap<>();
+    /** 下一張建立的出貨單交給哪一家物流商；{@code null} 表示用自己的車。 */
+    private UUID nextCarrierId;
+
     private final List<IntegrationEventPublication> publications = new ArrayList<>();
     private final List<ShipmentReleased> released = new ArrayList<>();
     private final List<ShipmentUnreleased> unreleased = new ArrayList<>();
@@ -130,7 +156,12 @@ class ShipmentProcessTest {
     private GetCurrentPickingWorkUsecase currentPickingWork;
     private ConfirmScannedPickUsecase confirmScannedPick;
     private TakeOverPickingWorkUsecase takeOverPickingWork;
-    private PackShipmentUsecase packShipment;
+    private PackingService packingService;
+    private StartPackingUsecase startPacking;
+    private PackCartonsUsecase packCartons;
+    private ChangeCartonShippingDetailsUsecase changeCartonShippingDetails;
+    private RemoveCartonsUsecase removeCartons;
+    private CompletePackingUsecase completePacking;
     private StageShipmentUsecase stageShipment;
     private HandOverShipmentUsecase handOverShipment;
     private CancelShipmentUsecase cancelShipment;
@@ -141,7 +172,12 @@ class ShipmentProcessTest {
         createShipment = new CreateShipmentUsecase(
                 shipmentRepository,
                 records,
-                orderId -> Optional.of(new ShipmentOrderSource("SO-" + orderId, DeliveryMethod.OWN_FLEET, null)));
+                orderId -> Optional.of(new ShipmentOrderSource(
+                        "SO-" + orderId,
+                        nextCarrierId == null ? DeliveryMethod.OWN_FLEET : DeliveryMethod.CARRIER,
+                        nextCarrierId,
+                        "100",
+                        "台北市測試路 1 號")));
         holdShipment = new HoldShipmentForStockUsecase(shipmentRepository);
         createPickingWork = new CreatePickingWorkUsecase(shipmentRepository, pickingWorkStore);
         var shipmentHandedOverPublisher = new ShipmentHandedOverIntegrationEventAdapter(publications::add);
@@ -151,6 +187,7 @@ class ShipmentProcessTest {
                 records,
                 pickingWorkStore,
                 shipmentDispatchStore,
+                packingStores,
                 released::add,
                 shipmentHandedOverPublisher);
         releaseWave = new ReleaseWaveUsecase(waveRepository, shipmentRepository, domainEvents);
@@ -167,7 +204,24 @@ class ShipmentProcessTest {
                 new ConfirmScannedPickUsecase(pickingWorkStore, shipmentRepository, confirmPick, pickingWorkViews);
         takeOverPickingWork =
                 new TakeOverPickingWorkUsecase(pickingWorkStore, shipmentRepository, pickingQueue, records);
-        packShipment = new PackShipmentUsecase(shipmentRepository, shipmentDispatchStore, domainEvents);
+        packingService = new PackingService(
+                shipmentRepository,
+                pickingWorkStore,
+                packingStores.works(),
+                packingStores.cartons(),
+                carrierId -> Optional.ofNullable(carrierRequirements.get(carrierId)));
+        startPacking = new StartPackingUsecase(packingService, packingStores.works(), shipmentRepository, records);
+        packCartons = new PackCartonsUsecase(packingService, packingStores.cartons(), packingStores.records());
+        changeCartonShippingDetails = new ChangeCartonShippingDetailsUsecase(
+                packingService, packingStores.cartons(), packingStores.records());
+        removeCartons = new RemoveCartonsUsecase(packingService, packingStores.cartons(), packingStores.records());
+        completePacking = new CompletePackingUsecase(
+                packingService,
+                packingStores.works(),
+                packingStores.cartons(),
+                shipmentRepository,
+                records,
+                shipmentDispatchStore);
         stageShipment = new StageShipmentUsecase(shipmentDispatchStore, domainEvents);
         handOverShipment = new HandOverShipmentUsecase(shipmentDispatchStore, domainEvents);
         cancelShipment = new CancelShipmentUsecase(
@@ -647,7 +701,7 @@ class ShipmentProcessTest {
         releaseWithLocations(shipment);
 
         confirmAllPickTasks(shipment);
-        packShipment.handle(new PackShipmentCommand(shipment.id(), T0.plusSeconds(40)));
+        packInOneCarton(shipment, T0.plusSeconds(40));
         stageShipment.handle(new StageShipmentCommand(shipment.id(), T0.plusSeconds(50)));
         assertThat(shipment.status()).isEqualTo(ShipmentStatus.READY_FOR_DISPATCH);
         handOverShipment.handle(new HandOverShipmentCommand(shipment.id(), T0.plusSeconds(60)));
@@ -664,6 +718,7 @@ class ShipmentProcessTest {
                         ShipmentRecordType.RELEASED,
                         ShipmentRecordType.PICKING_STARTED,
                         ShipmentRecordType.PICKED,
+                        ShipmentRecordType.PACKING_STARTED,
                         ShipmentRecordType.PACKED,
                         ShipmentRecordType.STAGED,
                         ShipmentRecordType.HANDED_OVER);
@@ -676,7 +731,7 @@ class ShipmentProcessTest {
         releaseWithLocations(first, second);
 
         confirmAllPickTasks(first);
-        packShipment.handle(new PackShipmentCommand(first.id(), T0.plusSeconds(40)));
+        packInOneCarton(first, T0.plusSeconds(40));
 
         assertThat(first.status()).isEqualTo(ShipmentStatus.PACKED);
         assertThat(second.status()).isEqualTo(ShipmentStatus.RELEASED);
@@ -891,7 +946,7 @@ class ShipmentProcessTest {
         Shipment shipment = createTwoLineShipment(70, T0.plusSeconds(3_600));
         releaseWithLocations(shipment);
         confirmAllPickTasks(shipment);
-        packShipment.handle(new PackShipmentCommand(shipment.id(), T0.plusSeconds(40)));
+        packInOneCarton(shipment, T0.plusSeconds(40));
 
         cancelShipment.handle(
                 new CancelShipmentCommand(nextId(), shipment.id(), T0.plusSeconds(50), "customer request"));
@@ -906,6 +961,297 @@ class ShipmentProcessTest {
         assertThatThrownBy(() -> stageShipment.handle(new StageShipmentCommand(shipment.id(), T0.plusSeconds(70))))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("Only a packed ShipmentDispatch");
+    }
+
+    @Test
+    void packsEightyCartonsAtOnceEachWithItsOwnNumber() {
+        Shipment shipment = pickedShipment(new MovementLine(nextId(), nextId(), "SKU-A", 960));
+
+        PackingView started = startPacking.handle(startPackingCommand(shipment));
+        assertThat(shipment.status()).isEqualTo(ShipmentStatus.PACKING);
+        assertThat(started.status()).isEqualTo("IN_PROGRESS");
+        assertThat(started.lines()).containsExactly(new PackingView.Line("SKU-A", 960, 0));
+
+        PackingView packed = packCartons.handle(packCommand(shipment, nextId(), 80, null, null, line("SKU-A", 12)));
+
+        assertThat(packed.cartons()).hasSize(80);
+        assertThat(packed.cartons())
+                .extracting(PackingView.CartonView::cartonNo)
+                .doesNotHaveDuplicates();
+        assertThat(packed.cartons()).first().satisfies(carton -> {
+            assertThat(carton.sequenceNo()).isEqualTo(1);
+            assertThat(carton.cartonCount()).isEqualTo(80);
+            assertThat(carton.lines()).containsExactly(new CartonLine("SKU-A", 12));
+            assertThat(carton.packedBy()).isEqualTo(STAFF_ID);
+        });
+        assertThat(packed.cartons().getLast().sequenceNo()).isEqualTo(80);
+        assertThat(packed.lines()).containsExactly(new PackingView.Line("SKU-A", 960, 960));
+        assertThat(packed.problems()).isEmpty();
+        assertThat(packingStores.recordsOf(packed.cartons().getFirst().cartonId()))
+                .extracting(CartonRecord::type, CartonRecord::userId)
+                .containsExactly(tuple(CartonRecordType.PACKED, STAFF_ID));
+
+        PackingView completed = completePacking.handle(completeCommand(shipment));
+
+        assertThat(completed.status()).isEqualTo("COMPLETED");
+        assertThat(shipment.status()).isEqualTo(ShipmentStatus.PACKED);
+        assertThat(records.all())
+                .filteredOn(record -> record.type() == ShipmentRecordType.PACKING_STARTED
+                        || record.type() == ShipmentRecordType.PACKED)
+                .extracting(ShipmentRecord::type, ShipmentRecord::userId)
+                .containsExactly(
+                        tuple(ShipmentRecordType.PACKING_STARTED, STAFF_ID),
+                        tuple(ShipmentRecordType.PACKED, STAFF_ID));
+    }
+
+    @Test
+    void cannotCompletePackingWhilePackedQuantitiesDifferFromPicked() {
+        Shipment shipment = pickedTwoLineShipment();
+        startPacking.handle(startPackingCommand(shipment));
+
+        PackingView partlyPacked = packCartons.handle(packCommand(shipment, nextId(), 1, null, null, line("SKU-A", 2)));
+
+        // 每個商品各自檢查，一次全部列出。
+        assertThat(partlyPacked.problems())
+                .containsExactly(
+                        PackingProblem.quantityMismatch("SKU-A", 3, 2), PackingProblem.quantityMismatch("SKU-B", 2, 0));
+        assertThatThrownBy(() -> completePacking.handle(completeCommand(shipment)))
+                .isInstanceOfSatisfying(
+                        DomainRuleViolationException.class,
+                        exception -> assertThat(exception.errorCode()).isEqualTo(PackingErrorCode.HAS_PROBLEMS));
+        assertThat(shipment.status()).isEqualTo(ShipmentStatus.PACKING);
+
+        packCartons.handle(packCommand(shipment, nextId(), 1, null, null, line("SKU-A", 1), line("SKU-B", 2)));
+        assertThat(completePacking.handle(completeCommand(shipment)).status()).isEqualTo("COMPLETED");
+    }
+
+    @Test
+    void rejectsPackingMoreThanWasPickedOrASkuThatWasNotPicked() {
+        Shipment shipment = pickedTwoLineShipment();
+        startPacking.handle(startPackingCommand(shipment));
+        packCartons.handle(packCommand(shipment, nextId(), 1, null, null, line("SKU-A", 2)));
+
+        assertThatThrownBy(() -> packCartons.handle(packCommand(shipment, nextId(), 2, null, null, line("SKU-A", 1))))
+                .isInstanceOfSatisfying(
+                        DomainRuleViolationException.class,
+                        exception ->
+                                assertThat(exception.errorCode()).isEqualTo(PackingErrorCode.QUANTITY_EXCEEDS_PICKED));
+        assertThatThrownBy(() -> packCartons.handle(packCommand(shipment, nextId(), 1, null, null, line("SKU-Z", 1))))
+                .isInstanceOfSatisfying(
+                        DomainRuleViolationException.class,
+                        exception -> assertThat(exception.errorCode()).isEqualTo(PackingErrorCode.SKU_NOT_PICKED));
+        assertThat(packingStores.cartonsOf(shipment.id())).hasSize(1);
+    }
+
+    @Test
+    void requiresAWeightOnEveryCartonOnlyWhenTheCarrierAsksForIt() {
+        UUID weighing = carrier(new CarrierRequirements(true, true));
+        Shipment shipment = pickedTwoLineShipment(weighing);
+        startPacking.handle(startPackingCommand(shipment));
+        PackingView packed =
+                packCartons.handle(packCommand(shipment, nextId(), 1, null, null, line("SKU-A", 3), line("SKU-B", 2)));
+        PackingView.CartonView carton = packed.cartons().getFirst();
+
+        assertThat(packed.weightRequired()).isTrue();
+        assertThat(packed.problems()).containsExactly(PackingProblem.weightMissing(carton.cartonNo()));
+        assertThatThrownBy(() -> completePacking.handle(completeCommand(shipment)))
+                .isInstanceOf(DomainRuleViolationException.class);
+
+        PackingView weighed = changeCartonShippingDetails.handle(new ChangeCartonShippingDetailsCommand(
+                shipment.id(), carton.cartonId(), owners(), ANN, "TRACK-1", 2_500));
+
+        assertThat(weighed.problems()).isEmpty();
+        assertThat(packingStores.recordsOf(carton.cartonId())).last().satisfies(record -> {
+            assertThat(record.type()).isEqualTo(CartonRecordType.SHIPPING_DETAILS_CHANGED);
+            assertThat(record.trackingNoBefore()).isNull();
+            assertThat(record.weightGramsBefore()).isNull();
+            assertThat(record.trackingNo()).isEqualTo("TRACK-1");
+            assertThat(record.weightGrams()).isEqualTo(2_500);
+            assertThat(record.userId()).isEqualTo(ANN);
+        });
+        // 送一樣的值不算修改，不會多一筆紀錄。
+        changeCartonShippingDetails.handle(new ChangeCartonShippingDetailsCommand(
+                shipment.id(), carton.cartonId(), owners(), ANN, " TRACK-1 ", 2_500));
+        assertThat(packingStores.recordsOf(carton.cartonId())).hasSize(2);
+        assertThat(completePacking.handle(completeCommand(shipment)).status()).isEqualTo("COMPLETED");
+
+        // 沒有要求重量的物流商、自己的車：不填也能完成。
+        Shipment ownFleet = pickedTwoLineShipment();
+        packInOneCarton(ownFleet, T0.plusSeconds(40));
+        assertThat(ownFleet.status()).isEqualTo(ShipmentStatus.PACKED);
+    }
+
+    @Test
+    void sharesATrackingNumberWithinOneShipmentOnlyWhenTheCarrierAllowsItAndNeverAcrossShipments() {
+        UUID sharing = carrier(new CarrierRequirements(false, true));
+        UUID perCarton = carrier(new CarrierRequirements(false, false));
+
+        Shipment shared = pickedTwoLineShipment(sharing);
+        startPacking.handle(startPackingCommand(shared));
+        packCartons.handle(packCommand(shared, nextId(), 1, "SHARED-1", null, line("SKU-A", 3)));
+        PackingView sharedPacking =
+                packCartons.handle(packCommand(shared, nextId(), 1, "SHARED-1", null, line("SKU-B", 2)));
+        assertThat(sharedPacking.problems()).isEmpty();
+
+        // 另一張單，同一家物流商：不能用同一個單號。
+        Shipment other = pickedTwoLineShipment(sharing);
+        startPacking.handle(startPackingCommand(other));
+        assertThatThrownBy(
+                        () -> packCartons.handle(packCommand(other, nextId(), 1, "SHARED-1", null, line("SKU-A", 3))))
+                .isInstanceOfSatisfying(
+                        ApplicationConflictException.class,
+                        exception -> assertThat(exception.errorCode())
+                                .isEqualTo(PackingApplicationErrorCode.TRACKING_NO_USED_BY_ANOTHER_SHIPMENT));
+        // 另一家物流商的單號是另一套，不衝突。
+        Shipment otherCarrier = pickedTwoLineShipment(perCarton);
+        startPacking.handle(startPackingCommand(otherCarrier));
+        PackingView first =
+                packCartons.handle(packCommand(otherCarrier, nextId(), 1, "SHARED-1", null, line("SKU-A", 3)));
+
+        // 這家要求每一箱各自的單號：第二箱不能再用，一次建兩箱也不能共用。
+        assertThatThrownBy(() ->
+                        packCartons.handle(packCommand(otherCarrier, nextId(), 1, "SHARED-1", null, line("SKU-B", 2))))
+                .isInstanceOfSatisfying(
+                        DomainRuleViolationException.class,
+                        exception -> assertThat(exception.errorCode())
+                                .isEqualTo(PackingErrorCode.TRACKING_NO_NOT_SHAREABLE));
+        assertThatThrownBy(
+                        () -> packCartons.handle(packCommand(otherCarrier, nextId(), 2, "TWO", null, line("SKU-B", 1))))
+                .isInstanceOf(DomainRuleViolationException.class);
+        assertThat(first.sharedTrackingNoAllowed()).isFalse();
+
+        // 自己的車沒有物流單號。
+        Shipment ownFleet = pickedTwoLineShipment();
+        startPacking.handle(startPackingCommand(ownFleet));
+        assertThatThrownBy(() -> packCartons.handle(packCommand(ownFleet, nextId(), 1, "ANY", null, line("SKU-A", 3))))
+                .isInstanceOfSatisfying(
+                        DomainRuleViolationException.class,
+                        exception -> assertThat(exception.errorCode())
+                                .isEqualTo(PackingErrorCode.TRACKING_NO_NOT_APPLICABLE));
+    }
+
+    @Test
+    void removesCartonsWithAReasonAndKeepsThemOnRecord() {
+        UUID sharing = carrier(new CarrierRequirements(false, true));
+        Shipment shipment = pickedTwoLineShipment(sharing);
+        startPacking.handle(startPackingCommand(shipment));
+        PackingView packed = packCartons.handle(
+                packCommand(shipment, nextId(), 1, "TRACK-9", null, line("SKU-A", 3), line("SKU-B", 2)));
+        UUID cartonId = packed.cartons().getFirst().cartonId();
+
+        assertThatThrownBy(() -> new RemoveCartonsCommand(shipment.id(), owners(), ANN, List.of(cartonId), " "))
+                .isInstanceOf(IllegalArgumentException.class);
+
+        RemoveCartonsCommand remove = new RemoveCartonsCommand(shipment.id(), owners(), ANN, List.of(cartonId), "裝錯箱型");
+        PackingView removed = removeCartons.handle(remove);
+        removeCartons.handle(remove);
+
+        assertThat(removed.cartons()).singleElement().satisfies(carton -> {
+            assertThat(carton.status()).isEqualTo("REMOVED");
+            assertThat(carton.sequenceNo()).isNull();
+            assertThat(carton.cartonCount()).isZero();
+        });
+        assertThat(removed.lines())
+                .containsExactly(new PackingView.Line("SKU-A", 3, 0), new PackingView.Line("SKU-B", 2, 0));
+        assertThat(packingStores.recordsOf(cartonId))
+                .as("重送不會多一筆移除紀錄")
+                .extracting(CartonRecord::type, CartonRecord::userId, CartonRecord::reason)
+                .containsExactly(
+                        tuple(CartonRecordType.PACKED, STAFF_ID, null), tuple(CartonRecordType.REMOVED, ANN, "裝錯箱型"));
+
+        // 移除後，數量與物流單號都可以再用；箱號不會重複使用。
+        PackingView repacked = packCartons.handle(
+                packCommand(shipment, nextId(), 1, "TRACK-9", null, line("SKU-A", 3), line("SKU-B", 2)));
+        assertThat(repacked.cartons())
+                .extracting(PackingView.CartonView::cartonNo)
+                .doesNotHaveDuplicates();
+        assertThat(repacked.cartons())
+                .extracting(PackingView.CartonView::status)
+                .containsExactly("REMOVED", "PACKED");
+        assertThat(completePacking.handle(completeCommand(shipment)).status()).isEqualTo("COMPLETED");
+
+        // 完成後不能再移除或建箱。
+        UUID keptId = repacked.cartons().getLast().cartonId();
+        assertThatThrownBy(() -> removeCartons.handle(
+                        new RemoveCartonsCommand(shipment.id(), owners(), ANN, List.of(keptId), "想重包")))
+                .isInstanceOfSatisfying(
+                        DomainConflictException.class,
+                        exception -> assertThat(exception.errorCode()).isEqualTo(PackingErrorCode.CLOSED));
+    }
+
+    @Test
+    void repeatedPackingRequestsDoNotCreateCartonsOrRecordsTwice() {
+        Shipment shipment = pickedTwoLineShipment();
+        startPacking.handle(startPackingCommand(shipment));
+        startPacking.handle(startPackingCommand(shipment));
+        PackCartonsCommand pack = packCommand(shipment, nextId(), 1, null, null, line("SKU-A", 3), line("SKU-B", 2));
+
+        packCartons.handle(pack);
+        PackingView repeated = packCartons.handle(pack);
+
+        assertThat(repeated.cartons()).hasSize(1);
+        completePacking.handle(completeCommand(shipment));
+        completePacking.handle(completeCommand(shipment));
+        assertThat(records.typesOf(shipment.id()))
+                .containsOnlyOnce(ShipmentRecordType.PACKING_STARTED, ShipmentRecordType.PACKED);
+        assertThat(shipmentDispatchStore.findByShipmentId(shipment.id())).isPresent();
+    }
+
+    @Test
+    void onlyAPickedShipmentCanStartPackingAndOnlyForItsOwners() {
+        Shipment unpicked = createTwoLineShipment(70, T0.plusSeconds(3_600));
+        releaseWithLocations(unpicked);
+
+        assertThatThrownBy(() -> startPacking.handle(startPackingCommand(unpicked)))
+                .isInstanceOfSatisfying(
+                        ApplicationConflictException.class,
+                        exception -> assertThat(exception.errorCode())
+                                .isEqualTo(PackingProcessErrorCode.NOT_AWAITING_PACKING));
+        assertThatThrownBy(() -> packCartons.handle(packCommand(unpicked, nextId(), 1, null, null, line("SKU-A", 3))))
+                .isInstanceOfSatisfying(
+                        ApplicationConflictException.class,
+                        exception -> assertThat(exception.errorCode()).isEqualTo(PackingProcessErrorCode.NOT_STARTED));
+
+        Shipment picked = pickedTwoLineShipment();
+        assertThatThrownBy(() -> startPacking.handle(new StartPackingCommand(
+                        picked.id(), AccessibleOwners.only(Set.of(nextId())), STAFF_ID, T0.plusSeconds(40))))
+                .isInstanceOf(BusinessAccessDeniedException.class);
+        assertThat(packingService.view(picked).status()).isEqualTo(PackingView.NOT_STARTED);
+        assertThat(packingService.view(picked).lines())
+                .as("還沒開始時，畫面看到的是目前揀到的數量")
+                .containsExactly(new PackingView.Line("SKU-A", 3, 0), new PackingView.Line("SKU-B", 2, 0));
+    }
+
+    @Test
+    void stopsPackingWhenCancellationIsRequestedAndCancelsTheCartonsWhenItCompletes() {
+        Shipment shipment = pickedTwoLineShipment();
+        startPacking.handle(startPackingCommand(shipment));
+        PackingView packed = packCartons.handle(packCommand(shipment, nextId(), 1, null, null, line("SKU-A", 3)));
+        UUID cartonId = packed.cartons().getFirst().cartonId();
+
+        cancelShipment.handle(
+                new CancelShipmentCommand(nextId(), shipment.id(), T0.plusSeconds(50), "customer request"));
+
+        assertThat(packingService.view(shipment).stoppedByCancellation()).isTrue();
+        assertThatThrownBy(() -> packCartons.handle(packCommand(shipment, nextId(), 1, null, null, line("SKU-B", 2))))
+                .isInstanceOfSatisfying(
+                        ApplicationConflictException.class,
+                        exception -> assertThat(exception.errorCode())
+                                .isEqualTo(PackingProcessErrorCode.STOPPED_BY_CANCELLATION));
+        assertThatThrownBy(() -> completePacking.handle(completeCommand(shipment)))
+                .isInstanceOf(ApplicationConflictException.class);
+
+        completeShipmentCancellation.execute(
+                new CompleteShipmentCancellationCommand(shipment.id(), T0.plusSeconds(60)));
+
+        PackingView cancelled = packingService.view(shipment);
+        assertThat(cancelled.status()).isEqualTo("CANCELLED");
+        assertThat(cancelled.cartons())
+                .singleElement()
+                .satisfies(carton -> assertThat(carton.status()).isEqualTo("CANCELLED"));
+        assertThat(packingStores.recordsOf(cartonId))
+                .extracting(CartonRecord::type, CartonRecord::userId)
+                .containsExactly(tuple(CartonRecordType.PACKED, STAFF_ID), tuple(CartonRecordType.CANCELLED, null));
     }
 
     @Test
@@ -928,9 +1274,8 @@ class ShipmentProcessTest {
             confirmPick.handle(pick);
         }
 
-        PackShipmentCommand pack = new PackShipmentCommand(shipment.id(), T0.plusSeconds(40));
-        packShipment.handle(pack);
-        packShipment.handle(pack);
+        packInOneCarton(shipment, T0.plusSeconds(40));
+        packInOneCarton(shipment, T0.plusSeconds(40));
 
         StageShipmentCommand stage = new StageShipmentCommand(shipment.id(), T0.plusSeconds(50));
         stageShipment.handle(stage);
@@ -948,6 +1293,7 @@ class ShipmentProcessTest {
                         ShipmentRecordType.RELEASED,
                         ShipmentRecordType.PICKING_STARTED,
                         ShipmentRecordType.PICKED,
+                        ShipmentRecordType.PACKING_STARTED,
                         ShipmentRecordType.PACKED,
                         ShipmentRecordType.STAGED,
                         ShipmentRecordType.HANDED_OVER);
@@ -958,7 +1304,7 @@ class ShipmentProcessTest {
         Shipment shipment = createTwoLineShipment(70, T0.plusSeconds(3_600));
         releaseWithLocations(shipment);
         confirmAllPickTasks(shipment);
-        packShipment.handle(new PackShipmentCommand(shipment.id(), T0.plusSeconds(40)));
+        packInOneCarton(shipment, T0.plusSeconds(40));
         stageShipment.handle(new StageShipmentCommand(shipment.id(), T0.plusSeconds(50)));
         handOverShipment.handle(new HandOverShipmentCommand(shipment.id(), T0.plusSeconds(60)));
 
@@ -1075,6 +1421,88 @@ class ShipmentProcessTest {
             var task = pickingWork(shipment).pickTasks().get(index);
             confirmPick.handle(pickCommand(task, T0.plusSeconds(20 + index)));
         }
+    }
+
+    private UUID carrier(CarrierRequirements requirements) {
+        UUID carrierId = nextId();
+        carrierRequirements.put(carrierId, requirements);
+        return carrierId;
+    }
+
+    private Shipment pickedTwoLineShipment() {
+        return pickedTwoLineShipment(null);
+    }
+
+    /** 兩個商品（SKU-A 3 件、SKU-B 2 件）都揀完、等待包裝的出貨單。 */
+    private Shipment pickedTwoLineShipment(UUID carrierId) {
+        nextCarrierId = carrierId;
+        Shipment shipment = createTwoLineShipment(70, T0.plusSeconds(3_600));
+        nextCarrierId = null;
+        releaseWithLocations(shipment);
+        confirmAllPickTasks(shipment);
+        return shipment;
+    }
+
+    private Shipment pickedShipment(MovementLine... lines) {
+        CreateShipmentResult result = createShipment.handle(new CreateShipmentCommand(
+                nextId(), nextId(), nextId(), OWNER_ID, FACILITY_ID, List.of(lines), T0.plusSeconds(3_600), 70, T0));
+        Shipment shipment = shipmentRepository.findById(result.shipmentId()).orElseThrow();
+        releaseWithLocations(shipment);
+        confirmAllPickTasks(shipment);
+        return shipment;
+    }
+
+    private StartPackingCommand startPackingCommand(Shipment shipment) {
+        return new StartPackingCommand(shipment.id(), owners(), STAFF_ID, T0.plusSeconds(40));
+    }
+
+    private CompletePackingCommand completeCommand(Shipment shipment) {
+        return new CompletePackingCommand(shipment.id(), owners(), STAFF_ID, T0.plusSeconds(45));
+    }
+
+    private PackCartonsCommand packCommand(
+            Shipment shipment,
+            UUID requestId,
+            int cartonCount,
+            String trackingNo,
+            Integer weightGrams,
+            PackCartonsCommand.Line... lines) {
+        return new PackCartonsCommand(
+                shipment.id(),
+                owners(),
+                STAFF_ID,
+                requestId,
+                cartonCount,
+                List.of(lines),
+                trackingNo,
+                weightGrams,
+                T0.plusSeconds(42));
+    }
+
+    private static PackCartonsCommand.Line line(String skuCode, int quantity) {
+        return new PackCartonsCommand.Line(skuCode, quantity);
+    }
+
+    /** 開始包裝、把揀到的全部裝成一箱、完成包裝；重複呼叫不會多一箱。 */
+    private void packInOneCarton(Shipment shipment, Instant at) {
+        PackingView packing = startPacking.handle(new StartPackingCommand(shipment.id(), owners(), STAFF_ID, at));
+        packCartons.handle(new PackCartonsCommand(
+                shipment.id(),
+                owners(),
+                STAFF_ID,
+                shipment.id(),
+                1,
+                packing.lines().stream()
+                        .map(line -> new PackCartonsCommand.Line(line.skuCode(), line.pickedQuantity()))
+                        .toList(),
+                null,
+                null,
+                at));
+        completePacking.handle(new CompletePackingCommand(shipment.id(), owners(), STAFF_ID, at));
+    }
+
+    private static AccessibleOwners owners() {
+        return AccessibleOwners.all();
     }
 
     private Shipment createTwoLineShipment(int releasePriority, Instant dispatchBy) {

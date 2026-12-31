@@ -88,6 +88,12 @@ application rollback 不等於 schema rollback；本入口不自動回退 SQL。
 CREATE TABLE 內，索引緊接在表後面；接著是 function 與 trigger，最後是 View。
 「紀錄只能新增」的 function `reject_record_change` 定義在 V2，後面的模組直接使用。
 
+## 需要的 PostgreSQL 擴充套件
+
+V7（Outbound）使用 `btree_gist`：箱子的物流單號靠 exclusion constraint 保證「同一家物流商的同一個單號只出現在一張出貨單」。
+Migration 會自己執行 `CREATE EXTENSION IF NOT EXISTS btree_gist`；它是 PostgreSQL 內附的擴充套件，官方 Docker image 已經帶著，
+PostgreSQL 13 以後資料庫的擁有者就能安裝，不需要 superuser。使用雲端代管的資料庫時，先確認它允許這個擴充套件。
+
 ## 上線前的規則
 
 系統還沒有需要保留資料的環境，所以：

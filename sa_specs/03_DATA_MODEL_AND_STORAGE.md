@@ -93,6 +93,11 @@ erDiagram
     outbound_waves ||--o{ outbound_wave_shipments : released
     outbound_shipments ||--o| outbound_picking_works : work
     outbound_picking_works ||--o{ outbound_pick_tasks : tasks
+    outbound_shipments ||--o| outbound_packing_works : packing
+    outbound_packing_works ||--o{ outbound_packing_lines : to_pack
+    outbound_shipments ||--o{ outbound_cartons : cartons
+    outbound_cartons ||--|{ outbound_carton_lines : contents
+    outbound_cartons ||--o{ outbound_carton_records : records
     outbound_shipments ||--o| outbound_dispatches : dispatch
     inbound_orders ||--|{ inbound_order_lines : expected
     inbound_orders ||--o{ inbound_arrivals : arrives
@@ -149,7 +154,8 @@ erDiagram
 | stock_records、stock_record_changes | Inventory 庫存異動紀錄，只能新增 | 收貨帶入入庫單與上架的人；更正由倉庫人員提出 |
 | order_records、stock_operation_records、stock_operation_record_lines、outbound_shipment_records、order_cancellation_records | 訂單從建立到交運的操作紀錄，只能新增；Ordering、Inventory、Outbound、Fulfillment 各記自己的事，查詢時由 Fulfillment 合併 | 建立訂單與申請取消的人來自登入身分；事件觸發的動作沒有操作的人 |
 | stock_receipt_requests、stock_operation_cancellations | Inventory 冪等與取消協調紀錄 | receiptId／取消 correlation 由呼叫端或流程傳入 |
-| outbound_* | Outbound 倉內執行 | 已保留事實建立 Shipment，已指定儲位後建立揀貨工作；simulation driver 現行自動推進 |
+| outbound_* | Outbound 倉內執行 | 已保留事實建立 Shipment，已指定儲位後建立揀貨工作，揀完後由人員開始包裝並建箱；simulation driver 現行自動推進 |
+| outbound_carton_records | Outbound 箱子的紀錄，只能新增 | 建箱、修改物流單號或重量、移除的人來自登入身分；訂單取消後的作廢沒有操作的人 |
 | cancellation_processes | Fulfillment（Events 模式） | 外部不可變 request、Outbound 與 Ordering outcome |
 | event_outbox、event_inbox | 共用 messaging infrastructure | publication／subscriber 消費事實；不是另一份可人工編輯的業務狀態 |
 
@@ -169,7 +175,7 @@ View 的逐欄型別與來源見 [資料字典：stock_order_movement_sources](0
 
 `stock_order_movement_sources` 是普通 view，僅排除 `orders.cancelled_at IS NOT NULL` 的訂單，不是另一個儲存的需求狀態，也沒有自帶 PK／索引。
 
-`shipment_order_sources` 是 Ordering → Outbound 的唯讀來源 view：Outbound 建立出貨單時讀一次貨主單號、怎麼送與物流商，記在 `outbound_shipments` 的 `external_order_no`、`delivery_method`、`carrier_id`，之後畫面與揀貨都用出貨單自己的這幾欄，不再向訂單查。`order_carrier_sources` 是 Logistics Data → Ordering 的唯讀來源 view，只列沒有停用的物流商；Ordering 收單時用它檢查訂單指定的物流商，見 [資料字典：order_carrier_sources](04_DATA_DICTIONARY.md#order_carrier_sources)。逐欄來源見 [資料字典：shipment_order_sources](04_DATA_DICTIONARY.md#shipment_order_sources)。
+`shipment_order_sources` 是 Ordering → Outbound 的唯讀來源 view：Outbound 建立出貨單時讀一次貨主單號、怎麼送與物流商，記在 `outbound_shipments` 的 `external_order_no`、`delivery_method`、`carrier_id`、`ship_to_zone`、`ship_to_address`，之後畫面、揀貨與箱號標籤都用出貨單自己的這幾欄，不再向訂單查。`packing_carrier_sources` 是 Logistics Data → Outbound 的唯讀來源 view，列出每一家物流商對包裝的要求（要不要填重量、能不能共用物流單號），包裝時用它檢查，見 [資料字典：packing_carrier_sources](04_DATA_DICTIONARY.md#packing_carrier_sources)。`order_carrier_sources` 是 Logistics Data → Ordering 的唯讀來源 view，只列沒有停用的物流商；Ordering 收單時用它檢查訂單指定的物流商，見 [資料字典：order_carrier_sources](04_DATA_DICTIONARY.md#order_carrier_sources)。逐欄來源見 [資料字典：shipment_order_sources](04_DATA_DICTIONARY.md#shipment_order_sources)。
 
 | 防呆條件 | 實作位置 | 失敗處置 |
 | --- | --- | --- |

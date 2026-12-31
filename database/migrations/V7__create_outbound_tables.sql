@@ -1,4 +1,8 @@
--- 出貨單、波次、揀貨、交運，以及出貨單的操作紀錄。
+-- 出貨單、波次、揀貨、包裝、交運，以及出貨單與箱子的操作紀錄。
+
+-- 箱子的「同一個物流單號不能用在兩張出貨單」要用 EXCLUDE 限制條件才擋得住同時送出的兩筆，
+-- 混用等於與不等於需要這個 PostgreSQL 內建的延伸模組。
+CREATE EXTENSION IF NOT EXISTS btree_gist;
 
 -- 出貨單只記要出什麼、多少；從哪個儲位拿由揀貨任務記錄。
 CREATE TABLE outbound_shipments (
@@ -20,10 +24,12 @@ CREATE TABLE outbound_shipments (
     stock_operation_id UUID NOT NULL,
     -- 調到最前面的時間；沒有調過是空的。排隊時先看這一欄。
     expedited_at TIMESTAMPTZ,
-    -- 貨主單號與怎麼送；建立時從 shipment_order_sources 讀一次並記下。
+    -- 貨主單號、怎麼送與收件資料；建立時從 shipment_order_sources 讀一次並記下，箱號標籤印的就是這一份。
     external_order_no VARCHAR(128) NOT NULL,
     delivery_method VARCHAR(32) NOT NULL,
     carrier_id UUID,
+    ship_to_zone VARCHAR(32) NOT NULL,
+    ship_to_address VARCHAR(512) NOT NULL,
     CONSTRAINT ck_outbound_shipments_cancellation_matches_status CHECK (
         cancellation_state IS NULL
         OR (cancellation_state = 'REQUESTED' AND status = 'CANCELLING')
@@ -55,7 +61,7 @@ CREATE TABLE outbound_shipments (
     CONSTRAINT ck_outbound_shipments_release_priority CHECK (release_priority BETWEEN 0 AND 100),
     -- 放行後才發現貨不夠時，出貨單退回 WAITING_FOR_STOCK，重新保留後可以再放行。
     CONSTRAINT ck_outbound_shipments_status CHECK (status IN (
-        'CREATED', 'WAITING_FOR_STOCK', 'RELEASED', 'PICKING', 'PICKED', 'PACKED',
+        'CREATED', 'WAITING_FOR_STOCK', 'RELEASED', 'PICKING', 'PICKED', 'PACKING', 'PACKED',
         'READY_FOR_DISPATCH', 'HANDED_OVER_TO_CARRIER', 'CANCELLING', 'CANCELLED')),
     CONSTRAINT outbound_shipments_pkey PRIMARY KEY (id),
     CONSTRAINT uq_outbound_shipments_stock_operation UNIQUE (stock_operation_id)
@@ -178,6 +184,104 @@ CREATE TABLE outbound_pick_tasks (
 CREATE INDEX idx_outbound_pick_tasks_work
     ON outbound_pick_tasks (work_id, id);
 
+-- 包裝工作：一張出貨單一份，按「開始包裝」時建立，並記下要裝的內容（揀到的數量）。
+CREATE TABLE outbound_packing_works (
+    id UUID NOT NULL,
+    shipment_id UUID NOT NULL,
+    status VARCHAR(32) NOT NULL,
+    started_at TIMESTAMPTZ NOT NULL,
+    started_by UUID,
+    completed_at TIMESTAMPTZ,
+    completed_by UUID,
+    version BIGINT DEFAULT 0 NOT NULL,
+    CONSTRAINT ck_outbound_packing_works_completed CHECK (
+           (status = 'COMPLETED' AND completed_at IS NOT NULL)
+        OR (status = 'IN_PROGRESS' AND completed_at IS NULL AND completed_by IS NULL)
+        OR (status = 'CANCELLED' AND (completed_at IS NOT NULL OR completed_by IS NULL))),
+    CONSTRAINT ck_outbound_packing_works_status CHECK (status IN ('IN_PROGRESS', 'COMPLETED', 'CANCELLED')),
+    CONSTRAINT outbound_packing_works_pkey PRIMARY KEY (id),
+    CONSTRAINT uq_outbound_packing_works_shipment UNIQUE (shipment_id),
+    CONSTRAINT fk_outbound_packing_works_shipment FOREIGN KEY (shipment_id) REFERENCES outbound_shipments(id)
+);
+
+-- 要裝的內容：每個商品揀到多少。完成包裝時，各箱加起來必須等於這裡的數量。
+CREATE TABLE outbound_packing_lines (
+    work_id UUID NOT NULL,
+    sku_code VARCHAR(64) NOT NULL,
+    quantity INTEGER NOT NULL,
+    CONSTRAINT ck_outbound_packing_lines_quantity CHECK (quantity > 0),
+    CONSTRAINT outbound_packing_lines_pkey PRIMARY KEY (work_id, sku_code),
+    CONSTRAINT fk_outbound_packing_lines_work FOREIGN KEY (work_id) REFERENCES outbound_packing_works(id) ON DELETE CASCADE
+);
+
+-- 箱號由這個序號產生，整個系統不重複。
+CREATE SEQUENCE outbound_carton_no_seq;
+
+-- 箱子：裝了什麼、物流單號、重量。移除與取消只改狀態，資料留著。
+CREATE TABLE outbound_cartons (
+    id UUID NOT NULL,
+    shipment_id UUID NOT NULL,
+    carton_no VARCHAR(32) NOT NULL,
+    status VARCHAR(32) NOT NULL,
+    -- 出貨單的物流商；自己的車與貨主自取是空的，也就沒有物流單號。
+    carrier_id UUID,
+    tracking_no VARCHAR(64),
+    weight_grams INTEGER,
+    -- 同一次「建箱」送出的箱子共用一個編號；重送時不會再建一次。
+    pack_request_id UUID NOT NULL,
+    packed_at TIMESTAMPTZ NOT NULL,
+    packed_by UUID,
+    version BIGINT DEFAULT 0 NOT NULL,
+    CONSTRAINT ck_outbound_cartons_carton_no CHECK (btrim(carton_no) <> ''),
+    CONSTRAINT ck_outbound_cartons_status CHECK (status IN ('PACKED', 'REMOVED', 'CANCELLED')),
+    CONSTRAINT ck_outbound_cartons_tracking_no CHECK (
+        tracking_no IS NULL OR (carrier_id IS NOT NULL AND btrim(tracking_no) <> '')),
+    CONSTRAINT ck_outbound_cartons_weight CHECK (weight_grams IS NULL OR weight_grams > 0),
+    CONSTRAINT outbound_cartons_pkey PRIMARY KEY (id),
+    CONSTRAINT uq_outbound_cartons_carton_no UNIQUE (carton_no),
+    CONSTRAINT fk_outbound_cartons_shipment FOREIGN KEY (shipment_id) REFERENCES outbound_shipments(id),
+    -- 同一家物流商的同一個物流單號只能出現在一張出貨單；同一張單的箱子能不能共用由物流商決定，完成包裝時檢查。
+    -- 已移除與已取消的箱子不算。
+    CONSTRAINT ex_outbound_cartons_tracking_no_one_shipment EXCLUDE USING gist (
+        carrier_id WITH =, tracking_no WITH =, shipment_id WITH <>)
+        WHERE (tracking_no IS NOT NULL AND status = 'PACKED')
+);
+
+CREATE INDEX idx_outbound_cartons_shipment
+    ON outbound_cartons (shipment_id, carton_no);
+
+CREATE TABLE outbound_carton_lines (
+    carton_id UUID NOT NULL,
+    sku_code VARCHAR(64) NOT NULL,
+    quantity INTEGER NOT NULL,
+    CONSTRAINT ck_outbound_carton_lines_quantity CHECK (quantity > 0),
+    CONSTRAINT outbound_carton_lines_pkey PRIMARY KEY (carton_id, sku_code),
+    CONSTRAINT fk_outbound_carton_lines_carton FOREIGN KEY (carton_id) REFERENCES outbound_cartons(id) ON DELETE CASCADE
+);
+
+-- 箱子的異動紀錄：建箱、改物流單號或重量（記下改前與改後）、移除（一定要有原因）、訂單取消。系統做的不填人。
+CREATE TABLE outbound_carton_records (
+    id BIGINT GENERATED ALWAYS AS IDENTITY,
+    carton_id UUID NOT NULL,
+    type VARCHAR(32) NOT NULL,
+    tracking_no_before VARCHAR(64),
+    weight_grams_before INTEGER,
+    tracking_no VARCHAR(64),
+    weight_grams INTEGER,
+    reason VARCHAR(512),
+    recorded_at TIMESTAMPTZ DEFAULT clock_timestamp() NOT NULL,
+    recorded_by UUID,
+    CONSTRAINT ck_outbound_carton_records_reason CHECK (
+        type <> 'REMOVED' OR (reason IS NOT NULL AND btrim(reason) <> '')),
+    CONSTRAINT ck_outbound_carton_records_type CHECK (
+        type IN ('PACKED', 'SHIPPING_DETAILS_CHANGED', 'REMOVED', 'CANCELLED')),
+    CONSTRAINT outbound_carton_records_pkey PRIMARY KEY (id),
+    CONSTRAINT fk_outbound_carton_records_carton FOREIGN KEY (carton_id) REFERENCES outbound_cartons(id)
+);
+
+CREATE INDEX idx_outbound_carton_records_carton
+    ON outbound_carton_records (carton_id, id);
+
 CREATE TABLE outbound_dispatches (
     id UUID NOT NULL,
     shipment_id UUID NOT NULL,
@@ -212,7 +316,7 @@ CREATE TABLE outbound_shipment_records (
         type NOT IN ('UNRELEASED', 'EXPEDITED', 'PICKING_TAKEN_OVER') OR (reason IS NOT NULL AND btrim(reason) <> '')),
     CONSTRAINT ck_outbound_shipment_records_type CHECK (
         type IN ('CREATED', 'RELEASED', 'UNRELEASED', 'EXPEDITED', 'PICKING_STARTED', 'PICKING_TAKEN_OVER', 'PICKED',
-                 'PACKED', 'STAGED', 'HANDED_OVER', 'CANCELLED', 'CANCELLATION_REJECTED')),
+                 'PACKING_STARTED', 'PACKED', 'STAGED', 'HANDED_OVER', 'CANCELLED', 'CANCELLATION_REJECTED')),
     CONSTRAINT outbound_shipment_records_pkey PRIMARY KEY (id),
     CONSTRAINT fk_outbound_shipment_records_shipment FOREIGN KEY (shipment_id) REFERENCES outbound_shipments(id) DEFERRABLE INITIALLY DEFERRED
 );
@@ -229,6 +333,10 @@ CREATE TRIGGER trg_outbound_shipment_records_append_only
     BEFORE DELETE OR UPDATE ON outbound_shipment_records
     FOR EACH ROW EXECUTE FUNCTION reject_record_change();
 
+CREATE TRIGGER trg_outbound_carton_records_append_only
+    BEFORE DELETE OR UPDATE ON outbound_carton_records
+    FOR EACH ROW EXECUTE FUNCTION reject_record_change();
+
 CREATE TRIGGER trg_outbound_waves_append_only
     BEFORE DELETE OR UPDATE ON outbound_waves
     FOR EACH ROW EXECUTE FUNCTION reject_record_change();
@@ -239,5 +347,11 @@ CREATE TRIGGER trg_outbound_wave_shipments_append_only
 
 -- Ordering → Outbound 的唯讀來源 View；出貨單建立時讀一次並記下，之後不再回頭查訂單。
 CREATE VIEW shipment_order_sources AS
-SELECT o.id AS order_id, o.external_order_no, o.delivery_method, o.carrier_id
+SELECT o.id AS order_id, o.external_order_no, o.delivery_method, o.carrier_id, o.ship_to_zone, o.ship_to_address
   FROM orders o;
+
+-- Logistics Data → Outbound 的唯讀來源 View：包裝時查物流商對重量與物流單號的要求。
+-- 停用的物流商也在裡面，因為停用前收下的訂單還是要出貨。
+CREATE VIEW packing_carrier_sources AS
+SELECT c.id AS carrier_id, c.weight_required, c.shared_tracking_no_allowed
+  FROM carriers c;

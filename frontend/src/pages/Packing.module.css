@@ -1,0 +1,21 @@
+.cartonForm { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.75rem; flex-basis: 100%; min-width: 0; margin: 0; padding: 0.6rem 0.9rem; border: 1px solid var(--border); border-radius: 6px; }
+.cartonForm legend { font-weight: 600; }
+.number { width: 7rem; padding: var(--control-padding); border: 1px solid var(--control-border); border-radius: 4px; background: var(--surface); color: inherit; }
+.problems { margin: 0; padding-left: 1.2rem; display: grid; gap: 0.25rem; }
+.gone { color: var(--muted); text-decoration: line-through; }
+.shipTo { margin: 0; }
+
+.labels { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr)); }
+.label { display: grid; gap: 0.4rem; padding: 1rem; border: 2px solid #000; border-radius: 4px; background: #fff; color: #000; break-inside: avoid; }
+.label p { margin: 0; }
+.cartonNo { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 1.6rem; font-weight: 700; letter-spacing: 0.05em; }
+.sequence { font-size: 1.3rem; font-weight: 700; }
+.address { font-size: 1.1rem; }
+
+@media print {
+  .screenOnly { display: none; }
+  .labels { display: block; }
+  /* 一張標籤一頁，標籤機照紙張大小裁切。 */
+  .label { border: 0; padding: 0; break-after: page; }
+  .label:last-child { break-after: auto; }
+}

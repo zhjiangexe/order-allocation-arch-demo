@@ -52,9 +52,13 @@ public class ApiSecurityConfiguration {
                                 "/shipments/*/expedite",
                                 "/picking-works/start",
                                 "/picking-works/*/takeover",
-                                "/pick-tasks/*/confirm")
+                                "/pick-tasks/*/confirm",
+                                "/shipments/*/packing/start",
+                                "/shipments/*/packing/cartons",
+                                "/shipments/*/packing/carton-removals",
+                                "/shipments/*/packing/complete")
                         .hasRole(Role.WAREHOUSE_STAFF.name())
-                        .requestMatchers(HttpMethod.GET, "/picking-works/current")
+                        .requestMatchers(HttpMethod.GET, "/picking-works/current", "/shipments/*/packing")
                         .hasRole(Role.WAREHOUSE_STAFF.name())
                         .requestMatchers(
                                 HttpMethod.PUT,
@@ -62,7 +66,8 @@ public class ApiSecurityConfiguration {
                                 "/owners/*",
                                 "/facilities/*",
                                 "/facilities/*/locations/*",
-                                "/carriers/*")
+                                "/carriers/*",
+                                "/shipments/*/packing/cartons/*/shipping-details")
                         .hasRole(Role.WAREHOUSE_STAFF.name())
                         .requestMatchers(
                                 HttpMethod.POST,
@@ -80,7 +85,8 @@ public class ApiSecurityConfiguration {
                                 "/facilities",
                                 "/facilities/*/records",
                                 "/facilities/*/locations/*/records",
-                                "/carriers/*/records")
+                                "/carriers/*/records",
+                                "/cartons/*/records")
                         .hasAnyRole(Role.WAREHOUSE_STAFF.name(), Role.SYSTEM_SUPPORT.name())
                         .requestMatchers(HttpMethod.GET, "/demo/dead-letters/**")
                         .hasRole(Role.SYSTEM_SUPPORT.name())

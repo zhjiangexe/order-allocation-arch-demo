@@ -3,7 +3,7 @@ info:
   title: 05｜OPENAPI
   version: '2026-10-28'
   description: |-
-    本系統原始需求以訂單建立、收貨、取消申請與查詢為主，使用 GET 與 POST 即可滿足需求，未使用 PUT、PATCH 或 DELETE。取消透過 POST 建立取消請求並保留業務紀錄，不直接刪除訂單。
+    本系統原始需求以訂單建立、收貨、取消申請與查詢為主，使用 GET 與 POST 即可滿足需求；後來加入的主檔維護與箱子的物流資料修改使用 PUT，未使用 PATCH 或 DELETE。取消透過 POST 建立取消請求並保留業務紀錄，不直接刪除訂單。
 
     本合約包含下單、取消、同步收貨、庫存佇列與主檔查詢。路徑為後端原始路徑；前端 /api 為代理前綴。
 servers:
@@ -345,10 +345,10 @@ paths:
   /shipments:
     get:
       operationId: listReleaseQueue
-      summary: 一座倉庫待放行、已放行與揀貨中的出貨單
+      summary: 一座倉庫從待放行到包裝中的出貨單
       description: >-
         依處理順序排列：調到最前面的（先調的在前）、優先級高的、出貨期限早的、先建立的。
-        揀貨中的單附上現在由誰揀與已確認幾筆；整張揀完後不再列出。
+        揀貨中的單附上現在由誰揀與已確認幾筆；揀完等待包裝與包裝中的單附上已經建了幾箱。包裝完成後不再列出。
         沒有權限或不存在的倉庫回傳空陣列。
       tags:
         - Outbound
@@ -594,6 +594,234 @@ paths:
         "404":
           $ref: "#/components/responses/Problem"
         "409":
+          $ref: "#/components/responses/Problem"
+  /shipments/{shipmentId}/packing:
+    get:
+      operationId: getPacking
+      summary: 一張出貨單的包裝
+      description: >-
+        要裝的貨（每個商品揀到幾件、已裝箱幾件）、箱子、物流商的要求，以及還不能完成包裝的原因。
+        還沒有人開始包裝時 status 為 NOT_STARTED，要裝的貨是目前揀到的數量。
+        cartons 包含已移除與已取消的箱子；problems 一次列出全部要處理的項目。
+      tags:
+        - Outbound
+      parameters:
+        - name: shipmentId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: 成功；回傳這張出貨單包裝的最新內容。
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PackingResponse"
+        "404":
+          $ref: "#/components/responses/Problem"
+  /shipments/{shipmentId}/packing/start:
+    post:
+      operationId: startPacking
+      summary: 開始包裝一張揀完的出貨單
+      description: >-
+        出貨單由已揀貨變成包裝中，記下要裝的內容（每個商品揀到的數量），並留下一筆「開始包裝」的紀錄。
+        已經開始的再呼叫一次沒有變化。還沒揀完、已經包裝完成，或訂單已申請取消時回 409。
+      tags:
+        - Outbound
+      parameters:
+        - name: shipmentId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: 成功；回傳這張出貨單包裝的最新內容。
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PackingResponse"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+  /shipments/{shipmentId}/packing/cartons:
+    post:
+      operationId: packCartons
+      summary: 建箱：內容相同的箱子一次建一箱或多箱
+      description: >-
+        lines 是每一箱裝的內容，cartonCount 是箱數；例如 960 件、每箱 12 件，送 cartonCount 80。
+        每一箱由系統給一個不重複的箱號，並各留下一筆「建箱」的紀錄。同一個 requestId 重送不會再建一次。
+        裝箱後的數量不能超過揀到的數量，也不能裝這張出貨單沒有揀的商品，否則回 422。
+        物流單號只有交給物流商的出貨單可以填；物流商不允許共用時，同一張出貨單的箱子不能填一樣的單號（回 422）。
+        同一家物流商的物流單號已經用在另一張出貨單時回 409。
+        還沒開始包裝、包裝已結束，或訂單已申請取消時回 409。
+      tags:
+        - Outbound
+      parameters:
+        - name: shipmentId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PackCartonsRequest"
+      responses:
+        "200":
+          description: 成功；回傳這張出貨單包裝的最新內容。
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PackingResponse"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+  /shipments/{shipmentId}/packing/cartons/{cartonId}/shipping-details:
+    put:
+      operationId: changeCartonShippingDetails
+      summary: 修改一個箱子的物流單號與重量
+      description: >-
+        兩個欄位都要送，送 null 表示清掉。有改變時留下一筆紀錄，帶著改之前與改之後的值；送一樣的值不留紀錄。
+        箱子的內容不能改：裝錯了請移除那一箱再重新建。物流單號的規則與建箱相同。
+        箱子已移除、包裝已結束，或訂單已申請取消時回 409。
+      tags:
+        - Outbound
+      parameters:
+        - name: shipmentId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: cartonId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChangeCartonShippingDetailsRequest"
+      responses:
+        "200":
+          description: 成功；回傳這張出貨單包裝的最新內容。
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PackingResponse"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+  /shipments/{shipmentId}/packing/carton-removals:
+    post:
+      operationId: removeCartons
+      summary: 移除一個或多個箱子
+      description: >-
+        箱子標示為已移除並留著，各留下一筆有原因的紀錄；箱子裡的數量回到還沒裝，箱號不再使用。
+        已經移除的箱子重送沒有變化。包裝已結束，或訂單已申請取消時回 409。
+      tags:
+        - Outbound
+      parameters:
+        - name: shipmentId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RemoveCartonsRequest"
+      responses:
+        "200":
+          description: 成功；回傳這張出貨單包裝的最新內容。
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PackingResponse"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+  /shipments/{shipmentId}/packing/complete:
+    post:
+      operationId: completePacking
+      summary: 完成包裝
+      description: >-
+        每個商品裝箱的數量都等於揀到的數量、物流商要求的重量都填了、不允許共用的物流單號沒有重複，才能完成；
+        否則回 422，原因列在 GET 的 problems。完成後出貨單變成已包裝，留下一筆「包裝完成」的紀錄，箱子不能再改。
+        已經完成的再呼叫一次沒有變化。還沒開始包裝，或訂單已申請取消時回 409。
+      tags:
+        - Outbound
+      parameters:
+        - name: shipmentId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: 成功；回傳這張出貨單包裝的最新內容。
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PackingResponse"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+  /cartons/{cartonId}/records:
+    get:
+      operationId: listCartonRecords
+      summary: 一個箱子的紀錄
+      description: 由舊到新：建箱、修改物流單號或重量、移除、訂單取消後作廢。紀錄只能新增，不能修改或刪除。
+      tags:
+        - Outbound
+      parameters:
+        - name: cartonId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: 成功。
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/CartonRecordResponse"
+        "404":
           $ref: "#/components/responses/Problem"
   /owners:
     get:
@@ -2098,7 +2326,7 @@ components:
             ORDER：PLACED、CANCELLED、CANCELLATION_REJECTED、FULFILLED。
             CANCELLATION：REQUESTED、REJECTED。
             STOCK：RESERVED、LOCATIONS_ASSIGNED、LOCATIONS_UNASSIGNED、RESERVATION_LOST、UNRESERVED。
-            SHIPMENT：CREATED、RELEASED、UNRELEASED、EXPEDITED、PICKING_STARTED、PICKING_TAKEN_OVER、PICKED、PACKED、STAGED、HANDED_OVER、CANCELLED、CANCELLATION_REJECTED。
+            SHIPMENT：CREATED、RELEASED、UNRELEASED、EXPEDITED、PICKING_STARTED、PICKING_TAKEN_OVER、PICKED、PACKING_STARTED、PACKED、STAGED、HANDED_OVER、CANCELLED、CANCELLATION_REJECTED。
         at:
           type: string
           format: date-time
@@ -2377,6 +2605,7 @@ components:
         - pickingStartedAt
         - pickTaskCount
         - confirmedPickTaskCount
+        - cartonCount
       properties:
         shipmentId:
           type: string
@@ -2410,6 +2639,8 @@ components:
             - WAITING_FOR_STOCK
             - RELEASED
             - PICKING
+            - PICKED
+            - PACKING
         waveId:
           description: 目前由哪一個波次放行；還沒放行為 null。
           type:
@@ -2464,6 +2695,10 @@ components:
           format: int32
         confirmedPickTaskCount:
           description: 已經確認幾筆。
+          type: integer
+          format: int32
+        cartonCount:
+          description: 已經建好、還在的箱子數量；已移除的不算。
           type: integer
           format: int32
     StartPickingRequest:
@@ -2714,6 +2949,372 @@ components:
           items:
             type: string
             format: uuid
+    PackingResponse:
+      type: object
+      required:
+        - shipmentId
+        - orderId
+        - externalOrderNo
+        - ownerId
+        - facilityId
+        - dispatchBy
+        - deliveryMethod
+        - carrierId
+        - shipToZone
+        - shipToAddress
+        - shipmentStatus
+        - stoppedByCancellation
+        - status
+        - startedAt
+        - startedBy
+        - completedAt
+        - completedBy
+        - weightRequired
+        - sharedTrackingNoAllowed
+        - lines
+        - cartons
+        - problems
+      properties:
+        shipmentId:
+          type: string
+          format: uuid
+        orderId:
+          type: string
+          format: uuid
+        externalOrderNo:
+          description: 貨主給這張訂單的單號。
+          type: string
+        ownerId:
+          type: string
+          format: uuid
+        facilityId:
+          type: string
+          format: uuid
+        dispatchBy:
+          type: string
+          format: date-time
+        deliveryMethod:
+          type: string
+          enum:
+            - CARRIER
+            - OWN_FLEET
+            - OWNER_PICKUP
+        carrierId:
+          description: 交給物流商時是哪一家；其他方式為 null。
+          type:
+            - string
+            - "null"
+          format: uuid
+        shipToZone:
+          description: 建立出貨單時從訂單記下的收件區域。
+          type: string
+        shipToAddress:
+          description: 建立出貨單時從訂單記下的收件地址。
+          type: string
+        shipmentStatus:
+          type: string
+        stoppedByCancellation:
+          description: 訂單已申請取消或已取消，不能再包。
+          type: boolean
+        status:
+          type: string
+          enum:
+            - NOT_STARTED
+            - IN_PROGRESS
+            - COMPLETED
+            - CANCELLED
+        startedAt:
+          type:
+            - string
+            - "null"
+          format: date-time
+        startedBy:
+          description: 按開始包裝的人；還沒開始、由系統模擬，或沒有登入功能的部署為 null。
+          type:
+            - string
+            - "null"
+          format: uuid
+        completedAt:
+          type:
+            - string
+            - "null"
+          format: date-time
+        completedBy:
+          type:
+            - string
+            - "null"
+          format: uuid
+        weightRequired:
+          description: 這家物流商要求每一箱都填重量；不是交給物流商時為 false。
+          type: boolean
+        sharedTrackingNoAllowed:
+          description: 這家物流商允許同一張出貨單的多個箱子共用一個物流單號。
+          type: boolean
+        lines:
+          description: 要裝的貨，依商品規格編碼排序。
+          type: array
+          items:
+            type: object
+            required:
+              - skuCode
+              - pickedQuantity
+              - packedQuantity
+            properties:
+              skuCode:
+                type: string
+              pickedQuantity:
+                description: 揀到的數量。
+                type: integer
+                format: int32
+              packedQuantity:
+                description: 還在的箱子裡的數量合計。
+                type: integer
+                format: int32
+        cartons:
+          description: 依箱號排序，包含已移除與已取消的箱子。
+          type: array
+          items:
+            $ref: "#/components/schemas/CartonResponse"
+        problems:
+          description: 還不能完成包裝的原因；空的表示可以完成。
+          type: array
+          items:
+            $ref: "#/components/schemas/PackingProblemResponse"
+    CartonResponse:
+      type: object
+      required:
+        - cartonId
+        - cartonNo
+        - status
+        - sequenceNo
+        - cartonCount
+        - trackingNo
+        - weightGrams
+        - packedAt
+        - packedBy
+        - lines
+      properties:
+        cartonId:
+          type: string
+          format: uuid
+        cartonNo:
+          description: 箱號，整個系統不重複；CTN 加十位數的流水號。
+          type: string
+        status:
+          type: string
+          enum:
+            - PACKED
+            - REMOVED
+            - CANCELLED
+        sequenceNo:
+          description: 第幾箱，只算還在的箱子；已移除或已取消的為 null。
+          type:
+            - integer
+            - "null"
+          format: int32
+        cartonCount:
+          description: 這張出貨單還在的箱子共幾箱。
+          type: integer
+          format: int32
+        trackingNo:
+          type:
+            - string
+            - "null"
+        weightGrams:
+          description: 重量，單位是公克。
+          type:
+            - integer
+            - "null"
+          format: int32
+        packedAt:
+          type: string
+          format: date-time
+        packedBy:
+          description: 建箱的人；由系統模擬，或沒有登入功能的部署為 null。
+          type:
+            - string
+            - "null"
+          format: uuid
+        lines:
+          type: array
+          items:
+            $ref: "#/components/schemas/CartonLine"
+    CartonLine:
+      type: object
+      required:
+        - skuCode
+        - quantity
+      properties:
+        skuCode:
+          type: string
+          minLength: 1
+          maxLength: 64
+        quantity:
+          type: integer
+          format: int32
+          minimum: 1
+    PackingProblemResponse:
+      description: 用到哪些欄位看 type：QUANTITY_MISMATCH 用商品與兩個數量，WEIGHT_MISSING 用箱號，TRACKING_NO_SHARED 用物流單號。
+      type: object
+      required:
+        - type
+        - skuCode
+        - pickedQuantity
+        - packedQuantity
+        - cartonNo
+        - trackingNo
+      properties:
+        type:
+          type: string
+          enum:
+            - QUANTITY_MISMATCH
+            - WEIGHT_MISSING
+            - TRACKING_NO_SHARED
+        skuCode:
+          type:
+            - string
+            - "null"
+        pickedQuantity:
+          type:
+            - integer
+            - "null"
+          format: int32
+        packedQuantity:
+          type:
+            - integer
+            - "null"
+          format: int32
+        cartonNo:
+          type:
+            - string
+            - "null"
+        trackingNo:
+          type:
+            - string
+            - "null"
+    PackCartonsRequest:
+      type: object
+      required:
+        - requestId
+        - cartonCount
+        - lines
+      properties:
+        requestId:
+          description: 由呼叫端產生；同一個值重送不會再建一次。
+          type: string
+          format: uuid
+        cartonCount:
+          description: 內容相同的箱子一次建幾箱。
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 200
+        lines:
+          description: 每一箱裝的內容。
+          type: array
+          minItems: 1
+          items:
+            $ref: "#/components/schemas/CartonLine"
+        trackingNo:
+          description: 每一箱都填這個物流單號；一次建多箱時，只有允許共用的物流商可以填。
+          type:
+            - string
+            - "null"
+          maxLength: 64
+        weightGrams:
+          description: 每一箱的重量，單位是公克。
+          type:
+            - integer
+            - "null"
+          format: int32
+          minimum: 1
+    ChangeCartonShippingDetailsRequest:
+      type: object
+      properties:
+        trackingNo:
+          type:
+            - string
+            - "null"
+          maxLength: 64
+        weightGrams:
+          type:
+            - integer
+            - "null"
+          format: int32
+          minimum: 1
+    RemoveCartonsRequest:
+      type: object
+      required:
+        - cartonIds
+        - reason
+      properties:
+        cartonIds:
+          type: array
+          minItems: 1
+          maxItems: 200
+          items:
+            type: string
+            format: uuid
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 512
+          pattern: \S
+    CartonRecordResponse:
+      type: object
+      required:
+        - type
+        - at
+        - trackingNoBefore
+        - weightGramsBefore
+        - trackingNo
+        - weightGrams
+        - userId
+        - reason
+      properties:
+        type:
+          type: string
+          enum:
+            - PACKED
+            - SHIPPING_DETAILS_CHANGED
+            - REMOVED
+            - CANCELLED
+        at:
+          type: string
+          format: date-time
+        trackingNoBefore:
+          description: 修改之前的物流單號；只有 SHIPPING_DETAILS_CHANGED 會有。
+          type:
+            - string
+            - "null"
+        weightGramsBefore:
+          description: 修改之前的重量；只有 SHIPPING_DETAILS_CHANGED 會有。
+          type:
+            - integer
+            - "null"
+          format: int32
+        trackingNo:
+          description: 這一筆發生之後的物流單號。
+          type:
+            - string
+            - "null"
+        weightGrams:
+          description: 這一筆發生之後的重量，單位是公克。
+          type:
+            - integer
+            - "null"
+          format: int32
+        userId:
+          description: 操作的人；由系統處理，或沒有登入功能的部署為 null。
+          type:
+            - string
+            - "null"
+          format: uuid
+        reason:
+          description: 移除的原因；其他類型為 null。
+          type:
+            - string
+            - "null"
     ShipmentReasonRequest:
       type: object
       required:

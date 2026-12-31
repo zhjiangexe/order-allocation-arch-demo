@@ -109,6 +109,20 @@
             "status": "PICKED",
             "confirmedAt": "2026-09-09T06:53:03.116998Z"
           }
+        ],
+        "cartons": [
+          {
+            "cartonNo": "CTN0000000001",
+            "status": "PACKED",
+            "trackingNo": null,
+            "weightGrams": 1000,
+            "lines": [
+              {
+                "skuCode": "E2E-EVT-HAPPY",
+                "quantity": 3
+              }
+            ]
+          }
         ]
       }
     ],
@@ -226,7 +240,8 @@
             "status": "PICKED",
             "confirmedAt": "2026-09-09T06:54:54.905123Z"
           }
-        ]
+        ],
+        "cartons": []
       }
     ],
     "temporalWorkflow": {

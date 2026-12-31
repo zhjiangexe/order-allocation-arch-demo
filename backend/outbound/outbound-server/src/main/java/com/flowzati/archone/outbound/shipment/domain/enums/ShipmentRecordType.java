@@ -11,6 +11,7 @@ public enum ShipmentRecordType {
     /** 還沒揀完的工作換人接手。 */
     PICKING_TAKEN_OVER,
     PICKED,
+    PACKING_STARTED,
     PACKED,
     STAGED,
     HANDED_OVER,

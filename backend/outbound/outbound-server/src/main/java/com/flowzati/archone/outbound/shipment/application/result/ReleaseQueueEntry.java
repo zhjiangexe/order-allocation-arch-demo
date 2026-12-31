@@ -6,7 +6,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 /**
- * 佇列中的一張出貨單：待放行、等待補貨、已放行或正在揀。
+ * 佇列中的一張出貨單：待放行、等待補貨、已放行、正在揀、等待包裝或正在包裝。
  *
  * @param externalOrderNo 貨主給這張訂單的單號
  * @param deliveryMethod 貨怎麼離開倉庫
@@ -18,6 +18,7 @@ import java.util.UUID;
  * @param pickingStartedAt 開始揀的時間；還沒開始是 {@code null}
  * @param pickTaskCount 要揀幾筆（一個儲位的一種效期算一筆）
  * @param confirmedPickTaskCount 已經確認幾筆
+ * @param cartonCount 已經裝了幾箱，不含已移除的
  */
 public record ReleaseQueueEntry(
         UUID shipmentId,
@@ -38,7 +39,8 @@ public record ReleaseQueueEntry(
         UUID pickerId,
         Instant pickingStartedAt,
         int pickTaskCount,
-        int confirmedPickTaskCount) {
+        int confirmedPickTaskCount,
+        int cartonCount) {
 
     /** 儲位是否已決定、可以開始揀。 */
     public boolean pickingWorkReady() {

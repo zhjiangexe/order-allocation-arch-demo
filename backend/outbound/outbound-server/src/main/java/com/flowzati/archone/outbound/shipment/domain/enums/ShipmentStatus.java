@@ -10,6 +10,7 @@ public enum ShipmentStatus {
     RELEASED,
     PICKING,
     PICKED,
+    PACKING,
     PACKED,
     READY_FOR_DISPATCH,
     HANDED_OVER_TO_CARRIER,

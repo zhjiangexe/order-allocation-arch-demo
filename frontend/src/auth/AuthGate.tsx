@@ -23,6 +23,8 @@ export function usePermissions() {
     dispatchShipments: role === 'WAREHOUSE_STAFF',
     /** 領單、掃描確認與接手。 */
     pickShipments: role === 'WAREHOUSE_STAFF',
+    /** 建箱、填物流單號與重量、完成包裝。 */
+    packShipments: role === 'WAREHOUSE_STAFF',
     /** 派工清單列出整座倉庫的出貨單。 */
     viewShipments: role === 'WAREHOUSE_STAFF' || role === 'SYSTEM_SUPPORT',
     /** 倉庫、儲位與貨主。 */

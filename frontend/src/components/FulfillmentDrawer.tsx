@@ -10,10 +10,12 @@ import { NewOrderLink } from '../inbound/NewOrderLink';
 import { OrderRecords } from './OrderRecords';
 import { useFulfillmentTracking } from '../hooks/useFulfillmentTracking';
 import {
+  cartonStatusLabel,
   operationStateLabel,
   operationUnitLabel,
   shipmentStatusLabel,
   sourceTypeLabel,
+  weightLabel,
   workflowAllocationLabel,
   workflowOutcomeLabel,
   workflowPhaseLabel,
@@ -192,6 +194,17 @@ export function FulfillmentDetails({ data, catalog }: { data: OrderFulfillmentVi
         <p>出貨作業識別碼：{shipment.shipmentId}</p>
         <p>作業：{shipment.stockOperationId}</p>
         <p>品項 {shipment.lines.length} 行 · 揀貨 {shipment.pickTasks.filter(t => t.status === 'PICKED').length}／{shipment.pickTasks.length} 筆</p>
+        {shipment.cartons.length === 0 ? null : <>
+          <p>箱子 {shipment.cartons.length} 箱</p>
+          <div className={styles.scroll}><table aria-label="這張出貨單的箱子">
+            <thead><tr><th>箱號</th><th>內容</th><th>物流單號</th><th>重量</th><th>狀態</th></tr></thead>
+            <tbody>{shipment.cartons.map(carton => <tr key={carton.cartonNo}>
+              <td>{carton.cartonNo}</td>
+              <td>{carton.lines.map(line => `${line.skuCode} ${line.quantity} 件`).join('、')}</td>
+              <td>{carton.trackingNo ?? '未填'}</td><td>{weightLabel(carton.weightGrams)}</td><td>{cartonStatusLabel(carton.status)}</td>
+            </tr>)}</tbody>
+          </table></div>
+        </>}
       </article>)}
     </section>
     {data.orchestrationMode === 'temporal' ? <section><h3>Temporal 工作流程</h3>

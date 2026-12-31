@@ -1,5 +1,7 @@
 package com.flowzati.archone.outbound.shipment.entrypoint.rest;
 
+import com.flowzati.archone.outbound.api.shipment.OutboundCartonLineView;
+import com.flowzati.archone.outbound.api.shipment.OutboundCartonView;
 import com.flowzati.archone.outbound.api.shipment.OutboundPickTaskView;
 import com.flowzati.archone.outbound.api.shipment.OutboundShipmentLineView;
 import com.flowzati.archone.outbound.api.shipment.OutboundShipmentQueryApi;
@@ -73,6 +75,16 @@ public class OutboundShipmentQueryRpcRest implements OutboundShipmentQueryApi {
                                 task.pickedQuantity(),
                                 task.status(),
                                 task.confirmedAt()))
+                        .toList(),
+                shipment.cartons().stream()
+                        .map(carton -> new OutboundCartonView(
+                                carton.cartonNo(),
+                                carton.status(),
+                                carton.trackingNo(),
+                                carton.weightGrams(),
+                                carton.lines().stream()
+                                        .map(line -> new OutboundCartonLineView(line.skuCode(), line.quantity()))
+                                        .toList()))
                         .toList());
     }
 }

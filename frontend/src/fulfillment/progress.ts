@@ -9,7 +9,7 @@ export interface FulfillmentProgress {
 
 const orderStates = ['PENDING', 'ALLOCATED', 'FULFILLED', 'CANCELLED'];
 const operationStates = ['CONFIRMED', 'RESERVED', 'ASSIGNED', 'DONE', 'CANCELLED'];
-const shipmentStates = ['CREATED', 'WAITING_FOR_STOCK', 'RELEASED', 'PICKING', 'PICKED', 'PACKED',
+const shipmentStates = ['CREATED', 'WAITING_FOR_STOCK', 'RELEASED', 'PICKING', 'PICKED', 'PACKING', 'PACKED',
   'READY_FOR_DISPATCH', 'HANDED_OVER_TO_CARRIER', 'CANCELLING', 'CANCELLED'];
 
 export function fulfillmentProgress(view: OrderFulfillmentView): FulfillmentProgress {

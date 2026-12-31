@@ -6,6 +6,7 @@ import com.flowzati.archone.outbound.shipment.domain.enums.DeliveryMethod;
 import com.flowzati.archone.outbound.shipment.domain.enums.ShipmentCancellationState;
 import com.flowzati.archone.outbound.shipment.domain.enums.ShipmentErrorCode;
 import com.flowzati.archone.outbound.shipment.domain.enums.ShipmentStatus;
+import com.flowzati.archone.outbound.shipment.domain.valueobject.ShipTo;
 import com.flowzati.archone.outbound.shipment.domain.valueobject.ShipmentLine;
 import java.time.Instant;
 import java.util.HashSet;
@@ -27,6 +28,7 @@ public class Shipment {
     private final String externalOrderNo;
     private final DeliveryMethod deliveryMethod;
     private final UUID carrierId;
+    private final ShipTo shipTo;
     private final UUID ownerId;
     private final UUID facilityId;
     private final List<ShipmentLine> lines;
@@ -49,6 +51,7 @@ public class Shipment {
             String externalOrderNo,
             DeliveryMethod deliveryMethod,
             UUID carrierId,
+            ShipTo shipTo,
             UUID ownerId,
             UUID facilityId,
             List<ShipmentLine> lines,
@@ -64,6 +67,9 @@ public class Shipment {
         if (deliveryMethod == null || (deliveryMethod == DeliveryMethod.CARRIER) != (carrierId != null)) {
             throw new IllegalArgumentException(
                     "Shipment requires a delivery method, and a carrier only for delivery by carrier");
+        }
+        if (shipTo == null) {
+            throw new IllegalArgumentException("Shipment requires where it ships to");
         }
         if (lines == null || lines.isEmpty()) {
             throw new IllegalArgumentException("Shipment requires movement lines");
@@ -84,6 +90,7 @@ public class Shipment {
         this.externalOrderNo = externalOrderNo;
         this.deliveryMethod = deliveryMethod;
         this.carrierId = carrierId;
+        this.shipTo = shipTo;
         this.ownerId = ownerId;
         this.facilityId = facilityId;
         this.lines = List.copyOf(lines);
@@ -100,6 +107,7 @@ public class Shipment {
             String externalOrderNo,
             DeliveryMethod deliveryMethod,
             UUID carrierId,
+            ShipTo shipTo,
             UUID ownerId,
             UUID facilityId,
             List<ShipmentLine> lines,
@@ -113,6 +121,7 @@ public class Shipment {
                 externalOrderNo,
                 deliveryMethod,
                 carrierId,
+                shipTo,
                 ownerId,
                 facilityId,
                 lines,
@@ -129,6 +138,7 @@ public class Shipment {
             String externalOrderNo,
             DeliveryMethod deliveryMethod,
             UUID carrierId,
+            ShipTo shipTo,
             UUID ownerId,
             UUID facilityId,
             List<ShipmentLine> lines,
@@ -150,6 +160,7 @@ public class Shipment {
                 externalOrderNo,
                 deliveryMethod,
                 carrierId,
+                shipTo,
                 ownerId,
                 facilityId,
                 lines,
@@ -267,7 +278,7 @@ public class Shipment {
     /** Command 可能重送；已越過 release checkpoint 就視為冪等成功。 */
     private boolean hasPassedRelease() {
         return switch (status) {
-            case RELEASED, PICKING, PICKED, PACKED, READY_FOR_DISPATCH, HANDED_OVER_TO_CARRIER -> true;
+            case RELEASED, PICKING, PICKED, PACKING, PACKED, READY_FOR_DISPATCH, HANDED_OVER_TO_CARRIER -> true;
             case CREATED, WAITING_FOR_STOCK, CANCELLING, CANCELLED -> false;
         };
     }
@@ -292,12 +303,21 @@ public class Shipment {
         status = ShipmentStatus.PICKED;
     }
 
-    public void pack(Instant packedAt) {
-        requireTime(packedAt, "Pack time is required");
+    public void recordPackingStarted(Instant occurredAt) {
+        requireTime(occurredAt, "Packing start time is required");
+        if (status == ShipmentStatus.PACKING) {
+            return;
+        }
+        requireStatus(ShipmentStatus.PICKED, "Only a picked Shipment can start packing");
+        status = ShipmentStatus.PACKING;
+    }
+
+    public void recordPackingCompleted(Instant occurredAt) {
+        requireTime(occurredAt, "Packing completion time is required");
         if (status == ShipmentStatus.PACKED) {
             return;
         }
-        requireStatus(ShipmentStatus.PICKED, "Only a picked shipment can be packed");
+        requireStatus(ShipmentStatus.PACKING, "Only a Shipment being packed can complete packing");
         status = ShipmentStatus.PACKED;
     }
 
@@ -416,6 +436,15 @@ public class Shipment {
     /** 交給物流商時是哪一家；其他方式為 {@code null}。 */
     public UUID carrierId() {
         return carrierId;
+    }
+
+    public ShipTo shipTo() {
+        return shipTo;
+    }
+
+    /** 揀完了、還沒有人開始包裝。 */
+    public boolean isAwaitingPacking() {
+        return status == ShipmentStatus.PICKED;
     }
 
     public UUID ownerId() {

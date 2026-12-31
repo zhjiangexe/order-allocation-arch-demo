@@ -1,24 +1,26 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
+import { Link } from 'react-router';
 
 import {
-  expediteShipment, listReleaseQueue, releaseWave, takeOverPickingWork, unreleaseShipment,
+  expediteShipment, releaseWave, takeOverPickingWork, unreleaseShipment,
   type ReleaseQueueEntry, type ReleaseWaveResult,
 } from '../api/outbound';
-import type { FacilityView, OwnerView } from '../api/types';
-import { listAllFacilities } from '../api/warehouseSetup';
+import type { OwnerView } from '../api/types';
 import { useCurrentUser, usePermissions } from '../auth/AuthGate';
 import { DataTable } from '../components/DataTable';
 import { ReasonField } from '../components/Field';
 import { SaveDialog } from '../components/SaveDialog';
 import { deliveryLabel, useCarriers } from '../hooks/useCarriers';
 import { Select, SelectOption } from '../components/Select';
+import { useFacilities } from '../hooks/useFacilities';
+import { useReleaseQueue } from '../hooks/useReleaseQueue';
 import { useUserNames } from '../hooks/useUserNames';
 import styles from '../inbound/Inbound.module.css';
 import { useOwnerSession } from '../owner/OwnerSession';
 
 type Dialog = { kind: 'release'; entries: ReleaseQueueEntry[] } | { kind: 'unrelease' | 'expedite' | 'takeover'; entry: ReleaseQueueEntry };
 
-/** 派工：決定哪些出貨單現在交給倉庫揀，並看得到每一張正在揀的單在誰手上。同一位倉庫人員處理所有貨主的單，因此不跟著頁首選的貨主篩選。 */
+/** 派工：決定哪些出貨單現在交給倉庫揀，並看得到每一張正在揀、等著包裝的單。同一位倉庫人員處理所有貨主的單，因此不跟著頁首選的貨主篩選。 */
 export function ShipmentsPage() {
   const owners = useOwnerSession()?.owners ?? [];
   const { facilities, error } = useFacilities();
@@ -51,7 +53,7 @@ export function ShipmentsPage() {
 function Queue({ facilityId, ownerId, until, owners }: {
   facilityId: string; ownerId: string; until: string; owners: readonly OwnerView[];
 }) {
-  const { dispatchShipments, pickShipments } = usePermissions();
+  const { dispatchShipments, pickShipments, packShipments } = usePermissions();
   const currentUserId = useCurrentUser()?.userId ?? null;
   const { entries, error, reload } = useReleaseQueue(facilityId, ownerId);
   const { carriers } = useCarriers();
@@ -65,6 +67,7 @@ function Queue({ facilityId, ownerId, until, owners }: {
     (entry.status === 'CREATED' || entry.status === 'WAITING_FOR_STOCK') && (!cutoff || new Date(entry.dispatchBy) <= cutoff));
   const released = (entries ?? []).filter(entry => entry.status === 'RELEASED');
   const picking = (entries ?? []).filter(entry => entry.status === 'PICKING');
+  const packing = (entries ?? []).filter(entry => entry.status === 'PICKED' || entry.status === 'PACKING');
   const releasable = beforeRelease.filter(entry => entry.status === 'CREATED');
   const pickedEntries = releasable.filter(entry => picked.has(entry.shipmentId));
   const ownerName = (id: string) => owners.find(owner => owner.ownerId === id)?.name ?? id;
@@ -166,6 +169,21 @@ function Queue({ facilityId, ownerId, until, owners }: {
           };
         })} />
     </section>
+    <section className={styles.box}>
+      <h3>待包裝 {packing.length} 張</h3>
+      <p className={styles.muted}>揀完的出貨單在這裡等裝箱。箱子都建好、數量和揀到的一樣，才能完成包裝。</p>
+      <DataTable label="待包裝的出貨單" empty="沒有等著包裝的出貨單。"
+        headers={packShipments ? ['訂單', '貨主', '怎麼送', '出貨期限', '數量', '狀態', '操作'] : ['訂單', '貨主', '怎麼送', '出貨期限', '數量', '狀態']}
+        rows={packing.map(entry => {
+          const state = packingStateLabel(entry);
+          return {
+            key: entry.shipmentId,
+            cells: packShipments
+              ? [...cells(entry), state, <Link to={`/packing/${entry.shipmentId}`}>包裝</Link>]
+              : [...cells(entry), state],
+          };
+        })} />
+    </section>
     {dialog?.kind === 'release' ? <ReleaseDialog entries={dialog.entries} facilityId={facilityId} ownerId={ownerId} cutoff={cutoff}
       onDone={result => finish(releaseSummary(result))} onClose={() => finish(null)} /> : null}
     {dialog && dialog.kind !== 'release' ? <ReasonDialog kind={dialog.kind} orderNo={dialog.entry.externalOrderNo} entry={dialog.entry}
@@ -228,6 +246,11 @@ function releaseSummary({ releasedShipmentIds, skippedShipmentIds }: ReleaseWave
     + (skippedShipmentIds.length > 0 ? `另外 ${skippedShipmentIds.length} 張在送出前已被別人放行或取消，沒有放行。` : '');
 }
 
+/** 還沒有人開始包、或已經建了幾箱。 */
+export function packingStateLabel(entry: ReleaseQueueEntry) {
+  return entry.status === 'PICKED' ? '還沒開始包' : `包裝中，已建 ${entry.cartonCount} 箱`;
+}
+
 /** 使用者選的那一天在本地時間的最後一刻。 */
 function endOfDay(date: string) {
   return new Date(`${date}T23:59:59.999`);
@@ -235,37 +258,4 @@ function endOfDay(date: string) {
 
 function formatTime(value: string) {
   return new Date(value).toLocaleString('zh-TW', { hour12: false, dateStyle: 'short', timeStyle: 'short' });
-}
-
-function useFacilities() {
-  const [state, setState] = useState<{ facilities: FacilityView[] | null; error: string | null }>({ facilities: null, error: null });
-  useEffect(() => {
-    const controller = new AbortController();
-    listAllFacilities(controller.signal)
-      .then(facilities => setState({ facilities, error: null }))
-      .catch((cause: unknown) => {
-        if (!controller.signal.aborted) setState({ facilities: null, error: cause instanceof Error ? cause.message : String(cause) });
-      });
-    return () => controller.abort();
-  }, []);
-  return state;
-}
-
-/** 重新讀取時保留原本的清單，畫面不閃動。 */
-function useReleaseQueue(facilityId: string, ownerId: string) {
-  const [state, setState] = useState<{ entries: ReleaseQueueEntry[] | null; error: string | null }>({ entries: null, error: null });
-  const [version, setVersion] = useState(0);
-  const reload = useCallback(() => setVersion(current => current + 1), []);
-  useEffect(() => {
-    const controller = new AbortController();
-    listReleaseQueue(facilityId, ownerId, controller.signal)
-      .then(entries => {
-        if (!controller.signal.aborted) setState({ entries, error: null });
-      })
-      .catch((cause: unknown) => {
-        if (!controller.signal.aborted) setState(previous => ({ ...previous, error: cause instanceof Error ? cause.message : String(cause) }));
-      });
-    return () => controller.abort();
-  }, [facilityId, ownerId, version]);
-  return { ...state, reload };
 }

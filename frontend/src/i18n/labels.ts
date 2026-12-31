@@ -18,7 +18,8 @@ const shipmentStatusLabels: Record<string, string> = {
   WAITING_FOR_STOCK: '等待補貨',
   RELEASED: '已放行',
   PICKING: '揀貨中',
-  PICKED: '已揀貨',
+  PICKED: '已揀貨，待包裝',
+  PACKING: '包裝中',
   PACKED: '已包裝',
   READY_FOR_DISPATCH: '待出庫',
   HANDED_OVER_TO_CARRIER: '已交接承運商',
@@ -205,12 +206,32 @@ const orderRecordLabels: Record<string, string> = {
   'SHIPMENT/PICKING_STARTED': '開始揀貨',
   'SHIPMENT/PICKING_TAKEN_OVER': '接手揀貨',
   'SHIPMENT/PICKED': '揀貨完成',
+  'SHIPMENT/PACKING_STARTED': '開始包裝',
   'SHIPMENT/PACKED': '包裝完成',
   'SHIPMENT/STAGED': '集貨完成',
   'SHIPMENT/HANDED_OVER': '交給物流商',
   'SHIPMENT/CANCELLED': '出貨單已取消',
   'SHIPMENT/CANCELLATION_REJECTED': '出貨單無法取消',
 };
+
+const cartonStatusLabels: Record<string, string> = {
+  PACKED: '已裝箱',
+  REMOVED: '已移除',
+  CANCELLED: '已取消',
+};
+
+const cartonRecordTypeLabels: Record<string, string> = {
+  PACKED: '建箱',
+  SHIPPING_DETAILS_CHANGED: '修改物流單號或重量',
+  REMOVED: '移除箱子',
+  CANCELLED: '訂單取消，箱子作廢',
+};
+
+export const cartonStatusLabel = (value: string) => labelOf(cartonStatusLabels, value);
+export const cartonRecordTypeLabel = (value: string) => labelOf(cartonRecordTypeLabels, value);
+
+/** 重量存的是公克，畫面用公斤。 */
+export const weightLabel = (weightGrams: number | null) => (weightGrams === null ? '未填' : `${weightGrams / 1000} 公斤`);
 
 export const orderRecordLabel = (source: string, type: string) => labelOf(orderRecordLabels, `${source}/${type}`);
 
@@ -252,6 +273,18 @@ const errorLabels: Record<string, string> = {
   OUTBOUND_PICKING_EXPIRY_NOT_CONFIRMED: '這個儲位同一個商品有不同效期，請確認拿的是指定效期的貨。',
   OUTBOUND_PICKING_QUANTITY_MISMATCH: '數量要和指定的一樣。貨不夠時先不要確認，請通知主管。',
   OUTBOUND_PICKING_STOPPED_BY_CANCELLATION: '這張訂單已經取消，請停止揀貨，把已經拿的貨放回原來的儲位。',
+  OUTBOUND_PACKING_NOT_AWAITING_PACKING: '這張出貨單還沒揀完，或已經包裝完成，不能開始包裝。請重新整理。',
+  OUTBOUND_PACKING_NOT_STARTED: '這張出貨單還沒開始包裝，請先按「開始包裝」。',
+  OUTBOUND_PACKING_CLOSED: '這張出貨單的包裝已經結束，不能再修改。請重新整理。',
+  OUTBOUND_PACKING_STOPPED_BY_CANCELLATION: '這張訂單已經取消，請停止包裝。',
+  OUTBOUND_PACKING_SKU_NOT_PICKED: '這張出貨單沒有揀這個商品，不能裝箱。',
+  OUTBOUND_PACKING_QUANTITY_EXCEEDS_PICKED: '裝箱的數量超過揀到的數量。請確認每箱數量和箱數；別人可能剛建了箱，請重新整理。',
+  OUTBOUND_PACKING_TRACKING_NO_NOT_APPLICABLE: '這張出貨單不是交給物流商，不用填物流單號。',
+  OUTBOUND_PACKING_TRACKING_NO_NOT_SHAREABLE: '這家物流商每一箱要有自己的物流單號，不能和別箱一樣。',
+  OUTBOUND_PACKING_TRACKING_NO_USED_BY_ANOTHER_SHIPMENT: '這個物流單號已經用在另一張出貨單，請確認有沒有拿錯單號。',
+  OUTBOUND_PACKING_HAS_PROBLEMS: '還有沒處理的項目，不能完成包裝。請看畫面上列出的原因。',
+  OUTBOUND_PACKING_CARTON_NOT_FOUND: '找不到這個箱子，請重新整理。',
+  OUTBOUND_PACKING_CARTON_NOT_PACKED: '這個箱子已經移除或取消，不能再修改。請重新整理。',
   OUTBOUND_PICKING_PICKER_HAS_UNFINISHED_WORK: '你手上還有一張沒揀完的單，揀完才能接手別張。',
   DATA_CONFLICT: '資料剛被別人改過，請再試一次；仍然失敗時，關閉視窗後查看最新狀態。',
 };

@@ -22,7 +22,7 @@ public class ShipmentOrderSourceStoreAdapter implements ShipmentOrderSourceStore
     public Optional<ShipmentOrderSource> findByOrderId(UUID orderId) {
         return jdbcClient
                 .sql("""
-                  SELECT external_order_no, delivery_method, carrier_id
+                  SELECT external_order_no, delivery_method, carrier_id, ship_to_zone, ship_to_address
                     FROM shipment_order_sources
                    WHERE order_id = :orderId
                   """)
@@ -30,7 +30,9 @@ public class ShipmentOrderSourceStoreAdapter implements ShipmentOrderSourceStore
                 .query((row, ignored) -> new ShipmentOrderSource(
                         row.getString("external_order_no"),
                         DeliveryMethod.valueOf(row.getString("delivery_method")),
-                        row.getObject("carrier_id", UUID.class)))
+                        row.getObject("carrier_id", UUID.class),
+                        row.getString("ship_to_zone"),
+                        row.getString("ship_to_address")))
                 .optional();
     }
 }

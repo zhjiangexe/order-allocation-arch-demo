@@ -10,6 +10,9 @@ import { InboundOrderPage } from './pages/InboundOrderPage';
 import { InboundPage } from './pages/InboundPage';
 import { OrdersPage } from './pages/OrdersPage';
 import { OwnersPage } from './pages/OwnersPage';
+import { CartonLabelsPage } from './pages/CartonLabelsPage';
+import { PackingPage } from './pages/PackingPage';
+import { PackingWorkPage } from './pages/PackingWorkPage';
 import { PickingPage } from './pages/PickingPage';
 import { ProductsPage } from './pages/ProductsPage';
 import { ShipmentsPage } from './pages/ShipmentsPage';
@@ -23,7 +26,7 @@ export function App() {
 }
 
 function Workspace() {
-  const { viewDeadLetters, viewWarehouseSetup, viewShipments, pickShipments } = usePermissions();
+  const { viewDeadLetters, viewWarehouseSetup, viewShipments, pickShipments, packShipments } = usePermissions();
   return (
     <>
       <AppHeader />
@@ -32,6 +35,11 @@ function Workspace() {
           {viewDeadLetters ? <Route path="/dead-letters" element={<DeadLettersPage />} /> : null}
           {viewShipments ? <Route path="/shipments" element={<ShipmentsPage />} /> : null}
           {pickShipments ? <Route path="/picking" element={<PickingPage />} /> : null}
+          {packShipments ? <>
+            <Route path="/packing" element={<PackingPage />} />
+            <Route path="/packing/:shipmentId" element={<PackingWorkPage />} />
+            <Route path="/packing/:shipmentId/labels" element={<CartonLabelsPage />} />
+          </> : null}
           {viewWarehouseSetup ? <>
             <Route path="/warehouses" element={<WarehousesPage />} />
             <Route path="/warehouses/:facilityId" element={<WarehousePage />} />
