@@ -10,7 +10,7 @@ export interface ReleaseQueueEntry {
   deliveryMethod: string;
   /** 交給物流商時是哪一家；其他方式是 null。 */
   carrierId: string | null;
-  status: 'CREATED' | 'WAITING_FOR_STOCK' | 'RELEASED' | 'PICKING' | 'PICKED' | 'PACKING';
+  status: 'CREATED' | 'WAITING_FOR_STOCK' | 'RELEASED' | 'PICKING' | 'PICKED' | 'PACKING' | 'PACKED' | 'STAGED';
   /** 目前由哪一個波次放行；還沒放行是 null。 */
   waveId: string | null;
   dispatchBy: string;
@@ -31,6 +31,8 @@ export interface ReleaseQueueEntry {
   confirmedPickTaskCount: number;
   /** 已經建好、還在的箱子數量。 */
   cartonCount: number;
+  /** 排在哪班車；還沒排是 null。 */
+  loadId: string | null;
 }
 
 export interface ReleaseWaveRequest {
@@ -55,7 +57,7 @@ export interface ShipmentActionResult {
   changed: boolean;
 }
 
-/** 一座倉庫從待放行到包裝中的出貨單，依處理順序排列。 */
+/** 一座倉庫從待放行到包裝中，以及包好還沒排進班車的出貨單，依處理順序排列。 */
 export function listReleaseQueue(facilityId: string, ownerId: string, signal?: AbortSignal): Promise<ReleaseQueueEntry[]> {
   const parameters = new URLSearchParams({ facilityId });
   if (ownerId) parameters.set('ownerId', ownerId);
@@ -213,12 +215,16 @@ export interface PackCartonsRequest {
 }
 
 export interface CartonRecord {
-  type: 'PACKED' | 'SHIPPING_DETAILS_CHANGED' | 'REMOVED' | 'CANCELLED';
+  type: 'PACKED' | 'SHIPPING_DETAILS_CHANGED' | 'STAGED' | 'REMOVED' | 'CANCELLED';
   at: string;
   trackingNoBefore: string | null;
   weightGramsBefore: number | null;
   trackingNo: string | null;
   weightGrams: number | null;
+  /** 放到門口之前在哪個門口；第一次放是 null。 */
+  dockDoorCodeBefore: string | null;
+  /** 這件事之後在哪個門口；還沒集貨是 null。 */
+  dockDoorCode: string | null;
   /** 由系統處理時是 null。 */
   userId: string | null;
   reason: string | null;
@@ -257,4 +263,129 @@ export function completePacking(shipmentId: string): Promise<Packing> {
 
 export function listCartonRecords(cartonId: string, signal?: AbortSignal): Promise<CartonRecord[]> {
   return request(`/cartons/${encodeURIComponent(cartonId)}/records`, signal ? { signal } : {});
+}
+
+/** 班車上的一張出貨單。 */
+export interface LoadShipment {
+  shipmentId: string;
+  orderId: string;
+  externalOrderNo: string;
+  ownerId: string;
+  status: string;
+  /** 還沒包、還沒到門口、已到門口，或已取消但是門口還有箱子。 */
+  progress: 'NOT_PACKED' | 'NOT_AT_DOOR' | 'AT_DOOR' | 'CANCELLED';
+  dispatchBy: string;
+  /** 這張單要不要集貨；放行時才決定，還沒放行是 null。 */
+  stagingRequired: boolean | null;
+  cartonCount: number;
+  /** 幾箱在這班車現在的門口。 */
+  cartonsAtDoor: number;
+  /** 箱子目前放在哪些門口，包含換門前的舊門口。 */
+  occupiedDockDoorCodes: string[];
+}
+
+/** 一班車：由誰載、停在哪個門口、預計幾點離開，以及載走哪些出貨單。 */
+export interface OutboundLoad {
+  loadId: string;
+  deliveryMethod: string;
+  carrierId: string | null;
+  dockDoorId: string;
+  dockDoorCode: string;
+  plannedDepartureAt: string;
+  openedAt: string;
+  openedBy: string | null;
+  shipments: LoadShipment[];
+}
+
+export interface OpenLoadRequest {
+  /** 由畫面產生；同一個 ID 重送不會再開一班車。 */
+  loadId: string;
+  deliveryMethod: string;
+  carrierId?: string;
+  dockDoorId: string;
+  plannedDepartureAt: string;
+}
+
+export interface LoadActionResult {
+  loadId: string;
+  changed: boolean;
+}
+
+export interface AddShipmentsResult {
+  addedShipmentIds: string[];
+  /** 選到但沒有加入：送出前已經排到別班車、取消或交運。 */
+  skippedShipmentIds: string[];
+}
+
+export interface LoadRecord {
+  type: 'OPENED' | 'CHANGED' | 'SHIPMENT_ADDED' | 'SHIPMENT_REMOVED';
+  at: string;
+  dockDoorCodeBefore: string | null;
+  plannedDepartureAtBefore: string | null;
+  dockDoorCode: string;
+  plannedDepartureAt: string;
+  externalOrderNo: string | null;
+  userId: string | null;
+  reason: string | null;
+}
+
+/** 掃到的箱子要放到哪個門口，以及整張單到了幾箱。 */
+export interface CartonStaging {
+  cartonNo: string;
+  sequenceNo: number;
+  cartonCount: number;
+  shipmentId: string;
+  externalOrderNo: string;
+  ownerId: string;
+  loadId: string;
+  deliveryMethod: string;
+  carrierId: string | null;
+  plannedDepartureAt: string;
+  /** 這班車的門口，箱子要放到這裡。 */
+  dockDoorId: string;
+  /** 箱子目前在哪個門口；還沒集貨是 null。 */
+  currentDockDoorId: string | null;
+  cartonsAtDoor: number;
+  allAtDoor: boolean;
+}
+
+const loadsPath = (facilityId: string) => `/facilities/${encodeURIComponent(facilityId)}/outbound-loads`;
+const loadPath = (facilityId: string, loadId: string) => `${loadsPath(facilityId)}/${encodeURIComponent(loadId)}`;
+const stagingPath = (facilityId: string, cartonNo: string) =>
+  `/facilities/${encodeURIComponent(facilityId)}/cartons/${encodeURIComponent(cartonNo)}/staging`;
+
+/** 依預計離開時間排序。 */
+export function listLoads(facilityId: string, signal?: AbortSignal): Promise<OutboundLoad[]> {
+  return request(loadsPath(facilityId), signal ? { signal } : {});
+}
+
+export function openLoad(facilityId: string, load: OpenLoadRequest): Promise<LoadActionResult> {
+  return request(loadsPath(facilityId), { method: 'POST', body: JSON.stringify(load) });
+}
+
+export function changeLoad(
+  facilityId: string, loadId: string, change: { dockDoorId: string; plannedDepartureAt: string; reason: string },
+): Promise<LoadActionResult> {
+  return request(loadPath(facilityId, loadId), { method: 'PUT', body: JSON.stringify(change) });
+}
+
+export function addShipmentsToLoad(facilityId: string, loadId: string, shipmentIds: string[]): Promise<AddShipmentsResult> {
+  return request(`${loadPath(facilityId, loadId)}/shipments`, { method: 'POST', body: JSON.stringify({ shipmentIds }) });
+}
+
+export function removeShipmentFromLoad(facilityId: string, loadId: string, shipmentId: string, reason: string): Promise<LoadActionResult> {
+  return request(`${loadPath(facilityId, loadId)}/shipment-removals`, { method: 'POST', body: JSON.stringify({ shipmentId, reason }) });
+}
+
+export function listLoadRecords(facilityId: string, loadId: string, signal?: AbortSignal): Promise<LoadRecord[]> {
+  return request(`${loadPath(facilityId, loadId)}/records`, signal ? { signal } : {});
+}
+
+/** 掃到箱號時查這一箱要放到哪個門口；不能集貨的箱子會說明原因。 */
+export function getCartonStaging(facilityId: string, cartonNo: string): Promise<CartonStaging> {
+  return request(stagingPath(facilityId, cartonNo));
+}
+
+export function stageCarton(facilityId: string, cartonNo: string, scannedDockDoorId: string): Promise<CartonStaging> {
+  return request(stagingPath(facilityId, cartonNo), { method: 'POST', body: JSON.stringify({ scannedDockDoorId }) });
 }

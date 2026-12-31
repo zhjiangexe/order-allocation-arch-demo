@@ -5,7 +5,7 @@
 
 這些檔案對應 [`../spec/features/`](../spec/features/) 的 Karate 案例，保留相同檔名、Feature 名稱、
 Scenario 名稱、順序與 tags。每個檔案頂端註明對照檔案；以兩邊共用的 `case-id` 定位案例。
-目前共 12 個 feature、34 個 scenario。
+目前共 13 個 feature、36 個 scenario。
 
 | 業務規格 | Karate 實作 | 案例數 |
 | --- | --- | ---: |
@@ -19,6 +19,7 @@ Scenario 名稱、順序與 tags。每個檔案頂端註明對照檔案；以兩
 | [人員揀貨（兩種模式）](features/staff-picking.feature) | [staff-picking.feature](../spec/features/staff-picking.feature) | 1 |
 | [人員包裝（兩種模式）](features/staff-packing.feature) | [staff-packing.feature](../spec/features/staff-packing.feature) | 1 |
 | [門口建檔與集貨開關（兩種模式）](features/staging-setup.feature) | [staging-setup.feature](../spec/features/staging-setup.feature) | 2 |
+| [班車與集貨掃描（兩種模式）](features/load-staging.feature) | [load-staging.feature](../spec/features/load-staging.feature) | 2 |
 | [Temporal 履約](features/temporal-fulfillment.feature) | [temporal-fulfillment.feature](../spec/features/temporal-fulfillment.feature) | 5 |
 | [Temporal 取消](features/temporal-cancellation.feature) | [temporal-cancellation.feature](../spec/features/temporal-cancellation.feature) | 2 |
 

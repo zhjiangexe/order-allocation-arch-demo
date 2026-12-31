@@ -17,7 +17,7 @@ flowchart TD
 | [Logistics Data｜主檔](#logistics-data) | [owners](#owners)、[products](#products)、[skus](#skus)、[product_records](#product_records)、[product_record_changes](#product_record_changes)、[facilities](#facilities)、[owner_facilities](#owner_facilities)、[facility_records](#facility_records)、[owner_records](#owner_records)、[carriers](#carriers)、[carrier_records](#carrier_records) |
 | [Ordering｜訂單](#ordering) | [orders](#orders)、[order_lines](#order_lines)、[order_records](#order_records) |
 | [Inventory｜庫位、庫存與移動](#inventory) | [stock_locations](#stock_locations)、[stock_quants](#stock_quants)、[owner_allocation_policies](#owner_allocation_policies)、[stock_operation_types](#stock_operation_types)、[stock_operations](#stock_operations)、[stock_moves](#stock_moves)、[stock_move_lines](#stock_move_lines)、[stock_operation_cancellations](#stock_operation_cancellations)、[stock_receipt_requests](#stock_receipt_requests)、[stock_records](#stock_records)、[stock_record_changes](#stock_record_changes)、[stock_location_records](#stock_location_records)、[stock_operation_records](#stock_operation_records)、[stock_operation_record_lines](#stock_operation_record_lines) |
-| [Outbound｜倉內作業](#outbound) | [outbound_shipments](#outbound_shipments)、[outbound_shipment_lines](#outbound_shipment_lines)、[outbound_waves](#outbound_waves)、[outbound_wave_shipments](#outbound_wave_shipments)、[outbound_picking_works](#outbound_picking_works)、[outbound_pick_tasks](#outbound_pick_tasks)、[outbound_packing_works](#outbound_packing_works)、[outbound_packing_lines](#outbound_packing_lines)、[outbound_cartons](#outbound_cartons)、[outbound_carton_lines](#outbound_carton_lines)、[outbound_carton_records](#outbound_carton_records)、[outbound_dispatches](#outbound_dispatches)、[outbound_shipment_records](#outbound_shipment_records)、[outbound_facility_settings](#outbound_facility_settings)、[outbound_facility_settings_records](#outbound_facility_settings_records)、[outbound_dock_doors](#outbound_dock_doors)、[outbound_dock_door_records](#outbound_dock_door_records) |
+| [Outbound｜倉內作業](#outbound) | [outbound_shipments](#outbound_shipments)、[outbound_shipment_lines](#outbound_shipment_lines)、[outbound_waves](#outbound_waves)、[outbound_wave_shipments](#outbound_wave_shipments)、[outbound_picking_works](#outbound_picking_works)、[outbound_pick_tasks](#outbound_pick_tasks)、[outbound_packing_works](#outbound_packing_works)、[outbound_packing_lines](#outbound_packing_lines)、[outbound_cartons](#outbound_cartons)、[outbound_carton_lines](#outbound_carton_lines)、[outbound_carton_records](#outbound_carton_records)、[outbound_dispatches](#outbound_dispatches)、[outbound_shipment_records](#outbound_shipment_records)、[outbound_facility_settings](#outbound_facility_settings)、[outbound_facility_settings_records](#outbound_facility_settings_records)、[outbound_dock_doors](#outbound_dock_doors)、[outbound_dock_door_records](#outbound_dock_door_records)、[outbound_loads](#outbound_loads)、[outbound_load_shipments](#outbound_load_shipments)、[outbound_load_records](#outbound_load_records) |
 | [Inbound｜入庫](#inbound) | [inbound_orders](#inbound_orders)、[inbound_order_lines](#inbound_order_lines)、[inbound_arrivals](#inbound_arrivals)、[inbound_arrival_lines](#inbound_arrival_lines)、[inbound_putaways](#inbound_putaways)、[inbound_quantity_adjustments](#inbound_quantity_adjustments)、[inbound_order_records](#inbound_order_records)、[inbound_order_record_changes](#inbound_order_record_changes) |
 | [Fulfillment｜取消協調](#fulfillment) | [cancellation_processes](#cancellation_processes)、[order_cancellation_records](#order_cancellation_records) |
 | [Messaging｜事件基礎設施](#messaging) | [event_inbox](#event_inbox)、[event_outbox](#event_outbox) |
@@ -905,6 +905,7 @@ flowchart TD
 | `carrier_id` | 出貨單的物流商；自己的車與貨主自取為空，也就沒有物流單號。 | `UUID` | — | 是 | `無` | `ck_outbound_cartons_tracking_no`<br>`ex_outbound_cartons_tracking_no_one_shipment` |
 | `tracking_no` | 物流單號；可以之後再填。 | `VARCHAR(64)` | — | 是 | `無` | `ck_outbound_cartons_tracking_no`<br>`ex_outbound_cartons_tracking_no_one_shipment` |
 | `weight_grams` | 重量，單位是公克；物流商要求時，完成包裝前要填。 | `INTEGER` | — | 是 | `無` | `ck_outbound_cartons_weight` |
+| `dock_door_id` | 箱子目前在哪個門口，集貨掃描時記下；還沒集貨為空。 | `UUID` | FK | 是 | `無` | `fk_outbound_cartons_dock_door` |
 | `pack_request_id` | 同一次「建箱」送出的箱子共用一個編號；重送時不會再建一次。 | `UUID` | — | 否 | `無` | — |
 | `packed_at` | 建箱的時間。 | `TIMESTAMPTZ` | — | 否 | `無` | — |
 | `packed_by` | 建箱的人；系統模擬的為空。 | `UUID` | — | 是 | `無` | — |
@@ -919,6 +920,7 @@ flowchart TD
 | `outbound_cartons_pkey` | `PRIMARY KEY (id)` |
 | `uq_outbound_cartons_carton_no` | `UNIQUE (carton_no)` |
 | `fk_outbound_cartons_shipment` | `FOREIGN KEY (shipment_id) REFERENCES outbound_shipments(id)` |
+| `fk_outbound_cartons_dock_door` | `FOREIGN KEY (dock_door_id) REFERENCES outbound_dock_doors(id)` |
 | `ex_outbound_cartons_tracking_no_one_shipment` | `EXCLUDE USING gist (carrier_id WITH =, tracking_no WITH =, shipment_id WITH <>) WHERE (tracking_no IS NOT NULL AND status = 'PACKED')`；同一家物流商的同一個物流單號只能出現在一張出貨單，已移除與已取消的箱子不算。需要 `btree_gist` 擴充套件。同一張出貨單的箱子能不能共用，由物流商的設定決定，在程式裡檢查 |
 | `idx_outbound_cartons_shipment` | `INDEX (shipment_id, carton_no)` |
 
@@ -948,11 +950,13 @@ flowchart TD
 | --- | --- | --- | --- | --- | --- | --- |
 | `id` | 遞增編號，同一時間的多筆仍分得出先後。 | `BIGINT` | PK | 否 | `GENERATED ALWAYS AS IDENTITY` | `outbound_carton_records_pkey` |
 | `carton_id` | 箱子識別碼。 | `UUID` | FK | 否 | `無` | `fk_outbound_carton_records_carton` |
-| `type` | 建箱 PACKED、修改物流單號或重量 SHIPPING_DETAILS_CHANGED、移除 REMOVED、訂單取消後作廢 CANCELLED。 | `VARCHAR(32)` | — | 否 | `無` | `ck_outbound_carton_records_type`<br>`ck_outbound_carton_records_reason` |
+| `type` | 建箱 PACKED、修改物流單號或重量 SHIPPING_DETAILS_CHANGED、放到門口 STAGED、移除 REMOVED、訂單取消後作廢 CANCELLED。 | `VARCHAR(32)` | — | 否 | `無` | `ck_outbound_carton_records_type`<br>`ck_outbound_carton_records_reason`<br>`ck_outbound_carton_records_staged_door` |
 | `tracking_no_before` | 修改之前的物流單號；其他動作為空。 | `VARCHAR(64)` | — | 是 | `無` | — |
 | `weight_grams_before` | 修改之前的重量；其他動作為空。 | `INTEGER` | — | 是 | `無` | — |
 | `tracking_no` | 這一筆發生之後的物流單號。 | `VARCHAR(64)` | — | 是 | `無` | — |
 | `weight_grams` | 這一筆發生之後的重量，單位是公克。 | `INTEGER` | — | 是 | `無` | — |
+| `dock_door_id_before` | 放到門口之前在哪個門口；第一次放與其他動作為空。 | `UUID` | FK | 是 | `無` | `fk_outbound_carton_records_dock_door_before` |
+| `dock_door_id` | 這一筆發生之後在哪個門口；還沒集貨為空。 | `UUID` | FK | 是 | `無` | `ck_outbound_carton_records_staged_door`<br>`fk_outbound_carton_records_dock_door` |
 | `reason` | 移除的原因；其他動作為空。 | `VARCHAR(512)` | — | 是 | `無` | `ck_outbound_carton_records_reason` |
 | `recorded_at` | 寫入紀錄的時間，由資料庫填入。 | `TIMESTAMPTZ` | — | 否 | `clock_timestamp()` | — |
 | `recorded_by` | 操作的人；系統做的為空。 | `UUID` | — | 是 | `無` | — |
@@ -960,9 +964,12 @@ flowchart TD
 | 約束 | 精確定義 |
 | --- | --- |
 | `ck_outbound_carton_records_reason` | `CHECK (type <> 'REMOVED' OR (reason IS NOT NULL AND btrim(reason) <> ''))` |
-| `ck_outbound_carton_records_type` | `CHECK (type IN ('PACKED', 'SHIPPING_DETAILS_CHANGED', 'REMOVED', 'CANCELLED'))` |
+| `ck_outbound_carton_records_type` | `CHECK (type IN ('PACKED', 'SHIPPING_DETAILS_CHANGED', 'STAGED', 'REMOVED', 'CANCELLED'))` |
+| `ck_outbound_carton_records_staged_door` | `CHECK (type <> 'STAGED' OR dock_door_id IS NOT NULL)` |
 | `outbound_carton_records_pkey` | `PRIMARY KEY (id)` |
 | `fk_outbound_carton_records_carton` | `FOREIGN KEY (carton_id) REFERENCES outbound_cartons(id)` |
+| `fk_outbound_carton_records_dock_door` | `FOREIGN KEY (dock_door_id) REFERENCES outbound_dock_doors(id)` |
+| `fk_outbound_carton_records_dock_door_before` | `FOREIGN KEY (dock_door_id_before) REFERENCES outbound_dock_doors(id)` |
 | `idx_outbound_carton_records_carton` | `INDEX (carton_id, id)` |
 
 <a id="outbound_dispatches"></a>
@@ -1251,6 +1258,84 @@ View 篩選條件、用途與跨表一致性規則見 [資料模型與儲存](03
 | `ck_outbound_dock_door_records_update_reason` | `CHECK (code_before IS NULL OR COALESCE(btrim(reason), '') <> '')` |
 | `fk_outbound_dock_door_records_dock_door` | `FOREIGN KEY (dock_door_id) REFERENCES outbound_dock_doors(id)` |
 | `idx_outbound_dock_door_records_dock_door` | `INDEX (dock_door_id, id)` |
+
+<a id="outbound_loads"></a>
+
+### 4-18 班車 `outbound_loads`
+
+一次載走的一批出貨單。送法與物流商開了就不改；換門口與改時間留在 `outbound_load_records`。
+
+| 欄位 | 中文說明 | PostgreSQL 型別 | PK／FK | 允許 NULL | DEFAULT | Unique／Check／FK 約束 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `id` | 班車的唯一識別碼，由呼叫端產生；重送不會再開一班。 | `UUID` | PK | 否 | `無` | `outbound_loads_pkey` |
+| `facility_id` | 所屬倉庫。 | `UUID` | FK | 否 | `無` | `fk_outbound_loads_facility` |
+| `delivery_method` | 怎麼送：物流商 CARRIER、自己的車 OWN_FLEET、貨主自取 OWNER_PICKUP。 | `VARCHAR(32)` | — | 否 | `無` | `ck_outbound_loads_delivery_method`<br>`ck_outbound_loads_delivery_carrier` |
+| `carrier_id` | 哪一家物流商；自己的車與貨主自取為空。 | `UUID` | FK | 是 | `無` | `ck_outbound_loads_delivery_carrier`<br>`fk_outbound_loads_carrier` |
+| `dock_door_id` | 現在停在哪個門口，箱子要放到這裡。 | `UUID` | FK | 否 | `無` | `fk_outbound_loads_dock_door` |
+| `planned_departure_at` | 預計離開的時間。 | `TIMESTAMPTZ` | — | 否 | `無` | — |
+| `opened_at` | 開班車的時間。 | `TIMESTAMPTZ` | — | 否 | `無` | — |
+| `opened_by` | 開班車的人；沒有登入功能的部署為空。 | `UUID` | — | 是 | `無` | — |
+
+| 約束 | 精確定義 |
+| --- | --- |
+| `ck_outbound_loads_delivery_carrier` | `CHECK ((delivery_method = 'CARRIER') = (carrier_id IS NOT NULL))` |
+| `ck_outbound_loads_delivery_method` | `CHECK (delivery_method IN ('CARRIER', 'OWN_FLEET', 'OWNER_PICKUP'))` |
+| `outbound_loads_pkey` | `PRIMARY KEY (id)` |
+| `fk_outbound_loads_facility` | `FOREIGN KEY (facility_id) REFERENCES facilities(id)` |
+| `fk_outbound_loads_carrier` | `FOREIGN KEY (carrier_id) REFERENCES carriers(id)` |
+| `fk_outbound_loads_dock_door` | `FOREIGN KEY (dock_door_id) REFERENCES outbound_dock_doors(id)` |
+| `idx_outbound_loads_facility` | `INDEX (facility_id, planned_departure_at, id)` |
+
+<a id="outbound_load_shipments"></a>
+
+### 4-19 班車上的出貨單 `outbound_load_shipments`
+
+只存目前的安排；加入與移出的經過在 `outbound_load_records`。以出貨單為主鍵，所以一張單同時只在一班車上。
+
+| 欄位 | 中文說明 | PostgreSQL 型別 | PK／FK | 允許 NULL | DEFAULT | Unique／Check／FK 約束 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `shipment_id` | 出貨單識別碼。 | `UUID` | PK、FK | 否 | `無` | `outbound_load_shipments_pkey`<br>`fk_outbound_load_shipments_shipment` |
+| `load_id` | 排在哪一班車。 | `UUID` | FK | 否 | `無` | `fk_outbound_load_shipments_load` |
+
+| 約束 | 精確定義 |
+| --- | --- |
+| `outbound_load_shipments_pkey` | `PRIMARY KEY (shipment_id)` |
+| `fk_outbound_load_shipments_shipment` | `FOREIGN KEY (shipment_id) REFERENCES outbound_shipments(id)` |
+| `fk_outbound_load_shipments_load` | `FOREIGN KEY (load_id) REFERENCES outbound_loads(id)` |
+| `idx_outbound_load_shipments_load` | `INDEX (load_id, shipment_id)` |
+
+<a id="outbound_load_records"></a>
+
+### 4-20 班車的紀錄 `outbound_load_records`
+
+只能新增；`trg_outbound_load_records_append_only` 會擋下修改與刪除。
+
+| 欄位 | 中文說明 | PostgreSQL 型別 | PK／FK | 允許 NULL | DEFAULT | Unique／Check／FK 約束 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `id` | 遞增編號，也是顯示順序。 | `BIGINT` | PK | 否 | `GENERATED ALWAYS AS IDENTITY` | `outbound_load_records_pkey` |
+| `load_id` | 所屬班車。 | `UUID` | FK | 否 | `無` | `fk_outbound_load_records_load` |
+| `type` | 開班車 OPENED、換門口或改時間 CHANGED、加入出貨單 SHIPMENT_ADDED、移出出貨單 SHIPMENT_REMOVED。 | `VARCHAR(32)` | — | 否 | `無` | `ck_outbound_load_records_type`<br>`ck_outbound_load_records_before`<br>`ck_outbound_load_records_reason`<br>`ck_outbound_load_records_shipment` |
+| `dock_door_id_before` | 改前的門口；只有 CHANGED 會有。 | `UUID` | FK | 是 | `無` | `ck_outbound_load_records_before`<br>`fk_outbound_load_records_dock_door_before` |
+| `planned_departure_at_before` | 改前的預計離開時間；只有 CHANGED 會有。 | `TIMESTAMPTZ` | — | 是 | `無` | `ck_outbound_load_records_before` |
+| `dock_door_id` | 這一筆發生之後的門口。 | `UUID` | FK | 否 | `無` | `fk_outbound_load_records_dock_door` |
+| `planned_departure_at` | 這一筆發生之後的預計離開時間。 | `TIMESTAMPTZ` | — | 否 | `無` | — |
+| `shipment_id` | 加入或移出的出貨單；其他動作為空。 | `UUID` | FK | 是 | `無` | `ck_outbound_load_records_shipment`<br>`fk_outbound_load_records_shipment` |
+| `reason` | 換門口、改時間與移出的原因；其他動作為空。 | `VARCHAR(512)` | — | 是 | `無` | `ck_outbound_load_records_reason` |
+| `recorded_at` | 發生時間。 | `TIMESTAMPTZ` | — | 否 | `無` | — |
+| `recorded_by` | 操作的使用者；沒有登入功能的部署為空。 | `UUID` | — | 是 | `無` | — |
+
+| 約束 | 精確定義 |
+| --- | --- |
+| `ck_outbound_load_records_before` | `CHECK ((type = 'CHANGED') = (dock_door_id_before IS NOT NULL) AND (type = 'CHANGED') = (planned_departure_at_before IS NOT NULL))` |
+| `ck_outbound_load_records_reason` | `CHECK (type NOT IN ('CHANGED', 'SHIPMENT_REMOVED') OR COALESCE(btrim(reason), '') <> '')` |
+| `ck_outbound_load_records_shipment` | `CHECK ((type IN ('SHIPMENT_ADDED', 'SHIPMENT_REMOVED')) = (shipment_id IS NOT NULL))` |
+| `ck_outbound_load_records_type` | `CHECK (type IN ('OPENED', 'CHANGED', 'SHIPMENT_ADDED', 'SHIPMENT_REMOVED'))` |
+| `outbound_load_records_pkey` | `PRIMARY KEY (id)` |
+| `fk_outbound_load_records_load` | `FOREIGN KEY (load_id) REFERENCES outbound_loads(id)` |
+| `fk_outbound_load_records_dock_door` | `FOREIGN KEY (dock_door_id) REFERENCES outbound_dock_doors(id)` |
+| `fk_outbound_load_records_dock_door_before` | `FOREIGN KEY (dock_door_id_before) REFERENCES outbound_dock_doors(id)` |
+| `fk_outbound_load_records_shipment` | `FOREIGN KEY (shipment_id) REFERENCES outbound_shipments(id)` |
+| `idx_outbound_load_records_load` | `INDEX (load_id, id)` |
 
 <a id="inbound"></a>
 

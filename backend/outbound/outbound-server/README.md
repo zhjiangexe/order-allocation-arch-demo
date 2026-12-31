@@ -8,9 +8,9 @@
 | `wave` | 一次放行的紀錄：誰、何時、選了什麼條件、放行哪些出貨單；`Wave` |
 | `picking` | 現場揀貨與短揀：由誰揀、每一筆的掃描確認；`PickingWork`、`PickTask` |
 | `packing` | 包裝：要裝的內容、箱子、箱子的紀錄；`PackingWork`、`Carton` |
-| `loading` | 倉庫的門口與它的異動紀錄；`DockDoor` |
+| `loading` | 倉庫的門口、班車與各自的異動紀錄；`DockDoor`、`OutboundLoad` |
 | `settings` | 一座倉庫的出貨設定與異動紀錄，目前有「要不要集貨」；`OutboundSettings` |
-| `dispatch` | 集貨、承運商交接；`ShipmentDispatch`（包裝完成時建立） |
+| `dispatch` | 出貨單的集貨與承運商交接進度；`ShipmentDispatch`（包裝完成時建立） |
 | `process` | 跨 aggregate 的 application orchestration、排程與 Temporal adapter；不是 domain |
 
 到貨、驗收與上架由獨立的 `inbound` 模組負責，本模組只處理出貨方向的倉內作業。
@@ -48,6 +48,13 @@ inventory.allocation-events
          Shipment 改為 PACKED，並建立 ShipmentDispatch；放行時倉庫關閉集貨的單，在同一個 transaction 接著改為 STAGED
       （同一張出貨單的包裝動作都先鎖住 PackingWork 那一列，所以兩個人同時包同一張單不會多裝；
         同一家物流商的物流單號先以 advisory lock 排隊再檢查，資料庫的 exclusion constraint 是最後一道）
+  → 班車：POST /facilities/{id}/outbound-loads → OpenOutboundLoadUsecase；加入出貨單 POST …/{loadId}/shipments → AddShipmentsToLoadUsecase
+      └─ 出貨單的送法與物流商必須和班車相同；一張單同時只在一班車上（outbound_load_shipments 以出貨單為主鍵），還沒包好的也可以先排
+      └─ 換門口、改時間與移出都要寫原因；已經有箱子到門口的單不能移出，除非訂單已取消
+  → 集貨：掃箱號 GET /facilities/{id}/cartons/{cartonNo}/staging 查要放哪個門口，再掃門口 POST 同一個路徑 → StageCartonUsecase
+      └─ 掃到的門口必須是班車現在的門口；箱子記下目前在哪個門口，每次搬動留一筆紀錄
+      └─ 整張單的箱子都在班車現在的門口後，呼叫 StageShipmentUsecase，記下掃最後一箱的人
+      （同一張單的集貨先鎖 PackingWork 那一列，再以 FOR SHARE 鎖班車；換門口以 FOR UPDATE 鎖班車，所以換門與掃描不會交錯）
   → Stage / HandOver use cases
       └─ ShipmentDispatchStatusChanged（同步 Application Event）
           └─ WarehouseProcessEventListener → RecordDispatchProgressUsecase
@@ -65,12 +72,12 @@ inventory.allocation-events
 `ShipmentHandedOver`、`ShipmentCancelled` 仍使用 durable outbox；若未來拆成不同服務，再把需要跨服務的
 內部事件升級為 outbox / inbox integration event。
 
-放行、收回與調到最前面（`ShipmentReleaseRest`）、領單與確認揀貨（`PickingRest`）、包裝（`PackingRest`）已有人員入口；集貨與交運還沒有，因此 dev、stage、prod 預設仍開啟模擬倉內作業。
+放行、收回與調到最前面（`ShipmentReleaseRest`）、領單與確認揀貨（`PickingRest`）、包裝（`PackingRest`）、班車（`OutboundLoadRest`）與集貨（`CartonStagingRest`）已有人員入口；交運還沒有，因此 dev、stage、prod 預設仍開啟模擬倉內作業。
 這一段揀到的數量必須等於要揀的數量；少揀與貨壞了的處理還沒有。沒有登入功能的部署分不出是誰在揀，所有人共用同一張進行中的工作。
 Scheduler 不在 JVM 記憶體保存 10 秒 timer，而是使用 `Shipment.createdAt` 與持久化狀態找回到期工作；服務重啟不會遺失。
 模擬分兩次執行：先替到期的 CREATED Shipment 放行（每次放行一個 Wave，沒有操作的人）；Inventory 指定儲位、揀貨工作建立後，
 再於單一 transaction 內完成 Pick、Pack、Stage 與 carrier handover，並由 optimistic version 防止多個 instance 重複提交。
-關閉模擬（`archone.outbound.simulation.enabled=false`）後，Shipment 停在待放行，由人員放行、領單、揀貨、包裝；包裝完成後停在已包裝（關閉集貨的倉庫停在已集貨），直到集貨與交運的畫面完成。模擬時每張出貨單裝成一箱。
+關閉模擬（`archone.outbound.simulation.enabled=false`）後，Shipment 停在待放行，由人員放行、領單、揀貨、包裝與集貨；整張單到齊後停在已集貨（關閉集貨的倉庫包裝完成就是已集貨），直到交運的畫面完成。模擬時每張出貨單裝成一箱。
 
 設定預設值：
 

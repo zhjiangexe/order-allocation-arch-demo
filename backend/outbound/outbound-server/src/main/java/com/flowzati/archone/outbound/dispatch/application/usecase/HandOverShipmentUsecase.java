@@ -39,7 +39,8 @@ public class HandOverShipmentUsecase {
                 shipmentDispatch.id(),
                 shipmentDispatch.shipmentId(),
                 shipmentDispatch.status(),
-                command.handedOverAt()));
+                command.handedOverAt(),
+                null));
         log.info(
                 "Outbound shipment dispatch handed over: shipmentDispatchId={}, shipmentId={}, status={}",
                 shipmentDispatch.id(),

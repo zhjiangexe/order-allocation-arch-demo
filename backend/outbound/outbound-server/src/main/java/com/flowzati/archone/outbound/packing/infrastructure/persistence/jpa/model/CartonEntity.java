@@ -45,6 +45,9 @@ public class CartonEntity {
     @Column(name = "weight_grams")
     private Integer weightGrams;
 
+    @Column(name = "dock_door_id")
+    private UUID dockDoorId;
+
     @Column(name = "pack_request_id", nullable = false)
     private UUID packRequestId;
 
@@ -122,6 +125,14 @@ public class CartonEntity {
 
     public void setWeightGrams(Integer weightGrams) {
         this.weightGrams = weightGrams;
+    }
+
+    public UUID getDockDoorId() {
+        return dockDoorId;
+    }
+
+    public void setDockDoorId(UUID dockDoorId) {
+        this.dockDoorId = dockDoorId;
     }
 
     public UUID getPackRequestId() {

@@ -11,12 +11,12 @@ import styles from './AppHeader.module.css';
 export function AppHeader() {
   const session = useOwnerSession();
   const user = useCurrentUser();
-  const { viewDeadLetters, viewWarehouseSetup, viewShipments, pickShipments, packShipments } = usePermissions();
+  const { viewDeadLetters, viewWarehouseSetup, viewShipments, pickShipments, packShipments, stageCartons } = usePermissions();
   const location = useLocation();
   const navigate = useNavigate();
   const needsAttention = useInboundCounts()?.needsAttention ?? 0;
   // 這些頁面不只看一個貨主，選了也沒有作用。
-  const showsOwner = !['/dead-letters', '/inbound', '/shipments', '/picking', '/packing', '/warehouses', '/owners', '/carriers'].some(path => location.pathname.startsWith(path));
+  const showsOwner = !['/dead-letters', '/inbound', '/shipments', '/picking', '/packing', '/staging', '/warehouses', '/owners', '/carriers'].some(path => location.pathname.startsWith(path));
   useEffect(() => { void refreshInboundCounts(); }, [location.pathname]);
   return (
     <header className={styles.header}>
@@ -39,6 +39,9 @@ export function AppHeader() {
         </NavLink> : null}
         {packShipments ? <NavLink to="/packing" className={linkClass}>
           包裝
+        </NavLink> : null}
+        {stageCartons ? <NavLink to="/staging" className={linkClass}>
+          集貨
         </NavLink> : null}
         <NavLink to="/stock" className={linkClass}>
           庫存

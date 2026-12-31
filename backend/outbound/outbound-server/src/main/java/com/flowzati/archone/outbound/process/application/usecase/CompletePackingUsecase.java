@@ -73,7 +73,7 @@ public class CompletePackingUsecase {
         shipmentRecordStore.save(ShipmentRecord.by(shipment.id(), ShipmentRecordType.PACKED, command.userId()));
         shipmentDispatchStore.save(ShipmentDispatch.pack(IdGenerator.nextId(), shipment.id(), command.completedAt()));
         if (!shipment.stagingRequired()) {
-            stageShipmentUsecase.handle(new StageShipmentCommand(shipment.id(), command.completedAt()));
+            stageShipmentUsecase.handle(new StageShipmentCommand(shipment.id(), command.completedAt(), null));
             // 集貨由事件更新出貨單，重新讀取才是最新的狀態。
             shipment = packingService.requireShipment(command.shipmentId(), command.owners());
         }

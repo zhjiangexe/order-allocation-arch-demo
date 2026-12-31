@@ -100,6 +100,11 @@ erDiagram
     outbound_cartons ||--o{ outbound_carton_records : records
     outbound_shipments ||--o| outbound_dispatches : dispatch
     outbound_dock_doors ||--o{ outbound_dock_door_records : records
+    outbound_dock_doors ||--o{ outbound_loads : parked_at
+    outbound_dock_doors |o--o{ outbound_cartons : staged_at
+    outbound_loads ||--o{ outbound_load_shipments : carries
+    outbound_shipments ||--o| outbound_load_shipments : on_load
+    outbound_loads ||--o{ outbound_load_records : records
     inbound_orders ||--|{ inbound_order_lines : expected
     inbound_orders ||--o{ inbound_arrivals : arrives
     inbound_arrivals ||--o{ inbound_arrival_lines : inspected
@@ -137,6 +142,7 @@ erDiagram
 | 實體外鍵 | wave shipments、works、tasks、dispatches 有 Outbound 內部 FK；`outbound_shipments.wave_id` 本身未定義 FK |
 | 波次 | `outbound_waves` 與 `outbound_wave_shipments` 只能新增；出貨單收回後 `wave_id` 清空，曾經屬於哪一波留在 `outbound_wave_shipments` |
 | 門口與出貨設定 | `outbound_dock_doors`、`outbound_facility_settings` 以 FK 指向 `facilities`，每次修改都留在只能新增的 `*_records`；集貨設定在放行時記到出貨單上，之後修改不影響已經放行的單 |
+| 班車與集貨 | `outbound_load_shipments` 以出貨單為主鍵，一張單同時只在一班車上；箱子在哪個門口記在 `outbound_cartons.dock_door_id`，「到齊了沒」由箱子的門口和班車現在的門口比對得出，不另外存 |
 | Outbound 與 Inventory | Shipment 保存 move／order line correlation，實際庫存餘額由 Inventory 管理 |
 | Inbound 模型 | `inbound_*` 由 `inbound` 模組負責，記錄到倉、驗收與上架；上架後由 Inventory 增加庫存；`POST /stock-receipts` 仍是直接增加庫存的收貨流程 |
 
@@ -157,7 +163,8 @@ erDiagram
 | order_records、stock_operation_records、stock_operation_record_lines、outbound_shipment_records、order_cancellation_records | 訂單從建立到交運的操作紀錄，只能新增；Ordering、Inventory、Outbound、Fulfillment 各記自己的事，查詢時由 Fulfillment 合併 | 建立訂單與申請取消的人來自登入身分；事件觸發的動作沒有操作的人 |
 | stock_receipt_requests、stock_operation_cancellations | Inventory 冪等與取消協調紀錄 | receiptId／取消 correlation 由呼叫端或流程傳入 |
 | outbound_* | Outbound 倉內執行 | 已保留事實建立 Shipment，已指定儲位後建立揀貨工作，揀完後由人員開始包裝並建箱；simulation driver 現行自動推進 |
-| outbound_carton_records | Outbound 箱子的紀錄，只能新增 | 建箱、修改物流單號或重量、移除的人來自登入身分；訂單取消後的作廢沒有操作的人 |
+| outbound_carton_records | Outbound 箱子的紀錄，只能新增 | 建箱、修改物流單號或重量、放到門口、移除的人來自登入身分；訂單取消後的作廢沒有操作的人 |
+| outbound_load_records | Outbound 班車的紀錄，只能新增 | 開班車、換門口或改時間、加入與移出出貨單的人來自登入身分 |
 | cancellation_processes | Fulfillment（Events 模式） | 外部不可變 request、Outbound 與 Ordering outcome |
 | event_outbox、event_inbox | 共用 messaging infrastructure | publication／subscriber 消費事實；不是另一份可人工編輯的業務狀態 |
 

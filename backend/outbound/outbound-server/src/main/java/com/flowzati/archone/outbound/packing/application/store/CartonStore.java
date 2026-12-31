@@ -12,6 +12,9 @@ public interface CartonStore {
 
     Optional<Carton> findById(UUID cartonId);
 
+    /** 這個箱號屬於哪張出貨單。 */
+    Optional<UUID> findShipmentIdByCartonNo(String cartonNo);
+
     /** 這張出貨單的所有箱子，含已移除與已取消的，依箱號排序。 */
     List<Carton> findByShipmentId(UUID shipmentId);
 

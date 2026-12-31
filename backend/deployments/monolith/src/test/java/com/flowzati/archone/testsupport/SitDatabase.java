@@ -33,7 +33,8 @@ public final class SitDatabase {
                         + " order_records, order_cancellation_records, stock_operation_record_lines,"
                         + " stock_operation_records, outbound_shipment_records, outbound_carton_records,"
                         + " outbound_wave_shipments, outbound_waves,"
-                        + " outbound_dock_door_records, outbound_facility_settings_records");
+                        + " outbound_dock_door_records, outbound_facility_settings_records,"
+                        + " outbound_load_records");
                 for (String table : TABLES_IN_DELETE_ORDER) {
                     transaction.execute("DELETE FROM " + table);
                 }
@@ -61,6 +62,8 @@ public final class SitDatabase {
         "outbound_pick_tasks",
         "outbound_picking_works",
         "outbound_dispatches",
+        "outbound_load_shipments",
+        "outbound_loads",
         "outbound_cartons",
         "outbound_packing_works",
         "outbound_shipment_lines",

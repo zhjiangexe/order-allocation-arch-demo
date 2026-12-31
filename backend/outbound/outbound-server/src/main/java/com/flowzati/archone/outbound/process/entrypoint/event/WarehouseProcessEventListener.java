@@ -59,7 +59,7 @@ public class WarehouseProcessEventListener {
 
     @EventListener
     public void on(ShipmentDispatchStatusChanged event) {
-        recordDispatchProgressUsecase.execute(
-                new RecordDispatchProgressCommand(event.shipmentId(), event.status(), event.occurredAt()));
+        recordDispatchProgressUsecase.execute(new RecordDispatchProgressCommand(
+                event.shipmentId(), event.status(), event.occurredAt(), event.changedBy()));
     }
 }

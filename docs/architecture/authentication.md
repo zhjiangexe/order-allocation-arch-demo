@@ -84,6 +84,9 @@ Access Token 只放簽發者、使用者 ID、簽發時間與到期時間，有�
 | `POST`、`PUT` 倉庫 `/facilities` 與儲位 `/facilities/{facilityId}/locations` | 可 | 不可 | 不可 |
 | `GET /facilities/{facilityId}/dock-doors/**`、`GET /facilities/{facilityId}/outbound-settings/**` | 可 | 不可 | 可 |
 | `POST`、`PUT` 門口 `/facilities/{facilityId}/dock-doors`，`PUT /facilities/{facilityId}/outbound-settings` | 可；記下登入的人 | 不可 | 不可 |
+| `GET /facilities/{facilityId}/outbound-loads/**` | 可 | 不可 | 可 |
+| `POST`、`PUT` 班車 `/facilities/{facilityId}/outbound-loads/**` | 可；記下登入的人 | 不可 | 不可 |
+| `GET`、`POST /facilities/{facilityId}/cartons/{cartonNo}/staging` | 可；記下登入的人 | 不可 | 不可 |
 | `GET /carriers` | 可 | 可；下單時要選物流商 | 可 |
 | `POST /carriers`、`PUT /carriers/{carrierId}` | 可 | 不可 | 不可 |
 | `GET /carriers/{carrierId}/records` | 可 | 不可 | 可 |

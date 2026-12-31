@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Link, useParams } from 'react-router';
 
@@ -10,7 +10,7 @@ import type { OwnerView } from '../api/types';
 import { DataTable } from '../components/DataTable';
 import { Field, ReasonField } from '../components/Field';
 import { RecordList } from '../components/RecordList';
-import dialogStyles from '../components/FormDialog.module.css';
+import { RecordsDialog } from '../components/RecordsDialog';
 import { SaveDialog } from '../components/SaveDialog';
 import { useAsyncAction } from '../hooks/useAsyncAction';
 import { deliveryLabel, useCarriers } from '../hooks/useCarriers';
@@ -194,7 +194,9 @@ function Work({ packing, onChanged, onReload }: { packing: Packing; onChanged: (
     {dialog?.kind === 'edit' ? <EditDialog packing={packing} carton={dialog.carton} onSaved={changed} onClose={() => setDialog(null)} /> : null}
     {dialog?.kind === 'remove'
       ? <RemoveDialog packing={packing} cartons={dialog.cartons} onSaved={changed} onClose={() => setDialog(null)} /> : null}
-    {dialog?.kind === 'records' ? <RecordsDialog carton={dialog.carton} onClose={() => setDialog(null)} /> : null}
+    {dialog?.kind === 'records' ? <RecordsDialog title={`${dialog.carton.cartonNo} 的紀錄`} onClose={() => setDialog(null)}>
+      <CartonRecords cartonId={dialog.carton.cartonId} />
+    </RecordsDialog> : null}
   </>;
 }
 
@@ -289,23 +291,6 @@ function RemoveDialog({ packing, cartons, onSaved, onClose }: {
   </SaveDialog>;
 }
 
-/** 用視窗顯示：箱子多的時候，放在清單下面會看不到。 */
-function RecordsDialog({ carton, onClose }: { carton: Carton; onClose: () => void }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const titleId = useId();
-  useEffect(() => {
-    const element = dialog.current!;
-    element.showModal();
-    return () => element.close();
-  }, []);
-  return <dialog ref={dialog} className={dialogStyles.dialog} aria-labelledby={titleId}
-    onCancel={event => { event.preventDefault(); onClose(); }}>
-    <header className={dialogStyles.header}><h2 id={titleId}>{carton.cartonNo} 的紀錄</h2></header>
-    <div className={dialogStyles.content}><CartonRecords cartonId={carton.cartonId} /></div>
-    <footer className={dialogStyles.footer}><button type="button" onClick={onClose}>關閉</button></footer>
-  </dialog>;
-}
-
 function CartonRecords({ cartonId }: { cartonId: string }) {
   const load = useCallback((signal: AbortSignal) => listCartonRecords(cartonId, signal), [cartonId]);
   return <RecordList label="箱子紀錄" load={load} empty="這個箱子還沒有紀錄。"
@@ -313,6 +298,7 @@ function CartonRecords({ cartonId }: { cartonId: string }) {
 }
 
 function recordChanges(entry: CartonRecord): string[] {
+  if (entry.type === 'STAGED') return [`門口：${entry.dockDoorCodeBefore ? `${entry.dockDoorCodeBefore} → ` : ''}${entry.dockDoorCode}`];
   if (entry.type !== 'SHIPPING_DETAILS_CHANGED') {
     return [`物流單號：${entry.trackingNo ?? '未填'}`, `重量：${weightLabel(entry.weightGrams)}`];
   }

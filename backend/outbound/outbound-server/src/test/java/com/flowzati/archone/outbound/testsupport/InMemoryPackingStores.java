@@ -62,6 +62,14 @@ public class InMemoryPackingStores {
             }
 
             @Override
+            public Optional<UUID> findShipmentIdByCartonNo(String cartonNo) {
+                return cartons.values().stream()
+                        .filter(carton -> carton.cartonNo().equals(cartonNo))
+                        .map(Carton::shipmentId)
+                        .findFirst();
+            }
+
+            @Override
             public List<Carton> findByShipmentId(UUID shipmentId) {
                 return cartonsOf(shipmentId);
             }

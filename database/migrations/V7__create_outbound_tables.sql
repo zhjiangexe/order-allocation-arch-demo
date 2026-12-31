@@ -1,4 +1,4 @@
--- 出貨單、波次、揀貨、包裝、交運、倉庫的門口與出貨設定，以及出貨單與箱子的操作紀錄。
+-- 出貨單、波次、揀貨、包裝、班車、交運、倉庫的門口與出貨設定，以及出貨單、箱子與班車的操作紀錄。
 
 -- 箱子的「同一個物流單號不能用在兩張出貨單」要用 EXCLUDE 限制條件才擋得住同時送出的兩筆，
 -- 混用等於與不等於需要這個 PostgreSQL 內建的延伸模組。
@@ -217,6 +217,19 @@ CREATE TABLE outbound_packing_lines (
     CONSTRAINT fk_outbound_packing_lines_work FOREIGN KEY (work_id) REFERENCES outbound_packing_works(id) ON DELETE CASCADE
 );
 
+-- 倉庫的門口：班車停靠、箱子上車前集中的地方。貼在門口的條碼就是 code。
+-- 停用之後新的班車不能再使用。
+CREATE TABLE outbound_dock_doors (
+    id UUID NOT NULL,
+    facility_id UUID NOT NULL,
+    code VARCHAR(64) NOT NULL,
+    name VARCHAR(255) NOT NULL,
+    disabled BOOLEAN NOT NULL,
+    CONSTRAINT outbound_dock_doors_pkey PRIMARY KEY (id),
+    CONSTRAINT uq_outbound_dock_doors_facility_code UNIQUE (facility_id, code),
+    CONSTRAINT fk_outbound_dock_doors_facility FOREIGN KEY (facility_id) REFERENCES facilities(id)
+);
+
 -- 箱號由這個序號產生，整個系統不重複。
 CREATE SEQUENCE outbound_carton_no_seq;
 
@@ -230,6 +243,8 @@ CREATE TABLE outbound_cartons (
     carrier_id UUID,
     tracking_no VARCHAR(64),
     weight_grams INTEGER,
+    -- 箱子目前在哪個門口，集貨掃描時記下；還沒集貨是空的。
+    dock_door_id UUID,
     -- 同一次「建箱」送出的箱子共用一個編號；重送時不會再建一次。
     pack_request_id UUID NOT NULL,
     packed_at TIMESTAMPTZ NOT NULL,
@@ -243,6 +258,7 @@ CREATE TABLE outbound_cartons (
     CONSTRAINT outbound_cartons_pkey PRIMARY KEY (id),
     CONSTRAINT uq_outbound_cartons_carton_no UNIQUE (carton_no),
     CONSTRAINT fk_outbound_cartons_shipment FOREIGN KEY (shipment_id) REFERENCES outbound_shipments(id),
+    CONSTRAINT fk_outbound_cartons_dock_door FOREIGN KEY (dock_door_id) REFERENCES outbound_dock_doors(id),
     -- 同一家物流商的同一個物流單號只能出現在一張出貨單；同一張單的箱子能不能共用由物流商決定，完成包裝時檢查。
     -- 已移除與已取消的箱子不算。
     CONSTRAINT ex_outbound_cartons_tracking_no_one_shipment EXCLUDE USING gist (
@@ -262,7 +278,7 @@ CREATE TABLE outbound_carton_lines (
     CONSTRAINT fk_outbound_carton_lines_carton FOREIGN KEY (carton_id) REFERENCES outbound_cartons(id) ON DELETE CASCADE
 );
 
--- 箱子的異動紀錄：建箱、改物流單號或重量（記下改前與改後）、移除（一定要有原因）、訂單取消。系統做的不填人。
+-- 箱子的異動紀錄：建箱、改物流單號或重量、放到門口（都記下改前與改後）、移除（一定要有原因）、訂單取消。系統做的不填人。
 CREATE TABLE outbound_carton_records (
     id BIGINT GENERATED ALWAYS AS IDENTITY,
     carton_id UUID NOT NULL,
@@ -271,15 +287,20 @@ CREATE TABLE outbound_carton_records (
     weight_grams_before INTEGER,
     tracking_no VARCHAR(64),
     weight_grams INTEGER,
+    dock_door_id_before UUID,
+    dock_door_id UUID,
     reason VARCHAR(512),
     recorded_at TIMESTAMPTZ DEFAULT clock_timestamp() NOT NULL,
     recorded_by UUID,
     CONSTRAINT ck_outbound_carton_records_reason CHECK (
         type <> 'REMOVED' OR (reason IS NOT NULL AND btrim(reason) <> '')),
     CONSTRAINT ck_outbound_carton_records_type CHECK (
-        type IN ('PACKED', 'SHIPPING_DETAILS_CHANGED', 'REMOVED', 'CANCELLED')),
+        type IN ('PACKED', 'SHIPPING_DETAILS_CHANGED', 'STAGED', 'REMOVED', 'CANCELLED')),
+    CONSTRAINT ck_outbound_carton_records_staged_door CHECK (type <> 'STAGED' OR dock_door_id IS NOT NULL),
     CONSTRAINT outbound_carton_records_pkey PRIMARY KEY (id),
-    CONSTRAINT fk_outbound_carton_records_carton FOREIGN KEY (carton_id) REFERENCES outbound_cartons(id)
+    CONSTRAINT fk_outbound_carton_records_carton FOREIGN KEY (carton_id) REFERENCES outbound_cartons(id),
+    CONSTRAINT fk_outbound_carton_records_dock_door FOREIGN KEY (dock_door_id) REFERENCES outbound_dock_doors(id),
+    CONSTRAINT fk_outbound_carton_records_dock_door_before FOREIGN KEY (dock_door_id_before) REFERENCES outbound_dock_doors(id)
 );
 
 CREATE INDEX idx_outbound_carton_records_carton
@@ -310,19 +331,6 @@ CREATE TABLE outbound_facility_settings_records (
 CREATE INDEX idx_outbound_facility_settings_records_facility
     ON outbound_facility_settings_records (facility_id, id);
 
--- 倉庫的門口：班車停靠、箱子上車前集中的地方。貼在門口的條碼就是 code。
--- 停用之後新的班車不能再使用。
-CREATE TABLE outbound_dock_doors (
-    id UUID NOT NULL,
-    facility_id UUID NOT NULL,
-    code VARCHAR(64) NOT NULL,
-    name VARCHAR(255) NOT NULL,
-    disabled BOOLEAN NOT NULL,
-    CONSTRAINT outbound_dock_doors_pkey PRIMARY KEY (id),
-    CONSTRAINT uq_outbound_dock_doors_facility_code UNIQUE (facility_id, code),
-    CONSTRAINT fk_outbound_dock_doors_facility FOREIGN KEY (facility_id) REFERENCES facilities(id)
-);
-
 -- 門口的操作紀錄，做法與倉庫、儲位的相同。
 CREATE TABLE outbound_dock_door_records (
     id BIGINT GENERATED ALWAYS AS IDENTITY,
@@ -347,6 +355,72 @@ CREATE TABLE outbound_dock_door_records (
 
 CREATE INDEX idx_outbound_dock_door_records_dock_door
     ON outbound_dock_door_records (dock_door_id, id);
+
+-- 班車：一輛車載走哪些出貨單、停哪個門口、預計幾點離開。
+CREATE TABLE outbound_loads (
+    id UUID NOT NULL,
+    facility_id UUID NOT NULL,
+    delivery_method VARCHAR(32) NOT NULL,
+    -- 物流商的車才有；自己的車與貨主自取是空的。
+    carrier_id UUID,
+    dock_door_id UUID NOT NULL,
+    planned_departure_at TIMESTAMPTZ NOT NULL,
+    opened_at TIMESTAMPTZ NOT NULL,
+    opened_by UUID,
+    CONSTRAINT ck_outbound_loads_delivery_carrier CHECK ((delivery_method = 'CARRIER') = (carrier_id IS NOT NULL)),
+    CONSTRAINT ck_outbound_loads_delivery_method CHECK (delivery_method IN ('CARRIER', 'OWN_FLEET', 'OWNER_PICKUP')),
+    CONSTRAINT outbound_loads_pkey PRIMARY KEY (id),
+    CONSTRAINT fk_outbound_loads_facility FOREIGN KEY (facility_id) REFERENCES facilities(id),
+    CONSTRAINT fk_outbound_loads_carrier FOREIGN KEY (carrier_id) REFERENCES carriers(id),
+    CONSTRAINT fk_outbound_loads_dock_door FOREIGN KEY (dock_door_id) REFERENCES outbound_dock_doors(id)
+);
+
+CREATE INDEX idx_outbound_loads_facility
+    ON outbound_loads (facility_id, planned_departure_at, id);
+
+-- 班車上的出貨單。一張出貨單同一時間只在一班車上，所以它的箱子不會分到兩班車。
+CREATE TABLE outbound_load_shipments (
+    shipment_id UUID NOT NULL,
+    load_id UUID NOT NULL,
+    CONSTRAINT outbound_load_shipments_pkey PRIMARY KEY (shipment_id),
+    CONSTRAINT fk_outbound_load_shipments_shipment FOREIGN KEY (shipment_id) REFERENCES outbound_shipments(id),
+    CONSTRAINT fk_outbound_load_shipments_load FOREIGN KEY (load_id) REFERENCES outbound_loads(id)
+);
+
+CREATE INDEX idx_outbound_load_shipments_load
+    ON outbound_load_shipments (load_id, shipment_id);
+
+-- 班車的操作紀錄：開班車、改門口或時間（記下改前與改後）、加入與移出出貨單。改班車與移出一定要有原因。
+CREATE TABLE outbound_load_records (
+    id BIGINT GENERATED ALWAYS AS IDENTITY,
+    load_id UUID NOT NULL,
+    type VARCHAR(32) NOT NULL,
+    dock_door_id_before UUID,
+    planned_departure_at_before TIMESTAMPTZ,
+    dock_door_id UUID NOT NULL,
+    planned_departure_at TIMESTAMPTZ NOT NULL,
+    shipment_id UUID,
+    reason VARCHAR(512),
+    recorded_at TIMESTAMPTZ NOT NULL,
+    recorded_by UUID,
+    CONSTRAINT ck_outbound_load_records_before CHECK (
+        (type = 'CHANGED') = (dock_door_id_before IS NOT NULL)
+        AND (type = 'CHANGED') = (planned_departure_at_before IS NOT NULL)),
+    CONSTRAINT ck_outbound_load_records_reason CHECK (
+        type NOT IN ('CHANGED', 'SHIPMENT_REMOVED') OR COALESCE(btrim(reason), '') <> ''),
+    CONSTRAINT ck_outbound_load_records_shipment CHECK (
+        (type IN ('SHIPMENT_ADDED', 'SHIPMENT_REMOVED')) = (shipment_id IS NOT NULL)),
+    CONSTRAINT ck_outbound_load_records_type CHECK (
+        type IN ('OPENED', 'CHANGED', 'SHIPMENT_ADDED', 'SHIPMENT_REMOVED')),
+    CONSTRAINT outbound_load_records_pkey PRIMARY KEY (id),
+    CONSTRAINT fk_outbound_load_records_load FOREIGN KEY (load_id) REFERENCES outbound_loads(id),
+    CONSTRAINT fk_outbound_load_records_dock_door FOREIGN KEY (dock_door_id) REFERENCES outbound_dock_doors(id),
+    CONSTRAINT fk_outbound_load_records_dock_door_before FOREIGN KEY (dock_door_id_before) REFERENCES outbound_dock_doors(id),
+    CONSTRAINT fk_outbound_load_records_shipment FOREIGN KEY (shipment_id) REFERENCES outbound_shipments(id)
+);
+
+CREATE INDEX idx_outbound_load_records_load
+    ON outbound_load_records (load_id, id);
 
 CREATE TABLE outbound_dispatches (
     id UUID NOT NULL,
@@ -409,6 +483,10 @@ CREATE TRIGGER trg_outbound_facility_settings_records_append_only
 
 CREATE TRIGGER trg_outbound_dock_door_records_append_only
     BEFORE DELETE OR UPDATE ON outbound_dock_door_records
+    FOR EACH ROW EXECUTE FUNCTION reject_record_change();
+
+CREATE TRIGGER trg_outbound_load_records_append_only
+    BEFORE DELETE OR UPDATE ON outbound_load_records
     FOR EACH ROW EXECUTE FUNCTION reject_record_change();
 
 CREATE TRIGGER trg_outbound_waves_append_only

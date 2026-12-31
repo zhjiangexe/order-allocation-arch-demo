@@ -75,3 +75,9 @@ Feature 檔案保留業務描述與案例識別碼，供需求討論與驗收閱
 [下載 Feature](biz-bdd/staging-setup.feature)
 
 <!-- feature: staging-setup.feature -->
+
+## 13 兩種模式的班車與集貨掃描
+
+[下載 Feature](biz-bdd/load-staging.feature)
+
+<!-- feature: load-staging.feature -->

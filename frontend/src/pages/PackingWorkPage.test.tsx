@@ -158,9 +158,9 @@ describe('PackingWorkPage', () => {
       lines: [{ skuCode: 'TEA-01', pickedQuantity: 24, packedQuantity: 12 }],
       cartons: [carton({ status: 'REMOVED', sequenceNo: null, cartonCount: 1 }), { ...second, sequenceNo: 1, cartonCount: 1 }] });
     vi.spyOn(outbound, 'listCartonRecords').mockResolvedValue([
-      { type: 'PACKED', at: '2026-12-31T03:00:00Z', trackingNoBefore: null, weightGramsBefore: null, trackingNo: null, weightGrams: null, userId: 'user', reason: null },
-      { type: 'SHIPPING_DETAILS_CHANGED', at: '2026-12-31T03:05:00Z', trackingNoBefore: null, weightGramsBefore: 1000, trackingNo: 'TRACK-1', weightGrams: 1250, userId: 'user', reason: null },
-      { type: 'REMOVED', at: '2026-12-31T03:10:00Z', trackingNoBefore: null, weightGramsBefore: null, trackingNo: 'TRACK-1', weightGrams: 1250, userId: 'user', reason: '箱子破了' },
+      { type: 'PACKED', at: '2026-12-31T03:00:00Z', trackingNoBefore: null, weightGramsBefore: null, trackingNo: null, weightGrams: null, dockDoorCodeBefore: null, dockDoorCode: null, userId: 'user', reason: null },
+      { type: 'SHIPPING_DETAILS_CHANGED', at: '2026-12-31T03:05:00Z', trackingNoBefore: null, weightGramsBefore: 1000, trackingNo: 'TRACK-1', weightGrams: 1250, dockDoorCodeBefore: null, dockDoorCode: null, userId: 'user', reason: null },
+      { type: 'REMOVED', at: '2026-12-31T03:10:00Z', trackingNoBefore: null, weightGramsBefore: null, trackingNo: 'TRACK-1', weightGrams: 1250, dockDoorCodeBefore: null, dockDoorCode: null, userId: 'user', reason: '箱子破了' },
     ]);
     open();
     await screen.findByRole('heading', { name: '箱子 2 箱' });

@@ -223,10 +223,19 @@ const cartonStatusLabels: Record<string, string> = {
 const cartonRecordTypeLabels: Record<string, string> = {
   PACKED: '建箱',
   SHIPPING_DETAILS_CHANGED: '修改物流單號或重量',
+  STAGED: '放到門口',
   REMOVED: '移除箱子',
   CANCELLED: '訂單取消，箱子作廢',
 };
 
+const loadRecordTypeLabels: Record<string, string> = {
+  OPENED: '開班車',
+  CHANGED: '修改班車',
+  SHIPMENT_ADDED: '加入出貨單',
+  SHIPMENT_REMOVED: '移出出貨單',
+};
+
+export const loadRecordTypeLabel = (value: string) => labelOf(loadRecordTypeLabels, value);
 export const cartonStatusLabel = (value: string) => labelOf(cartonStatusLabels, value);
 export const cartonRecordTypeLabel = (value: string) => labelOf(cartonRecordTypeLabels, value);
 
@@ -287,6 +296,19 @@ const errorLabels: Record<string, string> = {
   OUTBOUND_PACKING_HAS_PROBLEMS: '還有沒處理的項目，不能完成包裝。請看畫面上列出的原因。',
   OUTBOUND_PACKING_CARTON_NOT_FOUND: '找不到這個箱子，請重新整理。',
   OUTBOUND_PACKING_CARTON_NOT_PACKED: '這個箱子已經移除或取消，不能再修改。請重新整理。',
+  OUTBOUND_LOAD_NOT_FOUND: '找不到這班車。請關閉視窗後重新整理。',
+  OUTBOUND_LOAD_DOCK_DOOR_DISABLED: '這個門口已經停用，請選另一個。',
+  OUTBOUND_LOAD_DELIVERY_MISMATCH: '選到的出貨單和這班車的送法不同，不能一起載。請重新勾選。',
+  OUTBOUND_LOAD_NO_ADDABLE_SHIPMENT: '勾選的出貨單都已經排到別班車、取消或交運了。請關閉視窗後查看最新清單。',
+  OUTBOUND_LOAD_SHIPMENT_NOT_ON_LOAD: '這張單已經不在這班車上。請關閉視窗後查看最新清單。',
+  OUTBOUND_LOAD_SHIPMENT_HAS_STAGED_CARTONS: '這張單已經有箱子放到門口，不能直接移出。',
+  OUTBOUND_STAGING_CARTON_NOT_FOUND: '這座倉庫沒有這個箱號，請確認掃的是箱號標籤，再掃一次。',
+  OUTBOUND_STAGING_CARTON_REMOVED: '這個箱子在包裝時已經移除，標籤請丟掉。',
+  OUTBOUND_STAGING_STOPPED_BY_CANCELLATION: '這張訂單已經取消，箱子不要送到門口，請先放旁邊並通知主管。',
+  OUTBOUND_STAGING_PACKING_NOT_COMPLETED: '這張單還沒包裝完成，請先到「包裝」頁完成。',
+  OUTBOUND_STAGING_CLOSED: '這張單已經交運了。',
+  OUTBOUND_STAGING_SHIPMENT_NOT_ON_LOAD: '這張單還沒排進班車，不知道要放哪個門口。請主管到「出貨」頁把它加入班車。',
+  OUTBOUND_STAGING_WRONG_DOCK_DOOR: '掃到的不是這班車的門口，班車可能剛換門。請重新掃箱號，看現在要放哪裡。',
   OUTBOUND_PICKING_PICKER_HAS_UNFINISHED_WORK: '你手上還有一張沒揀完的單，揀完才能接手別張。',
   DATA_CONFLICT: '資料剛被別人改過，請再試一次；仍然失敗時，關閉視窗後查看最新狀態。',
 };

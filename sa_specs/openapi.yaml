@@ -802,7 +802,7 @@ paths:
     get:
       operationId: listCartonRecords
       summary: 一個箱子的紀錄
-      description: 由舊到新：建箱、修改物流單號或重量、移除、訂單取消後作廢。紀錄只能新增，不能修改或刪除。
+      description: 由舊到新：建箱、修改物流單號或重量、放到門口、移除、訂單取消後作廢。紀錄只能新增，不能修改或刪除。
       tags:
         - Outbound
       parameters:
@@ -1581,6 +1581,274 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/OutboundSettingsRecordResponse"
+  /facilities/{facilityId}/outbound-loads:
+    get:
+      operationId: listOutboundLoads
+      summary: 列出一座倉庫的班車與要載走的出貨單，依預計離開時間排序
+      tags:
+        - Outbound
+      parameters:
+        - name: facilityId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: 成功。
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/OutboundLoadResponse"
+    post:
+      operationId: openOutboundLoad
+      summary: 開一班車
+      description: 同一個 `loadId` 重送不會再開一班，`changed` 為 false。停用的門口回 409 `OUTBOUND_LOAD_DOCK_DOOR_DISABLED`。
+      tags:
+        - Outbound
+      parameters:
+        - name: facilityId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OpenOutboundLoadRequest"
+      responses:
+        "200":
+          description: 成功。
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OutboundLoadActionResponse"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+  /facilities/{facilityId}/outbound-loads/{loadId}:
+    put:
+      operationId: changeOutboundLoad
+      summary: 換門口或改預計離開時間
+      description: 每次修改留下一筆紀錄；內容沒有變時不留，`changed` 為 false。已經放在舊門口的箱子不會跟著改，要搬到新的門口再掃一次。
+      tags:
+        - Outbound
+      parameters:
+        - name: facilityId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: loadId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChangeOutboundLoadRequest"
+      responses:
+        "200":
+          description: 成功。
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OutboundLoadActionResponse"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+  /facilities/{facilityId}/outbound-loads/{loadId}/shipments:
+    post:
+      operationId: addShipmentsToLoad
+      summary: 把出貨單加入班車；還沒包好的也可以先排
+      description: 送法或物流商不同時整批拒絕，回 409 `OUTBOUND_LOAD_DELIVERY_MISMATCH`；已經在別班車、取消或交運的略過。沒有任何一張可以加入時回 409 `OUTBOUND_LOAD_NO_ADDABLE_SHIPMENT`。
+      tags:
+        - Outbound
+      parameters:
+        - name: facilityId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: loadId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AddShipmentsToLoadRequest"
+      responses:
+        "200":
+          description: 成功。
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AddShipmentsToLoadResponse"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+  /facilities/{facilityId}/outbound-loads/{loadId}/shipment-removals:
+    post:
+      operationId: removeShipmentFromLoad
+      summary: 把一張出貨單移出班車
+      description: 已經有箱子到門口的單回 409 `OUTBOUND_LOAD_SHIPMENT_HAS_STAGED_CARTONS`；訂單已取消的不受這個限制。
+      tags:
+        - Outbound
+      parameters:
+        - name: facilityId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: loadId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RemoveShipmentFromLoadRequest"
+      responses:
+        "200":
+          description: 成功。
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OutboundLoadActionResponse"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+  /facilities/{facilityId}/outbound-loads/{loadId}/records:
+    get:
+      operationId: listOutboundLoadRecords
+      summary: 班車的紀錄，由新到舊
+      tags:
+        - Outbound
+      parameters:
+        - name: facilityId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: loadId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: 成功。
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/OutboundLoadRecordResponse"
+        "404":
+          $ref: "#/components/responses/Problem"
+  /facilities/{facilityId}/cartons/{cartonNo}/staging:
+    get:
+      operationId: getCartonStaging
+      summary: 掃箱號後查這一箱要放到哪個門口
+      description: 不能集貨時回 409，`code` 說明原因：還沒排班車、還沒包裝完成、訂單已取消、箱子已移除或已交運。
+      tags:
+        - Outbound
+      parameters:
+        - name: facilityId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: cartonNo
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: 成功。
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CartonStagingResponse"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: stageCarton
+      summary: 掃門口，確認箱子放好了
+      description: 掃到的不是班車現在的門口時回 409 `OUTBOUND_STAGING_WRONG_DOCK_DOOR`。整張單的箱子都到了，出貨單變成 `STAGED`；同一箱在同一個門口重掃不會多留紀錄。
+      tags:
+        - Outbound
+      parameters:
+        - name: facilityId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: cartonNo
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StageCartonRequest"
+      responses:
+        "200":
+          description: 成功。
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CartonStagingResponse"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
   /carriers:
     get:
       operationId: listCarriers
@@ -1960,6 +2228,359 @@ components:
           minLength: 1
           maxLength: 512
           pattern: \S
+    OpenOutboundLoadRequest:
+      type: object
+      required:
+        - loadId
+        - deliveryMethod
+        - dockDoorId
+        - plannedDepartureAt
+      properties:
+        loadId:
+          type: string
+          format: uuid
+          description: 由呼叫端產生；同一個 ID 重送不會再開一班車。
+        deliveryMethod:
+          type: string
+          enum:
+            - CARRIER
+            - OWN_FLEET
+            - OWNER_PICKUP
+        carrierId:
+          type:
+            - string
+            - "null"
+          format: uuid
+          description: "`deliveryMethod` 是 `CARRIER` 時必填，其他方式不能填。"
+        dockDoorId:
+          type: string
+          format: uuid
+        plannedDepartureAt:
+          type: string
+          format: date-time
+    ChangeOutboundLoadRequest:
+      type: object
+      required:
+        - dockDoorId
+        - plannedDepartureAt
+        - reason
+      properties:
+        dockDoorId:
+          type: string
+          format: uuid
+        plannedDepartureAt:
+          type: string
+          format: date-time
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 512
+          pattern: \S
+    AddShipmentsToLoadRequest:
+      type: object
+      required:
+        - shipmentIds
+      properties:
+        shipmentIds:
+          type: array
+          minItems: 1
+          maxItems: 500
+          items:
+            type: string
+            format: uuid
+    RemoveShipmentFromLoadRequest:
+      type: object
+      required:
+        - shipmentId
+        - reason
+      properties:
+        shipmentId:
+          type: string
+          format: uuid
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 512
+          pattern: \S
+    StageCartonRequest:
+      type: object
+      required:
+        - scannedDockDoorId
+      properties:
+        scannedDockDoorId:
+          type: string
+          format: uuid
+          description: 掃到的門口。
+    OutboundLoadActionResponse:
+      type: object
+      required:
+        - loadId
+        - changed
+      properties:
+        loadId:
+          type: string
+          format: uuid
+        changed:
+          type: boolean
+          description: 這次有沒有改變；重送或內容相同時為 false。
+    AddShipmentsToLoadResponse:
+      type: object
+      required:
+        - addedShipmentIds
+        - skippedShipmentIds
+      properties:
+        addedShipmentIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+        skippedShipmentIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+          description: 沒有加入的：已經在別班車、取消或交運。
+    OutboundLoadResponse:
+      type: object
+      required:
+        - loadId
+        - deliveryMethod
+        - carrierId
+        - dockDoorId
+        - dockDoorCode
+        - plannedDepartureAt
+        - openedAt
+        - openedBy
+        - shipments
+      properties:
+        loadId:
+          type: string
+          format: uuid
+        deliveryMethod:
+          type: string
+          enum:
+            - CARRIER
+            - OWN_FLEET
+            - OWNER_PICKUP
+        carrierId:
+          type:
+            - string
+            - "null"
+          format: uuid
+          description: 自己的車與貨主自取為 null。
+        dockDoorId:
+          type: string
+          format: uuid
+          description: 現在停在哪個門口。
+        dockDoorCode:
+          type: string
+        plannedDepartureAt:
+          type: string
+          format: date-time
+        openedAt:
+          type: string
+          format: date-time
+        openedBy:
+          type:
+            - string
+            - "null"
+          format: uuid
+          description: 沒有登入功能的部署為 null。
+        shipments:
+          type: array
+          items:
+            $ref: "#/components/schemas/OutboundLoadShipmentResponse"
+    OutboundLoadShipmentResponse:
+      type: object
+      required:
+        - shipmentId
+        - orderId
+        - externalOrderNo
+        - ownerId
+        - status
+        - progress
+        - dispatchBy
+        - stagingRequired
+        - cartonCount
+        - cartonsAtDoor
+        - occupiedDockDoorCodes
+      properties:
+        shipmentId:
+          type: string
+          format: uuid
+        orderId:
+          type: string
+          format: uuid
+        externalOrderNo:
+          type: string
+        ownerId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum:
+            - CREATED
+            - WAITING_FOR_STOCK
+            - RELEASED
+            - PICKING
+            - PICKED
+            - PACKING
+            - PACKED
+            - STAGED
+            - HANDED_OVER_TO_CARRIER
+            - CANCELLING
+            - CANCELLED
+        progress:
+          type: string
+          enum:
+            - NOT_PACKED
+            - NOT_AT_DOOR
+            - AT_DOOR
+            - CANCELLED
+          description: 還沒包、還沒到門口、已到門口；`CANCELLED` 是訂單已取消但門口還有箱子。關閉集貨後放行的單，包裝完成就算已到門口。
+        dispatchBy:
+          type: string
+          format: date-time
+        stagingRequired:
+          type:
+            - boolean
+            - "null"
+          description: 這張單要不要集貨；還沒放行為 null。
+        cartonCount:
+          type: integer
+          format: int32
+        cartonsAtDoor:
+          type: integer
+          format: int32
+          description: 幾箱在這班車現在的門口。
+        occupiedDockDoorCodes:
+          type: array
+          items:
+            type: string
+          description: 箱子目前放在哪些門口，包含換門前的舊門口。
+    OutboundLoadRecordResponse:
+      type: object
+      required:
+        - type
+        - at
+        - dockDoorCodeBefore
+        - plannedDepartureAtBefore
+        - dockDoorCode
+        - plannedDepartureAt
+        - externalOrderNo
+        - userId
+        - reason
+      properties:
+        type:
+          type: string
+          enum:
+            - OPENED
+            - CHANGED
+            - SHIPMENT_ADDED
+            - SHIPMENT_REMOVED
+        at:
+          type: string
+          format: date-time
+        dockDoorCodeBefore:
+          type:
+            - string
+            - "null"
+          description: 只有 CHANGED 會有。
+        plannedDepartureAtBefore:
+          type:
+            - string
+            - "null"
+          format: date-time
+          description: 只有 CHANGED 會有。
+        dockDoorCode:
+          type: string
+        plannedDepartureAt:
+          type: string
+          format: date-time
+        externalOrderNo:
+          type:
+            - string
+            - "null"
+          description: 加入或移出的是哪一張單；其他類型為 null。
+        userId:
+          type:
+            - string
+            - "null"
+          format: uuid
+          description: 沒有登入功能的部署為 null。
+        reason:
+          type:
+            - string
+            - "null"
+          description: 換門口、改時間與移出才有。
+    CartonStagingResponse:
+      type: object
+      required:
+        - cartonNo
+        - sequenceNo
+        - cartonCount
+        - shipmentId
+        - externalOrderNo
+        - ownerId
+        - loadId
+        - deliveryMethod
+        - carrierId
+        - plannedDepartureAt
+        - dockDoorId
+        - currentDockDoorId
+        - cartonsAtDoor
+        - allAtDoor
+      properties:
+        cartonNo:
+          type: string
+        sequenceNo:
+          type: integer
+          format: int32
+          description: 這張單的第幾箱。
+        cartonCount:
+          type: integer
+          format: int32
+        shipmentId:
+          type: string
+          format: uuid
+        externalOrderNo:
+          type: string
+        ownerId:
+          type: string
+          format: uuid
+        loadId:
+          type: string
+          format: uuid
+        deliveryMethod:
+          type: string
+          enum:
+            - CARRIER
+            - OWN_FLEET
+            - OWNER_PICKUP
+        carrierId:
+          type:
+            - string
+            - "null"
+          format: uuid
+        plannedDepartureAt:
+          type: string
+          format: date-time
+        dockDoorId:
+          type: string
+          format: uuid
+          description: 班車現在的門口，箱子要放到這裡。
+        currentDockDoorId:
+          type:
+            - string
+            - "null"
+          format: uuid
+          description: 箱子目前在哪個門口；還沒集貨為 null。
+        cartonsAtDoor:
+          type: integer
+          format: int32
+          description: 這張單有幾箱在班車現在的門口。
+        allAtDoor:
+          type: boolean
     OutboundSettingsRecordResponse:
       type: object
       required:
@@ -2960,6 +3581,7 @@ components:
         - pickTaskCount
         - confirmedPickTaskCount
         - cartonCount
+        - loadId
       properties:
         shipmentId:
           type: string
@@ -2995,6 +3617,14 @@ components:
             - PICKING
             - PICKED
             - PACKING
+            - PACKED
+            - STAGED
+        loadId:
+          description: 排在哪一班車；還沒排為 null。包好或已集貨的單只有還沒排班車的才會列出。
+          type:
+            - string
+            - "null"
+          format: uuid
         waveId:
           description: 目前由哪一個波次放行；還沒放行為 null。
           type:
@@ -3623,6 +4253,8 @@ components:
         - weightGramsBefore
         - trackingNo
         - weightGrams
+        - dockDoorCodeBefore
+        - dockDoorCode
         - userId
         - reason
       properties:
@@ -3631,6 +4263,7 @@ components:
           enum:
             - PACKED
             - SHIPPING_DETAILS_CHANGED
+            - STAGED
             - REMOVED
             - CANCELLED
         at:
@@ -3658,6 +4291,16 @@ components:
             - integer
             - "null"
           format: int32
+        dockDoorCodeBefore:
+          description: 放到門口之前在哪個門口；第一次放與其他類型為 null。
+          type:
+            - string
+            - "null"
+        dockDoorCode:
+          description: 這一筆發生之後在哪個門口；還沒集貨為 null。
+          type:
+            - string
+            - "null"
         userId:
           description: 操作的人；由系統處理，或沒有登入功能的部署為 null。
           type:

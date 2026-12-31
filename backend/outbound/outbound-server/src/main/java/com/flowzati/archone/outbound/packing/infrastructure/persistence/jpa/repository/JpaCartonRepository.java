@@ -3,6 +3,7 @@ package com.flowzati.archone.outbound.packing.infrastructure.persistence.jpa.rep
 import com.flowzati.archone.outbound.packing.domain.enums.CartonStatus;
 import com.flowzati.archone.outbound.packing.infrastructure.persistence.jpa.model.CartonEntity;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
@@ -13,6 +14,9 @@ public interface JpaCartonRepository extends JpaRepository<CartonEntity, UUID> {
     @Query("select distinct carton from CartonEntity carton left join fetch carton.lines "
             + "where carton.shipmentId = :shipmentId order by carton.cartonNo asc")
     List<CartonEntity> findWithLinesByShipmentId(@Param("shipmentId") UUID shipmentId);
+
+    @Query("select carton.shipmentId from CartonEntity carton where carton.cartonNo = :cartonNo")
+    Optional<UUID> findShipmentIdByCartonNo(@Param("cartonNo") String cartonNo);
 
     boolean existsByShipmentIdAndPackRequestId(UUID shipmentId, UUID packRequestId);
 

@@ -47,6 +47,8 @@ public class ApiSecurityConfiguration {
                                 "/facilities",
                                 "/facilities/*/locations",
                                 "/facilities/*/dock-doors",
+                                "/facilities/*/outbound-loads/**",
+                                "/facilities/*/cartons/*/staging",
                                 "/carriers",
                                 "/waves",
                                 "/shipments/*/unrelease",
@@ -59,7 +61,11 @@ public class ApiSecurityConfiguration {
                                 "/shipments/*/packing/carton-removals",
                                 "/shipments/*/packing/complete")
                         .hasRole(Role.WAREHOUSE_STAFF.name())
-                        .requestMatchers(HttpMethod.GET, "/picking-works/current", "/shipments/*/packing")
+                        .requestMatchers(
+                                HttpMethod.GET,
+                                "/picking-works/current",
+                                "/shipments/*/packing",
+                                "/facilities/*/cartons/*/staging")
                         .hasRole(Role.WAREHOUSE_STAFF.name())
                         .requestMatchers(
                                 HttpMethod.PUT,
@@ -69,6 +75,7 @@ public class ApiSecurityConfiguration {
                                 "/facilities/*/locations/*",
                                 "/facilities/*/dock-doors/*",
                                 "/facilities/*/outbound-settings",
+                                "/facilities/*/outbound-loads/*",
                                 "/carriers/*",
                                 "/shipments/*/packing/cartons/*/shipping-details")
                         .hasRole(Role.WAREHOUSE_STAFF.name())
@@ -90,6 +97,7 @@ public class ApiSecurityConfiguration {
                                 "/facilities/*/locations/*/records",
                                 "/facilities/*/dock-doors/**",
                                 "/facilities/*/outbound-settings/**",
+                                "/facilities/*/outbound-loads/**",
                                 "/carriers/*/records",
                                 "/cartons/*/records")
                         .hasAnyRole(Role.WAREHOUSE_STAFF.name(), Role.SYSTEM_SUPPORT.name())

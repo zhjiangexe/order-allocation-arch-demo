@@ -28,11 +28,14 @@ public class ShipmentQueueViewStoreAdapter implements ShipmentQueueViewStore {
              (SELECT count(*) FROM outbound_pick_tasks task
                WHERE task.work_id = work.id AND task.status IN ('PICKED', 'SHORT_PICKED')) AS confirmed_pick_task_count,
              (SELECT count(*) FROM outbound_cartons carton
-               WHERE carton.shipment_id = shipment.id AND carton.status = 'PACKED') AS carton_count
+               WHERE carton.shipment_id = shipment.id AND carton.status = 'PACKED') AS carton_count,
+             member.load_id
         FROM outbound_shipments shipment
         LEFT JOIN outbound_picking_works work ON work.shipment_id = shipment.id
+        LEFT JOIN outbound_load_shipments member ON member.shipment_id = shipment.id
        WHERE shipment.facility_id = :facilityId
-         AND shipment.status IN ('CREATED', 'WAITING_FOR_STOCK', 'RELEASED', 'PICKING', 'PICKED', 'PACKING')
+         AND (shipment.status IN ('CREATED', 'WAITING_FOR_STOCK', 'RELEASED', 'PICKING', 'PICKED', 'PACKING')
+              OR (shipment.status IN ('PACKED', 'STAGED') AND member.load_id IS NULL))
          %s
        ORDER BY shipment.expedited_at ASC NULLS LAST, shipment.release_priority DESC, shipment.dispatch_by,
                 shipment.created_at, shipment.id
@@ -93,6 +96,7 @@ public class ShipmentQueueViewStoreAdapter implements ShipmentQueueViewStore {
                 pickingStartedAt == null ? null : pickingStartedAt.toInstant(),
                 row.getInt("pick_task_count"),
                 row.getInt("confirmed_pick_task_count"),
-                row.getInt("carton_count"));
+                row.getInt("carton_count"),
+                row.getObject("load_id", UUID.class));
     }
 }

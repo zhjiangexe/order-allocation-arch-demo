@@ -25,6 +25,10 @@ export function usePermissions() {
     pickShipments: role === 'WAREHOUSE_STAFF',
     /** 建箱、填物流單號與重量、完成包裝。 */
     packShipments: role === 'WAREHOUSE_STAFF',
+    /** 開班車、換門口、把出貨單排進班車。 */
+    planLoads: role === 'WAREHOUSE_STAFF',
+    /** 掃箱號與門口。 */
+    stageCartons: role === 'WAREHOUSE_STAFF',
     /** 派工清單列出整座倉庫的出貨單。 */
     viewShipments: role === 'WAREHOUSE_STAFF' || role === 'SYSTEM_SUPPORT',
     /** 倉庫、儲位與貨主。 */

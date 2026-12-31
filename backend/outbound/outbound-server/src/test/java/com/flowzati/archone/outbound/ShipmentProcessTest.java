@@ -749,7 +749,7 @@ class ShipmentProcessTest {
 
         confirmAllPickTasks(shipment);
         packInOneCarton(shipment, T0.plusSeconds(40));
-        stageShipment.handle(new StageShipmentCommand(shipment.id(), T0.plusSeconds(50)));
+        stageShipment.handle(new StageShipmentCommand(shipment.id(), T0.plusSeconds(50), null));
         assertThat(shipment.status()).isEqualTo(ShipmentStatus.STAGED);
         handOverShipment.handle(new HandOverShipmentCommand(shipment.id(), T0.plusSeconds(60)));
 
@@ -1005,7 +1005,8 @@ class ShipmentProcessTest {
                         .findByShipmentId(shipment.id())
                         .map(shipmentDispatch -> shipmentDispatch.status()))
                 .contains(ShipmentDispatchStatus.CANCELLED);
-        assertThatThrownBy(() -> stageShipment.handle(new StageShipmentCommand(shipment.id(), T0.plusSeconds(70))))
+        assertThatThrownBy(
+                        () -> stageShipment.handle(new StageShipmentCommand(shipment.id(), T0.plusSeconds(70), null)))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("Only a packed ShipmentDispatch");
     }
@@ -1324,7 +1325,7 @@ class ShipmentProcessTest {
         packInOneCarton(shipment, T0.plusSeconds(40));
         packInOneCarton(shipment, T0.plusSeconds(40));
 
-        StageShipmentCommand stage = new StageShipmentCommand(shipment.id(), T0.plusSeconds(50));
+        StageShipmentCommand stage = new StageShipmentCommand(shipment.id(), T0.plusSeconds(50), null);
         stageShipment.handle(stage);
         stageShipment.handle(stage);
 
@@ -1352,7 +1353,7 @@ class ShipmentProcessTest {
         releaseWithLocations(shipment);
         confirmAllPickTasks(shipment);
         packInOneCarton(shipment, T0.plusSeconds(40));
-        stageShipment.handle(new StageShipmentCommand(shipment.id(), T0.plusSeconds(50)));
+        stageShipment.handle(new StageShipmentCommand(shipment.id(), T0.plusSeconds(50), null));
         handOverShipment.handle(new HandOverShipmentCommand(shipment.id(), T0.plusSeconds(60)));
 
         CancelShipmentCommand cancel =

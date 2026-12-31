@@ -18,17 +18,23 @@ public class CartonRecordStoreAdapter implements CartonRecordStore {
 
     private static final String INSERT = """
       INSERT INTO outbound_carton_records
-             (carton_id, type, tracking_no_before, weight_grams_before, tracking_no, weight_grams, recorded_by, reason)
+             (carton_id, type, tracking_no_before, weight_grams_before, tracking_no, weight_grams,
+              dock_door_id_before, dock_door_id, recorded_by, reason)
       VALUES (:cartonId, :type, CAST(:trackingNoBefore AS VARCHAR), CAST(:weightGramsBefore AS INTEGER),
-              CAST(:trackingNo AS VARCHAR), CAST(:weightGrams AS INTEGER), CAST(:recordedBy AS UUID),
+              CAST(:trackingNo AS VARCHAR), CAST(:weightGrams AS INTEGER),
+              CAST(:dockDoorIdBefore AS UUID), CAST(:dockDoorId AS UUID), CAST(:recordedBy AS UUID),
               CAST(:reason AS VARCHAR))
       """;
 
     private static final String BY_CARTON = """
-      SELECT type, recorded_at, tracking_no_before, weight_grams_before, tracking_no, weight_grams, recorded_by, reason
-        FROM outbound_carton_records
-       WHERE carton_id = ?
-       ORDER BY id
+      SELECT record.type, record.recorded_at, record.tracking_no_before, record.weight_grams_before,
+             record.tracking_no, record.weight_grams, door_before.code AS dock_door_code_before,
+             door.code AS dock_door_code, record.recorded_by, record.reason
+        FROM outbound_carton_records record
+        LEFT JOIN outbound_dock_doors door_before ON door_before.id = record.dock_door_id_before
+        LEFT JOIN outbound_dock_doors door ON door.id = record.dock_door_id
+       WHERE record.carton_id = ?
+       ORDER BY record.id
       """;
 
     private final JdbcClient jdbcClient;
@@ -49,6 +55,8 @@ public class CartonRecordStoreAdapter implements CartonRecordStore {
                     .param("weightGramsBefore", record.weightGramsBefore())
                     .param("trackingNo", record.trackingNo())
                     .param("weightGrams", record.weightGrams())
+                    .param("dockDoorIdBefore", record.dockDoorIdBefore())
+                    .param("dockDoorId", record.dockDoorId())
                     .param("recordedBy", record.userId())
                     .param("reason", record.reason())
                     .update();
@@ -72,6 +80,8 @@ public class CartonRecordStoreAdapter implements CartonRecordStore {
                 row.getObject("weight_grams_before", Integer.class),
                 row.getString("tracking_no"),
                 row.getObject("weight_grams", Integer.class),
+                row.getString("dock_door_code_before"),
+                row.getString("dock_door_code"),
                 row.getObject("recorded_by", UUID.class),
                 row.getString("reason"));
     }

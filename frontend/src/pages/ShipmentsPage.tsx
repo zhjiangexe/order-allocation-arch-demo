@@ -8,6 +8,7 @@ import {
 import type { OwnerView } from '../api/types';
 import { useCurrentUser, usePermissions } from '../auth/AuthGate';
 import { DataTable } from '../components/DataTable';
+import { OutboundLoads } from '../components/OutboundLoads';
 import { ReasonField } from '../components/Field';
 import { SaveDialog } from '../components/SaveDialog';
 import { deliveryLabel, useCarriers } from '../hooks/useCarriers';
@@ -20,7 +21,7 @@ import { useOwnerSession } from '../owner/OwnerSession';
 
 type Dialog = { kind: 'release'; entries: ReleaseQueueEntry[] } | { kind: 'unrelease' | 'expedite' | 'takeover'; entry: ReleaseQueueEntry };
 
-/** 派工：決定哪些出貨單現在交給倉庫揀，並看得到每一張正在揀、等著包裝的單。同一位倉庫人員處理所有貨主的單，因此不跟著頁首選的貨主篩選。 */
+/** 派工：決定哪些出貨單現在交給倉庫揀，看得到每一張正在揀、等著包裝的單，並把包好的單排進班車。同一位倉庫人員處理所有貨主的單，因此不跟著頁首選的貨主篩選。 */
 export function ShipmentsPage() {
   const owners = useOwnerSession()?.owners ?? [];
   const { facilities, error } = useFacilities();
@@ -184,6 +185,7 @@ function Queue({ facilityId, ownerId, until, owners }: {
           };
         })} />
     </section>
+    <OutboundLoads facilityId={facilityId} entries={entries} carriers={carriers} ownerName={ownerName} onChanged={reload} />
     {dialog?.kind === 'release' ? <ReleaseDialog entries={dialog.entries} facilityId={facilityId} ownerId={ownerId} cutoff={cutoff}
       onDone={result => finish(releaseSummary(result))} onClose={() => finish(null)} /> : null}
     {dialog && dialog.kind !== 'release' ? <ReasonDialog kind={dialog.kind} orderNo={dialog.entry.externalOrderNo} entry={dialog.entry}

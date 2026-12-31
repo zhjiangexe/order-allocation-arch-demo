@@ -35,19 +35,20 @@ import org.springframework.web.client.RestClient;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
-/** 從 HTTP 登入開始，驗證門口建檔與倉庫出貨設定的規則、權限與紀錄。 */
+/** 從 HTTP 登入開始，驗證門口建檔、倉庫出貨設定與班車的規則、權限與紀錄。 */
 @SpringBootTest(
         classes = ArchoneApplication.class,
         properties = "spring.kafka.listener.auto-startup=false",
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
 @Import(PostgreSQLTestConfiguration.class)
-@DisplayName("門口建檔與倉庫出貨設定 API")
+@DisplayName("門口建檔、倉庫出貨設定與班車 API")
 class OutboundFacilitySetupApiIntegrationTest {
 
     private static final String PASSWORD = "password";
     private static final String FACILITY = "/facilities/" + OrderFixtures.FACILITY_ID;
     private static final String DOORS = FACILITY + "/dock-doors";
+    private static final String LOADS = FACILITY + "/outbound-loads";
     private static final String SETTINGS = FACILITY + "/outbound-settings";
 
     @LocalServerPort
@@ -184,17 +185,69 @@ class OutboundFacilitySetupApiIntegrationTest {
     }
 
     @Test
+    @DisplayName("開班車：交給物流商一定要選哪一家，其他方式不能選；換門口要寫原因；別座倉庫找不到這班車")
+    void opensAndChangesALoad() {
+        String door1 = createDockDoor("DOOR-1");
+        String door2 = createDockDoor("DOOR-2");
+        String loadId = IdGenerator.nextId().toString();
+
+        assertThat(status(post(warehouse, LOADS, load(loadId, "CARRIER", door1))))
+                .as("沒有選物流商")
+                .isEqualTo(400);
+        ResponseEntity<String> opened = post(warehouse, LOADS, load(loadId, "OWN_FLEET", door1));
+        assertThat(status(opened)).isEqualTo(200);
+        assertThat(json(opened).get("changed").asBoolean()).isTrue();
+        assertThat(json(post(warehouse, LOADS, load(loadId, "OWN_FLEET", door1)))
+                        .get("changed")
+                        .asBoolean())
+                .as("重送")
+                .isFalse();
+
+        String path = LOADS + "/" + loadId;
+        assertThat(status(put(warehouse, path, loadChange(door2, null))))
+                .as("沒有原因")
+                .isEqualTo(400);
+        assertThat(status(put(warehouse, path, loadChange(door2, "一號門故障")))).isEqualTo(200);
+        JsonNode listed = json(get(warehouse, LOADS));
+        assertThat(listed).hasSize(1);
+        assertThat(listed.get(0).get("dockDoorCode").asString()).isEqualTo("DOOR-2");
+        assertThat(listed.get(0).get("shipments")).isEmpty();
+        JsonNode records = json(get(warehouse, path + "/records"));
+        assertThat(records).hasSize(2);
+        assertThat(records.get(0).get("dockDoorCodeBefore").asString()).isEqualTo("DOOR-1");
+        assertThat(records.get(0).get("reason").asString()).isEqualTo("一號門故障");
+        assertThat(records.get(0).get("userId").asString()).isEqualTo(userId("warehouse"));
+
+        ResponseEntity<String> notFound = put(
+                warehouse, "/facilities/" + otherFacility() + "/outbound-loads/" + loadId, loadChange(door2, "別座倉庫"));
+        assertThat(status(notFound)).isEqualTo(404);
+        assertThat(field(notFound, "code")).isEqualTo("OUTBOUND_LOAD_NOT_FOUND");
+    }
+
+    @Test
     @DisplayName("只有倉庫人員能修改；系統維運人員只能查看；貨主人員都看不到")
     void restrictsAccess() {
         String support = logIn("support", Role.SYSTEM_SUPPORT, Set.of());
         String door = DOORS + "/" + createDockDoor("DOOR-1");
 
+        String loadId = IdGenerator.nextId().toString();
+        assertThat(status(post(warehouse, LOADS, load(loadId, "OWN_FLEET", createDockDoor("DOOR-2")))))
+                .isEqualTo(200);
+        String load = LOADS + "/" + loadId;
+        String staging = FACILITY + "/cartons/CTN0000000001/staging";
+
         for (String accessToken : List.of(ownerStaffA, support)) {
+            for (String path : List.of(LOADS, load + "/shipments", load + "/shipment-removals", staging)) {
+                assertThat(status(post(accessToken, path, "{}"))).as(path).isEqualTo(403);
+            }
+            assertThat(status(put(accessToken, load, "{}"))).isEqualTo(403);
+            assertThat(status(get(accessToken, staging))).isEqualTo(403);
             assertThat(status(post(accessToken, DOORS, "{}"))).isEqualTo(403);
             assertThat(status(put(accessToken, door, "{}"))).isEqualTo(403);
             assertThat(status(put(accessToken, SETTINGS, "{}"))).isEqualTo(403);
         }
-        for (String path : List.of(DOORS, door + "/records", SETTINGS, SETTINGS + "/records")) {
+        for (String path :
+                List.of(DOORS, door + "/records", SETTINGS, SETTINGS + "/records", LOADS, load + "/records")) {
             assertThat(status(get(support, path))).as(path).isEqualTo(200);
             assertThat(status(get(ownerStaffA, path))).as(path).isEqualTo(403);
             assertThat(status(get(null, path))).as(path).isEqualTo(401);
@@ -246,6 +299,26 @@ class OutboundFacilitySetupApiIntegrationTest {
         settings.put("stagingRequired", stagingRequired);
         settings.put("reason", reason);
         return jsonMapper.writeValueAsString(settings);
+    }
+
+    private String load(String loadId, String deliveryMethod, String dockDoorId) {
+        return jsonMapper.writeValueAsString(Map.of(
+                "loadId",
+                loadId,
+                "deliveryMethod",
+                deliveryMethod,
+                "dockDoorId",
+                dockDoorId,
+                "plannedDepartureAt",
+                "2099-01-01T10:00:00Z"));
+    }
+
+    private String loadChange(String dockDoorId, String reason) {
+        Map<String, Object> change = new LinkedHashMap<>();
+        change.put("dockDoorId", dockDoorId);
+        change.put("plannedDepartureAt", "2099-01-01T10:00:00Z");
+        change.put("reason", reason);
+        return jsonMapper.writeValueAsString(change);
     }
 
     private String userId(String username) {

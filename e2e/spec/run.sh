@@ -335,6 +335,7 @@ if [ "${E2E_MODE}" != "temporal" ]; then
   run_feature "staff-picking.feature" "events-staff-picking"
   run_feature "staff-packing.feature" "events-staff-packing"
   run_feature "staging-setup.feature" "events-staging-setup"
+  run_feature "load-staging.feature" "events-load-staging"
 fi
 
 if [ "${E2E_MODE}" != "events" ]; then
@@ -354,6 +355,7 @@ if [ "${E2E_MODE}" != "events" ]; then
   run_feature "staff-picking.feature" "temporal-staff-picking"
   run_feature "staff-packing.feature" "temporal-staff-packing"
   run_feature "staging-setup.feature" "temporal-staging-setup"
+  run_feature "load-staging.feature" "temporal-load-staging"
 fi
 
 # EXIT trap 在這之後停止 JVM 並移除環境；只有所有 feature 通過才印出此訊息。

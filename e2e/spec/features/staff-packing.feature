@@ -226,7 +226,10 @@ Feature: 兩種模式的人員包裝
     And param facilityId = facilityId
     When method get
     Then status 200
-    And match response.filter(x => x.shipmentId == big.shipmentId || x.shipmentId == small.shipmentId) == []
+    # 包好的單留在清單上等著排進班車。
+    * def waitingForLoad = response.filter(x => x.shipmentId == big.shipmentId || x.shipmentId == small.shipmentId)
+    And match waitingForLoad == '#[2]'
+    And match each waitingForLoad contains { status: 'PACKED', loadId: null }
 
     # 包好的單取消：箱子跟著作廢並留下紀錄，貨自動放回。
     * call read('support/cancel-order.feature') { orderId: '#(small.orderId)' }

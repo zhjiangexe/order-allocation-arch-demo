@@ -35,7 +35,11 @@ public class StageShipmentUsecase {
         }
         shipmentDispatchStore.save(shipmentDispatch);
         shipmentDispatchStatusChangedPublisher.publish(new ShipmentDispatchStatusChanged(
-                shipmentDispatch.id(), shipmentDispatch.shipmentId(), shipmentDispatch.status(), command.stagedAt()));
+                shipmentDispatch.id(),
+                shipmentDispatch.shipmentId(),
+                shipmentDispatch.status(),
+                command.stagedAt(),
+                command.stagedBy()));
         log.info(
                 "Outbound shipment dispatch staged: shipmentDispatchId={}, shipmentId={}",
                 shipmentDispatch.id(),

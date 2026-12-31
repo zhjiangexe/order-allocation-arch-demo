@@ -6,7 +6,7 @@ import com.flowzati.archone.outbound.shipment.application.store.ShipmentQueueVie
 import java.util.List;
 import org.springframework.stereotype.Service;
 
-/** 「出貨」頁的清單：待放行、等待補貨、已放行、正在揀、等待包裝與正在包裝的出貨單，依排隊順序。 */
+/** 「出貨」頁的清單：待放行、等待補貨、已放行、正在揀、等待包裝與正在包裝的出貨單，以及已經包好但還沒排進班車的，依排隊順序。 */
 @Service
 public class ListReleaseQueueUsecase {
 

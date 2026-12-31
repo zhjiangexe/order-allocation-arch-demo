@@ -55,7 +55,7 @@ public class RecordDispatchProgressUsecase {
         shipmentStore.save(shipment);
         // 重送的進度不會改變狀態，也就不會多一筆紀錄。
         if (shipment.status() != statusBefore) {
-            shipmentRecordStore.save(ShipmentRecord.of(shipment.id(), recordType));
+            shipmentRecordStore.save(ShipmentRecord.by(shipment.id(), recordType, command.changedBy()));
         }
         if (publishHandover) {
             shipmentHandedOverPublisher.publish(ShipmentHandedOver.from(shipment, command.occurredAt()));

@@ -51,6 +51,12 @@ public class CartonStoreAdapter implements CartonStore {
 
     @Override
     @Transactional(readOnly = true)
+    public Optional<UUID> findShipmentIdByCartonNo(String cartonNo) {
+        return repository.findShipmentIdByCartonNo(cartonNo);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public List<Carton> findByShipmentId(UUID shipmentId) {
         return repository.findWithLinesByShipmentId(shipmentId).stream()
                 .map(CartonMapper::toDomain)

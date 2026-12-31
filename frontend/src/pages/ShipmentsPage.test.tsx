@@ -7,12 +7,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../api/client';
 import * as inbound from '../api/inbound';
 import * as outbound from '../api/outbound';
-import type { ReleaseQueueEntry } from '../api/outbound';
+import type { LoadShipment, OutboundLoad, ReleaseQueueEntry } from '../api/outbound';
 import * as warehouseSetup from '../api/warehouseSetup';
 import { CurrentUserContext } from '../auth/AuthGate';
 import { OwnerSessionContext } from '../owner/OwnerSession';
 import { AsWarehouseStaff } from '../test/asWarehouseStaff';
 import { supportDialogs } from '../test/dialogs';
+import { selectOption } from '../test/selectOption';
 import { ShipmentsPage } from './ShipmentsPage';
 
 const OWNER = { ownerId: 'owner-1', code: 'OWNER-A', name: '甲貨主' };
@@ -22,7 +23,17 @@ function entry(overrides: Partial<ReleaseQueueEntry> = {}): ReleaseQueueEntry {
     deliveryMethod: 'OWN_FLEET', carrierId: null, status: 'CREATED', waveId: null,
     dispatchBy: '2099-01-02T08:00:00Z', releasePriority: 50, expeditedAt: null, createdAt: '2026-12-30T01:00:00Z',
     lineCount: 2, unitCount: 5, pickingWorkReady: false,
-    pickingWorkId: null, pickerId: null, pickingStartedAt: null, pickTaskCount: 0, confirmedPickTaskCount: 0, cartonCount: 0, ...overrides };
+    pickingWorkId: null, pickerId: null, pickingStartedAt: null, pickTaskCount: 0, confirmedPickTaskCount: 0, cartonCount: 0, loadId: null, ...overrides };
+}
+
+function onLoad(overrides: Partial<LoadShipment> = {}): LoadShipment {
+  return { shipmentId: 'shipment-4', orderId: 'order-4', externalOrderNo: 'SO-4', ownerId: OWNER.ownerId, status: 'RELEASED', progress: 'NOT_PACKED',
+    dispatchBy: '2099-01-02T08:00:00Z', stagingRequired: true, cartonCount: 0, cartonsAtDoor: 0, occupiedDockDoorCodes: [], ...overrides };
+}
+
+function load(overrides: Partial<OutboundLoad> = {}): OutboundLoad {
+  return { loadId: 'load-1', deliveryMethod: 'OWN_FLEET', carrierId: null, dockDoorId: 'door-1', dockDoorCode: 'DOOR-1',
+    plannedDepartureAt: '2099-01-02T06:00:00Z', openedAt: '2026-12-31T01:00:00Z', openedBy: 'user', shipments: [], ...overrides };
 }
 
 const QUEUE = [
@@ -38,6 +49,11 @@ beforeEach(() => {
   supportDialogs();
   vi.spyOn(warehouseSetup, 'listAllFacilities').mockResolvedValue([{ facilityId: 'facility-1', code: 'WH-NORTH', name: '北部倉' }]);
   vi.spyOn(outbound, 'listReleaseQueue').mockResolvedValue(QUEUE);
+  vi.spyOn(outbound, 'listLoads').mockResolvedValue([]);
+  vi.spyOn(warehouseSetup, 'listDockDoors').mockResolvedValue([
+    { dockDoorId: 'door-1', facilityId: 'facility-1', code: 'DOOR-1', name: '一號門', disabled: false },
+    { dockDoorId: 'door-2', facilityId: 'facility-1', code: 'DOOR-2', name: '二號門', disabled: false },
+    { dockDoorId: 'door-3', facilityId: 'facility-1', code: 'DOOR-3', name: '三號門', disabled: true }]);
 });
 
 function open(wrap: (page: ReactNode) => ReactNode = page => <AsWarehouseStaff>{page}</AsWarehouseStaff>) {
@@ -182,5 +198,113 @@ describe('ShipmentsPage', () => {
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /放行|收回|調到最前面|全部勾選|接手/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: '包裝' })).not.toBeInTheDocument();
+  });
+
+  describe('班車', () => {
+    const PROGRESS = load({ shipments: [
+      onLoad(),
+      onLoad({ shipmentId: 'shipment-5', externalOrderNo: 'SO-5', status: 'PACKED', progress: 'NOT_AT_DOOR', cartonCount: 3, cartonsAtDoor: 1, occupiedDockDoorCodes: ['DOOR-1', 'DOOR-2'] }),
+      onLoad({ shipmentId: 'shipment-6', externalOrderNo: 'SO-6', status: 'STAGED', progress: 'AT_DOOR', cartonCount: 2, cartonsAtDoor: 2, occupiedDockDoorCodes: ['DOOR-1'] }),
+      onLoad({ shipmentId: 'shipment-7', externalOrderNo: 'SO-7', status: 'CANCELLED', progress: 'CANCELLED', occupiedDockDoorCodes: ['DOOR-1'] }),
+    ] });
+
+    it('每班車分成還沒包、還沒到門口、已到門口；箱子還在舊門口和取消的單都會提醒', async () => {
+      const user = userEvent.setup();
+      vi.spyOn(outbound, 'listLoads').mockResolvedValue([PROGRESS]);
+      open();
+      const loads = await table('班車');
+      expect(within(loads).getAllByRole('cell').slice(1, 6).map(cell => cell.textContent)).toEqual(['自己的車', 'DOOR-1', '1 張', '1 張', '1 張']);
+      expect(loads).toHaveTextContent('有取消的單');
+      await user.click(within(loads).getByRole('button', { name: /^查看/ }));
+      expect(rowOf(await table('這班車還沒包的出貨單'), 'SO-4')).toHaveTextContent('還沒有箱子');
+      const notAtDoor = rowOf(await table('這班車還沒到門口的出貨單'), 'SO-5');
+      expect(notAtDoor).toHaveTextContent('已到 1／3 箱，有箱子在 DOOR-2，要搬過來');
+      expect(within(notAtDoor).queryByRole('button', { name: /移出/ })).not.toBeInTheDocument();
+      expect(rowOf(await table('這班車已到門口的出貨單'), 'SO-6')).toHaveTextContent('2 箱都到了');
+      expect(screen.getByRole('alert')).toHaveTextContent('訂單已經取消，但是箱子還在門口');
+      expect(within(rowOf(await table('這班車已取消的出貨單'), 'SO-7')).getByRole('button', { name: '移出 SO-7' })).toBeInTheDocument();
+    });
+
+    it('開班車後加入同一種送法、還沒排班車的單；停用的門口不能選', async () => {
+      const user = userEvent.setup();
+      const packed = entry({ shipmentId: 'shipment-10', externalOrderNo: 'SO-10', status: 'PACKED' });
+      vi.spyOn(outbound, 'listReleaseQueue').mockResolvedValue([
+        packed,
+        entry({ shipmentId: 'shipment-11', externalOrderNo: 'SO-11', deliveryMethod: 'CARRIER', carrierId: 'carrier-1' }),
+        entry({ shipmentId: 'shipment-12', externalOrderNo: 'SO-12', loadId: 'load-9' }),
+      ]);
+      const openLoad = vi.spyOn(outbound, 'openLoad').mockImplementation((_, request) => {
+        vi.spyOn(outbound, 'listLoads').mockResolvedValue([load({ loadId: request.loadId })]);
+        return Promise.resolve({ loadId: request.loadId, changed: true });
+      });
+      const add = vi.spyOn(outbound, 'addShipmentsToLoad').mockResolvedValue({ addedShipmentIds: ['shipment-10'], skippedShipmentIds: [] });
+      open();
+      expect(await screen.findByText('有 1 張單包好了，但還沒排進班車。')).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: '開班車' }));
+      const dialog = screen.getByRole('dialog');
+      expect(within(dialog).getByRole('button', { name: '開班車' })).toBeDisabled();
+      await selectOption(user, within(dialog).getByRole('combobox', { name: '由誰載' }), 'OWN_FLEET');
+      await user.click(within(dialog).getByRole('combobox', { name: '門口' }));
+      expect(within(dialog).queryByRole('option', { name: /三號門/ })).not.toBeInTheDocument();
+      await user.click(within(dialog).getByRole('option', { name: /一號門/ }));
+      await user.type(within(dialog).getByLabelText('預計離開時間'), '2099-01-02T14:00');
+      await user.click(within(dialog).getByRole('button', { name: '開班車' }));
+      await waitFor(() => expect(openLoad).toHaveBeenCalledWith('facility-1', {
+        loadId: expect.any(String), deliveryMethod: 'OWN_FLEET', dockDoorId: 'door-1', plannedDepartureAt: new Date('2099-01-02T14:00').toISOString(),
+      }));
+
+      await user.click(await screen.findByRole('button', { name: '加入出貨單' }));
+      const candidates = within(screen.getByRole('dialog')).getAllByRole('checkbox');
+      expect(candidates).toHaveLength(1);
+      await user.click(candidates[0]!);
+      await user.click(screen.getByRole('button', { name: '加入勾選的 1 張' }));
+      expect(await screen.findByText('已加入 1 張。')).toBeInTheDocument();
+      expect(add).toHaveBeenCalledWith('facility-1', openLoad.mock.calls[0]![1].loadId, ['shipment-10']);
+    });
+
+    it('換門口要填原因，並提醒已經放好的箱子要搬；沒有改時間就送原本的時間；移出也要原因', async () => {
+      const user = userEvent.setup();
+      const precise = { ...PROGRESS, plannedDepartureAt: '2099-01-02T06:00:30Z' };
+      vi.spyOn(outbound, 'listLoads').mockResolvedValue([precise]);
+      const change = vi.spyOn(outbound, 'changeLoad').mockResolvedValue({ loadId: 'load-1', changed: true });
+      const remove = vi.spyOn(outbound, 'removeShipmentFromLoad').mockResolvedValue({ loadId: 'load-1', changed: true });
+      open();
+      await user.click(await screen.findByRole('button', { name: /^查看/ }));
+      await user.click(screen.getByRole('button', { name: '換門口或改時間' }));
+      const dialog = screen.getByRole('dialog');
+      await selectOption(user, within(dialog).getByRole('combobox', { name: '門口' }), 'door-2');
+      expect(dialog).toHaveTextContent('已經有 3 箱放在 DOOR-1，換門後要搬到新的門口，再掃一次。');
+      await user.type(within(dialog).getByLabelText('原因'), '一號門故障');
+      await user.click(within(dialog).getByRole('button', { name: '儲存' }));
+      expect(await screen.findByText('已修改班車。')).toBeInTheDocument();
+      expect(change).toHaveBeenCalledWith('facility-1', 'load-1', { dockDoorId: 'door-2', plannedDepartureAt: '2099-01-02T06:00:30Z', reason: '一號門故障' });
+
+      await user.click(screen.getByRole('button', { name: '移出 SO-4' }));
+      await user.type(within(screen.getByRole('dialog')).getByLabelText('原因'), '排錯車');
+      await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: '移出' }));
+      expect(await screen.findByText('已把 SO-4 移出班車。')).toBeInTheDocument();
+      expect(remove).toHaveBeenCalledWith('facility-1', 'load-1', 'shipment-4', '排錯車');
+    });
+
+    it('班車紀錄列出改前改後與原因；系統維運人員看得到但不能操作', async () => {
+      const user = userEvent.setup();
+      vi.spyOn(outbound, 'listLoads').mockResolvedValue([PROGRESS]);
+      const time = { plannedDepartureAtBefore: null, plannedDepartureAt: PROGRESS.plannedDepartureAt, userId: 'user' };
+      vi.spyOn(outbound, 'listLoadRecords').mockResolvedValue([
+        { ...time, type: 'CHANGED', at: '2026-12-31T03:00:00Z', dockDoorCodeBefore: 'DOOR-2', dockDoorCode: 'DOOR-1',
+          plannedDepartureAtBefore: PROGRESS.plannedDepartureAt, externalOrderNo: null, reason: '二號門故障' },
+        { ...time, type: 'SHIPMENT_ADDED', at: '2026-12-31T02:00:00Z', dockDoorCodeBefore: null, dockDoorCode: 'DOOR-2', externalOrderNo: 'SO-4', reason: null },
+        { ...time, type: 'OPENED', at: '2026-12-31T01:00:00Z', dockDoorCodeBefore: null, dockDoorCode: 'DOOR-2', externalOrderNo: null, reason: null },
+      ]);
+      open(page => <CurrentUserContext.Provider value={{ userId: 'support', displayName: '維運', role: 'SYSTEM_SUPPORT' }}>{page}</CurrentUserContext.Provider>);
+      await user.click(await screen.findByRole('button', { name: /^查看/ }));
+      expect(screen.queryByRole('button', { name: /開班車|加入出貨單|換門口|移出/ })).not.toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: '班車紀錄' }));
+      const [changed, added] = await within(await screen.findByRole('list', { name: '班車紀錄' })).findAllByText(/修改班車|加入出貨單/);
+      expect(changed!.closest('li')).toHaveTextContent('門口：DOOR-2 → DOOR-1');
+      expect(changed!.closest('li')).toHaveTextContent('原因：二號門故障');
+      expect(changed!.closest('li')).not.toHaveTextContent('預計離開');
+      expect(added!.closest('li')).toHaveTextContent('訂單：SO-4');
+    });
   });
 });
