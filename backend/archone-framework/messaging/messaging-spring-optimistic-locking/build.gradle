@@ -9,6 +9,7 @@ dependencies {
     api libs.spring.context
     api libs.spring.tx
 
+    testImplementation project(':archone-framework:foundation')
     testImplementation libs.spring.boot.starter.test
     testRuntimeOnly libs.junit.platform.launcher
 }

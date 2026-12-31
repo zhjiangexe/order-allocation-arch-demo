@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.flowzati.archone.foundation.error.DomainConflictException;
 import com.flowzati.archone.foundation.error.ErrorCode;
+import com.flowzati.archone.foundation.identity.IdGenerator;
 import com.flowzati.archone.orchestration.contract.activity.inbound.MarkPutawayNeedsAttentionActivityInput;
 import com.flowzati.archone.orchestration.contract.activity.inbound.MarkPutawayStockedActivityInput;
 import com.flowzati.archone.orchestration.contract.activity.inbound.PutawayActivities;
@@ -39,16 +40,16 @@ class PutawayStockUpdateWorkflowTest {
     private static final Instant RETRIED = STARTED.plusSeconds(1800);
 
     private final PutawayStockUpdateInput input = new PutawayStockUpdateInput(
-            UUID.randomUUID(),
-            UUID.randomUUID(),
-            UUID.randomUUID(),
-            UUID.randomUUID(),
+            IdGenerator.nextId(),
+            IdGenerator.nextId(),
+            IdGenerator.nextId(),
+            IdGenerator.nextId(),
             "SKU-1",
             LocalDate.of(2026, 12, 26),
             LocalDate.of(2027, 12, 26),
             60,
-            UUID.randomUUID(),
-            UUID.randomUUID());
+            IdGenerator.nextId(),
+            IdGenerator.nextId());
     private final RecordingInventory inventory = new RecordingInventory();
     private final RecordingInbound inbound = new RecordingInbound();
     private TestWorkflowEnvironment environment;

@@ -7,6 +7,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
+import com.flowzati.archone.foundation.identity.IdGenerator;
 import com.flowzati.archone.fulfillment.application.enums.CancellationRecordType;
 import com.flowzati.archone.fulfillment.application.enums.FulfillmentCancellationStatus;
 import com.flowzati.archone.fulfillment.application.invocation.FulfillmentCancellationCommand;
@@ -23,9 +24,9 @@ import org.junit.jupiter.params.provider.EnumSource;
 
 class RequestWorkflowCancellationUsecaseTest {
 
-    private final UUID requestId = UUID.randomUUID();
-    private final UUID orderId = UUID.randomUUID();
-    private final UUID userId = UUID.randomUUID();
+    private final UUID requestId = IdGenerator.nextId();
+    private final UUID orderId = IdGenerator.nextId();
+    private final UUID userId = IdGenerator.nextId();
     private final FulfillmentCancellationCommand command = new FulfillmentCancellationCommand(
             requestId, orderId, Instant.parse("2026-09-20T10:00:00Z"), "customer request", userId);
     private final CancellationRecord requested =
@@ -48,7 +49,7 @@ class RequestWorkflowCancellationUsecaseTest {
     @Test
     @DisplayName("流程直接拒絕時，申請與拒絕都留下紀錄，即使流程裡還有別人較早的申請")
     void recordsARejectedRequestAndItsRejection() {
-        answer(FulfillmentCancellationStatus.REJECTED, UUID.randomUUID());
+        answer(FulfillmentCancellationStatus.REJECTED, IdGenerator.nextId());
 
         usecase.request(command);
 
@@ -77,7 +78,7 @@ class RequestWorkflowCancellationUsecaseTest {
             names = {"ALREADY_REQUESTED", "ALREADY_CANCELLED", "CONFLICT"})
     @DisplayName("生效的是別人的申請，或內容互相矛盾時，這次什麼都沒有改變，不留紀錄")
     void recordsNothingWhenAnotherRequestIsInEffect(FulfillmentCancellationStatus status) {
-        answer(status, status == FulfillmentCancellationStatus.CONFLICT ? requestId : UUID.randomUUID());
+        answer(status, status == FulfillmentCancellationStatus.CONFLICT ? requestId : IdGenerator.nextId());
 
         usecase.request(command);
 

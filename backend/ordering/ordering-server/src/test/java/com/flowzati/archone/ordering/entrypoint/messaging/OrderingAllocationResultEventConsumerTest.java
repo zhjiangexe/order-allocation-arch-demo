@@ -4,6 +4,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 
 import com.flowzati.archone.contracts.inventory.v1.OrderStockReservedIntegrationEvent;
+import com.flowzati.archone.foundation.identity.IdGenerator;
 import com.flowzati.archone.ordering.application.invocation.RecordOrderAllocationCommand;
 import com.flowzati.archone.ordering.application.usecase.RecordOrderAllocationUsecase;
 import java.time.Instant;
@@ -17,17 +18,17 @@ class OrderingAllocationResultEventConsumerTest {
     void translatesStockReservationToOrderingCommand() {
         RecordOrderAllocationUsecase allocationUsecase = mock(RecordOrderAllocationUsecase.class);
         OrderingAllocationResultEventConsumer consumer = new OrderingAllocationResultEventConsumer(allocationUsecase);
-        UUID orderId = UUID.randomUUID();
+        UUID orderId = IdGenerator.nextId();
         Instant reservedAt = Instant.parse("2026-08-10T02:00:00Z");
 
         consumer.onStockReserved(new OrderStockReservedIntegrationEvent(
-                UUID.randomUUID(),
-                UUID.randomUUID(),
+                IdGenerator.nextId(),
+                IdGenerator.nextId(),
                 orderId,
-                UUID.randomUUID(),
-                UUID.randomUUID(),
+                IdGenerator.nextId(),
+                IdGenerator.nextId(),
                 List.of(new OrderStockReservedIntegrationEvent.ReservedMove(
-                        UUID.randomUUID(), UUID.randomUUID(), "SKU-1", 1)),
+                        IdGenerator.nextId(), IdGenerator.nextId(), "SKU-1", 1)),
                 reservedAt.plusSeconds(3600),
                 50,
                 reservedAt));

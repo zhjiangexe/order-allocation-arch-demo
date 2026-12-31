@@ -3,6 +3,7 @@ package com.flowzati.archone.messaging.consumer.common;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.flowzati.archone.foundation.identity.IdGenerator;
 import com.flowzati.archone.messaging.api.MapBasedChannelMapping;
 import com.flowzati.archone.messaging.api.MapBasedConsumerGroupMapping;
 import com.flowzati.archone.messaging.api.Message;
@@ -17,7 +18,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
@@ -182,7 +182,7 @@ class MessageConsumerImplTest {
 
     private Message message() {
         return MessageBuilder.withPayload("{}")
-                .withId(UUID.randomUUID())
+                .withId(IdGenerator.nextId())
                 .withType("example.v1")
                 .withPartitionId("order-1")
                 .build();

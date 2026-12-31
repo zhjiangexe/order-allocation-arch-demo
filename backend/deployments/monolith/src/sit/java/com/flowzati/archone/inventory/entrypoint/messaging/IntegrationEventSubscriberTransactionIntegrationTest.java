@@ -119,8 +119,8 @@ class IntegrationEventSubscriberTransactionIntegrationTest {
     @DisplayName("production dispatcher path 應以穩定 subscriber 交易提交 Inbox、配貨與 Outbox")
     void shouldPreserveTheSuccessfulTransactionBoundary() {
         UUID orderId = IdGenerator.nextId();
-        UUID stockQuantId = UUID.randomUUID();
-        UUID eventId = UUID.randomUUID();
+        UUID stockQuantId = IdGenerator.nextId();
+        UUID eventId = IdGenerator.nextId();
         Instant receivedAt = PostgreSQLTestConfiguration.NOW.minusSeconds(1);
         orderStore.save(OrderFixtures.pendingOrder(orderId, "SKU-1", 3, receivedAt));
         stockQuantStore.save(StockFixtures.unexpiredBatch(stockQuantId, "SKU-1", 10, 0));
@@ -151,8 +151,8 @@ class IntegrationEventSubscriberTransactionIntegrationTest {
     @DisplayName("production dispatcher path 業務失敗時應回滾 Inbox 與半成品")
     void shouldPreserveTheRollbackBoundary() {
         UUID orderId = IdGenerator.nextId();
-        UUID stockQuantId = UUID.randomUUID();
-        UUID eventId = UUID.randomUUID();
+        UUID stockQuantId = IdGenerator.nextId();
+        UUID eventId = IdGenerator.nextId();
         Instant receivedAt = PostgreSQLTestConfiguration.NOW.minusSeconds(1);
         orderStore.save(OrderFixtures.pendingOrder(orderId, "SKU-1", 3, receivedAt));
         stockQuantStore.save(StockFixtures.unexpiredBatch(stockQuantId, "SKU-1", 10, 0));
@@ -176,7 +176,7 @@ class IntegrationEventSubscriberTransactionIntegrationTest {
     @Test
     @DisplayName("shared ordering channel 的未註冊事件應 claim Inbox 並記為 ignored_unhandled")
     void shouldObserveAndAcknowledgeAnUnhandledSharedChannelEvent() {
-        UUID eventId = UUID.randomUUID();
+        UUID eventId = IdGenerator.nextId();
         ConsumerRecord<String, String> record =
                 new ConsumerRecord<>(OrderingEventDestinations.ORDER_EVENTS, 0, 0, "order-ignored", "{}");
         record.headers()
@@ -207,7 +207,7 @@ class IntegrationEventSubscriberTransactionIntegrationTest {
     @Test
     @DisplayName("shared inventory channel 的未註冊事件應 claim Inbox 並記為 ignored_unhandled")
     void shouldObserveAndAcknowledgeAnUnhandledInventoryEvent() {
-        UUID eventId = UUID.randomUUID();
+        UUID eventId = IdGenerator.nextId();
         ConsumerRecord<String, String> record =
                 new ConsumerRecord<>(InventoryEventDestinations.STOCK_EVENTS, 0, 0, "inventory-scope-ignored", "{}");
         record.headers()

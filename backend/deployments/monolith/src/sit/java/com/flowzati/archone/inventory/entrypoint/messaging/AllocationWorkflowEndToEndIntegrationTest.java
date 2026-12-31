@@ -112,12 +112,12 @@ class AllocationWorkflowEndToEndIntegrationTest {
     @DisplayName("下單整合事件應完成配置、寫入 Inbox 並建立 Outbox")
     void shouldAllocateOrderFromKafkaIntegrationEventAndWriteOutbox() throws Exception {
         UUID orderId = IdGenerator.nextId();
-        UUID stockQuantId = UUID.randomUUID();
+        UUID stockQuantId = IdGenerator.nextId();
         Instant receivedAt = PostgreSQLTestConfiguration.NOW.minusSeconds(1);
         orderStore.save(OrderFixtures.pendingOrder(orderId, "SKU-AVAILABLE", 3, receivedAt));
         stockQuantStore.save(StockFixtures.unexpiredBatch(stockQuantId, "SKU-AVAILABLE", 10, 0));
 
-        OrderPlacedIntegrationEvent event = new OrderPlacedIntegrationEvent(UUID.randomUUID(), orderId, receivedAt);
+        OrderPlacedIntegrationEvent event = new OrderPlacedIntegrationEvent(IdGenerator.nextId(), orderId, receivedAt);
         consumer.consume(event);
         UUID allocationOutcomeEventId = jdbcTemplate.queryForObject(
                 "SELECT id FROM event_outbox WHERE type = ? ORDER BY timestamp",
@@ -176,7 +176,7 @@ class AllocationWorkflowEndToEndIntegrationTest {
     @DisplayName("取消整合事件應釋放有效 Reservation 與 ATP")
     void shouldUnreserveActiveReservationFromKafkaCancellationEvent() throws Exception {
         UUID orderId = IdGenerator.nextId();
-        UUID stockQuantId = UUID.randomUUID();
+        UUID stockQuantId = IdGenerator.nextId();
         Instant reservedAt = PostgreSQLTestConfiguration.NOW.minusSeconds(1);
         Order order = OrderFixtures.allocatedOrder(
                 orderId, "SKU-PARTIALLY-RESERVED", 4, reservedAt.minusSeconds(1), reservedAt);
@@ -185,7 +185,7 @@ class AllocationWorkflowEndToEndIntegrationTest {
         var scenario = MovementFixtures.seedAssignedPicking(jdbcTemplate, order, stockQuantId, 4);
 
         OrderCancelledIntegrationEvent event =
-                new OrderCancelledIntegrationEvent(UUID.randomUUID(), orderId, PostgreSQLTestConfiguration.NOW);
+                new OrderCancelledIntegrationEvent(IdGenerator.nextId(), orderId, PostgreSQLTestConfiguration.NOW);
         consumer.consume(event);
         // lost acknowledgement 後同一 event replay 必須由 Inbox 與 operation identity 共同維持 exactly-once。
         consumer.consume(event);
@@ -231,12 +231,12 @@ class AllocationWorkflowEndToEndIntegrationTest {
     @DisplayName("unreserved operation 保留相同 move identity，並可重新指派")
     void shouldReallocationCommitterAfterExplicitUnreserve() throws Exception {
         UUID orderId = IdGenerator.nextId();
-        UUID stockQuantId = UUID.randomUUID();
+        UUID stockQuantId = IdGenerator.nextId();
         Instant receivedAt = PostgreSQLTestConfiguration.NOW.minusSeconds(2);
         orderStore.save(OrderFixtures.pendingOrder(orderId, "SKU-AVAILABLE", 3, receivedAt));
         stockQuantStore.save(StockFixtures.unexpiredBatch(stockQuantId, "SKU-AVAILABLE", 10, 0));
 
-        consumer.consume(new OrderPlacedIntegrationEvent(UUID.randomUUID(), orderId, receivedAt));
+        consumer.consume(new OrderPlacedIntegrationEvent(IdGenerator.nextId(), orderId, receivedAt));
         UUID stockOperationId = jdbcTemplate.queryForObject(
                 "SELECT id FROM stock_operations WHERE source_type = 'ORDER' AND source_id = ?",
                 UUID.class,
@@ -262,7 +262,7 @@ class AllocationWorkflowEndToEndIntegrationTest {
                 .containsEntry("stock_quant_id", stockQuantId.toString())
                 .containsEntry("quantity", "3");
 
-        consumer.consume(new OrderPlacedIntegrationEvent(UUID.randomUUID(), orderId, receivedAt));
+        consumer.consume(new OrderPlacedIntegrationEvent(IdGenerator.nextId(), orderId, receivedAt));
         assignLocations(orderId);
 
         assertThat(stockQuantStore.findById(stockQuantId))
@@ -281,7 +281,7 @@ class AllocationWorkflowEndToEndIntegrationTest {
     @Test
     @DisplayName("同步收貨應只按嚴格 FIFO 配置可完整滿足的前段訂單")
     void shouldAllocateOnlyFifoPrefixAfterReceipt() throws Exception {
-        UUID stockQuantId = UUID.randomUUID();
+        UUID stockQuantId = IdGenerator.nextId();
         UUID firstOrderId = IdGenerator.nextId();
         UUID secondOrderId = IdGenerator.nextId();
         Instant firstBackorderedAt = PostgreSQLTestConfiguration.NOW.minusSeconds(4);
@@ -326,7 +326,7 @@ class AllocationWorkflowEndToEndIntegrationTest {
         // 兩張單刻意都缺同一個 SKU、取消的那張排在前面、補的量只夠一張：
         // 若取消沒有被排除，FIFO 會讓已取消的那張先配到，活著的那張就拿不到貨——**兩個斷言
         // 會同時翻面**，而不是只有一個。
-        UUID stockQuantId = UUID.randomUUID();
+        UUID stockQuantId = IdGenerator.nextId();
         UUID cancelledOrderId = IdGenerator.nextId();
         UUID liveOrderId = IdGenerator.nextId();
         Instant earlier = PostgreSQLTestConfiguration.NOW.minusSeconds(4);
@@ -343,10 +343,10 @@ class AllocationWorkflowEndToEndIntegrationTest {
         // 最終狀態與「先排隊、後取消」完全相同——搬運存在、訂單已取消、取消事件尚未被消費。
         Order cancelled = backorderedOrder(cancelledOrderId, "SKU-FIFO", 3, earlier);
         cancelled.cancel(
-                UUID.randomUUID(), PostgreSQLTestConfiguration.NOW.minusSeconds(2), "Integration test cancellation");
+                IdGenerator.nextId(), PostgreSQLTestConfiguration.NOW.minusSeconds(2), "Integration test cancellation");
         MovementFixtures.saveConfirmedPickingOrder(orderStore, jdbcTemplate, cancelled);
         consumer.consume(new OrderCancelledIntegrationEvent(
-                UUID.randomUUID(), cancelledOrderId, PostgreSQLTestConfiguration.NOW.minusSeconds(2)));
+                IdGenerator.nextId(), cancelledOrderId, PostgreSQLTestConfiguration.NOW.minusSeconds(2)));
 
         MovementFixtures.saveConfirmedPickingOrder(
                 orderStore, jdbcTemplate, backorderedOrder(liveOrderId, "SKU-FIFO", 3, earlier.plusSeconds(1)));
@@ -373,8 +373,8 @@ class AllocationWorkflowEndToEndIntegrationTest {
     @DisplayName("跨兩個 SKU 的單只要一個不足就整張掛帳，另一個 SKU 的庫存一件都不得被預留")
     void shouldReserveNothingWhenOneSkuOfAMultiSkuOrderFallsShort() throws Exception {
         UUID orderId = IdGenerator.nextId();
-        UUID plentifulId = UUID.randomUUID();
-        UUID scarceId = UUID.randomUUID();
+        UUID plentifulId = IdGenerator.nextId();
+        UUID scarceId = IdGenerator.nextId();
         Instant receivedAt = PostgreSQLTestConfiguration.NOW.minusSeconds(1);
         orderStore.save(OrderFixtures.pendingMultiSkuOrder(
                 orderId,
@@ -383,7 +383,7 @@ class AllocationWorkflowEndToEndIntegrationTest {
         stockQuantStore.save(StockFixtures.unexpiredBatch(plentifulId, "SKU-BASKET-A", 100, 0));
         stockQuantStore.save(StockFixtures.unexpiredBatch(scarceId, "SKU-BASKET-B", 3, 0));
 
-        OrderPlacedIntegrationEvent event = new OrderPlacedIntegrationEvent(UUID.randomUUID(), orderId, receivedAt);
+        OrderPlacedIntegrationEvent event = new OrderPlacedIntegrationEvent(IdGenerator.nextId(), orderId, receivedAt);
         consumer.consume(event);
         outcomeDrain().drain();
 
@@ -404,8 +404,8 @@ class AllocationWorkflowEndToEndIntegrationTest {
     @DisplayName("跨兩個 SKU 的單在兩者都足夠時整張配到，兩條行各有自己的預留")
     void shouldAllocateTheWholeBasketWhenEverySkuIsCovered() throws Exception {
         UUID orderId = IdGenerator.nextId();
-        UUID firstPoolId = UUID.randomUUID();
-        UUID secondPoolId = UUID.randomUUID();
+        UUID firstPoolId = IdGenerator.nextId();
+        UUID secondPoolId = IdGenerator.nextId();
         Instant receivedAt = PostgreSQLTestConfiguration.NOW.minusSeconds(1);
         orderStore.save(OrderFixtures.pendingMultiSkuOrder(
                 orderId,
@@ -414,7 +414,7 @@ class AllocationWorkflowEndToEndIntegrationTest {
         stockQuantStore.save(StockFixtures.unexpiredBatch(firstPoolId, "SKU-BASKET-A", 100, 0));
         stockQuantStore.save(StockFixtures.unexpiredBatch(secondPoolId, "SKU-BASKET-B", 100, 0));
 
-        OrderPlacedIntegrationEvent event = new OrderPlacedIntegrationEvent(UUID.randomUUID(), orderId, receivedAt);
+        OrderPlacedIntegrationEvent event = new OrderPlacedIntegrationEvent(IdGenerator.nextId(), orderId, receivedAt);
         consumer.consume(event);
         assertThat(outcomeDrain().drain()).isPositive();
         assignLocations(orderId);
@@ -435,7 +435,7 @@ class AllocationWorkflowEndToEndIntegrationTest {
     @DisplayName("同一張單同一個 SKU 的兩行應以加總配一次，不得扣兩次")
     void shouldCountTwoLinesOfTheSameSkuOnceAsTheirSum() throws Exception {
         UUID orderId = IdGenerator.nextId();
-        UUID poolId = UUID.randomUUID();
+        UUID poolId = IdGenerator.nextId();
         Instant receivedAt = PostgreSQLTestConfiguration.NOW.minusSeconds(1);
         Order order = Order.rehydrate(
                 orderId,
@@ -444,9 +444,9 @@ class AllocationWorkflowEndToEndIntegrationTest {
                 OrderFixtures.deliveryTerms(),
                 java.util.List.of(
                         com.flowzati.archone.ordering.domain.entity.OrderLine.create(
-                                UUID.randomUUID(), 1, OrderFixtures.OWNER_ID, "SKU-BASKET-A", 4),
+                                IdGenerator.nextId(), 1, OrderFixtures.OWNER_ID, "SKU-BASKET-A", 4),
                         com.flowzati.archone.ordering.domain.entity.OrderLine.create(
-                                UUID.randomUUID(), 2, OrderFixtures.OWNER_ID, "SKU-BASKET-A", 6)),
+                                IdGenerator.nextId(), 2, OrderFixtures.OWNER_ID, "SKU-BASKET-A", 6)),
                 OrderStatus.PENDING,
                 receivedAt,
                 null,
@@ -457,7 +457,7 @@ class AllocationWorkflowEndToEndIntegrationTest {
         orderStore.save(order);
         stockQuantStore.save(StockFixtures.unexpiredBatch(poolId, "SKU-BASKET-A", 10, 0));
 
-        OrderPlacedIntegrationEvent event = new OrderPlacedIntegrationEvent(UUID.randomUUID(), orderId, receivedAt);
+        OrderPlacedIntegrationEvent event = new OrderPlacedIntegrationEvent(IdGenerator.nextId(), orderId, receivedAt);
         consumer.consume(event);
         assertThat(outcomeDrain().drain()).isPositive();
         assignLocations(orderId);
@@ -476,7 +476,7 @@ class AllocationWorkflowEndToEndIntegrationTest {
     @Test
     @DisplayName("補 A 之後，缺 B 的隊首仍不配，且 A 一件都不得被預留")
     void shouldJudgeACandidatesOtherSkuAgainstItsOwnStock() throws Exception {
-        UUID poolId = UUID.randomUUID();
+        UUID poolId = IdGenerator.nextId();
         UUID orderId = IdGenerator.nextId();
         Instant backorderedAt = PostgreSQLTestConfiguration.NOW.minusSeconds(4);
         stockQuantStore.save(StockFixtures.unexpiredBatch(poolId, "SKU-BASKET-A", 0, 0));
@@ -510,16 +510,16 @@ class AllocationWorkflowEndToEndIntegrationTest {
         UUID firstOrderId = IdGenerator.nextId();
         UUID secondOrderId = IdGenerator.nextId();
         Instant receivedAt = PostgreSQLTestConfiguration.NOW.minusSeconds(4);
-        stockQuantStore.save(StockFixtures.unexpiredBatch(UUID.randomUUID(), "SKU-FIFO", 3, 0));
+        stockQuantStore.save(StockFixtures.unexpiredBatch(IdGenerator.nextId(), "SKU-FIFO", 3, 0));
         for (UUID orderId : java.util.List.of(firstOrderId, secondOrderId)) {
             orderStore.save(OrderFixtures.pendingOrder(orderId, "SKU-FIFO", 3, receivedAt));
-            consumer.consume(new OrderPlacedIntegrationEvent(UUID.randomUUID(), orderId, receivedAt));
+            consumer.consume(new OrderPlacedIntegrationEvent(IdGenerator.nextId(), orderId, receivedAt));
         }
         assertThat(MovementFixtures.moveStatesOf(jdbcTemplate, firstOrderId)).containsExactly("RESERVED");
         assertThat(MovementFixtures.moveStatesOf(jdbcTemplate, secondOrderId)).containsExactly("CONFIRMED");
 
-        consumer.consume(
-                new OrderCancelledIntegrationEvent(UUID.randomUUID(), firstOrderId, PostgreSQLTestConfiguration.NOW));
+        consumer.consume(new OrderCancelledIntegrationEvent(
+                IdGenerator.nextId(), firstOrderId, PostgreSQLTestConfiguration.NOW));
         new StockOperationBacklogInteractor(reservationBacklogStore, reserveNextStockOperationUsecase, businessClock)
                 .execute();
 
@@ -538,7 +538,7 @@ class AllocationWorkflowEndToEndIntegrationTest {
 
     private void receive(String sku, int quantity) {
         confirmStockReceiptUsecase.execute(new ConfirmStockReceiptCommand(
-                UUID.randomUUID(),
+                IdGenerator.nextId(),
                 OrderFixtures.OWNER_ID,
                 OrderFixtures.FACILITY_ID,
                 OrderFixtures.LOCATION_ID,

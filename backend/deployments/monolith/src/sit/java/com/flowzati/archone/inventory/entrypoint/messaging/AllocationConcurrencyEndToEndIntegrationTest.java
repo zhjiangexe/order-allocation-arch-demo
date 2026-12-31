@@ -88,7 +88,7 @@ class AllocationConcurrencyEndToEndIntegrationTest {
     @Test
     @DisplayName("兩張訂單同時搶同一批貨時，一張保留成功、一張等待")
     void shouldSerializeConcurrentAssignmentWithoutOverselling() throws Exception {
-        UUID stockQuantId = UUID.randomUUID();
+        UUID stockQuantId = IdGenerator.nextId();
         UUID firstOrderId = IdGenerator.nextId();
         UUID secondOrderId = IdGenerator.nextId();
         Instant receivedAt = PostgreSQLTestConfiguration.NOW.minusSeconds(1);
@@ -97,9 +97,9 @@ class AllocationConcurrencyEndToEndIntegrationTest {
         orderStore.save(OrderFixtures.pendingOrder(secondOrderId, "SKU-CONCURRENT", 3, receivedAt));
 
         OrderPlacedIntegrationEvent firstEvent =
-                new OrderPlacedIntegrationEvent(UUID.randomUUID(), firstOrderId, receivedAt);
+                new OrderPlacedIntegrationEvent(IdGenerator.nextId(), firstOrderId, receivedAt);
         OrderPlacedIntegrationEvent secondEvent =
-                new OrderPlacedIntegrationEvent(UUID.randomUUID(), secondOrderId, receivedAt);
+                new OrderPlacedIntegrationEvent(IdGenerator.nextId(), secondOrderId, receivedAt);
         conflictInjector.blockFirstTwoAllocationAttempts();
 
         ExecutorService executor = Executors.newFixedThreadPool(2);
@@ -142,12 +142,12 @@ class AllocationConcurrencyEndToEndIntegrationTest {
     @Test
     @DisplayName("三次技術衝突耗盡時應回滾業務資料與 Inbox Outbox 並記錄 metric")
     void shouldRollbackAllocationWhenConcurrencyRetryIsExhausted() {
-        UUID stockQuantId = UUID.randomUUID();
+        UUID stockQuantId = IdGenerator.nextId();
         UUID orderId = IdGenerator.nextId();
         Instant receivedAt = PostgreSQLTestConfiguration.NOW.minusSeconds(1);
         stockQuantStore.save(StockFixtures.unexpiredBatch(stockQuantId, "SKU-EXHAUSTED", 3, 0));
         orderStore.save(OrderFixtures.pendingOrder(orderId, "SKU-EXHAUSTED", 3, receivedAt));
-        OrderPlacedIntegrationEvent event = new OrderPlacedIntegrationEvent(UUID.randomUUID(), orderId, receivedAt);
+        OrderPlacedIntegrationEvent event = new OrderPlacedIntegrationEvent(IdGenerator.nextId(), orderId, receivedAt);
         double metricBefore = exhaustedMetricCount();
         conflictInjector.failFirstAllocationAttempts(3);
 

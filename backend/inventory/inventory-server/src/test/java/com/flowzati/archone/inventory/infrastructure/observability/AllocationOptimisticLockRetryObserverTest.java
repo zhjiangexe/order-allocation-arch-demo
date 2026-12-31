@@ -4,13 +4,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.flowzati.archone.contracts.inventory.v1.StockAvailabilityIncreasedIntegrationEvent;
 import com.flowzati.archone.contracts.ordering.v1.OrderPlacedIntegrationEvent;
+import com.flowzati.archone.foundation.identity.IdGenerator;
 import com.flowzati.archone.inventory.allocation.entrypoint.messaging.AllocationEventSubscriptions;
 import com.flowzati.archone.inventory.bootstrap.observability.AllocationOptimisticLockRetryObserver;
 import com.flowzati.archone.messaging.api.MessageBuilder;
 import com.flowzati.archone.messaging.api.MessageContext;
 import com.flowzati.archone.messaging.consumer.common.MessageHandlerInvocation;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
-import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.OptimisticLockingFailureException;
 
@@ -80,7 +80,7 @@ class AllocationOptimisticLockRetryObserverTest {
     private MessageHandlerInvocation invocation(String subscriberId, String messageType) {
         return new MessageHandlerInvocation(
                 MessageBuilder.withPayload("{}")
-                        .withId(UUID.randomUUID())
+                        .withId(IdGenerator.nextId())
                         .withType(messageType)
                         .withPartitionId("order-1")
                         .build(),

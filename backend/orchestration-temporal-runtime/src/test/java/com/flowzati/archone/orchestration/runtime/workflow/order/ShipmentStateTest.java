@@ -3,6 +3,7 @@ package com.flowzati.archone.orchestration.runtime.workflow.order;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.flowzati.archone.foundation.identity.IdGenerator;
 import com.flowzati.archone.orchestration.contract.workflow.order.result.ShipmentTerminalStatus;
 import io.temporal.failure.ApplicationFailure;
 import java.time.Instant;
@@ -14,7 +15,7 @@ class ShipmentStateTest {
     private static final UUID WAVE_A = new UUID(0, 101);
     private static final UUID WAVE_B = new UUID(0, 102);
 
-    private static final UUID SHIPMENT_ID = UUID.randomUUID();
+    private static final UUID SHIPMENT_ID = IdGenerator.nextId();
     private static final Instant OCCURRED_AT = Instant.parse("2026-08-24T10:00:00Z");
 
     @Test
@@ -41,7 +42,7 @@ class ShipmentStateTest {
 
         assertThat(state.takePendingRelease().waveId()).isEqualTo(WAVE_A);
         state.recordReleased(SHIPMENT_ID, WAVE_A, OCCURRED_AT);
-        state.recordReleased(UUID.randomUUID(), WAVE_B, OCCURRED_AT.plusSeconds(1));
+        state.recordReleased(IdGenerator.nextId(), WAVE_B, OCCURRED_AT.plusSeconds(1));
         assertThat(state.hasPendingRelease()).isFalse();
 
         state.recordReleased(SHIPMENT_ID, WAVE_B, OCCURRED_AT.plusSeconds(2));
@@ -57,7 +58,7 @@ class ShipmentStateTest {
         ShipmentState.Release first = state.takePendingRelease();
         assertThat(state.isUnreleased(first)).isFalse();
 
-        state.recordUnreleased(UUID.randomUUID(), WAVE_A, OCCURRED_AT.plusSeconds(1));
+        state.recordUnreleased(IdGenerator.nextId(), WAVE_A, OCCURRED_AT.plusSeconds(1));
         assertThat(state.isUnreleased(first)).isFalse();
         state.recordUnreleased(SHIPMENT_ID, WAVE_A, OCCURRED_AT.plusSeconds(1));
         state.recordUnreleased(SHIPMENT_ID, WAVE_A, OCCURRED_AT.plusSeconds(1));
@@ -127,7 +128,7 @@ class ShipmentStateTest {
     @Test
     void failsInsteadOfWaitingForeverWhenAnEarlyTerminalBelongsToAnotherShipment() {
         ShipmentState state = new ShipmentState();
-        UUID reportedShipmentId = UUID.randomUUID();
+        UUID reportedShipmentId = IdGenerator.nextId();
         state.recordHandover(reportedShipmentId, OCCURRED_AT);
         ShipmentTerminalOutcome accepted = state.terminalOutcome();
 
@@ -146,7 +147,7 @@ class ShipmentStateTest {
         ShipmentState state = new ShipmentState();
         state.recordCreated(SHIPMENT_ID);
 
-        state.recordHandover(UUID.randomUUID(), OCCURRED_AT);
+        state.recordHandover(IdGenerator.nextId(), OCCURRED_AT);
 
         assertThat(state.hasHandover()).isFalse();
         assertThat(state.hasCancellation()).isFalse();

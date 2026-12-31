@@ -9,6 +9,7 @@ import com.flowzati.archone.contracts.inventory.v1.StockOperationLifecycleIntegr
 import com.flowzati.archone.contracts.outbound.v1.OutboundAggregateTypes;
 import com.flowzati.archone.contracts.outbound.v1.OutboundEventDestinations;
 import com.flowzati.archone.contracts.outbound.v1.ShipmentHandedOverIntegrationEvent;
+import com.flowzati.archone.foundation.identity.IdGenerator;
 import com.flowzati.archone.inventory.balance.application.store.StockQuantStore;
 import com.flowzati.archone.inventory.movement.entrypoint.messaging.MovementEventSubscriptions;
 import com.flowzati.archone.inventory.position.onhand.testsupport.StockFixtures;
@@ -90,9 +91,9 @@ class OutboundFulfillmentEventChainIntegrationTest {
     @Test
     @DisplayName("Outbound 交運事件應完成庫存出庫，再由完成事件將訂單推進到 FULFILLED")
     void shouldCompleteTheEventDrivenOutboundChainExactlyOnce() {
-        UUID orderId = UUID.randomUUID();
-        UUID shipmentId = UUID.randomUUID();
-        UUID stockQuantId = UUID.randomUUID();
+        UUID orderId = IdGenerator.nextId();
+        UUID shipmentId = IdGenerator.nextId();
+        UUID stockQuantId = IdGenerator.nextId();
         Instant allocatedAt = PostgreSQLTestConfiguration.NOW.minusSeconds(2);
         Instant handedOverAt = allocatedAt.plusSeconds(1);
         var order = OrderFixtures.allocatedOrder(orderId, "SKU-OUTBOUND", 3, allocatedAt.minusSeconds(1), allocatedAt);
@@ -102,7 +103,12 @@ class OutboundFulfillmentEventChainIntegrationTest {
         UUID movementId = scenario.movementId();
 
         var handover = new ShipmentHandedOverIntegrationEvent(
-                UUID.randomUUID(), shipmentId, scenario.stockOperationId(), orderId, List.of(movementId), handedOverAt);
+                IdGenerator.nextId(),
+                shipmentId,
+                scenario.stockOperationId(),
+                orderId,
+                List.of(movementId),
+                handedOverAt);
 
         // 同一 handover 重送兩次：Inbox 必須讓出庫扣帳與 completion outbox 都只發生一次。
         consumeHandover(handover);

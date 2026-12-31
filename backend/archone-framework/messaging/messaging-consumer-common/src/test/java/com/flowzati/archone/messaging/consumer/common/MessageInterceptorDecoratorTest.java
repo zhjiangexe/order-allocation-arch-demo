@@ -3,13 +3,13 @@ package com.flowzati.archone.messaging.consumer.common;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.flowzati.archone.foundation.identity.IdGenerator;
 import com.flowzati.archone.messaging.api.Message;
 import com.flowzati.archone.messaging.api.MessageBuilder;
 import com.flowzati.archone.messaging.api.MessageContext;
 import com.flowzati.archone.messaging.api.MessageInterceptor;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 class MessageInterceptorDecoratorTest {
@@ -120,7 +120,7 @@ class MessageInterceptorDecoratorTest {
     private MessageHandlerInvocation invocation() {
         return new MessageHandlerInvocation(
                 MessageBuilder.withPayload("{}")
-                        .withId(UUID.randomUUID())
+                        .withId(IdGenerator.nextId())
                         .withType("example.v1")
                         .withPartitionId("order-1")
                         .build(),

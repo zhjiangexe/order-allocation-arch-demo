@@ -7,6 +7,7 @@ import static org.mockito.Mockito.when;
 import com.flowzati.archone.foundation.access.AccessibleOwners;
 import com.flowzati.archone.foundation.access.CurrentUserAccess;
 import com.flowzati.archone.foundation.error.BusinessAccessDeniedException;
+import com.flowzati.archone.foundation.identity.IdGenerator;
 import com.flowzati.archone.logisticsdata.application.usecase.ListFacilitiesForOwnerUsecase;
 import com.flowzati.archone.logisticsdata.application.usecase.ListOwnersUsecase;
 import com.flowzati.archone.logisticsdata.application.usecase.ListProductsUsecase;
@@ -109,7 +110,7 @@ class CatalogRestTest {
     void listsProductsWithinTheirOwner() {
         when(listProductsUsecase.listByOwner(OWNER_A))
                 .thenReturn(List.of(
-                        new Product(UUID.randomUUID(), OWNER_A, "P-1", "冷凍水餃", TemperatureZoneType.FROZEN, true)));
+                        new Product(IdGenerator.nextId(), OWNER_A, "P-1", "冷凍水餃", TemperatureZoneType.FROZEN, true)));
 
         MvcTestResultAssert response = assertThat(mvc.get().uri("/owners/{ownerId}/products", OWNER_A));
 
@@ -125,8 +126,8 @@ class CatalogRestTest {
     void listsSkusWithinTheirProduct() {
         when(listSkusUsecase.listByProduct(OWNER_A, "P-1"))
                 .thenReturn(List.of(
-                        new Sku(UUID.randomUUID(), OWNER_A, "SKU-A", "P-1", "500g", 500),
-                        new Sku(UUID.randomUUID(), OWNER_A, "SKU-B", "P-1", "1kg", 1000)));
+                        new Sku(IdGenerator.nextId(), OWNER_A, "SKU-A", "P-1", "500g", 500),
+                        new Sku(IdGenerator.nextId(), OWNER_A, "SKU-B", "P-1", "1kg", 1000)));
 
         MvcTestResultAssert response =
                 assertThat(mvc.get().uri("/owners/{ownerId}/products/{productCode}/skus", OWNER_A, "P-1"));
@@ -143,9 +144,9 @@ class CatalogRestTest {
     @DisplayName("同一個款號在他貨主之下應是另一組規格——路徑裡的貨主決定查到什麼")
     void scopesProductCodeToTheOwnerInThePath() {
         when(listSkusUsecase.listByProduct(OWNER_A, "P-1"))
-                .thenReturn(List.of(new Sku(UUID.randomUUID(), OWNER_A, "SKU-A", "P-1", "500ml", 520)));
+                .thenReturn(List.of(new Sku(IdGenerator.nextId(), OWNER_A, "SKU-A", "P-1", "500ml", 520)));
         when(listSkusUsecase.listByProduct(OWNER_B, "P-1"))
-                .thenReturn(List.of(new Sku(UUID.randomUUID(), OWNER_B, "SKU-A", "P-1", "1kg", 1000)));
+                .thenReturn(List.of(new Sku(IdGenerator.nextId(), OWNER_B, "SKU-A", "P-1", "1kg", 1000)));
 
         assertThat(mvc.get().uri("/owners/{ownerId}/products/{productCode}/skus", OWNER_A, "P-1"))
                 .bodyJson()

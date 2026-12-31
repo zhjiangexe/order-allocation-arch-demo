@@ -89,7 +89,7 @@ class OwnerAccessIntegrationTest {
         jdbcTemplate.update("INSERT INTO facilities (id, code, name) VALUES (?, 'WH-B', '只有乙貨主使用')", FACILITY_ONLY_B);
         jdbcTemplate.update(
                 "INSERT INTO stock_locations (id, facility_id, code, name, usage) VALUES (?, ?, 'WH-B/Stock', '庫存', 'INTERNAL')",
-                UUID.randomUUID(),
+                IdGenerator.nextId(),
                 FACILITY_ONLY_B);
         jdbcTemplate.update(
                 "INSERT INTO owner_facilities (owner_id, facility_id) VALUES (?, ?)", OWNER_B, FACILITY_ONLY_B);
@@ -419,7 +419,7 @@ class OwnerAccessIntegrationTest {
 
     private String logIn(String username, Role role, Set<UUID> ownerIds) {
         userStore.save(new User(
-                UUID.randomUUID(), username, username, passwordEncoder.encode(PASSWORD), role, true, ownerIds));
+                IdGenerator.nextId(), username, username, passwordEncoder.encode(PASSWORD), role, true, ownerIds));
         ResponseEntity<String> login = post(
                 null, "/auth/login", jsonMapper.writeValueAsString(Map.of("username", username, "password", PASSWORD)));
         return json(login).get("accessToken").asString();
@@ -441,16 +441,16 @@ class OwnerAccessIntegrationTest {
     }
 
     private UUID createShipment(UUID ownerId) {
-        UUID shipmentId = UUID.randomUUID();
-        UUID orderId = UUID.randomUUID();
+        UUID shipmentId = IdGenerator.nextId();
+        UUID orderId = IdGenerator.nextId();
         orderStore.save(OrderFixtures.pendingOrder(orderId, ownerId, "SKU-1", 3, PostgreSQLTestConfiguration.NOW));
         createShipmentUsecase.handle(new CreateShipmentCommand(
                 shipmentId,
-                UUID.randomUUID(),
+                IdGenerator.nextId(),
                 orderId,
                 ownerId,
                 OrderFixtures.FACILITY_ID,
-                List.of(new MovementLine(UUID.randomUUID(), UUID.randomUUID(), "SKU-1", 3)),
+                List.of(new MovementLine(IdGenerator.nextId(), IdGenerator.nextId(), "SKU-1", 3)),
                 PostgreSQLTestConfiguration.NOW.plusSeconds(3600),
                 50,
                 PostgreSQLTestConfiguration.NOW));

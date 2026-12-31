@@ -8,6 +8,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.when;
 
 import com.flowzati.archone.foundation.error.ApplicationConflictException;
+import com.flowzati.archone.foundation.identity.IdGenerator;
 import com.flowzati.archone.foundation.time.BusinessClock;
 import com.flowzati.archone.inventory.allocation.application.invocation.AllocateOrderCommand;
 import com.flowzati.archone.inventory.allocation.application.service.StockReservationCoordinator;
@@ -246,7 +247,7 @@ class StockMovementRegistrationPersistenceIntegrationTest {
                         (id, owner_id, location_id, sku_code, in_date, expiry_date,
                          on_hand_quantity, reserved_quantity, version)
                     VALUES (?, ?, ?, ?, DATE '2026-01-01', DATE '2026-12-31', 10, 0, 0)
-                    """, UUID.randomUUID(), OrderFixtures.OWNER_ID, OrderFixtures.LOCATION_ID, sku);
+                    """, IdGenerator.nextId(), OrderFixtures.OWNER_ID, OrderFixtures.LOCATION_ID, sku);
         }
         // 先提交測試資料；被測 Usecase 不得借用 @DataJpaTest 的交易。
         TestTransaction.flagForCommit();
@@ -324,7 +325,7 @@ class StockMovementRegistrationPersistenceIntegrationTest {
                 INSERT INTO stock_quants (id, owner_id, location_id, sku_code, in_date, expiry_date, on_hand_quantity, reserved_quantity, version)
                 VALUES (?, ?, ?, ?, ?, ?, 10, 0, 0)
                 """,
-                    UUID.randomUUID(),
+                    IdGenerator.nextId(),
                     OrderFixtures.OWNER_ID,
                     OrderFixtures.LOCATION_ID,
                     sku,

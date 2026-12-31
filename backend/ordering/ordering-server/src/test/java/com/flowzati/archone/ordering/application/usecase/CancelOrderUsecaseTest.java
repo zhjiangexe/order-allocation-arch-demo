@@ -9,6 +9,7 @@ import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import com.flowzati.archone.foundation.error.DomainConflictException;
+import com.flowzati.archone.foundation.identity.IdGenerator;
 import com.flowzati.archone.ordering.application.event.OrderCancelled;
 import com.flowzati.archone.ordering.application.invocation.CancelOrderCommand;
 import com.flowzati.archone.ordering.application.port.OrderCancelledPublisher;
@@ -32,7 +33,7 @@ class CancelOrderUsecaseTest {
 
     private final Instant receivedAt = Instant.parse("2026-07-24T00:00:00Z");
     private final Instant cancelledAt = Instant.parse("2026-07-24T01:00:00Z");
-    private final UUID requestId = UUID.randomUUID();
+    private final UUID requestId = IdGenerator.nextId();
     private final String reason = "Customer requested cancellation";
     private final OrderRecordStore records = mock(OrderRecordStore.class);
 
@@ -41,7 +42,7 @@ class CancelOrderUsecaseTest {
     void shouldPersistCancelledOrderAndPublishIntegrationEvent() {
         OrderStore repository = mock(OrderStore.class);
         List<OrderCancelled> events = new ArrayList<>();
-        Order order = OrderingFixtures.pendingOrder(UUID.randomUUID(), "SKU-1", 3, receivedAt);
+        Order order = OrderingFixtures.pendingOrder(IdGenerator.nextId(), "SKU-1", 3, receivedAt);
         when(repository.findById(order.getId())).thenReturn(Optional.of(order));
 
         CancelOrderUsecase usecase = new CancelOrderUsecase(repository, records, events::add);
@@ -70,7 +71,7 @@ class CancelOrderUsecaseTest {
     void shouldDoNothingWhenOrderIsAlreadyCancelled() {
         OrderStore repository = mock(OrderStore.class);
         OrderCancelledPublisher publisher = mock(OrderCancelledPublisher.class);
-        Order order = OrderingFixtures.pendingOrder(UUID.randomUUID(), "SKU-1", 3, receivedAt);
+        Order order = OrderingFixtures.pendingOrder(IdGenerator.nextId(), "SKU-1", 3, receivedAt);
         order.cancel(requestId, cancelledAt, reason);
         when(repository.findById(order.getId())).thenReturn(Optional.of(order));
 
@@ -86,11 +87,12 @@ class CancelOrderUsecaseTest {
     void shouldRejectAnotherCancellationRequest() {
         OrderStore repository = mock(OrderStore.class);
         OrderCancelledPublisher publisher = mock(OrderCancelledPublisher.class);
-        Order order = OrderingFixtures.pendingOrder(UUID.randomUUID(), "SKU-1", 3, receivedAt);
+        Order order = OrderingFixtures.pendingOrder(IdGenerator.nextId(), "SKU-1", 3, receivedAt);
         order.cancel(requestId, cancelledAt, reason);
         when(repository.findById(order.getId())).thenReturn(Optional.of(order));
 
-        CancelOrderCommand conflicting = new CancelOrderCommand(UUID.randomUUID(), order.getId(), cancelledAt, reason);
+        CancelOrderCommand conflicting =
+                new CancelOrderCommand(IdGenerator.nextId(), order.getId(), cancelledAt, reason);
 
         assertThatThrownBy(() -> new CancelOrderUsecase(repository, records, publisher).cancel(conflicting))
                 .isInstanceOfSatisfying(
@@ -106,7 +108,7 @@ class CancelOrderUsecaseTest {
     void shouldFailWhenOrderDoesNotExist() {
         OrderStore repository = mock(OrderStore.class);
         OrderCancelledPublisher publisher = mock(OrderCancelledPublisher.class);
-        UUID orderId = UUID.randomUUID();
+        UUID orderId = IdGenerator.nextId();
         when(repository.findById(orderId)).thenReturn(Optional.empty());
 
         CancelOrderCommand command = new CancelOrderCommand(requestId, orderId, cancelledAt, reason);
@@ -119,7 +121,7 @@ class CancelOrderUsecaseTest {
     @Test
     void cancelsAllocatedOrderOnceAndPreservesItsImmutableFact() {
         OrderStore repository = mock(OrderStore.class);
-        Order order = OrderingFixtures.pendingOrder(UUID.randomUUID(), "SKU-1", 3, receivedAt);
+        Order order = OrderingFixtures.pendingOrder(IdGenerator.nextId(), "SKU-1", 3, receivedAt);
         order.markAllocated(receivedAt.plusSeconds(10));
         when(repository.findById(order.getId())).thenReturn(Optional.of(order));
         List<OrderCancelled> events = new ArrayList<>();
@@ -148,9 +150,9 @@ class CancelOrderUsecaseTest {
     void rejectsFulfilledOrderWithoutChangingState() {
         OrderStore repository = mock(OrderStore.class);
         OrderCancelledPublisher publisher = mock(OrderCancelledPublisher.class);
-        Order order = OrderingFixtures.pendingOrder(UUID.randomUUID(), "SKU-1", 3, receivedAt);
+        Order order = OrderingFixtures.pendingOrder(IdGenerator.nextId(), "SKU-1", 3, receivedAt);
         order.markAllocated(receivedAt.plusSeconds(10));
-        order.markFulfilled(UUID.randomUUID(), receivedAt.plusSeconds(20));
+        order.markFulfilled(IdGenerator.nextId(), receivedAt.plusSeconds(20));
         when(repository.findById(order.getId())).thenReturn(Optional.of(order));
         var usecase = new CancelOrderUsecase(repository, records, publisher);
         var command = new CancelOrderCommand(requestId, order.getId(), cancelledAt, reason);

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.flowzati.archone.foundation.identity.IdGenerator;
 import com.flowzati.archone.fulfillment.application.enums.FulfillmentWorkflowQueryStatus;
 import com.flowzati.archone.fulfillment.application.usecase.GetOrderFulfillmentUsecase;
 import com.flowzati.archone.fulfillment.infrastructure.configuration.OrderFulfillmentProperties;
@@ -22,7 +23,7 @@ import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.annotation.Configuration;
 
 class OrderFulfillmentQueryConfigurationTest {
-    private final UUID orderId = UUID.randomUUID();
+    private final UUID orderId = IdGenerator.nextId();
     private final OrderQueryApi orders = mock(OrderQueryApi.class);
     private final ApplicationContextRunner runner = new ApplicationContextRunner()
             .withUserConfiguration(TestPropertiesConfiguration.class, OrderFulfillmentQueryConfiguration.class)

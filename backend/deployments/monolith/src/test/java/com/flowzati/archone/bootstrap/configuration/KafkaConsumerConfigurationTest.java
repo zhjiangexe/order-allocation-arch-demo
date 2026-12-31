@@ -2,6 +2,7 @@ package com.flowzati.archone.bootstrap.configuration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.flowzati.archone.foundation.identity.IdGenerator;
 import com.flowzati.archone.messaging.consumer.common.MessageFailureCategory;
 import com.flowzati.archone.messaging.consumer.common.MessageFailureClassification;
 import com.flowzati.archone.messaging.consumer.common.MessageMappingException;
@@ -12,7 +13,6 @@ import com.flowzati.archone.messaging.spring.optimisticlocking.OptimisticLocking
 import java.sql.SQLIntegrityConstraintViolationException;
 import java.sql.SQLTransientConnectionException;
 import java.util.Map;
-import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -121,7 +121,10 @@ class KafkaConsumerConfigurationTest {
 
     private OptimisticLockingRetryExhaustedException exhausted() {
         return new OptimisticLockingRetryExhaustedException(
-                "allocation-ordering-events", UUID.randomUUID(), 3, new RuntimeException("optimistic lock conflict"));
+                "allocation-ordering-events",
+                IdGenerator.nextId(),
+                3,
+                new RuntimeException("optimistic lock conflict"));
     }
 
     private void assertClassification(

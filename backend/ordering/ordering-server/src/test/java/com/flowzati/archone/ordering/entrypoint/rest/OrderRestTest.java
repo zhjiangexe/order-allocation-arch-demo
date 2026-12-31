@@ -9,6 +9,7 @@ import static org.mockito.Mockito.when;
 
 import com.flowzati.archone.foundation.access.AccessibleOwners;
 import com.flowzati.archone.foundation.access.CurrentUserAccess;
+import com.flowzati.archone.foundation.identity.IdGenerator;
 import com.flowzati.archone.ordering.application.invocation.ListRecentOrdersQuery;
 import com.flowzati.archone.ordering.application.invocation.PlaceOrderCommand;
 import com.flowzati.archone.ordering.application.usecase.GetOrderUsecase;
@@ -108,7 +109,7 @@ class OrderRestTest {
 
     @Test
     void filtersRecentOrdersByOwner() {
-        UUID ownerId = UUID.randomUUID();
+        UUID ownerId = IdGenerator.nextId();
         when(listRecentOrdersUsecase.listRecent(new ListRecentOrdersQuery(AccessibleOwners.only(Set.of(ownerId)), 20)))
                 .thenReturn(List.of());
         assertThat(mvc.get().uri("/orders?ownerId=" + ownerId + "&limit=20")).hasStatusOk();
@@ -119,7 +120,7 @@ class OrderRestTest {
     @Test
     @DisplayName("下單以 JSON body 送出，回傳與單筆查詢相同形狀的訂單表示")
     void shouldPlaceOrderFromJsonBodyAndReturnFullOrderRepresentation() {
-        UUID orderId = UUID.randomUUID();
+        UUID orderId = IdGenerator.nextId();
         when(placeOrderUsecase.placeOrder(any(PlaceOrderCommand.class)))
                 .thenReturn(OrderingFixtures.pendingOrder(orderId, SKU, 3, RECEIVED_AT));
 
@@ -233,7 +234,7 @@ class OrderRestTest {
     void serialisesEveryLineOfAMultiLineOrder() {
         // 收單入口目前只收一行，這張單只能以 rehydrate 造——但讀取與序列化的路徑必須撐得住
         // 多行，否則放寬時才第一次執行到，那時錯誤會以「畫面少一行」的形式出現。
-        UUID orderId = UUID.randomUUID();
+        UUID orderId = IdGenerator.nextId();
         UUID ownerId = OrderingFixtures.OWNER_ID;
         Order twoLineOrder = Order.rehydrate(
                 orderId,
@@ -241,8 +242,8 @@ class OrderRestTest {
                 "EXT-MULTI",
                 OrderingFixtures.deliveryTerms(),
                 List.of(
-                        OrderLine.create(UUID.randomUUID(), 1, ownerId, "SKU-A", 3),
-                        OrderLine.create(UUID.randomUUID(), 2, ownerId, "SKU-B", 7)),
+                        OrderLine.create(IdGenerator.nextId(), 1, ownerId, "SKU-A", 3),
+                        OrderLine.create(IdGenerator.nextId(), 2, ownerId, "SKU-B", 7)),
                 OrderStatus.PENDING,
                 RECEIVED_AT,
                 null,
@@ -272,7 +273,7 @@ class OrderRestTest {
         // 之下一張單的所有行同進同出，值恆等於 header。欄位拿掉之後，性質搬到這裡。
         //
         // 刻意用非 PENDING 的狀態：PENDING 是新建的行本來就會有的值，拿它驗導出等於什麼都沒驗。
-        UUID orderId = UUID.randomUUID();
+        UUID orderId = IdGenerator.nextId();
         UUID ownerId = OrderingFixtures.OWNER_ID;
         Order backordered = Order.rehydrate(
                 orderId,
@@ -280,8 +281,8 @@ class OrderRestTest {
                 "EXT-DERIVED",
                 OrderingFixtures.deliveryTerms(),
                 List.of(
-                        OrderLine.create(UUID.randomUUID(), 1, ownerId, "SKU-A", 3),
-                        OrderLine.create(UUID.randomUUID(), 2, ownerId, "SKU-B", 7)),
+                        OrderLine.create(IdGenerator.nextId(), 1, ownerId, "SKU-A", 3),
+                        OrderLine.create(IdGenerator.nextId(), 2, ownerId, "SKU-B", 7)),
                 OrderStatus.PENDING,
                 RECEIVED_AT,
                 null,
@@ -303,7 +304,7 @@ class OrderRestTest {
     @Test
     @DisplayName("履約完成的訂單應揭露 FULFILLED 與 fulfilledAt")
     void exposesFulfillmentStateAndTimestamp() {
-        UUID orderId = UUID.randomUUID();
+        UUID orderId = IdGenerator.nextId();
         Instant allocatedAt = RECEIVED_AT.plusSeconds(10);
         Instant fulfilledAt = RECEIVED_AT.plusSeconds(20);
         Order fulfilled = Order.rehydrate(
@@ -311,7 +312,7 @@ class OrderRestTest {
                 OrderingFixtures.OWNER_ID,
                 "EXT-FULFILLED",
                 OrderingFixtures.deliveryTerms(),
-                List.of(OrderLine.create(UUID.randomUUID(), 1, OrderingFixtures.OWNER_ID, SKU, 3)),
+                List.of(OrderLine.create(IdGenerator.nextId(), 1, OrderingFixtures.OWNER_ID, SKU, 3)),
                 OrderStatus.FULFILLED,
                 RECEIVED_AT,
                 null,
@@ -334,7 +335,7 @@ class OrderRestTest {
     @DisplayName("訂單只帶貨主識別碼，不帶名稱——名稱由呼叫端用它已載入的主檔自行解析")
     void carriesOwnerIdButNotOwnerName() {
         when(listRecentOrdersUsecase.listRecent(new ListRecentOrdersQuery(AccessibleOwners.all(), 20)))
-                .thenReturn(List.of(OrderingFixtures.pendingOrder(UUID.randomUUID(), SKU, 3, RECEIVED_AT)));
+                .thenReturn(List.of(OrderingFixtures.pendingOrder(IdGenerator.nextId(), SKU, 3, RECEIVED_AT)));
 
         MvcTestResultAssert response = assertThat(mvc.get().uri("/orders"));
 
@@ -347,7 +348,7 @@ class OrderRestTest {
     @Test
     @DisplayName("最近訂單列表預設取 20 筆")
     void shouldListRecentOrdersWithDefaultLimit() {
-        UUID orderId = UUID.randomUUID();
+        UUID orderId = IdGenerator.nextId();
         when(listRecentOrdersUsecase.listRecent(new ListRecentOrdersQuery(AccessibleOwners.all(), 20)))
                 .thenReturn(List.of(OrderingFixtures.pendingOrder(orderId, SKU, 3, RECEIVED_AT)));
 
@@ -395,14 +396,14 @@ class OrderRestTest {
     @Test
     @DisplayName("貨主人員只列出有權限的貨主；指定其他貨主或替其他貨主下單時回 403，不建立訂單")
     void limitsOwnerStaffToTheirOwners() {
-        UUID ownOwnerId = UUID.randomUUID();
+        UUID ownOwnerId = IdGenerator.nextId();
         AccessibleOwners owners = AccessibleOwners.only(Set.of(ownOwnerId));
         when(currentUserAccess.accessibleOwners()).thenReturn(owners);
 
         assertThat(mvc.get().uri("/orders")).hasStatusOk();
         verify(listRecentOrdersUsecase).listRecent(new ListRecentOrdersQuery(owners, 20));
 
-        MvcTestResultAssert foreignList = assertThat(mvc.get().uri("/orders?ownerId=" + UUID.randomUUID()));
+        MvcTestResultAssert foreignList = assertThat(mvc.get().uri("/orders?ownerId=" + IdGenerator.nextId()));
         foreignList.hasStatus(403);
         foreignList.bodyJson().extractingPath("$.code").isEqualTo("OWNER_ACCESS_DENIED");
         assertThat(mvc.post()

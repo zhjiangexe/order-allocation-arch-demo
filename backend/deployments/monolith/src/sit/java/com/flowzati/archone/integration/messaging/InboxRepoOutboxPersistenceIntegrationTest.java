@@ -101,7 +101,7 @@ class JdbcMessagingPersistenceIntegrationTest {
     @Test
     @DisplayName("同一 subscriber 只 claim 一次，不同 subscriber 可各處理一次")
     void shouldClaimInboxEventOncePerSubscriber() {
-        UUID eventId = UUID.randomUUID();
+        UUID eventId = IdGenerator.nextId();
 
         String eventType = "ConfirmStockReceiptRequest";
         String firstSubscriber = "stock-receipt-requests";
@@ -126,7 +126,7 @@ class JdbcMessagingPersistenceIntegrationTest {
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     @DisplayName("atomic Inbox insert 應讓 concurrent duplicate race 只有一個 winner")
     void shouldResolveConcurrentDuplicateClaimsWithTheDatabaseConstraint() throws Exception {
-        UUID eventId = UUID.randomUUID();
+        UUID eventId = IdGenerator.nextId();
         CountDownLatch ready = new CountDownLatch(2);
         CountDownLatch start = new CountDownLatch(1);
 
@@ -147,7 +147,7 @@ class JdbcMessagingPersistenceIntegrationTest {
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     @DisplayName("transactional decorator 應 rollback failed claim 並正常完成 duplicate")
     void shouldRollbackFailedDecoratorHandlingAndSkipADuplicate() {
-        UUID eventId = UUID.randomUUID();
+        UUID eventId = IdGenerator.nextId();
         var invocation = new MessageHandlerInvocation(
                 MessageBuilder.withPayload("{}")
                         .withId(eventId)
@@ -219,8 +219,8 @@ class JdbcMessagingPersistenceIntegrationTest {
     @Test
     @DisplayName("JDBC producer 應保存 payload、key、timestamp 與 generic headers")
     void shouldPersistTheCompleteJdbcOutboxContract() throws Exception {
-        UUID eventId = UUID.randomUUID();
-        UUID orderId = UUID.randomUUID();
+        UUID eventId = IdGenerator.nextId();
+        UUID orderId = IdGenerator.nextId();
         Instant occurredAt = Instant.parse("2026-08-09T12:30:00Z");
         OrderPlacedIntegrationEvent event = new OrderPlacedIntegrationEvent(eventId, orderId, occurredAt);
 
@@ -257,8 +257,8 @@ class JdbcMessagingPersistenceIntegrationTest {
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     @DisplayName("duplicate message ID 應讓整筆 caller transaction 回滾")
     void shouldRollbackTheCallerTransactionForADuplicateMessageId() {
-        UUID eventId = UUID.randomUUID();
-        UUID orderId = UUID.randomUUID();
+        UUID eventId = IdGenerator.nextId();
+        UUID orderId = IdGenerator.nextId();
         Instant occurredAt = Instant.parse("2026-08-09T12:45:00Z");
         OrderPlacedIntegrationEvent event = new OrderPlacedIntegrationEvent(eventId, orderId, occurredAt);
         TransactionTemplate transaction = new TransactionTemplate(transactionManager);
@@ -284,8 +284,8 @@ class JdbcMessagingPersistenceIntegrationTest {
     @DisplayName("Gate A: JPA business write 與 JDBC Inbox/Outbox 應共用同一交易")
     void shouldCommitAndRollbackJpaBusinessWithJdbcInboxAndOutboxAtomically() {
         TransactionTemplate transaction = new TransactionTemplate(transactionManager);
-        UUID committedOwnerId = UUID.randomUUID();
-        UUID committedMessageId = UUID.randomUUID();
+        UUID committedOwnerId = IdGenerator.nextId();
+        UUID committedMessageId = IdGenerator.nextId();
         List<Long> committedTransactionIds = new ArrayList<>();
 
         transaction.executeWithoutResult(
@@ -297,8 +297,8 @@ class JdbcMessagingPersistenceIntegrationTest {
         assertThat(countById("event_inbox", "event_id", committedMessageId)).isOne();
         assertThat(countById("event_outbox", "id", committedMessageId)).isOne();
 
-        UUID rolledBackOwnerId = UUID.randomUUID();
-        UUID rolledBackMessageId = UUID.randomUUID();
+        UUID rolledBackOwnerId = IdGenerator.nextId();
+        UUID rolledBackMessageId = IdGenerator.nextId();
         List<Long> rolledBackTransactionIds = new ArrayList<>();
 
         transaction.executeWithoutResult(status -> {

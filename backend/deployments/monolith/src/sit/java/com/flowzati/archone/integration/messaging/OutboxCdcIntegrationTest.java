@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.flowzati.archone.contracts.ordering.v1.OrderingAggregateTypes;
 import com.flowzati.archone.contracts.ordering.v1.OrderingEventDestinations;
+import com.flowzati.archone.foundation.identity.IdGenerator;
 import com.flowzati.archone.messaging.api.Message;
 import com.flowzati.archone.messaging.api.MessageHeaders;
 import com.flowzati.archone.messaging.kafka.KafkaMessageMapper;
@@ -317,7 +318,7 @@ class OutboxCdcIntegrationTest {
 
     private static UUID appendOutboxEvent(
             String eventType, String route, String aggregateId, String partitionKey, String payload) {
-        UUID eventId = UUID.randomUUID();
+        UUID eventId = IdGenerator.nextId();
         try (Connection connection = DriverManager.getConnection(
                         POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
                 PreparedStatement statement = connection.prepareStatement("""
@@ -341,7 +342,7 @@ class OutboxCdcIntegrationTest {
     }
 
     private static UUID appendOutboxEventWithHeaders(String headers) {
-        UUID eventId = UUID.randomUUID();
+        UUID eventId = IdGenerator.nextId();
         try (Connection connection = DriverManager.getConnection(
                         POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
                 PreparedStatement statement = connection.prepareStatement("""
@@ -372,7 +373,7 @@ class OutboxCdcIntegrationTest {
                 ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG,
                 KAFKA.getBootstrapServers(),
                 ConsumerConfig.GROUP_ID_CONFIG,
-                "outbox-cdc-" + UUID.randomUUID(),
+                "outbox-cdc-" + IdGenerator.nextId(),
                 ConsumerConfig.AUTO_OFFSET_RESET_CONFIG,
                 "earliest",
                 ConsumerConfig.ENABLE_AUTO_COMMIT_CONFIG,

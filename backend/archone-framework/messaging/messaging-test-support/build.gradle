@@ -10,6 +10,7 @@ dependencies {
     api project(':archone-framework:messaging:messaging-producer-common')
     api project(':archone-framework:messaging:messaging-consumer-common')
 
+    testImplementation project(':archone-framework:foundation')
     testImplementation project(':archone-framework:messaging:messaging-consumer-jdbc')
     testImplementation project(':archone-framework:messaging:messaging-spring-producer-observability')
     testImplementation project(':archone-framework:messaging:messaging-spring-consumer-observability')

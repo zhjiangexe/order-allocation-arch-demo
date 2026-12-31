@@ -3,6 +3,7 @@ package com.flowzati.archone.messaging.events;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.flowzati.archone.foundation.identity.IdGenerator;
 import com.flowzati.archone.messaging.api.Message;
 import com.flowzati.archone.messaging.api.MessageBuilder;
 import com.flowzati.archone.messaging.api.MessageContext;
@@ -18,7 +19,7 @@ class IntegrationEventDispatcherTest {
 
     @Test
     void dispatchesATramShapedEnvelopeWithoutSubscriberMetadata() {
-        UUID eventId = UUID.randomUUID();
+        UUID eventId = IdGenerator.nextId();
         TestEvent event = new TestEvent(eventId);
         AtomicReference<IntegrationEventEnvelope<TestEvent>> handled = new AtomicReference<>();
         IntegrationEventDispatcher dispatcher = dispatcher(deserializerReturning(event), handlers(handled), mapping());
@@ -35,7 +36,7 @@ class IntegrationEventDispatcherTest {
 
     @Test
     void routesTheSameEventClassIndependentlyForEachLogicalDestination() {
-        UUID eventId = UUID.randomUUID();
+        UUID eventId = IdGenerator.nextId();
         AtomicBoolean orderHandled = new AtomicBoolean();
         AtomicBoolean auditHandled = new AtomicBoolean();
         IntegrationEventHandlers handlers = IntegrationEventHandlersBuilder.forDestination("order-events")
@@ -58,7 +59,7 @@ class IntegrationEventDispatcherTest {
         AtomicReference<UnhandledIntegrationEvent> unhandled = new AtomicReference<>();
         IntegrationEventDispatcher dispatcher = new IntegrationEventDispatcher(
                 trackingDeserializer(deserialized), handlers(new AtomicReference<>()), mapping(), unhandled::set);
-        Message message = message(UUID.randomUUID(), TestEvent.EVENT_TYPE, 2);
+        Message message = message(IdGenerator.nextId(), TestEvent.EVENT_TYPE, 2);
 
         MessageHandlingStatus outcome = dispatcher.dispatchWithOutcome(message, "order-events");
 
@@ -83,7 +84,7 @@ class IntegrationEventDispatcherTest {
                 .build();
         IntegrationEventDispatcher dispatcher = new IntegrationEventDispatcher(
                 trackingDeserializer(deserialized), handlers(new AtomicReference<>()), mapping, unhandled::set);
-        Message message = message(UUID.randomUUID(), OtherEvent.EVENT_TYPE, 1);
+        Message message = message(IdGenerator.nextId(), OtherEvent.EVENT_TYPE, 1);
 
         MessageHandlingStatus outcome = dispatcher.dispatchWithOutcome(message, "order-events");
 
@@ -100,13 +101,14 @@ class IntegrationEventDispatcherTest {
                     throw failure;
                 });
 
-        assertThatThrownBy(() -> dispatcher.dispatch(message(UUID.randomUUID(), "FutureEvent.v1", 1), "order-events"))
+        assertThatThrownBy(
+                        () -> dispatcher.dispatch(message(IdGenerator.nextId(), "FutureEvent.v1", 1), "order-events"))
                 .isSameAs(failure);
     }
 
     @Test
     void requiresAggregateIdentityInsteadOfGuessingFromTheRecordKeyOrPayload() {
-        UUID eventId = UUID.randomUUID();
+        UUID eventId = IdGenerator.nextId();
         AtomicBoolean deserialized = new AtomicBoolean();
         IntegrationEventDispatcher dispatcher =
                 dispatcher(trackingDeserializer(deserialized), handlers(new AtomicReference<>()), mapping());
@@ -124,17 +126,19 @@ class IntegrationEventDispatcherTest {
     @Test
     void rejectsAMessageIdThatDoesNotMatchThePayload() {
         IntegrationEventDispatcher dispatcher = dispatcher(
-                deserializerReturning(new TestEvent(UUID.randomUUID())), handlers(new AtomicReference<>()), mapping());
+                deserializerReturning(new TestEvent(IdGenerator.nextId())),
+                handlers(new AtomicReference<>()),
+                mapping());
 
-        assertThatThrownBy(
-                        () -> dispatcher.dispatch(message(UUID.randomUUID(), TestEvent.EVENT_TYPE, 1), "order-events"))
+        assertThatThrownBy(() ->
+                        dispatcher.dispatch(message(IdGenerator.nextId(), TestEvent.EVENT_TYPE, 1), "order-events"))
                 .isInstanceOf(IntegrationEventContractException.class)
                 .hasMessage("Integration Event ID header does not match payload");
     }
 
     @Test
     void rejectsAnEventTypeThatDoesNotMatchThePayloadContract() {
-        UUID eventId = UUID.randomUUID();
+        UUID eventId = IdGenerator.nextId();
         IntegrationEventDispatcher dispatcher = dispatcher(
                 deserializerReturning(new TestEvent(eventId, "UnexpectedEvent.v1")),
                 handlers(new AtomicReference<>()),
@@ -147,7 +151,7 @@ class IntegrationEventDispatcherTest {
 
     @Test
     void marksDeserializerInputFailuresAsContractFailures() {
-        UUID eventId = UUID.randomUUID();
+        UUID eventId = IdGenerator.nextId();
         IntegrationEventDispatcher dispatcher = dispatcher(
                 failingDeserializer(new IllegalArgumentException("invalid JSON")),
                 handlers(new AtomicReference<>()),
@@ -161,7 +165,7 @@ class IntegrationEventDispatcherTest {
 
     @Test
     void propagatesTheOriginalHandlerException() {
-        UUID eventId = UUID.randomUUID();
+        UUID eventId = IdGenerator.nextId();
         IllegalArgumentException failure = new IllegalArgumentException("business rejection");
         IntegrationEventHandlers handlers = IntegrationEventHandlersBuilder.forDestination("order-events")
                 .onEvent(TestEvent.class, envelope -> {

@@ -3,6 +3,7 @@ package com.flowzati.archone.orchestration.runtime.workflow.order;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.flowzati.archone.foundation.identity.IdGenerator;
 import com.flowzati.archone.orchestration.contract.workflow.order.invocation.ReservedStockMove;
 import com.flowzati.archone.orchestration.contract.workflow.order.invocation.StockReservedInput;
 import com.flowzati.archone.orchestration.contract.workflow.order.result.OrderFulfillmentAllocationState;
@@ -15,7 +16,7 @@ import org.junit.jupiter.api.Test;
 class StockReservationStateTest {
 
     private static final Instant RESERVED_AT = Instant.parse("2026-08-24T10:00:00Z");
-    private static final UUID OPERATION_ID = UUID.randomUUID();
+    private static final UUID OPERATION_ID = IdGenerator.nextId();
     private static final StockReservedInput FIRST = reservation(OPERATION_ID, RESERVED_AT, 50);
     private static final StockReservedInput LATER = reservation(OPERATION_ID, RESERVED_AT.plusSeconds(60), 50);
 
@@ -48,7 +49,7 @@ class StockReservationStateTest {
         state.recordReserved(FIRST);
 
         for (StockReservedInput conflict : List.of(
-                reservation(UUID.randomUUID(), RESERVED_AT.plusSeconds(1), 50),
+                reservation(IdGenerator.nextId(), RESERVED_AT.plusSeconds(1), 50),
                 reservation(OPERATION_ID, RESERVED_AT, 80))) {
             assertThatThrownBy(() -> state.recordReserved(conflict))
                     .isInstanceOf(ApplicationFailure.class)

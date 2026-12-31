@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.flowzati.archone.foundation.identity.IdGenerator;
 import com.flowzati.archone.fulfillment.application.enums.FulfillmentWorkflowQueryStatus;
 import com.flowzati.archone.fulfillment.application.port.FulfillmentWorkflowStateReader;
 import com.flowzati.archone.fulfillment.application.result.FulfillmentWorkflowQueryResult;
@@ -25,14 +26,14 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
 class GetOrderFulfillmentUsecaseTest {
-    private final UUID orderId = UUID.randomUUID();
+    private final UUID orderId = IdGenerator.nextId();
     private final OrderQueryApi orders = mock(OrderQueryApi.class);
     private final InventoryOperationQueryApi operations = mock(InventoryOperationQueryApi.class);
     private final OutboundShipmentQueryApi shipments = mock(OutboundShipmentQueryApi.class);
 
     private final FulfillmentWorkflowStateReader reader = mock(FulfillmentWorkflowStateReader.class);
     private final OutboundShipmentView shipment = mock(OutboundShipmentView.class);
-    private final UUID operationId = UUID.randomUUID();
+    private final UUID operationId = IdGenerator.nextId();
 
     @BeforeEach
     void setUpBusinessData() {

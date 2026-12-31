@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 
+import com.flowzati.archone.foundation.identity.IdGenerator;
 import com.flowzati.archone.messaging.api.Message;
 import com.flowzati.archone.messaging.api.MessageContext;
 import com.flowzati.archone.messaging.consumer.common.MessageMappingException;
@@ -15,7 +16,6 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.LockSupport;
@@ -387,7 +387,7 @@ class SpringKafkaMessageConsumerImplementationTest {
         record.headers()
                 .add(
                         KafkaMessageMapper.LEGACY_ID_HEADER,
-                        UUID.randomUUID().toString().getBytes(StandardCharsets.UTF_8));
+                        IdGenerator.nextId().toString().getBytes(StandardCharsets.UTF_8));
         record.headers()
                 .add(KafkaMessageMapper.LEGACY_EVENT_TYPE_HEADER, "OrderPlaced.v1".getBytes(StandardCharsets.UTF_8));
         record.headers()

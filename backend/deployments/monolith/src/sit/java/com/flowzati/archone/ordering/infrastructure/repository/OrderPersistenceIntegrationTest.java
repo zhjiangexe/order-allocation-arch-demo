@@ -3,6 +3,7 @@ package com.flowzati.archone.ordering.infrastructure.repository;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.flowzati.archone.foundation.identity.IdGenerator;
 import com.flowzati.archone.ordering.domain.aggregate.Order;
 import com.flowzati.archone.ordering.domain.entity.OrderLine;
 import com.flowzati.archone.ordering.domain.enums.OrderStatus;
@@ -305,7 +306,7 @@ class OrderPersistenceIntegrationTest {
                 OrderFixtures.OWNER_ID,
                 externalOrderNo,
                 OrderFixtures.deliveryTerms(),
-                List.of(OrderLine.create(UUID.randomUUID(), 1, OrderFixtures.OWNER_ID, "SKU-1", 3)),
+                List.of(OrderLine.create(IdGenerator.nextId(), 1, OrderFixtures.OWNER_ID, "SKU-1", 3)),
                 OrderStatus.PENDING,
                 RECEIVED_AT,
                 null,
@@ -337,7 +338,7 @@ class OrderPersistenceIntegrationTest {
                 OrderFixtures.DISPATCH_BY,
                 OrderFixtures.RELEASE_PRIORITY,
                 OrderFixtures.FACILITY_ID,
-                List.of(new OrderLineEntity(UUID.randomUUID(), 1, ownerId, sku, 1)),
+                List.of(new OrderLineEntity(IdGenerator.nextId(), 1, ownerId, sku, 1)),
                 status,
                 receivedAt,
                 // 上游的下單時刻——這些 fixture 一律不帶，它們驗的是排序與狀態，與上游時間無關。

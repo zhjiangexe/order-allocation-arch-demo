@@ -2,6 +2,7 @@ package com.flowzati.archone.orchestration.runtime.workflow.order;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.flowzati.archone.foundation.identity.IdGenerator;
 import com.flowzati.archone.orchestration.contract.workflow.order.invocation.CancellationRequestInput;
 import com.flowzati.archone.orchestration.contract.workflow.order.result.OrderFulfillmentCancellationState;
 import java.time.Instant;
@@ -13,7 +14,7 @@ class CancellationStateTest {
 
     private static final Instant REQUESTED_AT = Instant.parse("2026-08-24T10:00:00Z");
     private static final CancellationRequestInput REQUEST =
-            new CancellationRequestInput(UUID.randomUUID(), UUID.randomUUID(), REQUESTED_AT, "Customer request");
+            new CancellationRequestInput(IdGenerator.nextId(), IdGenerator.nextId(), REQUESTED_AT, "Customer request");
 
     @Test
     void retainsTheRequestAfterRejectionWithoutTreatingItAsPendingOrCancelled() {
@@ -55,7 +56,7 @@ class CancellationStateTest {
     @Test
     void usesTheIncomingRequestIdOnlyUntilARequestIsAccepted() {
         CancellationState state = new CancellationState();
-        UUID incomingRequestId = UUID.randomUUID();
+        UUID incomingRequestId = IdGenerator.nextId();
 
         assertThat(state.effectiveRequestId(incomingRequestId)).isEqualTo(incomingRequestId);
         assertThat(state.state()).isEqualTo(OrderFulfillmentCancellationState.NONE);
@@ -157,7 +158,7 @@ class CancellationStateTest {
         CancellationState state = new CancellationState();
         state.recordRequest(REQUEST);
         CancellationRequestInput anotherRequest = new CancellationRequestInput(
-                UUID.randomUUID(), REQUEST.orderId(), REQUESTED_AT.plusSeconds(1), "Another request");
+                IdGenerator.nextId(), REQUEST.orderId(), REQUESTED_AT.plusSeconds(1), "Another request");
 
         assertThat(state.conflictsWith(anotherRequest)).isFalse();
 
@@ -169,7 +170,7 @@ class CancellationStateTest {
     @Test
     void matchesOnlyTheAcceptedRequestIdBeforeAndAfterCancellation() {
         CancellationState state = new CancellationState();
-        UUID anotherRequestId = UUID.randomUUID();
+        UUID anotherRequestId = IdGenerator.nextId();
 
         assertThat(state.matchesRequest(REQUEST.requestId())).isFalse();
 

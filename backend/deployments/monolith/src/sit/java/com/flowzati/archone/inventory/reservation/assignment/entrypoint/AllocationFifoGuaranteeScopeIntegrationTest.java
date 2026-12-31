@@ -102,7 +102,7 @@ class AllocationFifoGuaranteeScopeIntegrationTest {
     @DisplayName("availability event 的空窗中，新單不得使用餘量繞過較早的相交 demand")
     void shouldKeepANewOrderBehindAnOlderQueuedOrder() throws Exception {
         // Step 1：一個空的庫存池，與一張已經排隊很久、需求 100 的缺貨訂單。
-        UUID stockQuantId = UUID.randomUUID();
+        UUID stockQuantId = IdGenerator.nextId();
         stockQuantStore.save(StockFixtures.unexpiredBatch(stockQuantId, SKU, 0, 0));
         UUID queuedOrderId = seedQueuedOrder();
 
@@ -146,7 +146,7 @@ class AllocationFifoGuaranteeScopeIntegrationTest {
         UUID orderId = IdGenerator.nextId();
         Instant receivedAt = PostgreSQLTestConfiguration.NOW;
         orderStore.save(OrderFixtures.pendingOrder(orderId, SKU, NEW_ORDER_QUANTITY, receivedAt));
-        OrderPlacedIntegrationEvent event = new OrderPlacedIntegrationEvent(UUID.randomUUID(), orderId, receivedAt);
+        OrderPlacedIntegrationEvent event = new OrderPlacedIntegrationEvent(IdGenerator.nextId(), orderId, receivedAt);
         consumer.consume(event);
         return orderId;
     }

@@ -5,6 +5,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.flowzati.archone.foundation.identity.IdGenerator;
 import com.flowzati.archone.orchestration.contract.activity.ordering.CancelOrderActivityInput;
 import com.flowzati.archone.orchestration.contract.activity.ordering.CancelOrderActivityStatus;
 import com.flowzati.archone.orchestration.contract.activity.ordering.RecordOrderFulfillmentActivityInput;
@@ -30,9 +31,9 @@ class TemporalOrderActivitiesAdapterTest {
     @CsvSource({"CANCELLED,CANCELLED", "ALREADY_CANCELLED,ALREADY_CANCELLED", "REJECTED,REJECTED"})
     void mapsWorkflowInputsAndCancellationDecisionWithoutLeakingDomainTypes(
             OrderCancellationOutcome domainStatus, CancelOrderActivityStatus expectedStatus) {
-        UUID orderId = UUID.randomUUID();
-        UUID shipmentId = UUID.randomUUID();
-        UUID requestId = UUID.randomUUID();
+        UUID orderId = IdGenerator.nextId();
+        UUID shipmentId = IdGenerator.nextId();
+        UUID requestId = IdGenerator.nextId();
         Instant occurredAt = Instant.parse("2026-08-19T10:00:00Z");
         CancelOrderCommand cancelCommand = new CancelOrderCommand(requestId, orderId, occurredAt, "customer request");
         when(cancelOrderUsecase.cancel(cancelCommand)).thenReturn(domainStatus);

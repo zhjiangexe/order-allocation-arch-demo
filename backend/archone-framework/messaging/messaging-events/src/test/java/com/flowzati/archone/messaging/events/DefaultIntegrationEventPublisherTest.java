@@ -2,6 +2,7 @@ package com.flowzati.archone.messaging.events;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.flowzati.archone.foundation.identity.IdGenerator;
 import com.flowzati.archone.messaging.api.Message;
 import com.flowzati.archone.messaging.api.MessageBuilder;
 import com.flowzati.archone.messaging.api.MessageProducer;
@@ -21,7 +22,7 @@ class DefaultIntegrationEventPublisherTest {
                 MapBasedIntegrationEventNameMapping.builder()
                         .map(InternallyRenamedEvent.class, "ordering.order-placed.v1", 1)
                         .build());
-        UUID eventId = UUID.randomUUID();
+        UUID eventId = IdGenerator.nextId();
         Instant occurredAt = Instant.parse("2026-08-08T00:00:00Z");
 
         publisher.publish(

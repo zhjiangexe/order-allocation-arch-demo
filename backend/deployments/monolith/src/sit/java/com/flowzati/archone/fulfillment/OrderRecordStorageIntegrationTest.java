@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.flowzati.archone.ArchoneApplication;
+import com.flowzati.archone.foundation.identity.IdGenerator;
 import com.flowzati.archone.fulfillment.application.enums.CancellationRecordType;
 import com.flowzati.archone.fulfillment.application.state.CancellationRecord;
 import com.flowzati.archone.fulfillment.application.store.CancellationRecordStore;
@@ -84,8 +85,8 @@ class OrderRecordStorageIntegrationTest {
     @Test
     @DisplayName("同一次取消申請重送，申請與拒絕都各只留一筆")
     void keepsOneRecordPerCancellationRequest() {
-        UUID orderId = UUID.randomUUID();
-        UUID requestId = UUID.randomUUID();
+        UUID orderId = IdGenerator.nextId();
+        UUID requestId = IdGenerator.nextId();
         var requested = new CancellationRecord(orderId, requestId, CancellationRecordType.REQUESTED, "客戶改變心意", null);
 
         cancellationRecordStore.save(requested);
@@ -101,13 +102,13 @@ class OrderRecordStorageIntegrationTest {
     @Test
     @DisplayName("訂單拒絕同一次取消申請兩次只留一筆；另一次申請另外留一筆")
     void keepsOneRejectionPerRequestOnAnOrder() {
-        UUID orderId = UUID.randomUUID();
-        UUID requestId = UUID.randomUUID();
+        UUID orderId = IdGenerator.nextId();
+        UUID requestId = IdGenerator.nextId();
 
         transactionTemplate.executeWithoutResult(transaction -> {
             orderRecordStore.save(OrderRecord.cancellationRejected(orderId, requestId));
             orderRecordStore.save(OrderRecord.cancellationRejected(orderId, requestId));
-            orderRecordStore.save(OrderRecord.cancellationRejected(orderId, UUID.randomUUID()));
+            orderRecordStore.save(OrderRecord.cancellationRejected(orderId, IdGenerator.nextId()));
 
             assertThat(jdbcTemplate.queryForObject(
                             "SELECT COUNT(*) FROM order_records WHERE order_id = ?", Integer.class, orderId))

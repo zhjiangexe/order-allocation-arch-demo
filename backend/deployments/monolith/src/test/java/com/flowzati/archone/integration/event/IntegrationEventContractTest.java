@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.flowzati.archone.contracts.inventory.v1.OrderAllocationCommittedIntegrationEvent;
 import com.flowzati.archone.contracts.ordering.v1.OrderCancelledIntegrationEvent;
 import com.flowzati.archone.contracts.ordering.v1.OrderPlacedIntegrationEvent;
+import com.flowzati.archone.foundation.identity.IdGenerator;
 import com.flowzati.archone.messaging.events.IntegrationEvent;
 import java.lang.reflect.Modifier;
 import java.time.Instant;
@@ -16,8 +17,8 @@ import org.junit.jupiter.api.Test;
 
 class IntegrationEventContractTest {
 
-    private final UUID eventId = UUID.randomUUID();
-    private final UUID orderId = UUID.randomUUID();
+    private final UUID eventId = IdGenerator.nextId();
+    private final UUID orderId = IdGenerator.nextId();
     private final Instant occurredAt = Instant.parse("2026-07-23T00:00:00Z");
 
     @Test
@@ -65,23 +66,23 @@ class IntegrationEventContractTest {
     private OrderAllocationCommittedIntegrationEvent allocationCommitted(Instant committedAt) {
         return new OrderAllocationCommittedIntegrationEvent(
                 eventId,
-                UUID.randomUUID(),
+                IdGenerator.nextId(),
                 orderId,
-                UUID.randomUUID(),
-                UUID.randomUUID(),
-                UUID.randomUUID(),
-                UUID.randomUUID(),
-                UUID.randomUUID(),
+                IdGenerator.nextId(),
+                IdGenerator.nextId(),
+                IdGenerator.nextId(),
+                IdGenerator.nextId(),
+                IdGenerator.nextId(),
                 List.of(new OrderAllocationCommittedIntegrationEvent.AssignedMove(
-                        UUID.randomUUID(),
-                        UUID.randomUUID(),
+                        IdGenerator.nextId(),
+                        IdGenerator.nextId(),
                         "SKU-1",
                         1,
                         List.of(new OrderAllocationCommittedIntegrationEvent.BatchPick(
-                                UUID.randomUUID(), UUID.randomUUID(), 1)))),
+                                IdGenerator.nextId(), IdGenerator.nextId(), 1)))),
                 occurredAt.plusSeconds(3600),
                 50,
                 committedAt,
-                UUID.randomUUID());
+                IdGenerator.nextId());
     }
 }

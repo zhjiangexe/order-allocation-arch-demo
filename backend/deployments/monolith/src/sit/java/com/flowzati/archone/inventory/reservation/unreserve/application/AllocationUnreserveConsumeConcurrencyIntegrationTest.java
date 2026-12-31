@@ -3,6 +3,7 @@ package com.flowzati.archone.inventory.reservation.unreserve.application;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.flowzati.archone.ArchoneApplication;
+import com.flowzati.archone.foundation.identity.IdGenerator;
 import com.flowzati.archone.inventory.movement.application.invocation.CompleteOutboundMovementsCommand;
 import com.flowzati.archone.inventory.movement.application.invocation.UnreserveStockOperationCommand;
 import com.flowzati.archone.inventory.movement.application.usecase.CompleteOutboundMovementsUsecase;
@@ -129,7 +130,7 @@ class AllocationUnreserveConsumeConcurrencyIntegrationTest {
                 Timestamp.from(ASSIGNED_AT));
         transaction.update(
                 "INSERT INTO stock_move_lines (id, move_id, stock_quant_id, quantity) VALUES (?, ?, ?, 3)",
-                UUID.randomUUID(),
+                IdGenerator.nextId(),
                 MOVE_ID,
                 QUANT_ID);
     }

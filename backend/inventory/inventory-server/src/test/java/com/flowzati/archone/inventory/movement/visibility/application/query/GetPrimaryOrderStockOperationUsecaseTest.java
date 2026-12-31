@@ -5,6 +5,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.flowzati.archone.foundation.identity.IdGenerator;
 import com.flowzati.archone.inventory.movement.application.result.StockOperationView;
 import com.flowzati.archone.inventory.movement.application.store.StockOperationViewStore;
 import com.flowzati.archone.inventory.movement.application.usecase.GetPrimaryOrderStockOperationUsecase;
@@ -21,7 +22,7 @@ class GetPrimaryOrderStockOperationUsecaseTest {
 
     @Test
     void resolvesThePrimaryOrderThroughTheBoundedProjection() {
-        UUID orderId = UUID.randomUUID();
+        UUID orderId = IdGenerator.nextId();
         StockOperationSource source = StockOperationSource.primaryOrder(orderId.toString());
         StockOperationView view = mock(StockOperationView.class);
         when(stockOperationViewStore.findBySource(source)).thenReturn(Optional.of(view));

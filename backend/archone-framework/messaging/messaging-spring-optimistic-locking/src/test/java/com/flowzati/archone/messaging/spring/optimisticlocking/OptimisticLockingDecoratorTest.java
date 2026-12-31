@@ -3,6 +3,7 @@ package com.flowzati.archone.messaging.spring.optimisticlocking;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.flowzati.archone.foundation.identity.IdGenerator;
 import com.flowzati.archone.messaging.api.MessageBuilder;
 import com.flowzati.archone.messaging.api.MessageContext;
 import com.flowzati.archone.messaging.consumer.common.MessageHandlerDecoratorChain;
@@ -46,7 +47,7 @@ class OptimisticLockingDecoratorTest {
 
     @Test
     void exposesGenericMessageIdentityWhenLocalRetriesAreExhausted() {
-        UUID messageId = UUID.randomUUID();
+        UUID messageId = IdGenerator.nextId();
         RecordingObserver observer = new RecordingObserver();
         MessageHandlerDecoratorChain chain =
                 MessageHandlerDecoratorChain.create(List.of(decorator(2, observer)), invocation -> {
@@ -92,7 +93,7 @@ class OptimisticLockingDecoratorTest {
     }
 
     private MessageHandlerInvocation invocation(String subscriberId) {
-        return invocation(subscriberId, UUID.randomUUID());
+        return invocation(subscriberId, IdGenerator.nextId());
     }
 
     private MessageHandlerInvocation invocation(String subscriberId, UUID messageId) {

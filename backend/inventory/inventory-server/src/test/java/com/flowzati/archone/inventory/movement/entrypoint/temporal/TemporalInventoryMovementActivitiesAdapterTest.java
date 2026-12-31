@@ -3,6 +3,7 @@ package com.flowzati.archone.inventory.movement.entrypoint.temporal;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 
+import com.flowzati.archone.foundation.identity.IdGenerator;
 import com.flowzati.archone.inventory.movement.application.invocation.CompleteOutboundMovementsCommand;
 import com.flowzati.archone.inventory.movement.application.invocation.ConfirmStockReceiptCommand;
 import com.flowzati.archone.inventory.movement.application.usecase.CompleteOutboundMovementsUsecase;
@@ -26,10 +27,10 @@ class TemporalInventoryMovementActivitiesAdapterTest {
 
     @Test
     void mapsWorkflowInputToMovementCommand() {
-        UUID orderId = UUID.randomUUID();
-        UUID stockOperationId = UUID.randomUUID();
-        UUID shipmentId = UUID.randomUUID();
-        UUID movementId = UUID.randomUUID();
+        UUID orderId = IdGenerator.nextId();
+        UUID stockOperationId = IdGenerator.nextId();
+        UUID shipmentId = IdGenerator.nextId();
+        UUID movementId = IdGenerator.nextId();
         Instant occurredAt = Instant.parse("2026-08-19T10:00:00Z");
 
         activities.completeOutboundMovements(new CompleteOutboundMovementsActivityInput(
@@ -42,12 +43,12 @@ class TemporalInventoryMovementActivitiesAdapterTest {
 
     @Test
     void mapsPutawayToStockReceiptCommand() {
-        UUID receiptId = UUID.randomUUID();
-        UUID ownerId = UUID.randomUUID();
-        UUID facilityId = UUID.randomUUID();
-        UUID locationId = UUID.randomUUID();
-        UUID inboundOrderId = UUID.randomUUID();
-        UUID userId = UUID.randomUUID();
+        UUID receiptId = IdGenerator.nextId();
+        UUID ownerId = IdGenerator.nextId();
+        UUID facilityId = IdGenerator.nextId();
+        UUID locationId = IdGenerator.nextId();
+        UUID inboundOrderId = IdGenerator.nextId();
+        UUID userId = IdGenerator.nextId();
         LocalDate inDate = LocalDate.of(2026, 12, 26);
         LocalDate expiryDate = LocalDate.of(2027, 12, 26);
 

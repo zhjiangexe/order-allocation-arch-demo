@@ -6,6 +6,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.flowzati.archone.foundation.identity.IdGenerator;
 import com.flowzati.archone.fulfillment.application.enums.FulfillmentWorkflowQueryStatus;
 import com.flowzati.archone.orchestration.contract.workflow.order.OrderFulfillmentWorkflow;
 import com.flowzati.archone.orchestration.contract.workflow.order.result.OrderFulfillmentSnapshot;
@@ -22,7 +23,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
 class TemporalFulfillmentWorkflowStateReaderTest {
-    private static final UUID ORDER_ID = UUID.randomUUID();
+    private static final UUID ORDER_ID = IdGenerator.nextId();
     private static final WorkflowExecution EXECUTION = WorkflowExecution.newBuilder()
             .setWorkflowId(OrderFulfillmentWorkflow.workflowId(ORDER_ID))
             .build();

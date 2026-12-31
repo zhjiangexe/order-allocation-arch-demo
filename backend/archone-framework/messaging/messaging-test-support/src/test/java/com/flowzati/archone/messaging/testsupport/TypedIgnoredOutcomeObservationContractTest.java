@@ -2,6 +2,7 @@ package com.flowzati.archone.messaging.testsupport;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.flowzati.archone.foundation.identity.IdGenerator;
 import com.flowzati.archone.messaging.api.Message;
 import com.flowzati.archone.messaging.api.MessageBuilder;
 import com.flowzati.archone.messaging.api.MessageContext;
@@ -61,7 +62,7 @@ class TypedIgnoredOutcomeObservationContractTest {
                         .onEvent(KnownEvent.class, envelope -> {})
                         .build());
         Message message = MessageBuilder.withPayload("{}")
-                .withId(UUID.randomUUID())
+                .withId(IdGenerator.nextId())
                 .withType("ordering.address-changed.v1")
                 .withPartitionId("order-1")
                 .withHeader(EventMessageHeaders.EVENT_TYPE, "ordering.address-changed.v1")

@@ -5,6 +5,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.flowzati.archone.foundation.identity.IdGenerator;
 import com.flowzati.archone.inventory.allocation.application.enums.StockAssignmentOutcome;
 import com.flowzati.archone.inventory.allocation.application.invocation.AllocateOrderCommand;
 import com.flowzati.archone.inventory.allocation.application.invocation.AssignStockLocationsCommand;
@@ -50,7 +51,7 @@ class TemporalInventoryAllocationActivitiesAdapterTest {
 
     @Test
     void mapsWorkflowInputToAllocationCommand() {
-        UUID orderId = UUID.randomUUID();
+        UUID orderId = IdGenerator.nextId();
         Instant occurredAt = Instant.parse("2026-08-19T10:00:00Z");
 
         activities.requestAllocation(new RequestAllocationActivityInput("process-1", orderId, occurredAt));

@@ -3,6 +3,7 @@ package com.flowzati.archone.inventory.movement.cancellation.domain;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.flowzati.archone.foundation.identity.IdGenerator;
 import com.flowzati.archone.inventory.movement.domain.aggregate.StockOperationCancellation;
 import com.flowzati.archone.inventory.movement.domain.enums.StockOperationCancellationState;
 import java.time.Instant;
@@ -15,9 +16,9 @@ class StockOperationCancellationTest {
 
     @Test
     void recordsWarehouseDecisionAndLocalCompletionAgainstPickingIdentity() {
-        UUID stockOperationId = UUID.randomUUID();
+        UUID stockOperationId = IdGenerator.nextId();
         StockOperationCancellation operation =
-                StockOperationCancellation.start(stockOperationId, UUID.randomUUID(), STARTED);
+                StockOperationCancellation.start(stockOperationId, IdGenerator.nextId(), STARTED);
 
         operation.confirmExternally(STARTED.plusSeconds(1));
         operation.completeLocally(STARTED.plusSeconds(2));
@@ -29,7 +30,7 @@ class StockOperationCancellationTest {
     @Test
     void cannotCompleteWithoutDurableWarehouseConfirmation() {
         StockOperationCancellation operation =
-                StockOperationCancellation.start(UUID.randomUUID(), UUID.randomUUID(), STARTED);
+                StockOperationCancellation.start(IdGenerator.nextId(), IdGenerator.nextId(), STARTED);
 
         assertThatThrownBy(() -> operation.completeLocally(STARTED.plusSeconds(1)))
                 .isInstanceOf(IllegalStateException.class)

@@ -3,6 +3,7 @@ package com.flowzati.archone.inventory.position.onhand.infrastructure;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.flowzati.archone.foundation.identity.IdGenerator;
 import com.flowzati.archone.inventory.allocation.application.store.StockAllocationSupplyStore;
 import com.flowzati.archone.inventory.allocation.domain.valueobject.StockQuantSupply;
 import com.flowzati.archone.inventory.allocation.infrastructure.persistence.jdbc.store.StockAllocationSupplyStoreAdapter;
@@ -529,7 +530,7 @@ class StockQuantPersistenceIntegrationTest {
         RECEIVE(11, 2) {
             @Override
             void apply(StockQuant stockQuant) {
-                stockQuant.receive(new StockIncrease(UUID.randomUUID(), stockQuant.getId(), 1));
+                stockQuant.receive(new StockIncrease(IdGenerator.nextId(), stockQuant.getId(), 1));
             }
         },
         CONSUME(9, 1) {

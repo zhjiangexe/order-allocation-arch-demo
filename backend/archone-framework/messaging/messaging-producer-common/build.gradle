@@ -6,6 +6,7 @@ description = 'framework-neutral generic message producer orchestration'
 
 dependencies {
     api project(':archone-framework:messaging:messaging-api')
+    implementation project(':archone-framework:foundation')
 
     testImplementation libs.spring.boot.starter.test
     testRuntimeOnly libs.junit.platform.launcher

@@ -3,6 +3,7 @@ package com.flowzati.archone.deployment.fulfillment;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.flowzati.archone.foundation.identity.IdGenerator;
 import com.flowzati.archone.inventory.api.operation.InventoryOperationQueryApi;
 import com.flowzati.archone.ordering.api.query.OrderQueryApi;
 import com.flowzati.archone.outbound.api.shipment.OutboundShipmentQueryApi;
@@ -19,7 +20,7 @@ import org.springframework.web.client.RestClientResponseException;
 class RemoteQueryConfigurationTest {
     @Test
     void usesSharedHttpContractsAndPropagatesDownstreamFailures() throws Exception {
-        UUID orderId = UUID.randomUUID();
+        UUID orderId = IdGenerator.nextId();
         List<String> requests = new CopyOnWriteArrayList<>();
         HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/", exchange -> {

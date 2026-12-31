@@ -3,6 +3,7 @@ package com.flowzati.archone.ordering.domain.aggregate;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.flowzati.archone.foundation.identity.IdGenerator;
 import com.flowzati.archone.ordering.domain.entity.OrderLine;
 import com.flowzati.archone.ordering.domain.enums.OrderCancellationOutcome;
 import com.flowzati.archone.ordering.domain.enums.OrderStatus;
@@ -18,7 +19,7 @@ import org.junit.jupiter.api.Test;
 
 class OrderTest {
 
-    private final UUID orderId = UUID.randomUUID();
+    private final UUID orderId = IdGenerator.nextId();
     private final UUID ownerId = UUID.fromString("00000000-0000-0000-0000-000000000001");
     private final UUID facilityId = UUID.fromString("00000000-0000-0000-0000-0000000000b1");
     private final Instant receivedAt = Instant.parse("2026-07-23T00:00:00Z");
@@ -65,7 +66,7 @@ class OrderTest {
     @DisplayName("訂單取消應只成功一次")
     void shouldCancelOrderOnlyOnce() {
         Instant cancelledAt = receivedAt.plusSeconds(10);
-        UUID requestId = UUID.randomUUID();
+        UUID requestId = IdGenerator.nextId();
         String reason = "Customer requested cancellation";
         Order order = pendingOrder();
 
@@ -82,7 +83,7 @@ class OrderTest {
         Order order = pendingOrder();
         order.markAllocated(receivedAt.plusSeconds(10));
 
-        order.cancel(UUID.randomUUID(), receivedAt.plusSeconds(20), "Customer requested cancellation");
+        order.cancel(IdGenerator.nextId(), receivedAt.plusSeconds(20), "Customer requested cancellation");
 
         assertThat(order.getStatus()).isEqualTo(OrderStatus.CANCELLED);
         assertThat(order.getAllocatedAt()).isEqualTo(receivedAt.plusSeconds(10));
@@ -93,7 +94,7 @@ class OrderTest {
     void shouldFulfillAllocatedOrderOnlyOnceAndRejectCancellation() {
         Instant allocatedAt = receivedAt.plusSeconds(10);
         Instant fulfilledAt = receivedAt.plusSeconds(20);
-        UUID shipmentId = UUID.randomUUID();
+        UUID shipmentId = IdGenerator.nextId();
         Order order = pendingOrder();
         order.markAllocated(allocatedAt);
 
@@ -102,7 +103,7 @@ class OrderTest {
 
         assertThat(order.getStatus()).isEqualTo(OrderStatus.FULFILLED);
         assertThat(order.getFulfilledAt()).isEqualTo(fulfilledAt);
-        assertThat(order.cancel(UUID.randomUUID(), fulfilledAt.plusSeconds(2), "Too late"))
+        assertThat(order.cancel(IdGenerator.nextId(), fulfilledAt.plusSeconds(2), "Too late"))
                 .isEqualTo(OrderCancellationOutcome.REJECTED);
     }
 
@@ -123,8 +124,8 @@ class OrderTest {
 
         assertThatThrownBy(() -> order.markAllocated(receivedAt.minusSeconds(1)))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() ->
-                        order.cancel(UUID.randomUUID(), receivedAt.minusSeconds(1), "Customer requested cancellation"))
+        assertThatThrownBy(() -> order.cancel(
+                        IdGenerator.nextId(), receivedAt.minusSeconds(1), "Customer requested cancellation"))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
@@ -144,7 +145,7 @@ class OrderTest {
     @DisplayName("訂單行必須屬於該訂單的貨主")
     void shouldRejectLinesBelongingToAnotherOwner() {
         UUID otherOwnerId = UUID.fromString("00000000-0000-0000-0000-000000000002");
-        List<OrderLine> foreignLines = List.of(OrderLine.create(UUID.randomUUID(), 1, otherOwnerId, "SKU-1", 1));
+        List<OrderLine> foreignLines = List.of(OrderLine.create(IdGenerator.nextId(), 1, otherOwnerId, "SKU-1", 1));
 
         assertThatThrownBy(() -> Order.place(orderId, ownerId, "EXT-1", delivery(), foreignLines, receivedAt, null))
                 .isInstanceOf(IllegalArgumentException.class)
@@ -420,6 +421,6 @@ class OrderTest {
     }
 
     private OrderLine line(int lineNo, String skuCode, int quantity) {
-        return OrderLine.create(UUID.randomUUID(), lineNo, ownerId, skuCode, quantity);
+        return OrderLine.create(IdGenerator.nextId(), lineNo, ownerId, skuCode, quantity);
     }
 }

@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.flowzati.archone.ArchoneApplication;
 import com.flowzati.archone.contracts.ordering.v1.OrderPlacedIntegrationEvent;
+import com.flowzati.archone.foundation.identity.IdGenerator;
 import com.flowzati.archone.inventory.allocation.entrypoint.messaging.AllocationEventSubscriptions;
 import com.flowzati.archone.logisticsdata.application.store.OwnerStore;
 import com.flowzati.archone.logisticsdata.domain.aggregate.Owner;
@@ -67,9 +68,9 @@ class AllocationTransactionalMessageChainIntegrationTest {
     @Test
     @DisplayName("application retry 每次應重進 transactional Inbox chain 並只提交最後一次")
     void shouldRetryTheWholeTransactionalIdempotencyChain() {
-        UUID inboundMessageId = UUID.randomUUID();
-        UUID ownerId = UUID.randomUUID();
-        UUID outboxMessageId = UUID.randomUUID();
+        UUID inboundMessageId = IdGenerator.nextId();
+        UUID ownerId = IdGenerator.nextId();
+        UUID outboxMessageId = IdGenerator.nextId();
         AtomicInteger attempts = new AtomicInteger();
         List<Long> transactionIds = new CopyOnWriteArrayList<>();
         MessageHandlerDecoratorChain chain = chain((invocation) -> {
@@ -98,9 +99,9 @@ class AllocationTransactionalMessageChainIntegrationTest {
     @Test
     @DisplayName("retry 耗盡時 Inbox、JPA business 與 JDBC Outbox 應全部 rollback")
     void shouldRollbackEveryFailedAttemptWhenRetryIsExhausted() {
-        UUID inboundMessageId = UUID.randomUUID();
-        UUID ownerId = UUID.randomUUID();
-        UUID outboxMessageId = UUID.randomUUID();
+        UUID inboundMessageId = IdGenerator.nextId();
+        UUID ownerId = IdGenerator.nextId();
+        UUID outboxMessageId = IdGenerator.nextId();
         AtomicInteger attempts = new AtomicInteger();
         List<Long> transactionIds = new CopyOnWriteArrayList<>();
         MessageHandlerDecoratorChain chain = chain((invocation) -> {

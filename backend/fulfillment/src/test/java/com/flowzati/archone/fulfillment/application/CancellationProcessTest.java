@@ -3,6 +3,7 @@ package com.flowzati.archone.fulfillment.application;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.flowzati.archone.foundation.identity.IdGenerator;
 import com.flowzati.archone.fulfillment.application.enums.CancellationProcessState;
 import com.flowzati.archone.fulfillment.application.enums.OrderingCancellationOutcome;
 import com.flowzati.archone.fulfillment.application.enums.OutboundCancellationOutcome;
@@ -14,8 +15,8 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 class CancellationProcessTest {
-    private final UUID requestId = UUID.randomUUID();
-    private final UUID orderId = UUID.randomUUID();
+    private final UUID requestId = IdGenerator.nextId();
+    private final UUID orderId = IdGenerator.nextId();
     private final Instant requestedAt = Instant.parse("2026-09-20T10:00:00Z");
 
     @Test

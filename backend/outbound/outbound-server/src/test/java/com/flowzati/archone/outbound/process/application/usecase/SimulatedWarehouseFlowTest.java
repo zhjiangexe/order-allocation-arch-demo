@@ -3,6 +3,7 @@ package com.flowzati.archone.outbound.process.application.usecase;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.flowzati.archone.contracts.outbound.v1.ShipmentHandedOverIntegrationEvent;
+import com.flowzati.archone.foundation.identity.IdGenerator;
 import com.flowzati.archone.messaging.events.IntegrationEventPublication;
 import com.flowzati.archone.outbound.dispatch.application.usecase.HandOverShipmentUsecase;
 import com.flowzati.archone.outbound.dispatch.application.usecase.PackShipmentUsecase;
@@ -123,7 +124,8 @@ class SimulatedWarehouseFlowTest {
         assertThat(publications).hasSize(1);
 
         Shipment cancelled = createdShipment();
-        cancelled.cancel(UUID.randomUUID(), CREATED_AT.plusSeconds(5), "customer request", CREATED_AT.plusSeconds(6));
+        cancelled.cancel(
+                IdGenerator.nextId(), CREATED_AT.plusSeconds(5), "customer request", CREATED_AT.plusSeconds(6));
         shipmentRepository.save(cancelled);
 
         assertThat(release(cancelled)).isFalse();

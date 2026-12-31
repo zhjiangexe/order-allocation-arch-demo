@@ -9,6 +9,7 @@ import static org.mockito.Mockito.withSettings;
 
 import com.flowzati.archone.foundation.error.ApplicationConflictException;
 import com.flowzati.archone.foundation.error.DomainConflictException;
+import com.flowzati.archone.foundation.identity.IdGenerator;
 import com.flowzati.archone.orchestration.contract.activity.inventory.InventoryAllocationActivities;
 import com.flowzati.archone.orchestration.contract.activity.inventory.RequestAllocationActivityInput;
 import io.temporal.client.WorkflowOptions;
@@ -18,7 +19,6 @@ import io.temporal.workflow.Workflow;
 import io.temporal.workflow.WorkflowInterface;
 import io.temporal.workflow.WorkflowMethod;
 import java.time.Instant;
-import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -65,7 +65,7 @@ class FulfillmentActivityOptionsTest {
                             WorkflowOptions.newBuilder()
                                     .setTaskQueue("retry-policy-test")
                                     .build());
-            var input = new RequestAllocationActivityInput("process-1", UUID.randomUUID(), Instant.now());
+            var input = new RequestAllocationActivityInput("process-1", IdGenerator.nextId(), Instant.now());
 
             if (retry) {
                 workflow.execute(input);

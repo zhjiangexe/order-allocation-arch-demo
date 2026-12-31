@@ -7,6 +7,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.flowzati.archone.foundation.identity.IdGenerator;
 import com.flowzati.archone.fulfillment.application.invocation.RecordShipmentCancelledCommand;
 import com.flowzati.archone.fulfillment.application.invocation.RecordShipmentHandedOverCommand;
 import com.flowzati.archone.fulfillment.application.invocation.RecordShipmentReleasedCommand;
@@ -29,7 +30,7 @@ import org.junit.jupiter.api.Test;
 
 class TemporalOrderFulfillmentWorkflowAdapterTest {
 
-    private static final UUID ORDER_ID = UUID.randomUUID();
+    private static final UUID ORDER_ID = IdGenerator.nextId();
     private static final Instant AT = Instant.parse("2026-08-19T10:00:00Z");
 
     private final WorkflowClient workflowClient = mock(WorkflowClient.class);
@@ -50,11 +51,11 @@ class TemporalOrderFulfillmentWorkflowAdapterTest {
     @Test
     void signalsStockReservation() {
         givenWorkflow();
-        UUID stockOperationId = UUID.randomUUID();
-        UUID ownerId = UUID.randomUUID();
-        UUID facilityId = UUID.randomUUID();
-        UUID orderLineId = UUID.randomUUID();
-        UUID moveId = UUID.randomUUID();
+        UUID stockOperationId = IdGenerator.nextId();
+        UUID ownerId = IdGenerator.nextId();
+        UUID facilityId = IdGenerator.nextId();
+        UUID orderLineId = IdGenerator.nextId();
+        UUID moveId = IdGenerator.nextId();
 
         adapter.stockReserved(new RecordStockReservedCommand(
                 stockOperationId,
@@ -81,8 +82,8 @@ class TemporalOrderFulfillmentWorkflowAdapterTest {
     @Test
     void signalsShipmentRelease() {
         givenWorkflow();
-        UUID shipmentId = UUID.randomUUID();
-        UUID waveId = UUID.randomUUID();
+        UUID shipmentId = IdGenerator.nextId();
+        UUID waveId = IdGenerator.nextId();
 
         adapter.shipmentReleased(new RecordShipmentReleasedCommand(ORDER_ID, shipmentId, waveId, AT));
 
@@ -92,8 +93,8 @@ class TemporalOrderFulfillmentWorkflowAdapterTest {
     @Test
     void signalsShipmentUnrelease() {
         givenWorkflow();
-        UUID shipmentId = UUID.randomUUID();
-        UUID waveId = UUID.randomUUID();
+        UUID shipmentId = IdGenerator.nextId();
+        UUID waveId = IdGenerator.nextId();
 
         adapter.shipmentUnreleased(new RecordShipmentUnreleasedCommand(ORDER_ID, shipmentId, waveId, AT));
 
@@ -103,7 +104,7 @@ class TemporalOrderFulfillmentWorkflowAdapterTest {
     @Test
     void signalsShipmentHandover() {
         givenWorkflow();
-        UUID shipmentId = UUID.randomUUID();
+        UUID shipmentId = IdGenerator.nextId();
 
         adapter.shipmentHandedOver(new RecordShipmentHandedOverCommand(ORDER_ID, shipmentId, AT));
 
@@ -113,8 +114,8 @@ class TemporalOrderFulfillmentWorkflowAdapterTest {
     @Test
     void signalsShipmentCancellation() {
         givenWorkflow();
-        UUID shipmentId = UUID.randomUUID();
-        UUID cancellationRequestId = UUID.randomUUID();
+        UUID shipmentId = IdGenerator.nextId();
+        UUID cancellationRequestId = IdGenerator.nextId();
 
         adapter.shipmentCancelled(new RecordShipmentCancelledCommand(ORDER_ID, shipmentId, cancellationRequestId, AT));
 

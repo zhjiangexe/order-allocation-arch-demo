@@ -5,6 +5,7 @@ plugins {
 description = 'framework-neutral generic messaging API'
 
 dependencies {
+    testImplementation project(':archone-framework:foundation')
     testImplementation libs.spring.boot.starter.test
     testRuntimeOnly libs.junit.platform.launcher
 }

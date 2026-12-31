@@ -2,6 +2,7 @@ package com.flowzati.archone.messaging.testsupport;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.flowzati.archone.foundation.identity.IdGenerator;
 import com.flowzati.archone.messaging.api.Message;
 import com.flowzati.archone.messaging.api.MessageBuilder;
 import com.flowzati.archone.messaging.api.MessageContext;
@@ -31,7 +32,6 @@ import io.opentelemetry.sdk.OpenTelemetrySdk;
 import io.opentelemetry.sdk.trace.SdkTracerProvider;
 import java.time.Instant;
 import java.util.List;
-import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 
@@ -92,7 +92,7 @@ class MessagingTracePropagationTest {
 
     private Message message() {
         return MessageBuilder.withPayload("{}")
-                .withId(UUID.randomUUID())
+                .withId(IdGenerator.nextId())
                 .withType("ordering.order-placed.v1")
                 .withPartitionId("order-501")
                 .withMessageDate(Instant.parse("2026-08-10T00:00:00Z"))

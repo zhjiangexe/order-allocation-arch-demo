@@ -2,6 +2,7 @@ package com.flowzati.archone.inventory.position.onhand.infrastructure;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.flowzati.archone.foundation.identity.IdGenerator;
 import com.flowzati.archone.inventory.balance.domain.aggregate.StockQuant;
 import com.flowzati.archone.inventory.balance.infrastructure.persistence.jpa.mapper.StockQuantMapper;
 import com.flowzati.archone.inventory.balance.infrastructure.persistence.jpa.model.StockQuantEntity;
@@ -20,7 +21,7 @@ class StockQuantMapperTest {
     @Test
     @DisplayName("應將五個身分維度、兩個數量與 version 一併映射至 entity")
     void mapsDomainToEntity() {
-        UUID id = UUID.randomUUID();
+        UUID id = IdGenerator.nextId();
         StockQuant stockQuant = new StockQuant(
                 id, StockFixtures.OWNER_ID, StockFixtures.LOCATION_ID, "SKU-1", IN_DATE, EXPIRY_DATE, 10, 4, 7L);
 
@@ -42,7 +43,7 @@ class StockQuantMapperTest {
     @Test
     @DisplayName("應將 entity 還原為具有相同維度、ATP 與 version 的 domain model")
     void mapsEntityToDomain() {
-        UUID id = UUID.randomUUID();
+        UUID id = IdGenerator.nextId();
         StockQuantEntity entity = new StockQuantEntity(
                 id, StockFixtures.OWNER_ID, StockFixtures.LOCATION_ID, "SKU-1", IN_DATE, EXPIRY_DATE, 10, 4, 7L);
 

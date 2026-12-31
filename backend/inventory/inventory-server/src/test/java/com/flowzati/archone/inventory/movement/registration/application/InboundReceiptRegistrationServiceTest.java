@@ -7,6 +7,7 @@ import static org.mockito.BDDMockito.then;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 
+import com.flowzati.archone.foundation.identity.IdGenerator;
 import com.flowzati.archone.inventory.location.application.store.StockLocationStore;
 import com.flowzati.archone.inventory.location.domain.entity.StockLocation;
 import com.flowzati.archone.inventory.movement.application.service.InboundReceiptRegistrationService;
@@ -52,7 +53,7 @@ class InboundReceiptRegistrationServiceTest {
     @Test
     @DisplayName("入庫建立供應商到內部位置的 operation/move，且不帶 source document reference")
     void shouldRecordSupplyOnlyInboundExecution() {
-        UUID selectedLocationId = UUID.randomUUID();
+        UUID selectedLocationId = IdGenerator.nextId();
         given(stockLocationStore.findById(selectedLocationId))
                 .willReturn(Optional.of(StockLocation.internal(
                         selectedLocationId, InventoryFixtures.FACILITY_ID, "WH-TEST/Stock-B", "測試倉／B 區")));

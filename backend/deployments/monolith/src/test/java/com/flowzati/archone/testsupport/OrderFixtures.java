@@ -127,13 +127,13 @@ public final class OrderFixtures {
         INSERT INTO products (id, owner_id, product_code, name, temperature_zone)
         VALUES (?, ?, ?, ?, 'AMBIENT')
         ON CONFLICT (owner_id, product_code) DO NOTHING
-        """, UUID.randomUUID(), ownerId, PRODUCT_CODE, "測試商品");
+        """, IdGenerator.nextId(), ownerId, PRODUCT_CODE, "測試商品");
         for (String skuCode : skuCodes) {
             jdbcTemplate.update("""
           INSERT INTO skus (id, owner_id, sku_code, product_code, spec_name, weight_gram)
           VALUES (?, ?, ?, ?, ?, 500)
           ON CONFLICT (owner_id, sku_code) DO NOTHING
-          """, UUID.randomUUID(), ownerId, skuCode, PRODUCT_CODE, skuCode);
+          """, IdGenerator.nextId(), ownerId, skuCode, PRODUCT_CODE, skuCode);
         }
     }
 

@@ -128,7 +128,7 @@ class AllocationFifoAvailabilityIncreaseBatchIntegrationTest {
         // （最早、blocker、最晚），之後用來做「不是只看聚合數字」的精準身分驗證——
         // 因為除了 blocker 之外每張訂單 quantity 都是 1，光看總數／總量無法分辨
         // FIFO 有沒有選對「哪幾張」，只能證明選對「幾張」。
-        UUID stockQuantId = UUID.randomUUID();
+        UUID stockQuantId = IdGenerator.nextId();
         stockQuantStore.save(StockFixtures.unexpiredBatch(stockQuantId, FIFO_SKU, 0, 0));
         BackorderQueue queue = seedBackorderQueue();
 
@@ -183,7 +183,7 @@ class AllocationFifoAvailabilityIncreaseBatchIntegrationTest {
     @DisplayName("blocker 卡在隊首且庫存還有量時 Scheduler 應在無進展後停止本次測試收斂")
     void stopsInsteadOfLoopingWhenTheHeadOfLineIsBlockedWithStockRemaining() {
         // 有可用庫存但不足以滿足隊首：本次巡檢應停止此 queue，不跳過 blocker 配後面的單。
-        UUID stockQuantId = UUID.randomUUID();
+        UUID stockQuantId = IdGenerator.nextId();
         stockQuantStore.save(StockFixtures.unexpiredBatch(stockQuantId, FIFO_SKU, 0, 0));
         Instant backorderedAt = PostgreSQLTestConfiguration.NOW.minusSeconds(3600);
         int position = 0;
@@ -208,7 +208,7 @@ class AllocationFifoAvailabilityIncreaseBatchIntegrationTest {
     @Timeout(value = 60, unit = TimeUnit.SECONDS)
     @DisplayName("別的倉的更早訂單不得進入本輪——它們這次補貨滿足不了，卻會佔滿以張數計的上限")
     void excludesOrdersShippingFromAnotherWarehouse() {
-        UUID stockQuantId = UUID.randomUUID();
+        UUID stockQuantId = IdGenerator.nextId();
         stockQuantStore.save(StockFixtures.unexpiredBatch(stockQuantId, FIFO_SKU, 0, 0));
 
         // **先種別的倉的單**，所以它們的 order_id 較小、在佇列裡排更前面。少了倉別篩選，它們

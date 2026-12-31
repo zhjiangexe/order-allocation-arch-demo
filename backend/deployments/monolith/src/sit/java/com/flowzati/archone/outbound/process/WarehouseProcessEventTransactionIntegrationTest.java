@@ -9,6 +9,7 @@ import static org.mockito.Mockito.when;
 import com.flowzati.archone.ArchoneApplication;
 import com.flowzati.archone.contracts.outbound.v1.ShipmentReleasedIntegrationEvent;
 import com.flowzati.archone.foundation.access.AccessibleOwners;
+import com.flowzati.archone.foundation.identity.IdGenerator;
 import com.flowzati.archone.outbound.process.application.invocation.ReleaseShipmentsCommand;
 import com.flowzati.archone.outbound.process.application.invocation.UnreleaseShipmentCommand;
 import com.flowzati.archone.outbound.process.application.usecase.ReleaseShipmentsUsecase;
@@ -60,10 +61,10 @@ import org.springframework.transaction.IllegalTransactionStateException;
 class WarehouseProcessEventTransactionIntegrationTest {
 
     private static final Instant NOW = PostgreSQLTestConfiguration.NOW;
-    private static final UUID FACILITY_ID = UUID.randomUUID();
-    private static final UUID OWNER_ID = UUID.randomUUID();
-    private static final UUID OTHER_OWNER_ID = UUID.randomUUID();
-    private static final UUID STAFF_ID = UUID.randomUUID();
+    private static final UUID FACILITY_ID = IdGenerator.nextId();
+    private static final UUID OWNER_ID = IdGenerator.nextId();
+    private static final UUID OTHER_OWNER_ID = IdGenerator.nextId();
+    private static final UUID STAFF_ID = IdGenerator.nextId();
 
     @Autowired
     private CreateShipmentUsecase createShipmentUsecase;
@@ -119,7 +120,7 @@ class WarehouseProcessEventTransactionIntegrationTest {
     @DisplayName("放行後，同一交易內記下波次、更新出貨單並通知庫存指定儲位")
     void releasingAWavePublishesTheReleasedShipmentInTheSameTransaction() {
         UUID shipmentId = createShipment(FACILITY_ID, OWNER_ID, 50);
-        UUID waveId = UUID.randomUUID();
+        UUID waveId = IdGenerator.nextId();
 
         var result = releaseWaveUsecase.handle(releaseCommand(waveId, shipmentId));
         var replayed = releaseWaveUsecase.handle(releaseCommand(waveId, shipmentId));
@@ -156,7 +157,7 @@ class WarehouseProcessEventTransactionIntegrationTest {
     @DisplayName("Listener 的 Usecase 失敗時，波次放行本身也一起 rollback")
     void listenerFailureRollsBackTheWaveRelease() {
         UUID shipmentId = createShipment(FACILITY_ID, OWNER_ID, 50);
-        UUID waveId = UUID.randomUUID();
+        UUID waveId = IdGenerator.nextId();
         doThrow(new IllegalStateException("event write failed"))
                 .when(shipmentReleasedPublisher)
                 .publish(any());
@@ -178,7 +179,7 @@ class WarehouseProcessEventTransactionIntegrationTest {
         UUID shipmentId = createShipment(FACILITY_ID, OWNER_ID, 50);
 
         assertThatThrownBy(() -> releaseShipmentsUsecase.execute(
-                        new ReleaseShipmentsCommand(UUID.randomUUID(), List.of(shipmentId), NOW, STAFF_ID)))
+                        new ReleaseShipmentsCommand(IdGenerator.nextId(), List.of(shipmentId), NOW, STAFF_ID)))
                 .isInstanceOf(IllegalTransactionStateException.class);
 
         assertThat(releasedEventCount(shipmentId)).isZero();
@@ -188,7 +189,7 @@ class WarehouseProcessEventTransactionIntegrationTest {
     @DisplayName("波次是放行當時的紀錄：寫入後不能修改或刪除，出貨單收回後仍查得到它曾屬於哪一波")
     void wavesAreKeptAsWritten() {
         UUID shipmentId = createShipment(FACILITY_ID, OWNER_ID, 50);
-        UUID waveId = UUID.randomUUID();
+        UUID waveId = IdGenerator.nextId();
         releaseWaveUsecase.handle(releaseCommand(waveId, shipmentId));
 
         assertThatThrownBy(
@@ -216,7 +217,7 @@ class WarehouseProcessEventTransactionIntegrationTest {
         UUID shipmentId = createShipment(FACILITY_ID, OWNER_ID, 50);
 
         for (String reason : List.of("客戶要改地址", "客戶又改了一次")) {
-            releaseWaveUsecase.handle(releaseCommand(UUID.randomUUID(), shipmentId));
+            releaseWaveUsecase.handle(releaseCommand(IdGenerator.nextId(), shipmentId));
             assertThat(unreleaseShipmentUsecase.execute(
                             new UnreleaseShipmentCommand(shipmentId, AccessibleOwners.all(), STAFF_ID, reason, NOW)))
                     .isTrue();
@@ -242,8 +243,8 @@ class WarehouseProcessEventTransactionIntegrationTest {
         UUID high = createShipment(FACILITY_ID, OWNER_ID, 90);
         UUID urgent = createShipment(FACILITY_ID, OTHER_OWNER_ID, 10);
         UUID released = createShipment(FACILITY_ID, OWNER_ID, 50);
-        createShipment(UUID.randomUUID(), OWNER_ID, 99);
-        releaseWaveUsecase.handle(releaseCommand(UUID.randomUUID(), released));
+        createShipment(IdGenerator.nextId(), OWNER_ID, 99);
+        releaseWaveUsecase.handle(releaseCommand(IdGenerator.nextId(), released));
         assertThat(expediteShipmentUsecase.execute(
                         new ExpediteShipmentCommand(urgent, AccessibleOwners.all(), STAFF_ID, "客戶加價急件", NOW)))
                 .isTrue();
@@ -281,14 +282,14 @@ class WarehouseProcessEventTransactionIntegrationTest {
     }
 
     private UUID createShipment(UUID facilityId, UUID ownerId, int releasePriority) {
-        UUID shipmentId = UUID.randomUUID();
+        UUID shipmentId = IdGenerator.nextId();
         createShipmentUsecase.handle(new CreateShipmentCommand(
                 shipmentId,
-                UUID.randomUUID(),
-                UUID.randomUUID(),
+                IdGenerator.nextId(),
+                IdGenerator.nextId(),
                 ownerId,
                 facilityId,
-                List.of(new MovementLine(UUID.randomUUID(), UUID.randomUUID(), "SKU-1", 3)),
+                List.of(new MovementLine(IdGenerator.nextId(), IdGenerator.nextId(), "SKU-1", 3)),
                 NOW.plusSeconds(3600),
                 releasePriority,
                 NOW));

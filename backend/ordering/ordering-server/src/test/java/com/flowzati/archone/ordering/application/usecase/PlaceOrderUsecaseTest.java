@@ -5,6 +5,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 
+import com.flowzati.archone.foundation.identity.IdGenerator;
 import com.flowzati.archone.foundation.time.BusinessClock;
 import com.flowzati.archone.ordering.application.event.OrderPlaced;
 import com.flowzati.archone.ordering.application.invocation.PlaceOrderCommand;
@@ -32,7 +33,7 @@ class PlaceOrderUsecaseTest {
     void shouldPersistOrderAndPublishIntegrationEvent() {
         OrderStore repository = mock(OrderStore.class);
         OrderRecordStore records = mock(OrderRecordStore.class);
-        UUID userId = UUID.randomUUID();
+        UUID userId = IdGenerator.nextId();
         List<OrderPlaced> events = new ArrayList<>();
         PlaceOrderUsecase usecase = new PlaceOrderUsecase(repository, records, fixedClock(), events::add);
         ArgumentCaptor<Order> orderCaptor = ArgumentCaptor.forClass(Order.class);

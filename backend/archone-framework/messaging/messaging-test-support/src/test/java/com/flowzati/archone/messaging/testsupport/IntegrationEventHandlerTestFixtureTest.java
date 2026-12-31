@@ -2,6 +2,7 @@ package com.flowzati.archone.messaging.testsupport;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.flowzati.archone.foundation.identity.IdGenerator;
 import com.flowzati.archone.messaging.events.EventMessageHeaders;
 import com.flowzati.archone.messaging.events.IntegrationEvent;
 import com.flowzati.archone.messaging.events.IntegrationEventEnvelope;
@@ -14,7 +15,7 @@ class IntegrationEventHandlerTestFixtureTest {
 
     @Test
     void invokesAHandlerDirectlyWithACompleteTransportFreeEnvelope() {
-        TestEvent event = new TestEvent(UUID.randomUUID());
+        TestEvent event = new TestEvent(IdGenerator.nextId());
         AtomicReference<IntegrationEventEnvelope<TestEvent>> handled = new AtomicReference<>();
         Consumer<IntegrationEventEnvelope<TestEvent>> handler = handled::set;
 

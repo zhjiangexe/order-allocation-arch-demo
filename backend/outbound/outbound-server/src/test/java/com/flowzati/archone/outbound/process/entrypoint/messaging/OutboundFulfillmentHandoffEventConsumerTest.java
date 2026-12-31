@@ -7,6 +7,7 @@ import static org.mockito.Mockito.verify;
 import com.flowzati.archone.contracts.inventory.v1.OrderAllocationCommittedIntegrationEvent;
 import com.flowzati.archone.contracts.inventory.v1.OrderStockReservationLostIntegrationEvent;
 import com.flowzati.archone.contracts.inventory.v1.OrderStockReservedIntegrationEvent;
+import com.flowzati.archone.foundation.identity.IdGenerator;
 import com.flowzati.archone.outbound.process.application.invocation.CreatePickingWorkCommand;
 import com.flowzati.archone.outbound.process.application.usecase.CreatePickingWorkUsecase;
 import com.flowzati.archone.outbound.shipment.application.invocation.CreateShipmentCommand;
@@ -26,12 +27,12 @@ class OutboundFulfillmentHandoffEventConsumerTest {
     private static final Instant NOW = Instant.parse("2026-08-11T01:00:00Z");
     private static final Instant DISPATCH_BY = Instant.parse("2026-08-11T08:00:00Z");
 
-    private final UUID stockOperationId = UUID.randomUUID();
-    private final UUID orderId = UUID.randomUUID();
-    private final UUID ownerId = UUID.randomUUID();
-    private final UUID facilityId = UUID.randomUUID();
-    private final UUID orderLineId = UUID.randomUUID();
-    private final UUID moveId = UUID.randomUUID();
+    private final UUID stockOperationId = IdGenerator.nextId();
+    private final UUID orderId = IdGenerator.nextId();
+    private final UUID ownerId = IdGenerator.nextId();
+    private final UUID facilityId = IdGenerator.nextId();
+    private final UUID orderLineId = IdGenerator.nextId();
+    private final UUID moveId = IdGenerator.nextId();
 
     private final CreateShipmentUsecase createShipment = mock(CreateShipmentUsecase.class);
     private final CreatePickingWorkUsecase createPickingWork = mock(CreatePickingWorkUsecase.class);
@@ -42,7 +43,7 @@ class OutboundFulfillmentHandoffEventConsumerTest {
     @Test
     void createsTheShipmentWhenStockIsReserved() {
         consumer.onStockReserved(new OrderStockReservedIntegrationEvent(
-                UUID.randomUUID(),
+                IdGenerator.nextId(),
                 stockOperationId,
                 orderId,
                 ownerId,
@@ -70,30 +71,32 @@ class OutboundFulfillmentHandoffEventConsumerTest {
 
     @Test
     void createsOnePickPerLocationAndExpiryDateWhenLocationsAreAssigned() {
-        UUID locationA = UUID.randomUUID();
-        UUID locationB = UUID.randomUUID();
-        UUID waveId = UUID.randomUUID();
+        UUID locationA = IdGenerator.nextId();
+        UUID locationB = IdGenerator.nextId();
+        UUID waveId = IdGenerator.nextId();
         consumer.onStockOperationAssigned(new OrderAllocationCommittedIntegrationEvent(
-                UUID.randomUUID(),
+                IdGenerator.nextId(),
                 stockOperationId,
                 orderId,
                 ownerId,
                 facilityId,
-                UUID.randomUUID(),
-                UUID.randomUUID(),
-                UUID.randomUUID(),
+                IdGenerator.nextId(),
+                IdGenerator.nextId(),
+                IdGenerator.nextId(),
                 List.of(new OrderAllocationCommittedIntegrationEvent.AssignedMove(
                         orderLineId,
                         moveId,
                         "SKU-1",
                         6,
                         List.of(
-                                new OrderAllocationCommittedIntegrationEvent.BatchPick(UUID.randomUUID(), locationA, 1),
-                                new OrderAllocationCommittedIntegrationEvent.BatchPick(UUID.randomUUID(), locationA, 3),
                                 new OrderAllocationCommittedIntegrationEvent.BatchPick(
-                                        UUID.randomUUID(), locationB, 1, LocalDate.of(2027, 3, 1), true),
+                                        IdGenerator.nextId(), locationA, 1),
                                 new OrderAllocationCommittedIntegrationEvent.BatchPick(
-                                        UUID.randomUUID(), locationB, 1, LocalDate.of(2027, 6, 1), true)))),
+                                        IdGenerator.nextId(), locationA, 3),
+                                new OrderAllocationCommittedIntegrationEvent.BatchPick(
+                                        IdGenerator.nextId(), locationB, 1, LocalDate.of(2027, 3, 1), true),
+                                new OrderAllocationCommittedIntegrationEvent.BatchPick(
+                                        IdGenerator.nextId(), locationB, 1, LocalDate.of(2027, 6, 1), true)))),
                 DISPATCH_BY,
                 80,
                 NOW,
@@ -117,7 +120,7 @@ class OutboundFulfillmentHandoffEventConsumerTest {
     @Test
     void holdsTheShipmentWhenTheReservationIsLost() {
         consumer.onStockReservationLost(
-                new OrderStockReservationLostIntegrationEvent(UUID.randomUUID(), stockOperationId, orderId, NOW));
+                new OrderStockReservationLostIntegrationEvent(IdGenerator.nextId(), stockOperationId, orderId, NOW));
 
         verify(holdShipment).execute(new HoldShipmentForStockCommand(stockOperationId));
     }

@@ -3,10 +3,10 @@ package com.flowzati.archone.messaging.events;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.flowzati.archone.foundation.identity.IdGenerator;
 import com.flowzati.archone.messaging.api.Message;
 import com.flowzati.archone.messaging.api.MessageBuilder;
 import java.time.Instant;
-import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 class EventMessageHeadersTest {
@@ -32,7 +32,7 @@ class EventMessageHeadersTest {
 
     private MessageBuilder eventMessageBuilder() {
         return MessageBuilder.withPayload("{}")
-                .withId(UUID.randomUUID())
+                .withId(IdGenerator.nextId())
                 .withType("order-placed.v1")
                 .withPartitionId("order-1")
                 .withMessageDate(Instant.parse("2026-08-09T08:00:00Z"))

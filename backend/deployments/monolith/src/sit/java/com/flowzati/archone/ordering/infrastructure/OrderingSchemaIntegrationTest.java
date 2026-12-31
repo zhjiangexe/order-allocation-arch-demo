@@ -3,6 +3,7 @@ package com.flowzati.archone.ordering.infrastructure;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.flowzati.archone.foundation.identity.IdGenerator;
 import com.flowzati.archone.testsupport.OrderFixtures;
 import com.flowzati.archone.testsupport.PostgreSQLTestConfiguration;
 import java.sql.Date;
@@ -250,14 +251,14 @@ class OrderingSchemaIntegrationTest {
         void rejectsWarehouseTheOwnerIsNotAssignedTo() {
             seedOwner(OWNER_ID, "OWNER-A");
             seedOwner(OTHER_OWNER_ID, "OWNER-B");
-            UUID facilityId = UUID.randomUUID();
+            UUID facilityId = IdGenerator.nextId();
             jdbcTemplate.update("INSERT INTO facilities (id, code, name) VALUES (?, 'WH-X', '倉 X')", facilityId);
             seedLocation(facilityId);
             // 只指派給乙貨主
             jdbcTemplate.update(
                     "INSERT INTO owner_facilities (owner_id, facility_id) VALUES (?, ?)", OTHER_OWNER_ID, facilityId);
 
-            assertThatThrownBy(() -> insertOrder(UUID.randomUUID(), OWNER_ID, "EXT-1", facilityId))
+            assertThatThrownBy(() -> insertOrder(IdGenerator.nextId(), OWNER_ID, "EXT-1", facilityId))
                     .isInstanceOf(DataIntegrityViolationException.class)
                     .rootCause()
                     .hasMessageContaining("fk_orders_owner_facility");
@@ -385,14 +386,14 @@ class OrderingSchemaIntegrationTest {
         jdbcTemplate.update("""
         INSERT INTO products (id, owner_id, product_code, name, temperature_zone)
         VALUES (?, ?, ?, ?, ?)
-        """, UUID.randomUUID(), ownerId, productCode, productCode, temperatureZone);
+        """, IdGenerator.nextId(), ownerId, productCode, productCode, temperatureZone);
     }
 
     private void seedSku(UUID ownerId, String skuCode, String productCode, int weightGram) {
         jdbcTemplate.update("""
         INSERT INTO skus (id, owner_id, sku_code, product_code, spec_name, weight_gram)
         VALUES (?, ?, ?, ?, ?, ?)
-        """, UUID.randomUUID(), ownerId, skuCode, productCode, skuCode, weightGram);
+        """, IdGenerator.nextId(), ownerId, skuCode, productCode, skuCode, weightGram);
     }
 
     /** 建一張單，順帶把它需要的倉庫與指派備齊——倉別必填且有複合外鍵，缺了寫不進去。 */
@@ -420,7 +421,7 @@ class OrderingSchemaIntegrationTest {
         jdbcTemplate.update("""
         INSERT INTO stock_locations (id, facility_id, code, name, usage)
         VALUES (?, ?, 'STOCK', '庫存', 'INTERNAL') ON CONFLICT (facility_id, code) DO NOTHING
-        """, UUID.randomUUID(), facilityId);
+        """, IdGenerator.nextId(), facilityId);
     }
 
     private void insertOrder(UUID id, UUID ownerId, String externalOrderNo, UUID facilityId) {

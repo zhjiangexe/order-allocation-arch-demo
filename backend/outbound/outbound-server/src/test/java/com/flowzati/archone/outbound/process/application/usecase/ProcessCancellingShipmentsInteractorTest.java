@@ -5,6 +5,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.flowzati.archone.foundation.identity.IdGenerator;
 import com.flowzati.archone.foundation.time.BusinessClock;
 import com.flowzati.archone.outbound.shipment.application.invocation.CompleteShipmentCancellationCommand;
 import com.flowzati.archone.outbound.shipment.application.store.ShipmentStore;
@@ -24,8 +25,8 @@ class ProcessCancellingShipmentsInteractorTest {
 
     @Test
     void completesEveryPersistedCancellationCandidate() {
-        UUID first = UUID.randomUUID();
-        UUID second = UUID.randomUUID();
+        UUID first = IdGenerator.nextId();
+        UUID second = IdGenerator.nextId();
         when(appClock.instant()).thenReturn(NOW);
         when(shipmentStore.findCancelling(25)).thenReturn(List.of(first, second));
 
@@ -37,8 +38,8 @@ class ProcessCancellingShipmentsInteractorTest {
 
     @Test
     void isolatesOneFailureWithoutBlockingTheRestOfTheBatch() {
-        UUID failed = UUID.randomUUID();
-        UUID following = UUID.randomUUID();
+        UUID failed = IdGenerator.nextId();
+        UUID following = IdGenerator.nextId();
         when(appClock.instant()).thenReturn(NOW);
         when(shipmentStore.findCancelling(25)).thenReturn(List.of(failed, following));
         doThrow(new IllegalStateException("conflict"))

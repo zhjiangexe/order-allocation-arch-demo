@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
 
 import com.flowzati.archone.foundation.access.AccessibleOwners;
+import com.flowzati.archone.foundation.identity.IdGenerator;
 import com.flowzati.archone.logisticsdata.application.store.OwnerStore;
 import com.flowzati.archone.logisticsdata.application.store.ProductStore;
 import com.flowzati.archone.logisticsdata.application.store.SkuStore;
@@ -74,7 +75,8 @@ class CatalogQueryUsecaseTest {
         @Test
         @DisplayName("應以呼叫端指定的貨主查詢，不會漏掉貨主而查到全部")
         void queriesWithTheGivenOwner() {
-            Product product = new Product(UUID.randomUUID(), OWNER_B, "P-1", "冷凍水餃", TemperatureZoneType.FROZEN, true);
+            Product product =
+                    new Product(IdGenerator.nextId(), OWNER_B, "P-1", "冷凍水餃", TemperatureZoneType.FROZEN, true);
             when(productStore.findByOwner(OWNER_B)).thenReturn(List.of(product));
 
             List<Product> products = new ListProductsUsecase(productStore).listByOwner(OWNER_B);
@@ -92,7 +94,7 @@ class CatalogQueryUsecaseTest {
         @Test
         @DisplayName("應以貨主與款號兩者查詢，且兩個參數不得互換")
         void queriesWithBothOwnerAndProductCode() {
-            Sku sku = new Sku(UUID.randomUUID(), OWNER_A, "SKU-A", "P-1", "500ml", 520);
+            Sku sku = new Sku(IdGenerator.nextId(), OWNER_A, "SKU-A", "P-1", "500ml", 520);
             // 只在收到 (OWNER_A, "P-1") 這個順序時才回傳；參數互換會得到空清單。
             when(skuStore.findByProduct(OWNER_A, "P-1")).thenReturn(List.of(sku));
 

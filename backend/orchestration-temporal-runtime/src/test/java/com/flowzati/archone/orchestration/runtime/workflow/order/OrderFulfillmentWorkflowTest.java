@@ -9,6 +9,7 @@ import static io.temporal.api.enums.v1.WorkflowIdReusePolicy.WORKFLOW_ID_REUSE_P
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.flowzati.archone.foundation.identity.IdGenerator;
 import com.flowzati.archone.orchestration.contract.activity.inventory.AssignStockLocationsActivityInput;
 import com.flowzati.archone.orchestration.contract.activity.inventory.AssignStockLocationsActivityResult;
 import com.flowzati.archone.orchestration.contract.activity.inventory.AssignStockLocationsActivityStatus;
@@ -100,8 +101,8 @@ public class OrderFulfillmentWorkflowTest {
 
     @Test
     protected void replaysCompletedFulfillmentHistoryWithoutChangingTheCommandSequence() throws Exception {
-        UUID orderId = UUID.randomUUID();
-        UUID shipmentId = UUID.randomUUID();
+        UUID orderId = IdGenerator.nextId();
+        UUID shipmentId = IdGenerator.nextId();
         recording.shipmentId = shipmentId;
         Instant now = now();
         OrderFulfillmentWorkflow workflow = newWorkflow(orderId);
@@ -149,7 +150,7 @@ public class OrderFulfillmentWorkflowTest {
 
     @Test
     protected void exposesInventoryAndOrderPhasesOnlyAtTheirActivityBoundaries() throws Exception {
-        UUID orderId = UUID.randomUUID();
+        UUID orderId = IdGenerator.nextId();
         Instant now = now();
         recording.shipmentCreationGate = new CountDownLatch(1);
         recording.outboundCompletionGate = new CountDownLatch(1);
@@ -194,8 +195,8 @@ public class OrderFulfillmentWorkflowTest {
 
     @Test
     protected void retriesAnActivityWhoseUsecaseCommittedBeforeItsResponseWasLost() throws Exception {
-        UUID orderId = UUID.randomUUID();
-        UUID shipmentId = UUID.randomUUID();
+        UUID orderId = IdGenerator.nextId();
+        UUID shipmentId = IdGenerator.nextId();
         recording.shipmentId = shipmentId;
         recording.loseFirstOrderCompletionResponse.set(true);
         Instant now = now();
@@ -225,8 +226,8 @@ public class OrderFulfillmentWorkflowTest {
 
     @Test
     protected void keepsWaitingUntilAllocationCommitmentArrives() throws Exception {
-        UUID orderId = UUID.randomUUID();
-        UUID shipmentId = UUID.randomUUID();
+        UUID orderId = IdGenerator.nextId();
+        UUID shipmentId = IdGenerator.nextId();
         recording.shipmentId = shipmentId;
         Instant now = now();
         OrderFulfillmentWorkflow workflow = newWorkflow(orderId);
@@ -258,8 +259,8 @@ public class OrderFulfillmentWorkflowTest {
 
     @Test
     protected void acceptsAnExactReplayOfTheCommittedAllocation() throws Exception {
-        UUID orderId = UUID.randomUUID();
-        UUID shipmentId = UUID.randomUUID();
+        UUID orderId = IdGenerator.nextId();
+        UUID shipmentId = IdGenerator.nextId();
         recording.shipmentId = shipmentId;
         recording.shipmentCreationGate = new CountDownLatch(1);
         Instant now = now();
@@ -285,7 +286,7 @@ public class OrderFulfillmentWorkflowTest {
 
     @Test
     protected void failsWorkflowWhenConflictingStockReservationArrives() throws Exception {
-        UUID orderId = UUID.randomUUID();
+        UUID orderId = IdGenerator.nextId();
         recording.shipmentCreationGate = new CountDownLatch(1);
         Instant now = now();
         OrderFulfillmentWorkflow workflow = newWorkflow(orderId);
@@ -310,7 +311,7 @@ public class OrderFulfillmentWorkflowTest {
 
     @Test
     protected void rejectsCancellationForAnotherOrderBeforeAcceptingUpdate() throws Exception {
-        UUID orderId = UUID.randomUUID();
+        UUID orderId = IdGenerator.nextId();
         Instant now = now();
         OrderFulfillmentWorkflow workflow = newWorkflow(orderId);
         CompletableFuture<Void> result =
@@ -318,20 +319,20 @@ public class OrderFulfillmentWorkflowTest {
         awaitAllocationRequest();
 
         assertThatThrownBy(() -> workflow.requestCancellation(new CancellationRequestInput(
-                        UUID.randomUUID(), UUID.randomUUID(), now.plusSeconds(1), "Wrong order")))
+                        IdGenerator.nextId(), IdGenerator.nextId(), now.plusSeconds(1), "Wrong order")))
                 .hasStackTraceContaining("Cancellation request belongs to another order");
         assertThat(workflow.state().cancellationState()).isEqualTo(OrderFulfillmentCancellationState.NONE);
 
         workflow.requestCancellation(
-                new CancellationRequestInput(UUID.randomUUID(), orderId, now.plusSeconds(2), "Valid cancellation"));
+                new CancellationRequestInput(IdGenerator.nextId(), orderId, now.plusSeconds(2), "Valid cancellation"));
         result.get(5, TimeUnit.SECONDS);
         assertThat(workflow.state().outcome()).isEqualTo(ORDER_CANCELLED);
     }
 
     @Test
     protected void cancellationUpdateExecutesOrderCancellationBeforeShipmentExists() throws Exception {
-        UUID orderId = UUID.randomUUID();
-        UUID requestId = UUID.randomUUID();
+        UUID orderId = IdGenerator.nextId();
+        UUID requestId = IdGenerator.nextId();
         Instant now = now();
         Instant requestedAt = now.plusSeconds(1);
         OrderFulfillmentWorkflow workflow = newWorkflow(orderId);
@@ -363,7 +364,7 @@ public class OrderFulfillmentWorkflowTest {
 
     @Test
     protected void acceptsCancellationDuringAllocationRetryButWaitsForActivitySuccess() throws Exception {
-        UUID orderId = UUID.randomUUID();
+        UUID orderId = IdGenerator.nextId();
         Instant now = now();
         recording.failFirstAllocationRequest.set(true);
         recording.allocationRequestGate = new CountDownLatch(1);
@@ -375,7 +376,7 @@ public class OrderFulfillmentWorkflowTest {
             assertThat(recording.allocationRetryStarted.await(5, TimeUnit.SECONDS))
                     .isTrue();
             CancellationRequestResult acknowledgement = workflow.requestCancellation(new CancellationRequestInput(
-                    UUID.randomUUID(), orderId, now.plusSeconds(1), "Cancel while allocation is retrying"));
+                    IdGenerator.nextId(), orderId, now.plusSeconds(1), "Cancel while allocation is retrying"));
 
             assertThat(acknowledgement.status()).isEqualTo(CancellationRequestStatus.ACCEPTED);
             assertThat(workflow.state().phase()).isEqualTo(ALLOCATION);
@@ -398,13 +399,13 @@ public class OrderFulfillmentWorkflowTest {
 
     @Test
     protected void rejectsConflictingCancellationContentAndPreservesTheAcceptedRequest() throws Exception {
-        UUID orderId = UUID.randomUUID();
+        UUID orderId = IdGenerator.nextId();
         Instant now = now();
         recording.allocationRequestGate = new CountDownLatch(1);
         OrderFulfillmentWorkflow workflow = newWorkflow(orderId);
         var result = WorkflowClient.execute(workflow::execute, new OrderFulfillmentInput(orderId, now));
         awaitAllocationRequest();
-        UUID requestId = UUID.randomUUID();
+        UUID requestId = IdGenerator.nextId();
         try {
             var request = new CancellationRequestInput(requestId, orderId, now, "Customer request");
             assertThat(workflow.requestCancellation(request).status()).isEqualTo(CancellationRequestStatus.ACCEPTED);
@@ -429,7 +430,7 @@ public class OrderFulfillmentWorkflowTest {
 
     @Test
     protected void cancellationAfterDelayedAllocationUsesAStableEffectiveTimeOnRetry() throws Exception {
-        UUID orderId = UUID.randomUUID();
+        UUID orderId = IdGenerator.nextId();
         Instant receivedAt = now().minusSeconds(120);
         Instant requestedAt = receivedAt.plusSeconds(1);
         recording.allocationRequestGate = new CountDownLatch(1);
@@ -440,7 +441,7 @@ public class OrderFulfillmentWorkflowTest {
         Instant allocationCompletedAt;
         try {
             workflow.requestCancellation(
-                    new CancellationRequestInput(UUID.randomUUID(), orderId, requestedAt, "Customer request"));
+                    new CancellationRequestInput(IdGenerator.nextId(), orderId, requestedAt, "Customer request"));
             allocationCompletedAt = now();
             // This fact can reach Ordering while the allocation Activity response is still pending.
             workflow.stockReserved(
@@ -462,8 +463,8 @@ public class OrderFulfillmentWorkflowTest {
 
     @Test
     protected void acceptsCancellationDuringShipmentCreationRetryAndWaitsForOutboundTerminalFact() throws Exception {
-        UUID orderId = UUID.randomUUID();
-        UUID requestId = UUID.randomUUID();
+        UUID orderId = IdGenerator.nextId();
+        UUID requestId = IdGenerator.nextId();
         Instant now = now();
         recording.failFirstShipmentCreation.set(true);
         recording.shipmentCreationGate = new CountDownLatch(1);
@@ -508,7 +509,7 @@ public class OrderFulfillmentWorkflowTest {
 
     @Test
     protected void failsWorkflowWhenOrderingRejectsCancellation() throws Exception {
-        UUID orderId = UUID.randomUUID();
+        UUID orderId = IdGenerator.nextId();
         Instant now = now();
         recording.orderCancellationStatus = CancelOrderActivityStatus.REJECTED;
         OrderFulfillmentWorkflow workflow = newWorkflow(orderId);
@@ -518,7 +519,7 @@ public class OrderFulfillmentWorkflowTest {
         awaitAllocationRequest();
 
         workflow.requestCancellation(new CancellationRequestInput(
-                UUID.randomUUID(), orderId, now.plusSeconds(1), "Customer requested cancellation"));
+                IdGenerator.nextId(), orderId, now.plusSeconds(1), "Customer requested cancellation"));
 
         assertThatThrownBy(() -> result.get(5, TimeUnit.SECONDS))
                 .hasRootCauseInstanceOf(ApplicationFailure.class)
@@ -530,8 +531,8 @@ public class OrderFulfillmentWorkflowTest {
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
     void cancellationAfterOutboundRetriesLostResponsesButFailsOnRejection(boolean conflict) throws Exception {
-        UUID orderId = UUID.randomUUID();
-        UUID requestId = UUID.randomUUID();
+        UUID orderId = IdGenerator.nextId();
+        UUID requestId = IdGenerator.nextId();
         Instant now = now();
         recording.orderCancellationStatus =
                 conflict ? CancelOrderActivityStatus.REJECTED : CancelOrderActivityStatus.CANCELLED;
@@ -566,9 +567,9 @@ public class OrderFulfillmentWorkflowTest {
 
     @Test
     protected void cancellationUpdateCancelsShipmentBeforeCancellingOrder() throws Exception {
-        UUID orderId = UUID.randomUUID();
-        UUID shipmentId = UUID.randomUUID();
-        UUID requestId = UUID.randomUUID();
+        UUID orderId = IdGenerator.nextId();
+        UUID shipmentId = IdGenerator.nextId();
+        UUID requestId = IdGenerator.nextId();
         recording.shipmentId = shipmentId;
         Instant now = now();
         OrderFulfillmentWorkflow workflow = newWorkflow(orderId);
@@ -603,9 +604,9 @@ public class OrderFulfillmentWorkflowTest {
 
     @Test
     protected void repeatedCancellationUpdateKeepsTheFirstRequestAndSubmitsOneOutboundCommand() throws Exception {
-        UUID orderId = UUID.randomUUID();
-        UUID shipmentId = UUID.randomUUID();
-        UUID requestId = UUID.randomUUID();
+        UUID orderId = IdGenerator.nextId();
+        UUID shipmentId = IdGenerator.nextId();
+        UUID requestId = IdGenerator.nextId();
         recording.shipmentId = shipmentId;
         Instant now = now();
         OrderFulfillmentWorkflow workflow = newWorkflow(orderId);
@@ -640,9 +641,9 @@ public class OrderFulfillmentWorkflowTest {
 
     @Test
     protected void rejectsShipmentCancellationFromAnotherCancellationRequest() throws Exception {
-        UUID orderId = UUID.randomUUID();
-        UUID shipmentId = UUID.randomUUID();
-        UUID requestId = UUID.randomUUID();
+        UUID orderId = IdGenerator.nextId();
+        UUID shipmentId = IdGenerator.nextId();
+        UUID requestId = IdGenerator.nextId();
         recording.shipmentId = shipmentId;
         Instant now = now();
         OrderFulfillmentWorkflow workflow = newWorkflow(orderId);
@@ -657,7 +658,7 @@ public class OrderFulfillmentWorkflowTest {
         awaitShipmentCancellationRequest();
 
         workflow.shipmentCancelled(
-                new ShipmentCancelledInput(orderId, shipmentId, UUID.randomUUID(), now.plusSeconds(5)));
+                new ShipmentCancelledInput(orderId, shipmentId, IdGenerator.nextId(), now.plusSeconds(5)));
 
         assertThatThrownBy(() -> result.get(5, TimeUnit.SECONDS))
                 .hasRootCauseInstanceOf(ApplicationFailure.class)
@@ -667,9 +668,9 @@ public class OrderFulfillmentWorkflowTest {
 
     @Test
     protected void cancellationDuringShipmentCreationUsesOutboundDecisionAfterShipmentExists() throws Exception {
-        UUID orderId = UUID.randomUUID();
-        UUID shipmentId = UUID.randomUUID();
-        UUID requestId = UUID.randomUUID();
+        UUID orderId = IdGenerator.nextId();
+        UUID shipmentId = IdGenerator.nextId();
+        UUID requestId = IdGenerator.nextId();
         recording.shipmentId = shipmentId;
         recording.shipmentCreationGate = new CountDownLatch(1);
         Instant now = now();
@@ -696,9 +697,9 @@ public class OrderFulfillmentWorkflowTest {
 
     @Test
     protected void carrierHandoverDuringShipmentCreationWinsWithoutSubmittingCancellation() throws Exception {
-        UUID orderId = UUID.randomUUID();
-        UUID shipmentId = UUID.randomUUID();
-        UUID requestId = UUID.randomUUID();
+        UUID orderId = IdGenerator.nextId();
+        UUID shipmentId = IdGenerator.nextId();
+        UUID requestId = IdGenerator.nextId();
         recording.shipmentId = shipmentId;
         recording.shipmentCreationGate = new CountDownLatch(1);
         Instant now = now();
@@ -728,8 +729,8 @@ public class OrderFulfillmentWorkflowTest {
 
     @Test
     protected void failsWorkflowWhenAnEarlyTerminalSignalBelongsToAnotherShipment() throws Exception {
-        UUID orderId = UUID.randomUUID();
-        UUID shipmentId = UUID.randomUUID();
+        UUID orderId = IdGenerator.nextId();
+        UUID shipmentId = IdGenerator.nextId();
         recording.shipmentId = shipmentId;
         recording.shipmentCreationGate = new CountDownLatch(1);
         Instant now = now();
@@ -743,7 +744,7 @@ public class OrderFulfillmentWorkflowTest {
 
         release(workflow, orderId, now());
         workflow.shipmentHandedOverToCarrier(
-                new ShipmentHandedOverToCarrierInput(orderId, UUID.randomUUID(), now.plusSeconds(3)));
+                new ShipmentHandedOverToCarrierInput(orderId, IdGenerator.nextId(), now.plusSeconds(3)));
         recording.shipmentCreationGate.countDown();
 
         assertThatThrownBy(() -> result.get(5, TimeUnit.SECONDS))
@@ -756,9 +757,9 @@ public class OrderFulfillmentWorkflowTest {
 
     @Test
     protected void continuesFulfillmentWhenCarrierHandoverWinsCancellationRace() throws Exception {
-        UUID orderId = UUID.randomUUID();
-        UUID shipmentId = UUID.randomUUID();
-        UUID requestId = UUID.randomUUID();
+        UUID orderId = IdGenerator.nextId();
+        UUID shipmentId = IdGenerator.nextId();
+        UUID requestId = IdGenerator.nextId();
         recording.shipmentId = shipmentId;
         Instant now = now();
         OrderFulfillmentWorkflow workflow = newWorkflow(orderId);
@@ -788,8 +789,8 @@ public class OrderFulfillmentWorkflowTest {
 
     @Test
     protected void rejectsCancellationAfterHandoverWhileFulfillmentActivitiesAreStillRunning() throws Exception {
-        UUID orderId = UUID.randomUUID();
-        UUID shipmentId = UUID.randomUUID();
+        UUID orderId = IdGenerator.nextId();
+        UUID shipmentId = IdGenerator.nextId();
         recording.shipmentId = shipmentId;
         recording.outboundCompletionGate = new CountDownLatch(1);
         Instant now = now();
@@ -808,7 +809,7 @@ public class OrderFulfillmentWorkflowTest {
         try {
             assertThat(workflow.state().phase()).isEqualTo(OrderFulfillmentPhase.INVENTORY_FINALIZATION);
             CancellationRequestResult acknowledgement = workflow.requestCancellation(new CancellationRequestInput(
-                    UUID.randomUUID(), orderId, now.plusSeconds(4), "Customer requested cancellation"));
+                    IdGenerator.nextId(), orderId, now.plusSeconds(4), "Customer requested cancellation"));
 
             assertThat(acknowledgement.status()).isEqualTo(CancellationRequestStatus.REJECTED);
             assertThat(workflow.state().cancellationState()).isEqualTo(OrderFulfillmentCancellationState.NONE);
@@ -825,8 +826,8 @@ public class OrderFulfillmentWorkflowTest {
 
     @Test
     protected void waitsPastDispatchByUntilCancellationCommandArrives() throws Exception {
-        UUID orderId = UUID.randomUUID();
-        UUID shipmentId = UUID.randomUUID();
+        UUID orderId = IdGenerator.nextId();
+        UUID shipmentId = IdGenerator.nextId();
         recording.shipmentId = shipmentId;
         Instant now = now();
         Instant dispatchBy = now.plus(Duration.ofHours(1));
@@ -845,7 +846,7 @@ public class OrderFulfillmentWorkflowTest {
         assertThat(workflow.state().shipmentTerminalAt()).isNull();
         assertThat(result).isNotDone();
 
-        UUID requestId = UUID.randomUUID();
+        UUID requestId = IdGenerator.nextId();
         Instant requestedAt = dispatchBy.plus(Duration.ofHours(1));
         workflow.requestCancellation(
                 new CancellationRequestInput(requestId, orderId, requestedAt, "Dispatch deadline policy"));
@@ -865,7 +866,7 @@ public class OrderFulfillmentWorkflowTest {
 
     @Test
     protected void assignsLocationsOnlyAfterRelease() throws Exception {
-        UUID orderId = UUID.randomUUID();
+        UUID orderId = IdGenerator.nextId();
         Instant now = now();
         OrderFulfillmentWorkflow workflow = newWorkflow(orderId);
         CompletableFuture<Void> result =
@@ -899,7 +900,7 @@ public class OrderFulfillmentWorkflowTest {
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
     void holdsTheShipmentAndStartsAgainAfterStockIsReservedAgain(boolean reservedBeforeHoldCompletes) throws Exception {
-        UUID orderId = UUID.randomUUID();
+        UUID orderId = IdGenerator.nextId();
         Instant now = now();
         recording.shortages.set(1);
         recording.holdGate = new CountDownLatch(reservedBeforeHoldCompletes ? 1 : 0);
@@ -947,7 +948,7 @@ public class OrderFulfillmentWorkflowTest {
 
     @Test
     protected void unassignsLocationsWhenUnreleasedAndAssignsAgainOnTheNextRelease() throws Exception {
-        UUID orderId = UUID.randomUUID();
+        UUID orderId = IdGenerator.nextId();
         Instant now = now();
         OrderFulfillmentWorkflow workflow = newWorkflow(orderId);
         CompletableFuture<Void> result =
@@ -993,7 +994,7 @@ public class OrderFulfillmentWorkflowTest {
 
     @Test
     protected void unassignsLocationsDecidedWhileTheShipmentWasBeingUnreleased() throws Exception {
-        UUID orderId = UUID.randomUUID();
+        UUID orderId = IdGenerator.nextId();
         Instant now = now();
         recording.assignmentGate = new CountDownLatch(1);
         OrderFulfillmentWorkflow workflow = newWorkflow(orderId);
@@ -1028,7 +1029,7 @@ public class OrderFulfillmentWorkflowTest {
 
     @Test
     protected void ignoresAReleaseThatWasUnreleasedBeforeTheShipmentWasReady() throws Exception {
-        UUID orderId = UUID.randomUUID();
+        UUID orderId = IdGenerator.nextId();
         Instant now = now();
         OrderFulfillmentWorkflow workflow = newWorkflow(orderId);
         CompletableFuture<Void> result =
@@ -1058,8 +1059,8 @@ public class OrderFulfillmentWorkflowTest {
 
     @Test
     protected void cancelsAShipmentThatWaitsForStock() throws Exception {
-        UUID orderId = UUID.randomUUID();
-        UUID requestId = UUID.randomUUID();
+        UUID orderId = IdGenerator.nextId();
+        UUID requestId = IdGenerator.nextId();
         Instant now = now();
         recording.shortages.set(1);
         OrderFulfillmentWorkflow workflow = newWorkflow(orderId);
@@ -1084,8 +1085,8 @@ public class OrderFulfillmentWorkflowTest {
 
     @Test
     protected void cancellationDuringLocationAssignmentStillCancelsTheShipment() throws Exception {
-        UUID orderId = UUID.randomUUID();
-        UUID requestId = UUID.randomUUID();
+        UUID orderId = IdGenerator.nextId();
+        UUID requestId = IdGenerator.nextId();
         Instant now = now();
         recording.assignmentGate = new CountDownLatch(1);
         OrderFulfillmentWorkflow workflow = newWorkflow(orderId);
@@ -1189,25 +1190,25 @@ public class OrderFulfillmentWorkflowTest {
 
     private static StockReservedInput stockReservation(UUID orderId, Instant reservedAt, Instant dispatchBy) {
         return new StockReservedInput(
-                UUID.randomUUID(),
+                IdGenerator.nextId(),
                 orderId,
-                UUID.randomUUID(),
-                UUID.randomUUID(),
-                List.of(new ReservedStockMove(UUID.randomUUID(), UUID.randomUUID(), "SKU-1", 2)),
+                IdGenerator.nextId(),
+                IdGenerator.nextId(),
+                List.of(new ReservedStockMove(IdGenerator.nextId(), IdGenerator.nextId(), "SKU-1", 2)),
                 dispatchBy,
                 50,
                 reservedAt);
     }
 
     private static final class WorkflowRecording {
-        private volatile UUID shipmentId = UUID.randomUUID();
+        private volatile UUID shipmentId = IdGenerator.nextId();
         private volatile CountDownLatch allocationRequestGate = new CountDownLatch(0);
         private volatile CountDownLatch shipmentCreationGate = new CountDownLatch(0);
         private volatile CountDownLatch assignmentGate = new CountDownLatch(0);
         private volatile CountDownLatch holdGate = new CountDownLatch(0);
         private final AtomicInteger shortages = new AtomicInteger();
-        private final List<AssignedStockMove> assignedMoves =
-                List.of(new AssignedStockMove(UUID.randomUUID(), UUID.randomUUID(), "SKU-1", UUID.randomUUID(), 2));
+        private final List<AssignedStockMove> assignedMoves = List.of(
+                new AssignedStockMove(IdGenerator.nextId(), IdGenerator.nextId(), "SKU-1", IdGenerator.nextId(), 2));
         private final List<CreatePickingWorkActivityInput> pickingWorks = new CopyOnWriteArrayList<>();
         private volatile CountDownLatch outboundCompletionGate = new CountDownLatch(0);
         private volatile CountDownLatch orderCompletionGate = new CountDownLatch(0);

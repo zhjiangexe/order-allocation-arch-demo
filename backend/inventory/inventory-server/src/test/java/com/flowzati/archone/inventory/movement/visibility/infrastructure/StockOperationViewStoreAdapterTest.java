@@ -3,6 +3,7 @@ package com.flowzati.archone.inventory.movement.visibility.infrastructure;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.*;
 
+import com.flowzati.archone.foundation.identity.IdGenerator;
 import com.flowzati.archone.inventory.movement.domain.valueobject.StockOperationSource;
 import com.flowzati.archone.inventory.movement.infrastructure.persistence.jdbc.store.StockOperationViewStoreAdapter;
 import java.sql.Connection;
@@ -34,7 +35,7 @@ class StockOperationViewStoreAdapterTest {
                 }
             }
         };
-        UUID ownerId = UUID.randomUUID();
+        UUID ownerId = IdGenerator.nextId();
         new StockOperationViewStoreAdapter(JdbcClient.create(template)).findConfirmedOutbound(Set.of(ownerId), 20);
         ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
         verify(connection).prepareStatement(sql.capture());

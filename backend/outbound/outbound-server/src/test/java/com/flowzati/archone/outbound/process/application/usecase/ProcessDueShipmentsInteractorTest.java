@@ -5,6 +5,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.flowzati.archone.foundation.identity.IdGenerator;
 import com.flowzati.archone.foundation.time.BusinessClock;
 import com.flowzati.archone.outbound.process.application.invocation.SimulateWaveReleaseCommand;
 import com.flowzati.archone.outbound.shipment.application.store.ShipmentStore;
@@ -25,8 +26,8 @@ class ProcessDueShipmentsInteractorTest {
 
     @Test
     void scansThePersistedTenSecondWindowAndProcessesEveryDueShipment() {
-        UUID first = UUID.randomUUID();
-        UUID second = UUID.randomUUID();
+        UUID first = IdGenerator.nextId();
+        UUID second = IdGenerator.nextId();
         when(appClock.instant()).thenReturn(NOW);
         when(shipmentStore.findCreatedAtOrBefore(NOW.minusSeconds(10), 25)).thenReturn(List.of(first, second));
 
@@ -38,8 +39,8 @@ class ProcessDueShipmentsInteractorTest {
 
     @Test
     void defersAnOptimisticConflictWithoutBlockingTheRestOfTheBatch() {
-        UUID conflicted = UUID.randomUUID();
-        UUID following = UUID.randomUUID();
+        UUID conflicted = IdGenerator.nextId();
+        UUID following = IdGenerator.nextId();
         when(appClock.instant()).thenReturn(NOW);
         when(shipmentStore.findCreatedAtOrBefore(NOW.minusSeconds(10), 25)).thenReturn(List.of(conflicted, following));
         doThrow(new OptimisticLockingFailureException("conflict"))

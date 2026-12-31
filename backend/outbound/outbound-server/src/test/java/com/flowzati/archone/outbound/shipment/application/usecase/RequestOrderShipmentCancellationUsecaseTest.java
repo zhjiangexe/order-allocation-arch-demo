@@ -6,6 +6,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.flowzati.archone.foundation.identity.IdGenerator;
 import com.flowzati.archone.outbound.shipment.application.enums.OrderShipmentCancellationOutcome;
 import com.flowzati.archone.outbound.shipment.application.event.OrderShipmentCancellationResolved;
 import com.flowzati.archone.outbound.shipment.application.invocation.RequestOrderShipmentCancellationCommand;
@@ -14,7 +15,6 @@ import com.flowzati.archone.outbound.shipment.application.result.ShipmentView;
 import com.flowzati.archone.outbound.shipment.domain.enums.CancelShipmentStatus;
 import java.time.Instant;
 import java.util.List;
-import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 class RequestOrderShipmentCancellationUsecaseTest {
@@ -46,7 +46,7 @@ class RequestOrderShipmentCancellationUsecaseTest {
     void acceptedShipmentCancellationWaitsForShipmentCancelledFact() {
         RequestOrderShipmentCancellationCommand command = command();
         ShipmentView shipment = mock(ShipmentView.class);
-        when(shipment.shipmentId()).thenReturn(UUID.randomUUID());
+        when(shipment.shipmentId()).thenReturn(IdGenerator.nextId());
         when(getShipments.query(command.orderId())).thenReturn(List.of(shipment));
         when(cancelShipment.handle(any())).thenReturn(CancelShipmentStatus.ACCEPTED);
 
@@ -58,7 +58,7 @@ class RequestOrderShipmentCancellationUsecaseTest {
     void rejectedShipmentCancellationPublishesRejection() {
         RequestOrderShipmentCancellationCommand command = command();
         ShipmentView shipment = mock(ShipmentView.class);
-        when(shipment.shipmentId()).thenReturn(UUID.randomUUID());
+        when(shipment.shipmentId()).thenReturn(IdGenerator.nextId());
         when(getShipments.query(command.orderId())).thenReturn(List.of(shipment));
         when(cancelShipment.handle(any())).thenReturn(CancelShipmentStatus.REJECTED);
 
@@ -93,6 +93,6 @@ class RequestOrderShipmentCancellationUsecaseTest {
 
     private static RequestOrderShipmentCancellationCommand command() {
         return new RequestOrderShipmentCancellationCommand(
-                UUID.randomUUID(), UUID.randomUUID(), Instant.parse("2026-08-24T10:00:00Z"), "customer request");
+                IdGenerator.nextId(), IdGenerator.nextId(), Instant.parse("2026-08-24T10:00:00Z"), "customer request");
     }
 }

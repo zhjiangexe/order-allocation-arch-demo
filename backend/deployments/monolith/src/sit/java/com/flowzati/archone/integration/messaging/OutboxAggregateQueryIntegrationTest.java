@@ -6,6 +6,7 @@ import com.flowzati.archone.ArchoneApplication;
 import com.flowzati.archone.contracts.inventory.v1.OrderStockReservedIntegrationEvent;
 import com.flowzati.archone.contracts.ordering.v1.OrderPlacedIntegrationEvent;
 import com.flowzati.archone.contracts.ordering.v1.OrderingAggregateTypes;
+import com.flowzati.archone.foundation.identity.IdGenerator;
 import com.flowzati.archone.inventory.balance.application.store.StockQuantStore;
 import com.flowzati.archone.inventory.movement.application.usecase.ConfirmStockReceiptUsecase;
 import com.flowzati.archone.inventory.position.onhand.testsupport.StockFixtures;
@@ -118,7 +119,7 @@ class OutboxAggregateQueryIntegrationTest {
     private UUID placeOrder() {
         Order placed = placeOrderUsecase.placeOrder(new PlaceOrderCommand(
                 OrderFixtures.OWNER_ID,
-                "EXT-" + UUID.randomUUID(),
+                "EXT-" + IdGenerator.nextId(),
                 "100",
                 "台北市中正區重慶南路一段 122 號",
                 java.time.LocalDate.of(2026, 8, 1),
@@ -135,7 +136,7 @@ class OutboxAggregateQueryIntegrationTest {
 
     private void attemptAllocation(UUID orderId) throws Exception {
         Order currentOrder = orderStore.findById(orderId).orElseThrow();
-        consumer.consume(new OrderPlacedIntegrationEvent(UUID.randomUUID(), orderId, currentOrder.getReceivedAt()));
+        consumer.consume(new OrderPlacedIntegrationEvent(IdGenerator.nextId(), orderId, currentOrder.getReceivedAt()));
         outcomeDrain().drain();
         assertThat(orderStore.findById(orderId))
                 .hasValueSatisfying(order -> assertThat(order.getStatus()).isEqualTo(OrderStatus.PENDING));

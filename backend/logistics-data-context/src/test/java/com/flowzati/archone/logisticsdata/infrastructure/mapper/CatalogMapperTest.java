@@ -2,6 +2,7 @@ package com.flowzati.archone.logisticsdata.infrastructure.mapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.flowzati.archone.foundation.identity.IdGenerator;
 import com.flowzati.archone.logisticsdata.domain.aggregate.Owner;
 import com.flowzati.archone.logisticsdata.domain.aggregate.Product;
 import com.flowzati.archone.logisticsdata.domain.aggregate.Sku;
@@ -51,7 +52,7 @@ class CatalogMapperTest {
         @Test
         @DisplayName("應雙向映射識別、自然鍵與溫層")
         void mapsBothWays() {
-            UUID productId = UUID.randomUUID();
+            UUID productId = IdGenerator.nextId();
             Product product = new Product(productId, OWNER_ID, "P-1", "冷凍水餃", TemperatureZoneType.FROZEN, true);
 
             ProductEntity entity = ProductMapper.toEntity(product);
@@ -78,7 +79,7 @@ class CatalogMapperTest {
         @Test
         @DisplayName("應雙向映射識別、自然鍵、所屬款、規格名與重量")
         void mapsBothWays() {
-            UUID skuId = UUID.randomUUID();
+            UUID skuId = IdGenerator.nextId();
             Sku sku = new Sku(skuId, OWNER_ID, "SKU-A", "P-1", "500ml", 520);
 
             SkuEntity entity = SkuMapper.toEntity(sku);
@@ -103,7 +104,7 @@ class CatalogMapperTest {
         @Test
         @DisplayName("條碼往返後不遺失")
         void keepsTheBarcode() {
-            Sku sku = new Sku(UUID.randomUUID(), OWNER_ID, "SKU-A", "P-1", "500ml", 520, "4710001000017");
+            Sku sku = new Sku(IdGenerator.nextId(), OWNER_ID, "SKU-A", "P-1", "500ml", 520, "4710001000017");
 
             SkuEntity entity = SkuMapper.toEntity(sku);
 
@@ -115,8 +116,8 @@ class CatalogMapperTest {
         @DisplayName("自然鍵的兩半在往返後都不得遺失——只剩 skuCode 就無法指回正確的貨主")
         void keepsBothHalvesOfTheNaturalKey() {
             UUID otherOwnerId = UUID.fromString("00000000-0000-0000-0000-000000000002");
-            Sku first = new Sku(UUID.randomUUID(), OWNER_ID, "SKU-A", "P-1", "500ml", 520);
-            Sku second = new Sku(UUID.randomUUID(), otherOwnerId, "SKU-A", "P-1", "1kg", 1000);
+            Sku first = new Sku(IdGenerator.nextId(), OWNER_ID, "SKU-A", "P-1", "500ml", 520);
+            Sku second = new Sku(IdGenerator.nextId(), otherOwnerId, "SKU-A", "P-1", "1kg", 1000);
 
             Sku restoredFirst = SkuMapper.toDomain(SkuMapper.toEntity(first));
             Sku restoredSecond = SkuMapper.toDomain(SkuMapper.toEntity(second));

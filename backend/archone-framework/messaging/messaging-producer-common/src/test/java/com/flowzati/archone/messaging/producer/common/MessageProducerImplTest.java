@@ -3,6 +3,7 @@ package com.flowzati.archone.messaging.producer.common;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.flowzati.archone.foundation.identity.IdGenerator;
 import com.flowzati.archone.messaging.api.MapBasedChannelMapping;
 import com.flowzati.archone.messaging.api.Message;
 import com.flowzati.archone.messaging.api.MessageBuilder;
@@ -45,7 +46,7 @@ class MessageProducerImplTest {
     void preservesACallerSuppliedIdentityAndDate() {
         CapturingImplementation implementation = new CapturingImplementation();
         MessageProducerImpl producer = producer(implementation, List.of());
-        UUID suppliedId = UUID.randomUUID();
+        UUID suppliedId = IdGenerator.nextId();
         Instant suppliedDate = NOW.minusSeconds(60);
 
         producer.send(
@@ -144,7 +145,7 @@ class MessageProducerImplTest {
             @Override
             public Message preSend(Message message) {
                 return message.withHeader(
-                        MessageHeaders.MESSAGE_ID, UUID.randomUUID().toString());
+                        MessageHeaders.MESSAGE_ID, IdGenerator.nextId().toString());
             }
         };
 

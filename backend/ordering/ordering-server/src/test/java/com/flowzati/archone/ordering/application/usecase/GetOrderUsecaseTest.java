@@ -7,6 +7,7 @@ import static org.mockito.Mockito.when;
 
 import com.flowzati.archone.foundation.access.AccessibleOwners;
 import com.flowzati.archone.foundation.error.NotFoundException;
+import com.flowzati.archone.foundation.identity.IdGenerator;
 import com.flowzati.archone.ordering.application.enums.OrderApplicationErrorCode;
 import com.flowzati.archone.ordering.application.invocation.GetOrderQuery;
 import com.flowzati.archone.ordering.application.store.OrderStore;
@@ -27,7 +28,7 @@ class GetOrderUsecaseTest {
     @Test
     @DisplayName("查詢存在的訂單時應回傳該訂單")
     void shouldReturnOrderWhenFound() {
-        UUID orderId = UUID.randomUUID();
+        UUID orderId = IdGenerator.nextId();
         Order order = OrderingFixtures.pendingOrder(orderId, "SKU-1", 3, Instant.now());
         when(repository.findById(orderId)).thenReturn(Optional.of(order));
 
@@ -38,7 +39,7 @@ class GetOrderUsecaseTest {
     @Test
     @DisplayName("查詢不存在的訂單時應丟出帶有穩定代碼的 NotFoundException")
     void shouldThrowWhenOrderMissing() {
-        UUID orderId = UUID.randomUUID();
+        UUID orderId = IdGenerator.nextId();
         when(repository.findById(orderId)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> usecase.getOrder(new GetOrderQuery(orderId, AccessibleOwners.all())))
@@ -51,7 +52,7 @@ class GetOrderUsecaseTest {
     @Test
     @DisplayName("訂單屬於沒有權限的貨主時，結果與訂單不存在相同")
     void hidesOrdersOfInaccessibleOwners() {
-        UUID orderId = UUID.randomUUID();
+        UUID orderId = IdGenerator.nextId();
         when(repository.findById(orderId))
                 .thenReturn(Optional.of(OrderingFixtures.pendingOrder(orderId, "SKU-1", 3, Instant.now())));
 

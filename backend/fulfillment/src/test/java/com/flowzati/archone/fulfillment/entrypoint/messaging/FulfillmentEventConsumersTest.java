@@ -14,6 +14,7 @@ import com.flowzati.archone.contracts.outbound.v1.ShipmentCancelledIntegrationEv
 import com.flowzati.archone.contracts.outbound.v1.ShipmentHandedOverIntegrationEvent;
 import com.flowzati.archone.contracts.outbound.v1.ShipmentReleasedIntegrationEvent;
 import com.flowzati.archone.contracts.outbound.v1.ShipmentUnreleasedIntegrationEvent;
+import com.flowzati.archone.foundation.identity.IdGenerator;
 import com.flowzati.archone.fulfillment.application.invocation.RecordShipmentCancelledCommand;
 import com.flowzati.archone.fulfillment.application.invocation.RecordShipmentHandedOverCommand;
 import com.flowzati.archone.fulfillment.application.invocation.RecordShipmentReleasedCommand;
@@ -40,7 +41,7 @@ import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 
 class FulfillmentEventConsumersTest {
 
-    private static final UUID ORDER_ID = UUID.randomUUID();
+    private static final UUID ORDER_ID = IdGenerator.nextId();
     private static final Instant AT = Instant.parse("2026-08-19T10:00:00Z");
 
     private final IntegrationEventDispatcherFactory factory = mock(IntegrationEventDispatcherFactory.class);
@@ -101,7 +102,7 @@ class FulfillmentEventConsumersTest {
         StartOrderFulfillmentUsecase usecase = mock(StartOrderFulfillmentUsecase.class);
 
         new TemporalOrderPlacedEventConsumer(usecase)
-                .onOrderPlaced(new OrderPlacedIntegrationEvent(UUID.randomUUID(), ORDER_ID, AT));
+                .onOrderPlaced(new OrderPlacedIntegrationEvent(IdGenerator.nextId(), ORDER_ID, AT));
 
         verify(usecase).execute(new StartOrderFulfillmentCommand(ORDER_ID, AT));
     }
@@ -109,15 +110,15 @@ class FulfillmentEventConsumersTest {
     @Test
     void stockReservationIsRecorded() {
         RecordStockReservedUsecase usecase = mock(RecordStockReservedUsecase.class);
-        UUID stockOperationId = UUID.randomUUID();
-        UUID ownerId = UUID.randomUUID();
-        UUID facilityId = UUID.randomUUID();
-        UUID orderLineId = UUID.randomUUID();
-        UUID moveId = UUID.randomUUID();
+        UUID stockOperationId = IdGenerator.nextId();
+        UUID ownerId = IdGenerator.nextId();
+        UUID facilityId = IdGenerator.nextId();
+        UUID orderLineId = IdGenerator.nextId();
+        UUID moveId = IdGenerator.nextId();
 
         new TemporalStockReservedEventConsumer(usecase)
                 .onStockReserved(new OrderStockReservedIntegrationEvent(
-                        UUID.randomUUID(),
+                        IdGenerator.nextId(),
                         stockOperationId,
                         ORDER_ID,
                         ownerId,
@@ -142,12 +143,12 @@ class FulfillmentEventConsumersTest {
     @Test
     void shipmentReleaseIsRecorded() {
         RecordShipmentReleasedUsecase usecase = mock(RecordShipmentReleasedUsecase.class);
-        UUID shipmentId = UUID.randomUUID();
-        UUID waveId = UUID.randomUUID();
+        UUID shipmentId = IdGenerator.nextId();
+        UUID waveId = IdGenerator.nextId();
 
         new TemporalShipmentReleaseEventConsumer(usecase, mock(RecordShipmentUnreleasedUsecase.class))
                 .onShipmentReleased(new ShipmentReleasedIntegrationEvent(
-                        UUID.randomUUID(), shipmentId, UUID.randomUUID(), ORDER_ID, waveId, AT));
+                        IdGenerator.nextId(), shipmentId, IdGenerator.nextId(), ORDER_ID, waveId, AT));
 
         verify(usecase).execute(new RecordShipmentReleasedCommand(ORDER_ID, shipmentId, waveId, AT));
     }
@@ -155,12 +156,12 @@ class FulfillmentEventConsumersTest {
     @Test
     void shipmentUnreleaseIsRecorded() {
         RecordShipmentUnreleasedUsecase usecase = mock(RecordShipmentUnreleasedUsecase.class);
-        UUID shipmentId = UUID.randomUUID();
-        UUID waveId = UUID.randomUUID();
+        UUID shipmentId = IdGenerator.nextId();
+        UUID waveId = IdGenerator.nextId();
 
         new TemporalShipmentReleaseEventConsumer(mock(RecordShipmentReleasedUsecase.class), usecase)
                 .onShipmentUnreleased(new ShipmentUnreleasedIntegrationEvent(
-                        UUID.randomUUID(), shipmentId, UUID.randomUUID(), ORDER_ID, waveId, AT));
+                        IdGenerator.nextId(), shipmentId, IdGenerator.nextId(), ORDER_ID, waveId, AT));
 
         verify(usecase).execute(new RecordShipmentUnreleasedCommand(ORDER_ID, shipmentId, waveId, AT));
     }
@@ -168,11 +169,16 @@ class FulfillmentEventConsumersTest {
     @Test
     void shipmentHandoverIsRecorded() {
         RecordShipmentHandedOverUsecase usecase = mock(RecordShipmentHandedOverUsecase.class);
-        UUID shipmentId = UUID.randomUUID();
+        UUID shipmentId = IdGenerator.nextId();
 
         new TemporalShipmentHandedOverEventConsumer(usecase)
                 .onShipmentHandedOver(new ShipmentHandedOverIntegrationEvent(
-                        UUID.randomUUID(), shipmentId, UUID.randomUUID(), ORDER_ID, List.of(UUID.randomUUID()), AT));
+                        IdGenerator.nextId(),
+                        shipmentId,
+                        IdGenerator.nextId(),
+                        ORDER_ID,
+                        List.of(IdGenerator.nextId()),
+                        AT));
 
         verify(usecase).execute(new RecordShipmentHandedOverCommand(ORDER_ID, shipmentId, AT));
     }
@@ -180,14 +186,14 @@ class FulfillmentEventConsumersTest {
     @Test
     void shipmentCancellationIsRecordedWithItsRequest() {
         RecordShipmentCancelledUsecase usecase = mock(RecordShipmentCancelledUsecase.class);
-        UUID shipmentId = UUID.randomUUID();
-        UUID cancellationRequestId = UUID.randomUUID();
+        UUID shipmentId = IdGenerator.nextId();
+        UUID cancellationRequestId = IdGenerator.nextId();
 
         new TemporalShipmentCancelledEventConsumer(usecase)
                 .onShipmentCancelled(new ShipmentCancelledIntegrationEvent(
-                        UUID.randomUUID(),
+                        IdGenerator.nextId(),
                         shipmentId,
-                        UUID.randomUUID(),
+                        IdGenerator.nextId(),
                         ORDER_ID,
                         cancellationRequestId,
                         AT,

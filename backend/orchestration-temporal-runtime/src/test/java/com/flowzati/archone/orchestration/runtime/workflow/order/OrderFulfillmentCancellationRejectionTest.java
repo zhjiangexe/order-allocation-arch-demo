@@ -11,6 +11,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.withSettings;
 
+import com.flowzati.archone.foundation.identity.IdGenerator;
 import com.flowzati.archone.orchestration.contract.activity.inventory.InventoryAllocationActivities;
 import com.flowzati.archone.orchestration.contract.activity.inventory.InventoryMovementActivities;
 import com.flowzati.archone.orchestration.contract.activity.ordering.OrderActivities;
@@ -65,8 +66,8 @@ class OrderFulfillmentCancellationRejectionTest {
                     mock(InventoryMovementActivities.class, withSettings().withoutAnnotations());
             var orders = mock(OrderActivities.class, withSettings().withoutAnnotations());
             var shipments = mock(ShipmentActivities.class, withSettings().withoutAnnotations());
-            UUID orderId = UUID.randomUUID();
-            UUID shipmentId = UUID.randomUUID();
+            UUID orderId = IdGenerator.nextId();
+            UUID shipmentId = IdGenerator.nextId();
             Instant now = Instant.parse("2026-09-06T10:00:00Z");
             when(shipments.releaseToWarehouse(any())).thenReturn(new ReleaseToWarehouseActivityResult(shipmentId));
             when(shipments.requestShipmentCancellation(any())).thenReturn(status);
@@ -89,18 +90,18 @@ class OrderFulfillmentCancellationRejectionTest {
                                     .build());
             var result = WorkflowClient.execute(workflow::execute, new OrderFulfillmentInput(orderId, now));
             workflow.stockReserved(new StockReservedInput(
-                    UUID.randomUUID(),
+                    IdGenerator.nextId(),
                     orderId,
-                    UUID.randomUUID(),
-                    UUID.randomUUID(),
-                    List.of(new ReservedStockMove(UUID.randomUUID(), UUID.randomUUID(), "SKU-1", 2)),
+                    IdGenerator.nextId(),
+                    IdGenerator.nextId(),
+                    List.of(new ReservedStockMove(IdGenerator.nextId(), IdGenerator.nextId(), "SKU-1", 2)),
                     now.plusSeconds(3600),
                     50,
                     now));
             await().atMost(Duration.ofSeconds(5))
                     .untilAsserted(() ->
                             assertThat(workflow.state().phase()).isEqualTo(OrderFulfillmentPhase.WAREHOUSE_EXECUTION));
-            var request = new CancellationRequestInput(UUID.randomUUID(), orderId, now, "Customer request");
+            var request = new CancellationRequestInput(IdGenerator.nextId(), orderId, now, "Customer request");
             assertThat(workflow.requestCancellation(request).status()).isEqualTo(CancellationRequestStatus.ACCEPTED);
             await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> {
                 verify(shipments).requestShipmentCancellation(any());
@@ -113,7 +114,7 @@ class OrderFulfillmentCancellationRejectionTest {
             assertThat(result).isNotDone();
             assertThat(workflow.requestCancellation(request).status()).isEqualTo(repeatedStatus);
             var repeated = workflow.requestCancellation(
-                    new CancellationRequestInput(UUID.randomUUID(), orderId, now.plusSeconds(1), "Another request"));
+                    new CancellationRequestInput(IdGenerator.nextId(), orderId, now.plusSeconds(1), "Another request"));
             assertThat(repeated.status()).isEqualTo(repeatedStatus);
             assertThat(repeated.effectiveRequestId()).isEqualTo(request.requestId());
             verify(orders, never()).cancelOrder(any());
@@ -143,8 +144,8 @@ class OrderFulfillmentCancellationRejectionTest {
                     mock(InventoryMovementActivities.class, withSettings().withoutAnnotations());
             var orders = mock(OrderActivities.class, withSettings().withoutAnnotations());
             var shipments = mock(ShipmentActivities.class, withSettings().withoutAnnotations());
-            UUID orderId = UUID.randomUUID();
-            UUID shipmentId = UUID.randomUUID();
+            UUID orderId = IdGenerator.nextId();
+            UUID shipmentId = IdGenerator.nextId();
             Instant now = Instant.parse("2026-09-06T10:00:00Z");
             when(shipments.releaseToWarehouse(any())).thenReturn(new ReleaseToWarehouseActivityResult(shipmentId));
             var activityStarted = new java.util.concurrent.CountDownLatch(1);
@@ -175,18 +176,18 @@ class OrderFulfillmentCancellationRejectionTest {
                                     .build());
             var result = WorkflowClient.execute(workflow::execute, new OrderFulfillmentInput(orderId, now));
             workflow.stockReserved(new StockReservedInput(
-                    UUID.randomUUID(),
+                    IdGenerator.nextId(),
                     orderId,
-                    UUID.randomUUID(),
-                    UUID.randomUUID(),
-                    List.of(new ReservedStockMove(UUID.randomUUID(), UUID.randomUUID(), "SKU-1", 2)),
+                    IdGenerator.nextId(),
+                    IdGenerator.nextId(),
+                    List.of(new ReservedStockMove(IdGenerator.nextId(), IdGenerator.nextId(), "SKU-1", 2)),
                     now.plusSeconds(3600),
                     50,
                     now));
             await().atMost(Duration.ofSeconds(5))
                     .untilAsserted(() ->
                             assertThat(workflow.state().phase()).isEqualTo(OrderFulfillmentPhase.WAREHOUSE_EXECUTION));
-            var request = new CancellationRequestInput(UUID.randomUUID(), orderId, now, "Customer request");
+            var request = new CancellationRequestInput(IdGenerator.nextId(), orderId, now, "Customer request");
             assertThat(workflow.requestCancellation(request).status()).isEqualTo(CancellationRequestStatus.ACCEPTED);
 
             assertThat(activityStarted.await(5, TimeUnit.SECONDS)).isTrue();

@@ -97,7 +97,7 @@ class AllocationHotSkuConcurrencyIntegrationTest {
     void shouldReconcileAllOrdersWithoutOversellingUnderHotSkuContention() throws Exception {
         // Step 1：準備 fixture —— 一個只有 10 件庫存的 StockQuant，以及 1,000 張各要 1 件的 PENDING
         // Order／OrderPlaced event。每筆 event 有自己的 eventId，之後可以個別重送。
-        UUID stockQuantId = UUID.randomUUID();
+        UUID stockQuantId = IdGenerator.nextId();
         Instant receivedAt = PostgreSQLTestConfiguration.NOW.minusSeconds(1);
         stockQuantStore.save(StockFixtures.unexpiredBatch(stockQuantId, HOT_SKU, ON_HAND_QUANTITY, 0));
 
@@ -105,7 +105,7 @@ class AllocationHotSkuConcurrencyIntegrationTest {
         for (int i = 0; i < TOTAL_ORDERS; i++) {
             UUID orderId = IdGenerator.nextId();
             orderStore.save(OrderFixtures.pendingOrder(orderId, HOT_SKU, 1, receivedAt));
-            events.add(new OrderPlacedIntegrationEvent(UUID.randomUUID(), orderId, receivedAt));
+            events.add(new OrderPlacedIntegrationEvent(IdGenerator.nextId(), orderId, receivedAt));
         }
 
         // Step 2：把 1,000 筆事件同時丟進 allocation entrypoint。這一步只保證「同時送出」，

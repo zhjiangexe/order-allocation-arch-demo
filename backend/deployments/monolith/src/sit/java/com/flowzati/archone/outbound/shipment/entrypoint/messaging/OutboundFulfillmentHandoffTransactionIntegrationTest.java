@@ -18,6 +18,7 @@ import com.flowzati.archone.contracts.outbound.v1.ShipmentUnreleasedIntegrationE
 import com.flowzati.archone.foundation.access.AccessibleOwners;
 import com.flowzati.archone.foundation.error.ApplicationConflictException;
 import com.flowzati.archone.foundation.error.DomainConflictException;
+import com.flowzati.archone.foundation.identity.IdGenerator;
 import com.flowzati.archone.messaging.api.Message;
 import com.flowzati.archone.messaging.api.MessageBuilder;
 import com.flowzati.archone.messaging.events.EventMessageHeaders;
@@ -78,7 +79,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Import(PostgreSQLTestConfiguration.class)
 class OutboundFulfillmentHandoffTransactionIntegrationTest {
 
-    private static final UUID STAFF_ID = UUID.randomUUID();
+    private static final UUID STAFF_ID = IdGenerator.nextId();
 
     @Autowired
     private ControllableMessageConsumerImplementation transport;
@@ -148,9 +149,9 @@ class OutboundFulfillmentHandoffTransactionIntegrationTest {
 
     @Test
     void commitsInboxAndShipmentOnceForADuplicateDelivery() {
-        UUID eventId = UUID.randomUUID();
-        UUID stockOperationId = UUID.randomUUID();
-        UUID orderId = UUID.randomUUID();
+        UUID eventId = IdGenerator.nextId();
+        UUID stockOperationId = IdGenerator.nextId();
+        UUID orderId = IdGenerator.nextId();
         var event = event(eventId, stockOperationId, orderId);
 
         emit(event);
@@ -170,22 +171,22 @@ class OutboundFulfillmentHandoffTransactionIntegrationTest {
 
     @Test
     void createsOnePickTaskPerLocationAndExpiryDateAndAcceptsTheSameAssignmentAgain() {
-        UUID stockOperationId = UUID.randomUUID();
-        UUID firstLocation = UUID.randomUUID();
-        UUID secondLocation = UUID.randomUUID();
-        var reserved = event(UUID.randomUUID(), stockOperationId, UUID.randomUUID(), 7);
+        UUID stockOperationId = IdGenerator.nextId();
+        UUID firstLocation = IdGenerator.nextId();
+        UUID secondLocation = IdGenerator.nextId();
+        var reserved = event(IdGenerator.nextId(), stockOperationId, IdGenerator.nextId(), 7);
         emit(reserved);
         UUID shipmentId = shipmentIdOf(stockOperationId);
         release(shipmentId);
         assertThat(count("outbound_picking_works")).isZero();
 
         var picks = List.of(
-                new OrderAllocationCommittedIntegrationEvent.BatchPick(UUID.randomUUID(), firstLocation, 2),
+                new OrderAllocationCommittedIntegrationEvent.BatchPick(IdGenerator.nextId(), firstLocation, 2),
                 new OrderAllocationCommittedIntegrationEvent.BatchPick(
-                        UUID.randomUUID(), secondLocation, 3, LocalDate.of(2027, 3, 1), true),
+                        IdGenerator.nextId(), secondLocation, 3, LocalDate.of(2027, 3, 1), true),
                 new OrderAllocationCommittedIntegrationEvent.BatchPick(
-                        UUID.randomUUID(), secondLocation, 1, LocalDate.of(2027, 6, 1), true),
-                new OrderAllocationCommittedIntegrationEvent.BatchPick(UUID.randomUUID(), firstLocation, 1));
+                        IdGenerator.nextId(), secondLocation, 1, LocalDate.of(2027, 6, 1), true),
+                new OrderAllocationCommittedIntegrationEvent.BatchPick(IdGenerator.nextId(), firstLocation, 1));
         emit(assigned(reserved, picks));
         emit(assigned(reserved, picks));
 
@@ -216,15 +217,15 @@ class OutboundFulfillmentHandoffTransactionIntegrationTest {
 
     @Test
     void waitsForStockAndIsReleasedAgainAfterStockIsReservedAgain() {
-        UUID stockOperationId = UUID.randomUUID();
-        var reserved = event(UUID.randomUUID(), stockOperationId, UUID.randomUUID());
+        UUID stockOperationId = IdGenerator.nextId();
+        var reserved = event(IdGenerator.nextId(), stockOperationId, IdGenerator.nextId());
         emit(reserved);
         UUID shipmentId = shipmentIdOf(stockOperationId);
         release(shipmentId);
         UUID firstWave = shipmentStore.findById(shipmentId).orElseThrow().waveId();
 
         var lost = new OrderStockReservationLostIntegrationEvent(
-                UUID.randomUUID(), stockOperationId, reserved.getOrderId(), PostgreSQLTestConfiguration.NOW);
+                IdGenerator.nextId(), stockOperationId, reserved.getOrderId(), PostgreSQLTestConfiguration.NOW);
         emit(lost);
         emit(lost);
         assertThat(shipmentStore.findById(shipmentId))
@@ -235,7 +236,7 @@ class OutboundFulfillmentHandoffTransactionIntegrationTest {
                 .hasValueSatisfying(
                         shipment -> assertThat(shipment.status()).isEqualTo(ShipmentStatus.WAITING_FOR_STOCK));
 
-        emit(copyWithEventId(reserved, UUID.randomUUID()));
+        emit(copyWithEventId(reserved, IdGenerator.nextId()));
         release(shipmentId);
 
         assertThat(count("outbound_shipments")).isOne();
@@ -253,14 +254,14 @@ class OutboundFulfillmentHandoffTransactionIntegrationTest {
 
     @Test
     void unreleaseRemovesUnstartedPickingWorkAndIgnoresLocationsOfTheOldRelease() {
-        UUID stockOperationId = UUID.randomUUID();
-        var reserved = event(UUID.randomUUID(), stockOperationId, UUID.randomUUID());
+        UUID stockOperationId = IdGenerator.nextId();
+        var reserved = event(IdGenerator.nextId(), stockOperationId, IdGenerator.nextId());
         emit(reserved);
         UUID shipmentId = shipmentIdOf(stockOperationId);
         release(shipmentId);
         UUID firstWave = currentWaveOf(stockOperationId);
         var picks = List.of(
-                new OrderAllocationCommittedIntegrationEvent.BatchPick(UUID.randomUUID(), UUID.randomUUID(), 3));
+                new OrderAllocationCommittedIntegrationEvent.BatchPick(IdGenerator.nextId(), IdGenerator.nextId(), 3));
         emit(assigned(reserved, picks));
         assertThat(count("outbound_picking_works")).isOne();
 
@@ -298,8 +299,8 @@ class OutboundFulfillmentHandoffTransactionIntegrationTest {
 
     @Test
     void unreleaseLosesToAPickThatStartedFirst() throws Exception {
-        UUID stockOperationId = UUID.randomUUID();
-        var reserved = event(UUID.randomUUID(), stockOperationId, UUID.randomUUID());
+        UUID stockOperationId = IdGenerator.nextId();
+        var reserved = event(IdGenerator.nextId(), stockOperationId, IdGenerator.nextId());
         emit(reserved);
         UUID shipmentId = shipmentIdOf(stockOperationId);
         release(shipmentId);
@@ -324,8 +325,8 @@ class OutboundFulfillmentHandoffTransactionIntegrationTest {
 
     @Test
     void aPickCannotStartOnAShipmentThatWasJustUnreleased() throws Exception {
-        UUID stockOperationId = UUID.randomUUID();
-        var reserved = event(UUID.randomUUID(), stockOperationId, UUID.randomUUID());
+        UUID stockOperationId = IdGenerator.nextId();
+        var reserved = event(IdGenerator.nextId(), stockOperationId, IdGenerator.nextId());
         emit(reserved);
         UUID shipmentId = shipmentIdOf(stockOperationId);
         release(shipmentId);
@@ -349,10 +350,10 @@ class OutboundFulfillmentHandoffTransactionIntegrationTest {
 
     @Test
     void keepsBusinessIdempotencyWhenTheSamePickingIsRepublishedWithANewEventId() {
-        UUID stockOperationId = UUID.randomUUID();
-        UUID orderId = UUID.randomUUID();
-        UUID firstEventId = UUID.randomUUID();
-        UUID secondEventId = UUID.randomUUID();
+        UUID stockOperationId = IdGenerator.nextId();
+        UUID orderId = IdGenerator.nextId();
+        UUID firstEventId = IdGenerator.nextId();
+        UUID secondEventId = IdGenerator.nextId();
         var first = event(firstEventId, stockOperationId, orderId);
 
         emit(first);
@@ -366,9 +367,9 @@ class OutboundFulfillmentHandoffTransactionIntegrationTest {
 
     @Test
     void recoversADueShipmentFromPersistenceAndCompletesTheSimulatedWarehouseFlowOnce() {
-        UUID stockOperationId = UUID.randomUUID();
-        UUID orderId = UUID.randomUUID();
-        var reserved = event(UUID.randomUUID(), stockOperationId, orderId);
+        UUID stockOperationId = IdGenerator.nextId();
+        UUID orderId = IdGenerator.nextId();
+        var reserved = event(IdGenerator.nextId(), stockOperationId, orderId);
         emit(reserved);
         UUID shipmentId = shipmentIdOf(stockOperationId);
         processDueShipmentsInteractor.execute();
@@ -396,12 +397,12 @@ class OutboundFulfillmentHandoffTransactionIntegrationTest {
 
     @Test
     void commitsCompletedCancellationMetadataAndItsCanonicalOutboxEventOnce() {
-        UUID stockOperationId = UUID.randomUUID();
-        UUID orderId = UUID.randomUUID();
-        UUID requestId = UUID.randomUUID();
+        UUID stockOperationId = IdGenerator.nextId();
+        UUID orderId = IdGenerator.nextId();
+        UUID requestId = IdGenerator.nextId();
         Instant requestedAt = Instant.parse("2026-08-12T09:00:00Z");
         String reason = "Customer changed mind";
-        emit(event(UUID.randomUUID(), stockOperationId, orderId));
+        emit(event(IdGenerator.nextId(), stockOperationId, orderId));
         UUID shipmentId = shipmentStore
                 .findByStockOperationId(stockOperationId)
                 .orElseThrow()
@@ -471,8 +472,8 @@ class OutboundFulfillmentHandoffTransactionIntegrationTest {
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void concurrentCancellationAndHandoverCommitOnlyOneOutcome(boolean cancellationWins) throws Exception {
-        UUID stockOperationId = UUID.randomUUID();
-        var reserved = event(UUID.randomUUID(), stockOperationId, UUID.randomUUID());
+        UUID stockOperationId = IdGenerator.nextId();
+        var reserved = event(IdGenerator.nextId(), stockOperationId, IdGenerator.nextId());
         emit(reserved);
         UUID shipmentId = shipmentIdOf(stockOperationId);
         release(shipmentId);
@@ -559,8 +560,8 @@ class OutboundFulfillmentHandoffTransactionIntegrationTest {
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void cancellationNeverLeavesPickingWorkOpen(boolean cancellationWins) throws Exception {
-        UUID stockOperationId = UUID.randomUUID();
-        var reserved = event(UUID.randomUUID(), stockOperationId, UUID.randomUUID());
+        UUID stockOperationId = IdGenerator.nextId();
+        var reserved = event(IdGenerator.nextId(), stockOperationId, IdGenerator.nextId());
         emit(reserved);
         UUID shipmentId = shipmentIdOf(stockOperationId);
         release(shipmentId);
@@ -572,7 +573,7 @@ class OutboundFulfillmentHandoffTransactionIntegrationTest {
                         reserved.getMoves().getFirst().orderLineId(),
                         reserved.getMoves().getFirst().moveId(),
                         "SKU-1",
-                        UUID.randomUUID(),
+                        IdGenerator.nextId(),
                         3)));
 
         loseWithStaleShipment(
@@ -637,8 +638,8 @@ class OutboundFulfillmentHandoffTransactionIntegrationTest {
     }
 
     private UUID createShipment() {
-        UUID stockOperationId = UUID.randomUUID();
-        emit(event(UUID.randomUUID(), stockOperationId, UUID.randomUUID()));
+        UUID stockOperationId = IdGenerator.nextId();
+        emit(event(IdGenerator.nextId(), stockOperationId, IdGenerator.nextId()));
         return shipmentStore
                 .findByStockOperationId(stockOperationId)
                 .orElseThrow()
@@ -647,7 +648,7 @@ class OutboundFulfillmentHandoffTransactionIntegrationTest {
 
     private CancelShipmentCommand cancellationCommand(UUID shipmentId) {
         return new CancelShipmentCommand(
-                UUID.randomUUID(), shipmentId, PostgreSQLTestConfiguration.NOW, "Customer changed mind");
+                IdGenerator.nextId(), shipmentId, PostgreSQLTestConfiguration.NOW, "Customer changed mind");
     }
 
     private int cancellationEventCount(UUID shipmentId) {
@@ -700,10 +701,10 @@ class OutboundFulfillmentHandoffTransactionIntegrationTest {
                 eventId,
                 stockOperationId,
                 orderId,
-                UUID.randomUUID(),
-                UUID.randomUUID(),
+                IdGenerator.nextId(),
+                IdGenerator.nextId(),
                 List.of(new OrderStockReservedIntegrationEvent.ReservedMove(
-                        UUID.randomUUID(), UUID.randomUUID(), "SKU-1", quantity)),
+                        IdGenerator.nextId(), IdGenerator.nextId(), "SKU-1", quantity)),
                 Instant.parse("2026-08-12T08:00:00Z"),
                 80,
                 Instant.parse("2026-08-11T01:00:00Z"));
@@ -713,8 +714,8 @@ class OutboundFulfillmentHandoffTransactionIntegrationTest {
         return assigned(
                 reserved,
                 List.of(new OrderAllocationCommittedIntegrationEvent.BatchPick(
-                        UUID.randomUUID(),
-                        UUID.randomUUID(),
+                        IdGenerator.nextId(),
+                        IdGenerator.nextId(),
                         reserved.getMoves().getFirst().quantity())));
     }
 
@@ -731,14 +732,14 @@ class OutboundFulfillmentHandoffTransactionIntegrationTest {
             UUID releaseId) {
         var move = reserved.getMoves().getFirst();
         return new OrderAllocationCommittedIntegrationEvent(
-                UUID.randomUUID(),
+                IdGenerator.nextId(),
                 reserved.getStockOperationId(),
                 reserved.getOrderId(),
                 reserved.getOwnerId(),
                 reserved.getFacilityId(),
-                UUID.randomUUID(),
-                UUID.randomUUID(),
-                UUID.randomUUID(),
+                IdGenerator.nextId(),
+                IdGenerator.nextId(),
+                IdGenerator.nextId(),
                 List.of(new OrderAllocationCommittedIntegrationEvent.AssignedMove(
                         move.orderLineId(), move.moveId(), move.skuCode(), move.quantity(), picks)),
                 reserved.getDispatchBy(),

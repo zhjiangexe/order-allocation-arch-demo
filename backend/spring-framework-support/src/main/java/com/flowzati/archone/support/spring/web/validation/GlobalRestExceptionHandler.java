@@ -3,6 +3,7 @@ package com.flowzati.archone.support.spring.web.validation;
 import com.flowzati.archone.contract.ContractViolationException;
 import com.flowzati.archone.foundation.error.BusinessErrorKind;
 import com.flowzati.archone.foundation.error.BusinessException;
+import com.flowzati.archone.foundation.identity.IdGenerator;
 import jakarta.servlet.http.HttpServletRequest;
 import java.net.SocketTimeoutException;
 import java.net.URI;
@@ -11,7 +12,6 @@ import java.sql.SQLException;
 import java.util.List;
 import java.util.Locale;
 import java.util.NoSuchElementException;
-import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.MessageSourceResolvable;
@@ -98,7 +98,7 @@ public class GlobalRestExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(ContractViolationException.class)
     public ResponseEntity<ProblemDetail> handleContractViolation(
             ContractViolationException exception, HttpServletRequest request) {
-        String incidentId = UUID.randomUUID().toString();
+        String incidentId = IdGenerator.nextId().toString();
 
         LOGGER.error(
                 "Contract violation: incidentId={}, phase={}, message={}",
@@ -203,7 +203,7 @@ public class GlobalRestExceptionHandler extends ResponseEntityExceptionHandler {
 
     private ResponseEntity<ProblemDetail> downstreamServiceProblem(
             RuntimeException exception, HttpStatus status, String code, HttpServletRequest request) {
-        String incidentId = UUID.randomUUID().toString();
+        String incidentId = IdGenerator.nextId().toString();
         LOGGER.error(
                 "Downstream service failure: incidentId={}, requestUri={}, exceptionType={}",
                 incidentId,

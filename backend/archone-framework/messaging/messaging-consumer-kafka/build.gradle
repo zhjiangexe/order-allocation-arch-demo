@@ -8,6 +8,7 @@ dependencies {
     api project(':archone-framework:messaging:messaging-api')
     api libs.kafka.clients
 
+    testImplementation project(':archone-framework:foundation')
     testImplementation libs.spring.boot.starter.test
     testRuntimeOnly libs.junit.platform.launcher
 }

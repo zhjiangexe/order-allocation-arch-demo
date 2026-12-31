@@ -7,6 +7,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.flowzati.archone.foundation.identity.IdGenerator;
 import com.flowzati.archone.fulfillment.application.enums.CancellationProcessState;
 import com.flowzati.archone.fulfillment.application.enums.CancellationRecordType;
 import com.flowzati.archone.fulfillment.application.enums.FulfillmentCancellationStatus;
@@ -22,10 +23,10 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 class AcceptCancellationRequestUsecaseTest {
-    private final UUID requestId = UUID.randomUUID();
-    private final UUID orderId = UUID.randomUUID();
+    private final UUID requestId = IdGenerator.nextId();
+    private final UUID orderId = IdGenerator.nextId();
     private final Instant requestedAt = Instant.parse("2026-09-20T10:00:00Z");
-    private final UUID userId = UUID.randomUUID();
+    private final UUID userId = IdGenerator.nextId();
     private final FulfillmentCancellationCommand command =
             new FulfillmentCancellationCommand(requestId, orderId, requestedAt, "customer request", userId);
     private final CancellationProcessStore store = mock(CancellationProcessStore.class);

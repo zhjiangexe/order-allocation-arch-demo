@@ -35,7 +35,7 @@ public final class MessageProducerImpl implements MessageProducer {
                 implementation,
                 IdentityChannelMapping.INSTANCE,
                 List.of(),
-                new RandomUuidMessageIdGenerator(),
+                new TimeOrderedMessageIdGenerator(),
                 Clock.systemUTC());
     }
 

@@ -3,13 +3,13 @@ package com.flowzati.archone.logisticsdata.domain.aggregate;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.flowzati.archone.foundation.identity.IdGenerator;
 import com.flowzati.archone.logisticsdata.domain.enums.RecordedField;
 import com.flowzati.archone.logisticsdata.domain.enums.TemperatureZoneType;
 import com.flowzati.archone.logisticsdata.domain.valueobject.ProductRecord;
 import com.flowzati.archone.logisticsdata.domain.valueobject.RecordedChange;
 import java.time.Instant;
 import java.util.List;
-import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -19,8 +19,8 @@ class ProductRecordTest {
     private static final Instant NOW = Instant.parse("2026-12-27T00:00:00Z");
 
     private final Product cup =
-            new Product(UUID.randomUUID(), UUID.randomUUID(), "P-CUP", "馬克杯", TemperatureZoneType.AMBIENT, false);
-    private final Sku red = new Sku(UUID.randomUUID(), cup.getOwnerId(), "CUP-RED", "P-CUP", "紅色", 350);
+            new Product(IdGenerator.nextId(), IdGenerator.nextId(), "P-CUP", "馬克杯", TemperatureZoneType.AMBIENT, false);
+    private final Sku red = new Sku(IdGenerator.nextId(), cup.getOwnerId(), "CUP-RED", "P-CUP", "紅色", 350);
 
     @Test
     @DisplayName("只列出真的改變的內容")

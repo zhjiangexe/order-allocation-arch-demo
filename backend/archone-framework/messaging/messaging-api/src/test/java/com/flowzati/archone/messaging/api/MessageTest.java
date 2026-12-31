@@ -3,6 +3,7 @@ package com.flowzati.archone.messaging.api;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.flowzati.archone.foundation.identity.IdGenerator;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -13,12 +14,12 @@ class MessageTest {
 
     @Test
     void keepsIdentityOnlyInAnImmutableHeaderEnvelope() {
-        UUID id = UUID.randomUUID();
+        UUID id = IdGenerator.nextId();
         LinkedHashMap<String, String> callerHeaders = new LinkedHashMap<>(
                 Map.of(MessageHeaders.MESSAGE_ID, id.toString(), MessageHeaders.MESSAGE_TYPE, "example.v1"));
 
         Message message = new Message("{}", callerHeaders);
-        callerHeaders.put(MessageHeaders.MESSAGE_ID, UUID.randomUUID().toString());
+        callerHeaders.put(MessageHeaders.MESSAGE_ID, IdGenerator.nextId().toString());
 
         assertThat(message.id()).isEqualTo(id);
         assertThat(message.type()).isEqualTo("example.v1");
@@ -30,7 +31,7 @@ class MessageTest {
     @Test
     void returnsANewMessageWhenAddingAHeader() {
         Message original = MessageBuilder.withPayload("{}")
-                .withId(UUID.randomUUID())
+                .withId(IdGenerator.nextId())
                 .withType("example.v1")
                 .build();
 
@@ -44,7 +45,7 @@ class MessageTest {
     void exposesTypedPartitionAndDateHeaders() {
         Instant date = Instant.parse("2026-08-09T08:00:00Z");
         Message message = MessageBuilder.withPayload("{}")
-                .withId(UUID.randomUUID())
+                .withId(IdGenerator.nextId())
                 .withType("example.v1")
                 .withPartitionId("order-1")
                 .withMessageDate(date)

@@ -9,6 +9,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.flowzati.archone.foundation.identity.IdGenerator;
 import com.flowzati.archone.inventory.balance.application.event.StockAvailabilityIncreased;
 import com.flowzati.archone.inventory.balance.application.port.StockAvailabilityIncreasedPublisher;
 import com.flowzati.archone.inventory.balance.application.store.StockRecordStore;
@@ -29,7 +30,6 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.util.List;
-import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -83,7 +83,7 @@ class ConfirmStockReceiptUsecaseTest {
                         NOW))
                 .thenReturn(List.of(move));
         List<StockRecordChange> changes = List.of(new StockRecordChange(
-                UUID.randomUUID(),
+                IdGenerator.nextId(),
                 command.locationId(),
                 SKU,
                 command.inDate(),
@@ -178,7 +178,7 @@ class ConfirmStockReceiptUsecaseTest {
 
     private ConfirmStockReceiptCommand command() {
         return new ConfirmStockReceiptCommand(
-                UUID.randomUUID(),
+                IdGenerator.nextId(),
                 InventoryFixtures.OWNER_ID,
                 InventoryFixtures.FACILITY_ID,
                 InventoryFixtures.LOCATION_ID,
@@ -186,14 +186,14 @@ class ConfirmStockReceiptUsecaseTest {
                 StockFixtures.ARRIVED_ON,
                 StockFixtures.EXPIRES_ON,
                 10,
-                UUID.randomUUID(),
-                UUID.randomUUID());
+                IdGenerator.nextId(),
+                IdGenerator.nextId());
     }
 
     private StockMove inboundMove(int quantity) {
         return StockMove.confirmed(
-                UUID.randomUUID(),
-                UUID.randomUUID(),
+                IdGenerator.nextId(),
+                IdGenerator.nextId(),
                 InventoryFixtures.OWNER_ID,
                 SKU,
                 InventoryFixtures.SUPPLIERS_LOCATION_ID,

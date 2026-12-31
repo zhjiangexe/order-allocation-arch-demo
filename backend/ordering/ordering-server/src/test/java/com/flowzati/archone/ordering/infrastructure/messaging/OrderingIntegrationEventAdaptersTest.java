@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.flowzati.archone.contracts.ordering.v1.OrderCancelledIntegrationEvent;
 import com.flowzati.archone.contracts.ordering.v1.OrderPlacedIntegrationEvent;
 import com.flowzati.archone.contracts.ordering.v1.OrderingCancellationRequestResolvedIntegrationEvent;
+import com.flowzati.archone.foundation.identity.IdGenerator;
 import com.flowzati.archone.messaging.events.IntegrationEventPublication;
 import com.flowzati.archone.ordering.application.event.OrderCancellationResolved;
 import com.flowzati.archone.ordering.application.event.OrderCancelled;
@@ -18,9 +19,9 @@ import org.junit.jupiter.api.Test;
 
 class OrderingIntegrationEventAdaptersTest {
 
-    private static final UUID ORDER_ID = UUID.randomUUID();
-    private static final UUID OWNER_ID = UUID.randomUUID();
-    private static final UUID FACILITY_ID = UUID.randomUUID();
+    private static final UUID ORDER_ID = IdGenerator.nextId();
+    private static final UUID OWNER_ID = IdGenerator.nextId();
+    private static final UUID FACILITY_ID = IdGenerator.nextId();
     private static final Instant OCCURRED_AT = Instant.parse("2026-08-30T03:00:00Z");
 
     private final List<IntegrationEventPublication> publications = new ArrayList<>();
@@ -56,7 +57,7 @@ class OrderingIntegrationEventAdaptersTest {
 
     @Test
     void stampsCancellationResolutionWithTheBusinessResolutionTime() {
-        UUID requestId = UUID.randomUUID();
+        UUID requestId = IdGenerator.nextId();
 
         new OrderingCancellationRequestResolvedIntegrationEventAdapter(publications::add)
                 .publish(new OrderCancellationResolved(

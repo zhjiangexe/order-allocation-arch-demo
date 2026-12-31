@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.flowzati.archone.foundation.access.AccessibleOwners;
+import com.flowzati.archone.foundation.identity.IdGenerator;
 import com.flowzati.archone.identity.domain.enums.Role;
 import java.util.Set;
 import java.util.UUID;
@@ -58,7 +59,7 @@ class UserTest {
     @Test
     @DisplayName("貨主人員只能存取被指定的貨主，沒有指定時一個都不能存取")
     void limitsOwnerStaffToAssignedOwners() {
-        UUID ownerId = UUID.randomUUID();
+        UUID ownerId = IdGenerator.nextId();
 
         assertThat(user(Role.OWNER_STAFF, Set.of(ownerId)).accessibleOwners())
                 .isEqualTo(AccessibleOwners.only(Set.of(ownerId)));
@@ -70,7 +71,7 @@ class UserTest {
     @DisplayName("其他角色不限貨主，也不能指定貨主")
     void otherRolesAreNotLimitedToOwners(Role role) {
         assertThat(user(role, Set.of()).accessibleOwners()).isEqualTo(AccessibleOwners.all());
-        assertThatThrownBy(() -> user(role, Set.of(UUID.randomUUID()))).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> user(role, Set.of(IdGenerator.nextId()))).isInstanceOf(IllegalArgumentException.class);
     }
 
     private static User user(Role role, Set<UUID> ownerIds) {

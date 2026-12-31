@@ -3,6 +3,7 @@ package com.flowzati.archone.messaging.events;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.flowzati.archone.foundation.identity.IdGenerator;
 import com.flowzati.archone.messaging.api.Message;
 import com.flowzati.archone.messaging.api.MessageBuilder;
 import com.flowzati.archone.messaging.api.MessageConsumer;
@@ -20,7 +21,7 @@ class IntegrationEventDispatcherFactoryTest {
 
     @Test
     void makesAndSubscribesOneExplicitHandlerGroupUsingTheTramFactoryShape() {
-        UUID eventId = UUID.randomUUID();
+        UUID eventId = IdGenerator.nextId();
         AtomicBoolean handled = new AtomicBoolean();
         CapturingMessageConsumer consumer = new CapturingMessageConsumer();
         IntegrationEventHandlers handlers = IntegrationEventHandlersBuilder.forDestination("order-events")
@@ -49,7 +50,7 @@ class IntegrationEventDispatcherFactoryTest {
         CapturingMessageConsumer consumer = new CapturingMessageConsumer();
         IntegrationEventDispatcherFactory factory = new IntegrationEventDispatcherFactory(
                 consumer,
-                deserializerReturning(new TestEvent(UUID.randomUUID())),
+                deserializerReturning(new TestEvent(IdGenerator.nextId())),
                 MapBasedIntegrationEventNameMapping.builder().build(),
                 event -> {});
         IntegrationEventHandlers handlers = IntegrationEventHandlersBuilder.forDestination("order-events")
@@ -67,14 +68,15 @@ class IntegrationEventDispatcherFactoryTest {
         CapturingMessageConsumer consumer = new CapturingMessageConsumer();
         AtomicReference<UnhandledIntegrationEvent> unhandled = new AtomicReference<>();
         IntegrationEventDispatcherFactory factory = new IntegrationEventDispatcherFactory(
-                consumer, deserializerReturning(new TestEvent(UUID.randomUUID())), mapping(), unhandled::set);
+                consumer, deserializerReturning(new TestEvent(IdGenerator.nextId())), mapping(), unhandled::set);
         IntegrationEventHandlers handlers = IntegrationEventHandlersBuilder.forDestination("order-events")
                 .onEvent(TestEvent.class, envelope -> {})
                 .build();
 
         IntegrationEventDispatcher dispatcher = factory.make("allocation", handlers);
         dispatcher.dispatch(
-                message(UUID.randomUUID()).withHeader(EventMessageHeaders.EVENT_CONTRACT_VERSION, "2"), "order-events");
+                message(IdGenerator.nextId()).withHeader(EventMessageHeaders.EVENT_CONTRACT_VERSION, "2"),
+                "order-events");
 
         assertThat(consumer.basicOverloadUsed).isTrue();
         assertThat(consumer.options.resolveConsumerGroupId(consumer.subscriberId))

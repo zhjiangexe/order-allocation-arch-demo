@@ -15,7 +15,7 @@
 
 - 產生 UUID 一律用 `com.flowzati.archone.foundation.identity.IdGenerator.nextId()`（UUIDv7），不要呼叫 `UUID.randomUUID()`。
 - 測試程式（unit test、SIT、fixture）也一樣：測試資料的 ID 要和正式環境是同一種。固定值的 `UUID.fromString("…")` 不受影響。
-- 正式程式由架構規則 BC-63 檢查；`architecture-rules` 裡故意違規的 fixture 是唯一例外。
+- bounded context 的正式程式由架構規則 BC-63 檢查；整個後端（含測試與共用模組）由 `./scripts/verify-architecture.sh` 檢查。`architecture-rules` 裡故意違規的 fixture 是唯一例外。
 
 ## Integration Event boundaries
 

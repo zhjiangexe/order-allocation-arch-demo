@@ -4,6 +4,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 
 import com.flowzati.archone.contracts.ordering.v1.OrderCancelledIntegrationEvent;
+import com.flowzati.archone.foundation.identity.IdGenerator;
 import com.flowzati.archone.inventory.movement.application.invocation.CancelSourceStockMovementsCommand;
 import com.flowzati.archone.inventory.movement.application.usecase.CancelSourceStockMovementsUsecase;
 import com.flowzati.archone.inventory.movement.domain.valueobject.StockOperationSource;
@@ -18,8 +19,8 @@ class AllocationOrderCancellationEventConsumerTest {
         CancelSourceStockMovementsUsecase cancelMovementsUsecase = mock(CancelSourceStockMovementsUsecase.class);
         AllocationOrderCancellationEventConsumer consumer =
                 new AllocationOrderCancellationEventConsumer(cancelMovementsUsecase);
-        UUID orderId = UUID.randomUUID();
-        UUID cancellationEventId = UUID.randomUUID();
+        UUID orderId = IdGenerator.nextId();
+        UUID cancellationEventId = IdGenerator.nextId();
 
         consumer.onOrderCancelled(new OrderCancelledIntegrationEvent(
                 cancellationEventId, orderId, Instant.parse("2026-08-10T02:00:00Z")));

@@ -1,5 +1,6 @@
 package com.flowzati.archone.inventory.position.onhand.testsupport;
 
+import com.flowzati.archone.foundation.identity.IdGenerator;
 import com.flowzati.archone.inventory.balance.application.store.StockQuantStore;
 import com.flowzati.archone.inventory.balance.domain.aggregate.StockQuant;
 import com.flowzati.archone.inventory.testsupport.InventoryFixtures;
@@ -40,7 +41,7 @@ public final class StockFixtures {
 
     /** 一批未過期、還有量可配的貨。只在意數量的測試用這個。 */
     public static StockQuant unexpiredBatch(String skuCode, int onHandQuantity, int reservedQuantity) {
-        return unexpiredBatch(UUID.randomUUID(), skuCode, onHandQuantity, reservedQuantity);
+        return unexpiredBatch(IdGenerator.nextId(), skuCode, onHandQuantity, reservedQuantity);
     }
 
     /**
@@ -63,7 +64,7 @@ public final class StockFixtures {
     public static StockQuant batchExpiringOn(
             String skuCode, LocalDate expiryDate, int onHandQuantity, int reservedQuantity) {
         return new StockQuant(
-                UUID.randomUUID(),
+                IdGenerator.nextId(),
                 OWNER_ID,
                 LOCATION_ID,
                 skuCode,
@@ -86,7 +87,7 @@ public final class StockFixtures {
     public static StockQuant batchArrivedOnExpiringOn(
             String skuCode, LocalDate inDate, LocalDate expiryDate, int onHandQuantity, int reservedQuantity) {
         return new StockQuant(
-                UUID.randomUUID(),
+                IdGenerator.nextId(),
                 OWNER_ID,
                 LOCATION_ID,
                 skuCode,
@@ -105,7 +106,7 @@ public final class StockFixtures {
      */
     public static StockQuant expiredBatch(String skuCode, int onHandQuantity) {
         return new StockQuant(
-                UUID.randomUUID(),
+                IdGenerator.nextId(),
                 OWNER_ID,
                 LOCATION_ID,
                 skuCode,

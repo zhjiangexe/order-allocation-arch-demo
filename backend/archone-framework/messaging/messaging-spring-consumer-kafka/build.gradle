@@ -11,6 +11,7 @@ dependencies {
     api libs.jackson.databind
     api libs.spring.kafka
 
+    testImplementation project(':archone-framework:foundation')
     testImplementation libs.spring.boot.starter.test
     testRuntimeOnly libs.junit.platform.launcher
 }

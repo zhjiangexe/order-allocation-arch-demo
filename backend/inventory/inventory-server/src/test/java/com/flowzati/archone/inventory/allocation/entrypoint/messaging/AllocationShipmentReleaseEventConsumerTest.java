@@ -6,6 +6,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 
 import com.flowzati.archone.contracts.outbound.v1.ShipmentReleasedIntegrationEvent;
 import com.flowzati.archone.contracts.outbound.v1.ShipmentUnreleasedIntegrationEvent;
+import com.flowzati.archone.foundation.identity.IdGenerator;
 import com.flowzati.archone.inventory.allocation.application.invocation.AssignStockLocationsCommand;
 import com.flowzati.archone.inventory.allocation.application.invocation.UnassignStockLocationsCommand;
 import com.flowzati.archone.inventory.allocation.application.usecase.AssignStockLocationsUsecase;
@@ -22,13 +23,13 @@ class AllocationShipmentReleaseEventConsumerTest {
     private final UnassignStockLocationsUsecase unassign = mock(UnassignStockLocationsUsecase.class);
     private final AllocationShipmentReleaseEventConsumer consumer =
             new AllocationShipmentReleaseEventConsumer(assign, unassign);
-    private final UUID stockOperationId = UUID.randomUUID();
-    private final UUID waveId = UUID.randomUUID();
+    private final UUID stockOperationId = IdGenerator.nextId();
+    private final UUID waveId = IdGenerator.nextId();
 
     @Test
     void assignsLocationsForTheReleaseAndCarriesItsIdentity() {
         consumer.onShipmentReleased(new ShipmentReleasedIntegrationEvent(
-                UUID.randomUUID(), UUID.randomUUID(), stockOperationId, UUID.randomUUID(), waveId, NOW));
+                IdGenerator.nextId(), IdGenerator.nextId(), stockOperationId, IdGenerator.nextId(), waveId, NOW));
 
         verify(assign).execute(new AssignStockLocationsCommand(stockOperationId, waveId));
         verifyNoInteractions(unassign);
@@ -37,7 +38,7 @@ class AllocationShipmentReleaseEventConsumerTest {
     @Test
     void acceptsAReleaseSentBeforeWavesWereIdentified() {
         consumer.onShipmentReleased(new ShipmentReleasedIntegrationEvent(
-                UUID.randomUUID(), UUID.randomUUID(), stockOperationId, UUID.randomUUID(), null, NOW));
+                IdGenerator.nextId(), IdGenerator.nextId(), stockOperationId, IdGenerator.nextId(), null, NOW));
 
         verify(assign).execute(new AssignStockLocationsCommand(stockOperationId, null));
     }
@@ -45,7 +46,7 @@ class AllocationShipmentReleaseEventConsumerTest {
     @Test
     void unassignsLocationsWhenTheShipmentIsUnreleased() {
         consumer.onShipmentUnreleased(new ShipmentUnreleasedIntegrationEvent(
-                UUID.randomUUID(), UUID.randomUUID(), stockOperationId, UUID.randomUUID(), waveId, NOW));
+                IdGenerator.nextId(), IdGenerator.nextId(), stockOperationId, IdGenerator.nextId(), waveId, NOW));
 
         verify(unassign).execute(new UnassignStockLocationsCommand(stockOperationId));
         verifyNoInteractions(assign);

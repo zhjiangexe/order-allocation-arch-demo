@@ -8,6 +8,7 @@ import static org.mockito.Mockito.when;
 import com.flowzati.archone.foundation.access.AccessibleOwners;
 import com.flowzati.archone.foundation.access.CurrentUserAccess;
 import com.flowzati.archone.foundation.error.NotFoundException;
+import com.flowzati.archone.foundation.identity.IdGenerator;
 import com.flowzati.archone.fulfillment.application.enums.FulfillmentApplicationErrorCode;
 import com.flowzati.archone.fulfillment.application.enums.FulfillmentWorkflowQueryStatus;
 import com.flowzati.archone.fulfillment.application.invocation.VerifyOrderAccessCommand;
@@ -120,7 +121,7 @@ class OrderFulfillmentDemoRestTest {
                         null,
                         OrderFulfillmentOutcome.FULFILLMENT_COMPLETED,
                         base.stockOperation().operation().stockOperationId(),
-                        UUID.randomUUID(),
+                        IdGenerator.nextId(),
                         ShipmentTerminalStatus.HANDED_OVER,
                         Instant.parse("2026-08-20T09:00:00Z"),
                         null,

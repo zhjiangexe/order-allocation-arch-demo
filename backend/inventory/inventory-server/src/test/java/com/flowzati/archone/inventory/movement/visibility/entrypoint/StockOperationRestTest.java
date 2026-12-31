@@ -7,6 +7,7 @@ import static org.mockito.Mockito.when;
 
 import com.flowzati.archone.foundation.access.AccessibleOwners;
 import com.flowzati.archone.foundation.access.CurrentUserAccess;
+import com.flowzati.archone.foundation.identity.IdGenerator;
 import com.flowzati.archone.inventory.movement.application.result.StockMoveLineView;
 import com.flowzati.archone.inventory.movement.application.result.StockMoveView;
 import com.flowzati.archone.inventory.movement.application.result.StockOperationHeaderView;
@@ -52,7 +53,7 @@ class StockOperationRestTest {
 
     @Test
     void filtersQueueByOwner() {
-        UUID ownerId = UUID.randomUUID();
+        UUID ownerId = IdGenerator.nextId();
         when(listConfirmedStockOperationsUsecase.list(AccessibleOwners.only(Set.of(ownerId)), 20))
                 .thenReturn(List.of());
         assertThat(mvc.get().uri("/stock-operations?ownerId=" + ownerId + "&limit=20"))
@@ -62,9 +63,9 @@ class StockOperationRestTest {
 
     @Test
     void rejectsOwnerWithoutAccess() {
-        when(currentUserAccess.accessibleOwners()).thenReturn(AccessibleOwners.only(Set.of(UUID.randomUUID())));
+        when(currentUserAccess.accessibleOwners()).thenReturn(AccessibleOwners.only(Set.of(IdGenerator.nextId())));
 
-        assertThat(mvc.get().uri("/stock-operations?ownerId=" + UUID.randomUUID()))
+        assertThat(mvc.get().uri("/stock-operations?ownerId=" + IdGenerator.nextId()))
                 .hasStatus(403);
         verifyNoInteractions(listConfirmedStockOperationsUsecase);
     }
@@ -77,7 +78,7 @@ class StockOperationRestTest {
 
     @Test
     void returnsCanonicalPickingQueue() {
-        UUID stockOperationId = UUID.randomUUID();
+        UUID stockOperationId = IdGenerator.nextId();
         when(listConfirmedStockOperationsUsecase.list(AccessibleOwners.all(), 20))
                 .thenReturn(List.of(operation(stockOperationId)));
 
@@ -103,21 +104,21 @@ class StockOperationRestTest {
         Instant now = Instant.parse("2026-08-20T08:00:00Z");
         return new StockOperationView(
                 new StockOperationSourceView(
-                        MovementSourceType.ORDER, UUID.randomUUID().toString(), "PRIMARY"),
+                        MovementSourceType.ORDER, IdGenerator.nextId().toString(), "PRIMARY"),
                 new StockOperationHeaderView(
                         stockOperationId,
-                        UUID.randomUUID(),
+                        IdGenerator.nextId(),
                         StockOperationDirection.OUTBOUND,
-                        UUID.randomUUID(),
-                        UUID.randomUUID(),
-                        UUID.randomUUID(),
+                        IdGenerator.nextId(),
+                        IdGenerator.nextId(),
+                        IdGenerator.nextId(),
                         MovementAssignmentPolicy.SHIP_COMPLETE,
                         now,
                         now.plusSeconds(3600),
                         50,
                         StockOperationState.CONFIRMED),
                 List.of(new StockMoveView(
-                        UUID.randomUUID(),
+                        IdGenerator.nextId(),
                         "line-1",
                         1,
                         "SKU-1",
@@ -126,8 +127,8 @@ class StockOperationRestTest {
                         now,
                         null,
                         List.of(new StockMoveLineView(
-                                UUID.randomUUID(),
-                                UUID.randomUUID(),
+                                IdGenerator.nextId(),
+                                IdGenerator.nextId(),
                                 "SKU-1",
                                 java.time.LocalDate.parse("2026-08-01"),
                                 java.time.LocalDate.parse("2026-09-01"),

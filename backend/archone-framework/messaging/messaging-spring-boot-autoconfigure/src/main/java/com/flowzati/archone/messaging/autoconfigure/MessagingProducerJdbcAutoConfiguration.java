@@ -11,7 +11,7 @@ import com.flowzati.archone.messaging.jdbc.MessagingSqlDialect;
 import com.flowzati.archone.messaging.jdbc.MessagingTableNames;
 import com.flowzati.archone.messaging.jdbc.MessagingTransactionTemplate;
 import com.flowzati.archone.messaging.producer.common.MessageProducerImpl;
-import com.flowzati.archone.messaging.producer.common.RandomUuidMessageIdGenerator;
+import com.flowzati.archone.messaging.producer.common.TimeOrderedMessageIdGenerator;
 import com.flowzati.archone.messaging.producer.jdbc.HeaderMappedOutboxMessageMapper;
 import com.flowzati.archone.messaging.producer.jdbc.JacksonMessageHeadersCodec;
 import com.flowzati.archone.messaging.producer.jdbc.JdbcOutboxMessageProducerImplementation;
@@ -62,7 +62,7 @@ public class MessagingProducerJdbcAutoConfiguration {
     @Bean
     @ConditionalOnMissingBean
     MessageIdGenerator messageIdGenerator() {
-        return new RandomUuidMessageIdGenerator();
+        return new TimeOrderedMessageIdGenerator();
     }
 
     @Bean

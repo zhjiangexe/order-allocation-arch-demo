@@ -6,6 +6,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.flowzati.archone.foundation.identity.IdGenerator;
 import com.flowzati.archone.orchestration.contract.activity.inventory.AssignedStockMove;
 import com.flowzati.archone.orchestration.contract.activity.outbound.CancelShipmentActivityInput;
 import com.flowzati.archone.orchestration.contract.activity.outbound.CancelShipmentActivityStatus;
@@ -43,9 +44,9 @@ class TemporalShipmentActivitiesAdapterTest {
 
         var result = activities.requestShipmentCancellation(new CancelShipmentActivityInput(
                 "process-1",
-                UUID.randomUUID(),
-                UUID.randomUUID(),
-                UUID.randomUUID(),
+                IdGenerator.nextId(),
+                IdGenerator.nextId(),
+                IdGenerator.nextId(),
                 Instant.parse("2026-08-19T10:00:00Z"),
                 "Customer request"));
 
@@ -65,13 +66,13 @@ class TemporalShipmentActivitiesAdapterTest {
 
     @Test
     void mapsReservedStockOperationToTheSharedCreateShipmentUsecase() {
-        UUID returnedShipmentId = UUID.randomUUID();
-        UUID stockOperationId = UUID.randomUUID();
-        UUID orderId = UUID.randomUUID();
-        UUID ownerId = UUID.randomUUID();
-        UUID facilityId = UUID.randomUUID();
-        UUID moveId = UUID.randomUUID();
-        UUID orderLineId = UUID.randomUUID();
+        UUID returnedShipmentId = IdGenerator.nextId();
+        UUID stockOperationId = IdGenerator.nextId();
+        UUID orderId = IdGenerator.nextId();
+        UUID ownerId = IdGenerator.nextId();
+        UUID facilityId = IdGenerator.nextId();
+        UUID moveId = IdGenerator.nextId();
+        UUID orderLineId = IdGenerator.nextId();
         Instant reservedAt = Instant.parse("2026-08-19T10:00:00Z");
         var reservation = new StockReservedInput(
                 stockOperationId,
@@ -105,11 +106,11 @@ class TemporalShipmentActivitiesAdapterTest {
 
     @Test
     void mapsAssignedLocationsToPickingWork() {
-        UUID stockOperationId = UUID.randomUUID();
-        UUID orderLineId = UUID.randomUUID();
-        UUID moveId = UUID.randomUUID();
-        UUID locationId = UUID.randomUUID();
-        UUID waveId = UUID.randomUUID();
+        UUID stockOperationId = IdGenerator.nextId();
+        UUID orderLineId = IdGenerator.nextId();
+        UUID moveId = IdGenerator.nextId();
+        UUID locationId = IdGenerator.nextId();
+        UUID waveId = IdGenerator.nextId();
 
         activities.createPickingWork(new CreatePickingWorkActivityInput(
                 "process-1",
@@ -128,7 +129,7 @@ class TemporalShipmentActivitiesAdapterTest {
 
     @Test
     void holdsTheShipmentWhenStockIsShort() {
-        UUID stockOperationId = UUID.randomUUID();
+        UUID stockOperationId = IdGenerator.nextId();
 
         activities.holdShipmentForStock(new HoldShipmentForStockActivityInput("process-1", stockOperationId));
 
@@ -137,13 +138,13 @@ class TemporalShipmentActivitiesAdapterTest {
 
     @Test
     void acknowledgesTheCommandWithoutExposingOutboundRecoveryState() {
-        UUID requestId = UUID.randomUUID();
-        UUID shipmentId = UUID.randomUUID();
+        UUID requestId = IdGenerator.nextId();
+        UUID shipmentId = IdGenerator.nextId();
         Instant requestedAt = Instant.parse("2026-08-19T10:00:00Z");
         when(cancelShipmentUsecase.handle(any())).thenReturn(CancelShipmentStatus.ACCEPTED);
 
         activities.requestShipmentCancellation(new CancelShipmentActivityInput(
-                "process-1", requestId, UUID.randomUUID(), shipmentId, requestedAt, "customer request"));
+                "process-1", requestId, IdGenerator.nextId(), shipmentId, requestedAt, "customer request"));
 
         verify(cancelShipmentUsecase)
                 .handle(new CancelShipmentCommand(requestId, shipmentId, requestedAt, "customer request"));

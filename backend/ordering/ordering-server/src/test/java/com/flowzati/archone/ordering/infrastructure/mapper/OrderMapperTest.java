@@ -2,6 +2,7 @@ package com.flowzati.archone.ordering.infrastructure.mapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.flowzati.archone.foundation.identity.IdGenerator;
 import com.flowzati.archone.ordering.domain.aggregate.Order;
 import com.flowzati.archone.ordering.domain.entity.OrderLine;
 import com.flowzati.archone.ordering.domain.enums.OrderStatus;
@@ -67,7 +68,7 @@ class OrderMapperTest {
     void mapsEntityToDomain() {
         Instant allocatedAt = Instant.parse("2026-07-23T08:02:00Z");
         Instant cancelledAt = Instant.parse("2026-07-23T08:03:00Z");
-        UUID cancellationRequestId = UUID.randomUUID();
+        UUID cancellationRequestId = IdGenerator.nextId();
         String cancellationReason = "Customer requested cancellation";
         OrderEntity entity = new OrderEntity(
                 ORDER_ID,
@@ -126,8 +127,8 @@ class OrderMapperTest {
                 "EXT-1",
                 OrderingFixtures.deliveryTerms(),
                 List.of(
-                        OrderLine.create(UUID.randomUUID(), 1, OWNER_ID, "SKU-1", 3),
-                        OrderLine.create(UUID.randomUUID(), 2, OWNER_ID, "SKU-2", 7)),
+                        OrderLine.create(IdGenerator.nextId(), 1, OWNER_ID, "SKU-1", 3),
+                        OrderLine.create(IdGenerator.nextId(), 2, OWNER_ID, "SKU-2", 7)),
                 OrderStatus.PENDING,
                 RECEIVED_AT,
                 null,
@@ -149,13 +150,13 @@ class OrderMapperTest {
     void roundTripsFulfilledOrder() {
         Instant allocatedAt = RECEIVED_AT.plusSeconds(10);
         Instant fulfilledAt = RECEIVED_AT.plusSeconds(20);
-        UUID shipmentId = UUID.randomUUID();
+        UUID shipmentId = IdGenerator.nextId();
         Order order = Order.rehydrate(
                 ORDER_ID,
                 OWNER_ID,
                 "EXT-1",
                 OrderingFixtures.deliveryTerms(),
-                List.of(OrderLine.create(UUID.randomUUID(), 1, OWNER_ID, "SKU-1", 3)),
+                List.of(OrderLine.create(IdGenerator.nextId(), 1, OWNER_ID, "SKU-1", 3)),
                 OrderStatus.FULFILLED,
                 RECEIVED_AT,
                 null,
@@ -176,6 +177,6 @@ class OrderMapperTest {
     }
 
     private static OrderLineEntity lineEntity(int lineNo, String skuCode, int quantity) {
-        return new OrderLineEntity(UUID.randomUUID(), lineNo, OWNER_ID, skuCode, quantity);
+        return new OrderLineEntity(IdGenerator.nextId(), lineNo, OWNER_ID, skuCode, quantity);
     }
 }

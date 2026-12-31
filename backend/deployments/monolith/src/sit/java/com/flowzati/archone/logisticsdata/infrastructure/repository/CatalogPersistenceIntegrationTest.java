@@ -3,6 +3,7 @@ package com.flowzati.archone.logisticsdata.infrastructure.repository;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.flowzati.archone.foundation.identity.IdGenerator;
 import com.flowzati.archone.logisticsdata.domain.aggregate.Owner;
 import com.flowzati.archone.logisticsdata.domain.aggregate.Product;
 import com.flowzati.archone.logisticsdata.domain.aggregate.Sku;
@@ -92,11 +93,11 @@ class CatalogPersistenceIntegrationTest {
     @DisplayName("兩個貨主應可各自定義同一個 sku_code，且互不覆蓋、互不可見")
     void keepsCollidingSkuCodesApartPerOwner() {
         productRepository.save(
-                new Product(UUID.randomUUID(), OWNER_A, "P-1", "烏龍茶", TemperatureZoneType.AMBIENT, true));
+                new Product(IdGenerator.nextId(), OWNER_A, "P-1", "烏龍茶", TemperatureZoneType.AMBIENT, true));
         productRepository.save(
-                new Product(UUID.randomUUID(), OWNER_B, "P-1", "冷凍水餃", TemperatureZoneType.FROZEN, true));
-        skuRepository.save(new Sku(UUID.randomUUID(), OWNER_A, "SKU-A", "P-1", "500ml", 520));
-        skuRepository.save(new Sku(UUID.randomUUID(), OWNER_B, "SKU-A", "P-1", "1kg", 1000));
+                new Product(IdGenerator.nextId(), OWNER_B, "P-1", "冷凍水餃", TemperatureZoneType.FROZEN, true));
+        skuRepository.save(new Sku(IdGenerator.nextId(), OWNER_A, "SKU-A", "P-1", "500ml", 520));
+        skuRepository.save(new Sku(IdGenerator.nextId(), OWNER_B, "SKU-A", "P-1", "1kg", 1000));
         entityManager.flush();
         entityManager.clear();
 
@@ -118,11 +119,12 @@ class CatalogPersistenceIntegrationTest {
     @Test
     @DisplayName("應只列出指定貨主的款，並以款號穩定排序")
     void listsProductsOfOneOwnerOnly() {
-        productRepository.save(new Product(UUID.randomUUID(), OWNER_A, "P-2", "紅茶", TemperatureZoneType.AMBIENT, true));
         productRepository.save(
-                new Product(UUID.randomUUID(), OWNER_A, "P-1", "烏龍茶", TemperatureZoneType.AMBIENT, true));
+                new Product(IdGenerator.nextId(), OWNER_A, "P-2", "紅茶", TemperatureZoneType.AMBIENT, true));
         productRepository.save(
-                new Product(UUID.randomUUID(), OWNER_B, "P-3", "冷凍水餃", TemperatureZoneType.FROZEN, true));
+                new Product(IdGenerator.nextId(), OWNER_A, "P-1", "烏龍茶", TemperatureZoneType.AMBIENT, true));
+        productRepository.save(
+                new Product(IdGenerator.nextId(), OWNER_B, "P-3", "冷凍水餃", TemperatureZoneType.FROZEN, true));
         entityManager.flush();
         entityManager.clear();
 
@@ -135,12 +137,12 @@ class CatalogPersistenceIntegrationTest {
     @DisplayName("應只列出指定款的規格，並以規格編碼穩定排序")
     void listsSkusOfOneProductOnly() {
         productRepository.save(
-                new Product(UUID.randomUUID(), OWNER_A, "P-1", "冷凍水餃", TemperatureZoneType.FROZEN, true));
+                new Product(IdGenerator.nextId(), OWNER_A, "P-1", "冷凍水餃", TemperatureZoneType.FROZEN, true));
         productRepository.save(
-                new Product(UUID.randomUUID(), OWNER_A, "P-2", "烏龍茶", TemperatureZoneType.AMBIENT, true));
-        skuRepository.save(new Sku(UUID.randomUUID(), OWNER_A, "SKU-B", "P-1", "1kg", 1000));
-        skuRepository.save(new Sku(UUID.randomUUID(), OWNER_A, "SKU-A", "P-1", "500g", 500));
-        skuRepository.save(new Sku(UUID.randomUUID(), OWNER_A, "SKU-C", "P-2", "500ml", 520));
+                new Product(IdGenerator.nextId(), OWNER_A, "P-2", "烏龍茶", TemperatureZoneType.AMBIENT, true));
+        skuRepository.save(new Sku(IdGenerator.nextId(), OWNER_A, "SKU-B", "P-1", "1kg", 1000));
+        skuRepository.save(new Sku(IdGenerator.nextId(), OWNER_A, "SKU-A", "P-1", "500g", 500));
+        skuRepository.save(new Sku(IdGenerator.nextId(), OWNER_A, "SKU-C", "P-2", "500ml", 520));
         entityManager.flush();
         entityManager.clear();
 
@@ -153,11 +155,11 @@ class CatalogPersistenceIntegrationTest {
     @DisplayName("規格應無法指向他貨主的款——複合外鍵擋住跨貨主的參照")
     void rejectsSkuPointingAtAnotherOwnersProduct() {
         productRepository.save(
-                new Product(UUID.randomUUID(), OWNER_A, "P-1", "烏龍茶", TemperatureZoneType.AMBIENT, true));
+                new Product(IdGenerator.nextId(), OWNER_A, "P-1", "烏龍茶", TemperatureZoneType.AMBIENT, true));
         entityManager.flush();
 
         // 只有 OWNER_A 有 P-1；OWNER_B 的規格指向同一個款號應被複合外鍵擋下。
-        skuRepository.save(new Sku(UUID.randomUUID(), OWNER_B, "SKU-A", "P-1", "500ml", 520));
+        skuRepository.save(new Sku(IdGenerator.nextId(), OWNER_B, "SKU-A", "P-1", "500ml", 520));
 
         // 經 JPA repository 而非 EntityManager 觸發 flush：後者不走 Spring 的例外轉譯，
         // 拋出的會是 PersistenceException 而非 DataIntegrityViolationException。

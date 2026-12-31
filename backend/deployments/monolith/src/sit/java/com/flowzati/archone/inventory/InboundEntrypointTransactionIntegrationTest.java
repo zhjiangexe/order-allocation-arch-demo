@@ -84,8 +84,8 @@ class InboundEntrypointTransactionIntegrationTest {
     @DisplayName("成功處理訊息時應在同一交易提交 Inbox、業務資料與 Outbox")
     void shouldCommitInboxAndBusinessUpdatesInOneTransaction() {
         UUID orderId = IdGenerator.nextId();
-        UUID stockQuantId = UUID.randomUUID();
-        UUID eventId = UUID.randomUUID();
+        UUID stockQuantId = IdGenerator.nextId();
+        UUID eventId = IdGenerator.nextId();
         Instant receivedAt = PostgreSQLTestConfiguration.NOW.minusSeconds(1);
         orderStore.save(OrderFixtures.pendingOrder(orderId, "SKU-1", 3, receivedAt));
         stockQuantStore.save(StockFixtures.unexpiredBatch(stockQuantId, "SKU-1", 10, 0));
@@ -108,8 +108,8 @@ class InboundEntrypointTransactionIntegrationTest {
     @DisplayName("配貨業務失敗時應回滾 Inbox claim，且不留下半成品 target")
     void shouldRollBackInboxClaimWhenBusinessHandlingFails() {
         UUID orderId = IdGenerator.nextId();
-        UUID stockQuantId = UUID.randomUUID();
-        UUID eventId = UUID.randomUUID();
+        UUID stockQuantId = IdGenerator.nextId();
+        UUID eventId = IdGenerator.nextId();
         Instant receivedAt = PostgreSQLTestConfiguration.NOW.minusSeconds(1);
         orderStore.save(OrderFixtures.pendingOrder(orderId, "SKU-1", 3, receivedAt));
         stockQuantStore.save(StockFixtures.unexpiredBatch(stockQuantId, "SKU-1", 10, 0));
@@ -144,8 +144,8 @@ class InboundEntrypointTransactionIntegrationTest {
     @DisplayName("釋放失敗時應回滾 Inbox 與庫存，鎖住的量原封不動")
     void shouldRollBackInboxClaimWhenUnreserveFails() {
         UUID orderId = IdGenerator.nextId();
-        UUID stockQuantId = UUID.randomUUID();
-        UUID eventId = UUID.randomUUID();
+        UUID stockQuantId = IdGenerator.nextId();
+        UUID eventId = IdGenerator.nextId();
         Instant allocatedAt = PostgreSQLTestConfiguration.NOW.minusSeconds(1);
         Order order = OrderFixtures.allocatedOrder(orderId, "SKU-1", 3, allocatedAt.minusSeconds(1), allocatedAt);
         orderStore.save(order);
@@ -180,8 +180,8 @@ class InboundEntrypointTransactionIntegrationTest {
     @DisplayName("availability 事件併發重送仍應只提交一次配置")
     void shouldCommitReceiptBeforeTheAvailabilityTriggeredAllocation() throws Exception {
         UUID orderId = IdGenerator.nextId();
-        UUID stockQuantId = UUID.randomUUID();
-        UUID eventId = UUID.randomUUID();
+        UUID stockQuantId = IdGenerator.nextId();
+        UUID eventId = IdGenerator.nextId();
         Instant receivedAt = PostgreSQLTestConfiguration.NOW.minusSeconds(60);
         MovementFixtures.saveConfirmedPickingOrder(
                 orderStore, jdbcTemplate, OrderFixtures.backorderedOrder(orderId, "SKU-1", 3, receivedAt, receivedAt));
@@ -234,8 +234,8 @@ class InboundEntrypointTransactionIntegrationTest {
     @DisplayName("收貨提交後配貨失敗，不得回滾已完成的 inbound execution 與庫存")
     void shouldKeepTheCommittedReceiptWhenLaterAllocationFails() {
         UUID orderId = IdGenerator.nextId();
-        UUID stockQuantId = UUID.randomUUID();
-        UUID eventId = UUID.randomUUID();
+        UUID stockQuantId = IdGenerator.nextId();
+        UUID eventId = IdGenerator.nextId();
         Instant receivedAt = PostgreSQLTestConfiguration.NOW.minusSeconds(60);
         MovementFixtures.saveConfirmedPickingOrder(
                 orderStore, jdbcTemplate, OrderFixtures.backorderedOrder(orderId, "SKU-1", 3, receivedAt, receivedAt));
@@ -285,8 +285,8 @@ class InboundEntrypointTransactionIntegrationTest {
     @Test
     @DisplayName("同一 receiptId 綁定不同收貨內容時拒絕，不得再異動庫存")
     void shouldRejectAReceiptIdReusedForDifferentContent() {
-        UUID stockQuantId = UUID.randomUUID();
-        UUID receiptId = UUID.randomUUID();
+        UUID stockQuantId = IdGenerator.nextId();
+        UUID receiptId = IdGenerator.nextId();
         stockQuantStore.save(StockFixtures.unexpiredBatch(stockQuantId, "SKU-1", 0, 0));
 
         confirmStockReceiptUsecase.execute(receiptRequest(receiptId, 3));
@@ -316,7 +316,7 @@ class InboundEntrypointTransactionIntegrationTest {
     @Test
     @DisplayName("收貨業務失敗時 request claim、庫存與 Outbox 必須一起回滾")
     void shouldRollBackTheReceiptClaimWhenBusinessHandlingFails() {
-        UUID receiptId = UUID.randomUUID();
+        UUID receiptId = IdGenerator.nextId();
         jdbcTemplate.update("DELETE FROM stock_operation_types WHERE facility_id = ?", OrderFixtures.FACILITY_ID);
 
         assertThatThrownBy(() -> confirmStockReceiptUsecase.execute(receiptRequest(receiptId, 3)))
