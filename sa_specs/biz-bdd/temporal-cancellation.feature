@@ -20,7 +20,7 @@ Feature: Temporal workflow 的取消分支
   # case-id: TMP-CAN-002
   Scenario: workflow 取消 Shipment 後釋放預留，等待訂單不需補貨即可完成
     Given 該 SKU 有 10 件在手庫存、0 件預留及 10 件可承諾量
-    And Shipment 建立後暫緩倉內作業，保留可取消窗口
+    And 倉庫人員還沒放行，Shipment 停在待放行
     When 貨主提交需求為 3 件的第一張訂單
     Then 該訂單的 workflow 已存在，並已建立一張尚未作業的 Shipment
     And 庫存在手量仍為 10 件，已保留 3 件，還能答應新訂單 7 件
@@ -48,7 +48,7 @@ Feature: Temporal workflow 的取消分支
     Then 第二張訂單自行完成配貨並建立一張尚未作業的 Shipment
     And 第二張訂單已保留 8 件，但還沒有指定儲位
     And 還能答應新訂單的數量為 2 件
-    When 第二張訂單的倉內作業與交運完成
+    When 倉庫人員把第二張訂單放行、揀貨、包裝、集貨、上車並確認交接
     Then 第二張訂單履約完成，庫存作業與 8 件移動需求均已完成
     And 第二張訂單仍只有原本那張 Shipment，出貨明細為 8 件
     And 第二張訂單的 workflow 已結束，結果為履約完成

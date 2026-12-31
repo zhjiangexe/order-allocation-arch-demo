@@ -5,6 +5,7 @@ Feature: Events 模式的取消流程
 
   Background:
     Given 系統以 Events 模式協調履約
+    And 出貨單建立後，由倉庫人員放行、揀貨、包裝、集貨、上車並確認交接
 
   # case-id: EVT-CAN-001
   Scenario: 待配貨訂單取消後不會再被補貨喚醒，庫存會留給下一張有效訂單

@@ -53,6 +53,7 @@ Feature: Debezium connector 暫停後追趕
     Then status 200
 
     # 不重送訂單，等待先前的 outbox record 追上並讓各 Context 收斂。
+    * def shipped = call read('support/ship-order.feature') { orderId: '#(orderId)' }
     Given url fulfillmentUrl
     And path 'demo', 'orders', orderId, 'fulfillment'
     And retry until response.order.status == 'FULFILLED'

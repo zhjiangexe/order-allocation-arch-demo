@@ -110,7 +110,7 @@ Order placed
 - 放行與取消同時發生時，以 Shipment 先提交的結果為準；取消後才送到的放行不會指定儲位。
 - 已放行、還沒開始揀的 Shipment 可以收回：Inventory 拿掉儲位、operation 回到 reserved，再等下一次放行。放行與指定儲位的結果都帶
   波次編號，收回後才送到的舊結果會被略過（[ADR-0008](../adr/0008-waves-record-releases.md)）。
-- Outbound 內部 wave、pick、pack、stage 由 Outbound 自行推進，orchestrator 不鏡像其細部狀態。
+- 放行、揀貨、包裝、集貨與上車由倉庫人員在 Outbound 操作，orchestrator 只等放行與交接的結果，不鏡像其細部狀態。
 - Handover 是 Outbound terminal fact，不是 Delivered；Inventory 完成出庫後，Ordering 才記錄 fulfilled。
 
 ## Cancellation

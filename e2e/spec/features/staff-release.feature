@@ -1,15 +1,15 @@
-# 業務規格：e2e/biz-bdd/features/manual-dispatch.feature
-@dispatch
-Feature: 兩種模式的人員派工
+# 業務規格：e2e/biz-bdd/features/staff-release.feature
+@release
+Feature: 兩種模式的人員放行
   同一份情境在 Events 與 Temporal 各跑一次，結果必須相同。
-  runner 以關閉倉庫模擬的設定啟動，出貨單停在待放行，由情境呼叫派工的入口。
+  倉庫模擬預設關閉，出貨單停在待放行，由情境呼叫放行的入口。
 
   Background:
     * configure retry = { count: 90, interval: 1000 }
     # 兩種模式共用資料庫，使用各自的 SKU，避免互相影響庫存。
-    * def sku = orchestrationMode == 'temporal' ? 'E2E-TMP-DISPATCH' : 'E2E-EVT-DISPATCH'
+    * def sku = orchestrationMode == 'temporal' ? 'E2E-TMP-RELEASE' : 'E2E-EVT-RELEASE'
 
-  # case-id: DSP-001
+  # case-id: RLS-001
   Scenario: 人員放行、調到最前面、收回再放行，每一步都留下是誰做的與原因
     * def placed = call read('support/place-order-awaiting-release.feature') [{ sku: '#(sku)', quantity: 2 }, { sku: '#(sku)', quantity: 3 }, { sku: '#(sku)', quantity: 4 }]
     * def orderIds = placed.map(x => x.orderId)

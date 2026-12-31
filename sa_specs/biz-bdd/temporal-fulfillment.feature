@@ -5,6 +5,7 @@ Feature: Temporal 模式的配貨與履約流程
 
   Background:
     Given 系統以 Temporal 模式協調履約
+    And 出貨單建立後，由倉庫人員放行、揀貨、包裝、集貨、上車並確認交接
 
   # case-id: TMP-FUL-001
   Scenario: Temporal workflow 會完成訂單履約並保留終態
@@ -20,8 +21,8 @@ Feature: Temporal 模式的配貨與履約流程
     And 該 SKU 的庫存餘額為
       | 在手量 | 預留量 | 可承諾量 |
       | 16     | 0      | 16       |
-    And 操作紀錄由新到舊列出履約完成、交給物流商、集貨、包裝、揀貨、指定儲位、放行、建立出貨單、保留庫存與建立訂單
-    And 只有建立訂單記有操作的人，指定儲位記有從哪個儲位拿 4 件
+    And 操作紀錄由新到舊列出履約完成、交給物流商、集貨、包裝、揀貨、指定儲位、放行、調到最前面、建立出貨單、保留庫存與建立訂單
+    And 建立訂單與每一個倉內步驟都記有操作的人，指定儲位記有從哪個儲位拿 4 件
 
   # case-id: TMP-FUL-002
   Scenario: Temporal workflow 在缺貨期間保持等待，補貨後從原 workflow 繼續完成

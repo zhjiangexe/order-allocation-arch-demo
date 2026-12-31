@@ -211,7 +211,7 @@ class StaffPickingIntegrationTest {
 
     @Test
     @DisplayName("領單的順序就是出貨頁由上到下的順序；只領得到自己看得到的貨主")
-    void claimsInTheOrderTheDispatchPageShows() {
+    void claimsInTheOrderTheShipmentsPageShows() {
         UUID low = releasedWithLocations(OWNER_ID, 10, false);
         UUID high = releasedWithLocations(OWNER_ID, 90, false);
         UUID urgent = releasedWithLocations(OTHER_OWNER_ID, 10, false);
@@ -295,7 +295,7 @@ class StaffPickingIntegrationTest {
 
     @Test
     @DisplayName("出貨頁看得到誰在揀、揀到第幾筆；開始揀以後不能收回")
-    void theDispatchPageShowsWhoIsPickingAndHowFar() {
+    void theShipmentsPageShowsWhoIsPickingAndHowFar() {
         UUID shipmentId = releasedWithLocations(OWNER_ID, 50, true);
         UUID picker = IdGenerator.nextId();
         PickingWorkView work = start(picker, AccessibleOwners.all()).orElseThrow();

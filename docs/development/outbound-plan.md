@@ -365,7 +365,7 @@
 - [x] 收回與開始揀貨同時發生時，只有一邊成功；收回發生在儲位決定之前，也不會留下揀貨工作（放行與儲位的答覆都帶波次編號，舊答覆略過）
 - [x] 新增「出貨」頁；這一步先做「待放行」與「已放行」兩區，並顯示目前待揀的張數
 - [x] 入口加入登入設定與[權限文件](../architecture/authentication.md)；微服務由 `wms-service` 提供
-- [x] 模擬程式改成每次放行建立一個波次，操作的人是系統；E2E 新增一組關閉模擬的情境（`manual-dispatch.feature`，兩種模式各跑一次）
+- [x] 模擬程式改成每次放行建立一個波次，操作的人是系統；E2E 新增一組關閉模擬的情境（`staff-release.feature`，兩種模式各跑一次）
 - [x] 詞彙表、`sa_specs` 與訂單頁的紀錄名稱同步更新
 
 這一步沒有做、留到後面的事：
@@ -518,17 +518,17 @@
 
 ### 2f. 收尾
 
-- [ ] 簡報環境預設關閉模擬；示範資料補上物流商、門口與商品條碼
-- [ ] 現有的 E2E 情境改成照人的步驟操作：放行、揀貨、包裝、集貨、交運
-- [ ] 壓測仍然使用模擬程式，確認腳本照常執行
-- [ ] 更新詞彙表、C4 與[履約協調文件](../architecture/fulfillment-orchestration.md)、`sa_specs`、[示範環境說明](../operations/demo.md)
-- [ ] 全文搜尋 `dispatch`，剩下的每一處都是「最晚離倉時間」`dispatchBy`，或是歷史 migration 與 ADR
+- [x] 所有環境預設關閉模擬，壓測腳本自己打開；示範資料補上物流商、門口與商品條碼
+- [x] 現有的 E2E 情境改成照人的步驟操作：放行、揀貨、包裝、集貨、交運
+- [x] 壓測仍然使用模擬程式，確認腳本照常執行
+- [x] 更新詞彙表、C4 與[履約協調文件](../architecture/fulfillment-orchestration.md)、`sa_specs`、[示範環境說明](../operations/demo.md)
+- [x] 全文搜尋 `dispatch`，剩下的每一處都是「最晚離倉時間」`dispatchBy`，或是歷史 migration 與 ADR
 
 **驗證 2f**
 
-- [ ] 在簡報環境從下單開始，自己操作到履約完成，兩種模式各一次
-- [ ] 下單後不操作，訂單停在待放行，不會自己往下走
-- [ ] `make check`、`make e2e`、`E2E_DEPLOYMENT=microservice make e2e`、`make bdd-check`
+- [x] 在簡報環境從下單開始，自己操作到履約完成，兩種模式各一次
+- [x] 下單後不操作，訂單停在待放行，不會自己往下走
+- [x] `make check`、`make e2e`、`E2E_DEPLOYMENT=microservice make e2e`、`make bdd-check`
 
 第 2 段到此停下，給人看過再繼續。
 

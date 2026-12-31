@@ -48,7 +48,6 @@ Feature: Temporal workflow 的取消分支
 
   # case-id: TMP-CAN-002
   Scenario: workflow 取消 Shipment 後釋放預留，等待訂單不需補貨即可完成
-    # runner 以較長 Outbound simulation delay 執行，讓 cancellation signal 能落在 CREATED 狀態。
     * def sku = 'E2E-TMP-CANCEL-SHIP'
     * def initialStock = call read('support/assert-stock-balance.feature') { sku: '#(sku)', onHand: 10, reserved: 0, available: 10 }
     * def externalOrderNo = 'KARATE-TMP-CANCEL-SHIP-' + newId()
@@ -60,7 +59,7 @@ Feature: Temporal workflow 的取消分支
     Then status 200
     * def orderId = response.orderId
 
-    # simulation delay 讓 CREATED 成為可觀察窗口，signal 必須在倉內作業前送達。
+    # 沒有人放行，出貨單一直停在 CREATED；在倉內作業開始前取消。
     Given url fulfillmentUrl
     And path 'demo', 'orders', orderId, 'fulfillment'
     And retry until response.shipments.length == 1 && response.shipments[0].status == 'CREATED' && response.temporalWorkflow != null
@@ -191,8 +190,9 @@ Feature: Temporal workflow 的取消分支
     # 3 件已釋放並改答應第二張 8 件；取消不扣在手量，也不能留下 3 + 8。
     * def reassignedQuantity = call read('support/assert-committable-stock.feature') { sku: '#(sku)', reservedWithoutLocation: 8, committable: 2 }
 
-    # Outbound 有 30 秒 delay，完成等待給 90 秒；輪詢到交運與 Inventory 扣帳都完成。
+    # 由倉庫人員把第二張做到確認交接，再等交運與 Inventory 扣帳都完成。
     * configure retry = { count: 90, interval: 1000 }
+    * def shipped = call read('support/ship-order.feature') { orderId: '#(waitingOrderId)' }
     Given url fulfillmentUrl
     And path 'demo', 'orders', waitingOrderId, 'fulfillment'
     And retry until response.order.status == 'FULFILLED' && response.stockOperation.operation.state == 'DONE' && response.temporalWorkflow != null && response.temporalWorkflow.outcome == 'FULFILLMENT_COMPLETED'

@@ -26,25 +26,25 @@ class WarehouseSimulationSwitchTest {
             .withUserConfiguration(SimulatedWarehouseOperationsScheduler.class, AutomaticPutbackScheduler.class);
 
     @Test
-    @DisplayName("沒有設定環境變數時會啟動")
-    void runsByDefault() {
-        application.run(context -> assertThat(context).hasSingleBean(SimulatedWarehouseOperationsScheduler.class));
+    @DisplayName("沒有設定環境變數時不啟動，出貨單由人員操作")
+    void staysOffByDefault() {
+        application.run(context -> assertThat(context).doesNotHaveBean(SimulatedWarehouseOperationsScheduler.class));
     }
 
     @Test
-    @DisplayName("環境變數設為 false 時不啟動")
-    void staysOffWhenTheEnvironmentVariableIsFalse() {
+    @DisplayName("環境變數設為 true 時啟動")
+    void runsWhenTheEnvironmentVariableIsTrue() {
         application
-                .withPropertyValues("ORDER_PROMISING_WMS_SIMULATION_ENABLED=false")
-                .run(context -> assertThat(context).doesNotHaveBean(SimulatedWarehouseOperationsScheduler.class));
+                .withPropertyValues("ORDER_PROMISING_WMS_SIMULATION_ENABLED=true")
+                .run(context -> assertThat(context).hasSingleBean(SimulatedWarehouseOperationsScheduler.class));
     }
 
     @Test
     @DisplayName("關閉模擬時，取消後的放回仍然由系統完成")
     void keepsPuttingBackCancelledShipmentsWhenTheSimulationIsOff() {
-        application
-                .withPropertyValues("ORDER_PROMISING_WMS_SIMULATION_ENABLED=false")
-                .run(context -> assertThat(context).hasSingleBean(AutomaticPutbackScheduler.class));
+        application.run(context -> assertThat(context)
+                .hasSingleBean(AutomaticPutbackScheduler.class)
+                .doesNotHaveBean(SimulatedWarehouseOperationsScheduler.class));
     }
 
     @Test
@@ -52,8 +52,6 @@ class WarehouseSimulationSwitchTest {
     void stopsPuttingBackWhenItsOwnEnvironmentVariableIsFalse() {
         application
                 .withPropertyValues("ORDER_PROMISING_AUTOMATIC_PUTBACK_ENABLED=false")
-                .run(context -> assertThat(context)
-                        .doesNotHaveBean(AutomaticPutbackScheduler.class)
-                        .hasSingleBean(SimulatedWarehouseOperationsScheduler.class));
+                .run(context -> assertThat(context).doesNotHaveBean(AutomaticPutbackScheduler.class));
     }
 }

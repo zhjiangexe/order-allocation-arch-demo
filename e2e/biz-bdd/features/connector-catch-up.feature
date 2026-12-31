@@ -11,6 +11,7 @@ Feature: Debezium connector 暫停後追趕
     Then 系統接受訂單、回傳訂單識別碼，訂單狀態為待配貨
     And 在事件傳遞暫停的觀察期間，訂單仍待配貨
     When 恢復 Debezium connector，且 connector 與傳遞任務已恢復運作
+    And 由倉庫人員放行、揀貨、包裝、集貨、上車並確認交接
     Then 不需重送訂單，先前已提交的訂單最終履約完成
     And 已完成的庫存作業來源對應該訂單，移動需求亦已完成
     And 恰有一張 Shipment 已交付承運商

@@ -60,7 +60,7 @@ export function PlaceOrderForm({ formId, ownerId: fixedOwnerId, catalog, carrier
   const zoneId = useId();
   const addressId = useId();
   const promisedId = useId();
-  const dispatchId = useId();
+  const dispatchById = useId();
   const priorityId = useId();
   const [dispatchBy, setDispatchBy] = useState('');
   const [releasePriority, setReleasePriority] = useState('0');
@@ -312,8 +312,8 @@ export function PlaceOrderForm({ formId, ownerId: fixedOwnerId, catalog, carrier
       </div>
 
       <div className={styles.field}>
-        <label className={styles.label} htmlFor={dispatchId}>最晚離倉時間（時區：{Intl.DateTimeFormat().resolvedOptions().timeZone}）</label>
-        <input id={dispatchId} className={styles.input} type="datetime-local" required
+        <label className={styles.label} htmlFor={dispatchById}>最晚離倉時間（時區：{Intl.DateTimeFormat().resolvedOptions().timeZone}）</label>
+        <input id={dispatchById} className={styles.input} type="datetime-local" required
           value={dispatchBy} onChange={event => setDispatchBy(event.target.value)} />
       </div>
       <div className={styles.field}>

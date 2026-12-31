@@ -20,7 +20,7 @@ export function usePermissions() {
     createInboundOrder: role === 'WAREHOUSE_STAFF' || role === 'OWNER_STAFF',
     maintainProducts: role === 'WAREHOUSE_STAFF' || role === 'OWNER_STAFF',
     /** 放行、收回、調到最前面。 */
-    dispatchShipments: role === 'WAREHOUSE_STAFF',
+    releaseShipments: role === 'WAREHOUSE_STAFF',
     /** 領單、掃描確認與接手。 */
     pickShipments: role === 'WAREHOUSE_STAFF',
     /** 建箱、填物流單號與重量、完成包裝。 */

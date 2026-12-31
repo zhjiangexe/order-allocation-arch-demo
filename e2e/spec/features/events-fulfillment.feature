@@ -23,6 +23,7 @@ Feature: Events 模式的配貨與履約流程
     * def orderId = response.orderId
 
     # POST 只完成下單；輪詢跨 Context 的 read model，確認整條履約鏈已收斂。
+    * def shipped = call read('support/ship-order.feature') { orderId: '#(orderId)' }
     Given url fulfillmentUrl
     And path 'demo', 'orders', orderId, 'fulfillment'
     And retry until response.order.status == 'FULFILLED'
@@ -49,15 +50,16 @@ Feature: Events 模式的配貨與履約流程
     # 交運必須實際扣除 3 件在手量並清空預留；庫存仍為 20 或重複扣成 14 都不能通過。
     * def completedStock = call read('support/assert-stock-balance.feature') { sku: '#(sku)', onHand: 17, reserved: 0, available: 17 }
 
-    # 每一步都留下一筆紀錄，由新到舊；時間由資料庫填入，順序就是實際發生的先後。有登入的部署只有建立訂單記得到操作的人，其餘由系統執行。
+    # 每一步都留下一筆紀錄，由新到舊；時間由資料庫填入，順序就是實際發生的先後。有登入的部署記得到每一個人員步驟是誰做的；保留庫存、建立出貨單、指定儲位與履約完成由系統執行。
     Given url fulfillmentUrl
     And path 'orders', orderId, 'records'
     When method get
     Then status 200
     * def steps = response.map(x => x.source + '/' + x.type)
-    And match steps == ['ORDER/FULFILLED', 'SHIPMENT/HANDED_OVER', 'SHIPMENT/STAGED', 'SHIPMENT/PACKED', 'SHIPMENT/PACKING_STARTED', 'SHIPMENT/PICKED', 'SHIPMENT/PICKING_STARTED', 'STOCK/LOCATIONS_ASSIGNED', 'SHIPMENT/RELEASED', 'SHIPMENT/CREATED', 'STOCK/RESERVED', 'ORDER/PLACED']
-    * assert (response[11].userId != null) == signedIn
-    * assert response.filter(x => x.userId != null).length == (signedIn ? 1 : 0)
+    And match steps == ['ORDER/FULFILLED', 'SHIPMENT/HANDED_OVER', 'SHIPMENT/STAGED', 'SHIPMENT/PACKED', 'SHIPMENT/PACKING_STARTED', 'SHIPMENT/PICKED', 'SHIPMENT/PICKING_STARTED', 'STOCK/LOCATIONS_ASSIGNED', 'SHIPMENT/RELEASED', 'SHIPMENT/EXPEDITED', 'SHIPMENT/CREATED', 'STOCK/RESERVED', 'ORDER/PLACED']
+    * def doneByPeople = response.filter(x => x.userId != null).map(x => x.type)
+    * def expectedByPeople = signedIn ? ['PLACED', 'EXPEDITED', 'RELEASED', 'PICKING_STARTED', 'PICKED', 'PACKING_STARTED', 'PACKED', 'STAGED', 'HANDED_OVER'] : []
+    And match doneByPeople contains only expectedByPeople
     And match response[7].lines == [{ locationId: '#uuid', skuCode: '#(sku)', quantity: 3 }]
 
   # case-id: EVT-FUL-002
@@ -93,6 +95,7 @@ Feature: Events 模式的配貨與履約流程
     Then status 200
 
     # 不重送訂單，等待 availability event 喚醒原本的 stock operation。
+    * def shipped = call read('support/ship-order.feature') { orderId: '#(orderId)' }
     Given url fulfillmentUrl
     And path 'demo', 'orders', orderId, 'fulfillment'
     And retry until response.order.status == 'FULFILLED'
@@ -138,6 +141,7 @@ Feature: Events 模式的配貨與履約流程
     Then status 200
 
     # 原訂單應自行恢復，並以完整兩個 move 完成 assignment 與 shipment。
+    * def shipped = call read('support/ship-order.feature') { orderId: '#(orderId)' }
     Given url fulfillmentUrl
     And path 'demo', 'orders', orderId, 'fulfillment'
     And retry until response.order.status == 'FULFILLED'
@@ -163,6 +167,7 @@ Feature: Events 模式的配貨與履約流程
     * def orderId = response.orderId
 
     # 最終 read model 同時驗證總需求與原始行明細都被保留下來。
+    * def shipped = call read('support/ship-order.feature') { orderId: '#(orderId)' }
     Given url fulfillmentUrl
     And path 'demo', 'orders', orderId, 'fulfillment'
     And retry until response.order.status == 'FULFILLED'
@@ -240,6 +245,7 @@ Feature: Events 模式的配貨與履約流程
     And request secondReceipt
     When method post
     Then status 200
+    * def shipped = call read('support/ship-order.feature') { orderId: '#(firstOrderId)' }
     Given url fulfillmentUrl
     And path 'demo', 'orders', firstOrderId, 'fulfillment'
     And retry until response.order.status == 'FULFILLED'
@@ -259,6 +265,7 @@ Feature: Events 模式的配貨與履約流程
     And request thirdReceipt
     When method post
     Then status 200
+    * def shipped = call read('support/ship-order.feature') { orderId: '#(secondOrderId)' }
     Given url fulfillmentUrl
     And path 'demo', 'orders', secondOrderId, 'fulfillment'
     And retry until response.order.status == 'FULFILLED'

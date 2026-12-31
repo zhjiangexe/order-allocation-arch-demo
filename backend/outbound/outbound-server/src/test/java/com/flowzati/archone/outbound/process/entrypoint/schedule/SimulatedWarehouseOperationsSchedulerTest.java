@@ -12,15 +12,15 @@ import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 class SimulatedWarehouseOperationsSchedulerTest {
 
     @Test
-    void usesTheSameSchedulerByDefaultButStillAllowsTestsToDisableIt() {
+    void runsOnlyWhenTheSimulationIsSwitchedOn() {
         ApplicationContextRunner runner = new ApplicationContextRunner()
                 .withUserConfiguration(SimulatedWarehouseOperationsScheduler.class)
                 .withBean(ProcessDueShipmentsInteractor.class, () -> mock(ProcessDueShipmentsInteractor.class))
                 .withBean(ProcessOpenPickingWorksInteractor.class, () -> mock(ProcessOpenPickingWorksInteractor.class));
 
-        runner.run(context -> assertThat(context).hasSingleBean(SimulatedWarehouseOperationsScheduler.class));
-        runner.withPropertyValues("archone.outbound.simulation.enabled=false")
-                .run(context -> assertThat(context).doesNotHaveBean(SimulatedWarehouseOperationsScheduler.class));
+        runner.run(context -> assertThat(context).doesNotHaveBean(SimulatedWarehouseOperationsScheduler.class));
+        runner.withPropertyValues("archone.outbound.simulation.enabled=true")
+                .run(context -> assertThat(context).hasSingleBean(SimulatedWarehouseOperationsScheduler.class));
     }
 
     @Test

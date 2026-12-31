@@ -167,10 +167,7 @@ start_app() {
   # 同時啟動所選部署的所有 JVM，分別記錄 PID、port 與 log，再等待全數 health。
   local mode="$1"
   RUNNING_MODE="${mode}"
-  local processing_delay="${2:-0s}"
-  local phase_name="${3:-${mode}}"
-  # 關閉後出貨單停在待放行，由情境自己呼叫派工的入口。
-  local simulation="${4:-true}"
+  local phase_name="${2:-${mode}}"
   # 取消釋放後由既有 reconciliation 喚醒等待訂單；取消階段縮短間隔，避免等待預設 15 分鐘。
   local reconciliation_delay=900000
   case "${phase_name}" in
@@ -181,7 +178,7 @@ start_app() {
     services=(ordering inventory wms fulfillment logistics-data)
   fi
   local service port jar log_file i=0
-  echo "啟動 ${E2E_DEPLOYMENT} / ${mode}（倉庫模擬=${simulation}，delay=${processing_delay}）..."
+  echo "啟動 ${E2E_DEPLOYMENT} / ${mode}..."
   for service in "${services[@]}"; do
     port=$((E2E_APP_PORT + i))
     jar="${APP_JAR}"
@@ -200,8 +197,6 @@ start_app() {
       --archone.security.access-token.signing-key=archone-karate-e2e-only-signing-key \
       --archone.fulfillment.orchestration-mode="${mode}" \
       --archone.temporal.target="localhost:${ARCHONE_TEMPORAL_PORT}" \
-      --archone.outbound.simulation.enabled="${simulation}" \
-      --archone.outbound.simulation.processing-delay="${processing_delay}" \
       --archone.allocation.reconciliation-scheduler-delay-ms="${reconciliation_delay}" \
       --archone.inbound.stock-update.attention-after=20s \
       --archone.inbound.stock-update.attention-check-interval=1s \
@@ -316,48 +311,45 @@ SLOT_NAME="archone_karate_e2e_outbox_slot" \
 # 5. 共用 API 契約只跑一次；Events 與 Temporal 使用各自的 SKU，避免互相耗用庫存。
 initial_mode=events
 if [ "${E2E_MODE}" = "temporal" ]; then initial_mode=temporal; fi
-start_app "${initial_mode}" 0s "${initial_mode}"
+start_app "${initial_mode}"
 log_in
 run_feature "catalog-and-idempotency.feature" "catalog-and-idempotency"
 
 if [ "${E2E_MODE}" != "temporal" ]; then
-  # 一般流程使用零延遲；Shipment 取消需要重啟為 30 秒延遲以保留操作窗口。
+  # 倉庫模擬維持預設的關閉，出貨單由情境呼叫人員入口做到確認交接。
+  # 取消階段另外重啟，只為了縮短 reconciliation 間隔。
   run_feature "events-fulfillment.feature" "events"
   run_feature "events-cancellation.feature" "events-cancellation"
   run_feature "inbound.feature" "events-inbound"
   run_feature "connector-catch-up.feature" "connector-catch-up"
-  stop_app
-  start_app events 30s events-cancellation-window
-  run_feature "events-shipment-cancellation.feature" "events-shipment-cancellation"
-  stop_app
-  start_app events 0s events-manual-dispatch false
-  run_feature "manual-dispatch.feature" "events-manual-dispatch"
+  run_feature "staff-release.feature" "events-staff-release"
   run_feature "staff-picking.feature" "events-staff-picking"
   run_feature "staff-packing.feature" "events-staff-packing"
   run_feature "staging-setup.feature" "events-staging-setup"
   run_feature "load-staging.feature" "events-load-staging"
   run_feature "load-handover.feature" "events-load-handover"
+  stop_app
+  start_app events events-cancellation-window
+  run_feature "events-shipment-cancellation.feature" "events-shipment-cancellation"
 fi
 
 if [ "${E2E_MODE}" != "events" ]; then
   # temporal 單獨執行時，沿用共用契約階段已啟動的 JVM。
   if [ "${E2E_MODE}" != "temporal" ]; then
     stop_app
-    start_app temporal 0s temporal
+    start_app temporal
   fi
   run_feature "temporal-fulfillment.feature" "temporal"
   run_feature "inbound.feature" "temporal-inbound"
-  stop_app
-  start_app temporal 30s temporal-cancellation-window
-  run_feature "temporal-cancellation.feature" "temporal-cancellation"
-  stop_app
-  start_app temporal 0s temporal-manual-dispatch false
-  run_feature "manual-dispatch.feature" "temporal-manual-dispatch"
+  run_feature "staff-release.feature" "temporal-staff-release"
   run_feature "staff-picking.feature" "temporal-staff-picking"
   run_feature "staff-packing.feature" "temporal-staff-packing"
   run_feature "staging-setup.feature" "temporal-staging-setup"
   run_feature "load-staging.feature" "temporal-load-staging"
   run_feature "load-handover.feature" "temporal-load-handover"
+  stop_app
+  start_app temporal temporal-cancellation-window
+  run_feature "temporal-cancellation.feature" "temporal-cancellation"
 fi
 
 # EXIT trap 在這之後停止 JVM 並移除環境；只有所有 feature 通過才印出此訊息。

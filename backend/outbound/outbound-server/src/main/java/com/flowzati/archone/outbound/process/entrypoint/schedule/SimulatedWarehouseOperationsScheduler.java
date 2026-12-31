@@ -16,7 +16,7 @@ import org.springframework.stereotype.Component;
  * <p>取消後的放回不在這裡：它由 {@link AutomaticPutbackScheduler} 負責，關閉模擬時仍然會執行。
  */
 @Component
-@ConditionalOnProperty(name = "archone.outbound.simulation.enabled", havingValue = "true", matchIfMissing = true)
+@ConditionalOnProperty(name = "archone.outbound.simulation.enabled", havingValue = "true")
 public class SimulatedWarehouseOperationsScheduler {
 
     private final ProcessDueShipmentsInteractor processDueShipmentsInteractor;

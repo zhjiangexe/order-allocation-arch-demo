@@ -1,6 +1,6 @@
-# 對應：e2e/spec/features/manual-dispatch.feature
-@dispatch
-Feature: 兩種模式的人員派工
+# 對應：e2e/spec/features/staff-release.feature
+@release
+Feature: 兩種模式的人員放行
   Events 與 Temporal 模式的結果必須相同。
   訂單配好貨後，出貨單要等倉庫人員放行才會開始揀；一次放行就是一個波次。
   放行、收回、調到最前面都留下是誰做的；收回與調到最前面要填原因。
@@ -8,7 +8,7 @@ Feature: 兩種模式的人員派工
   Background:
     Given 倉庫模擬已關閉，沒有人放行時出貨單停在待放行
 
-  # case-id: DSP-001
+  # case-id: RLS-001
   Scenario: 人員放行、調到最前面、收回再放行，每一步都留下是誰做的與原因
     Given 同一個商品有 30 件庫存，三張訂單各需要 2、3、4 件
     Then 三張出貨單都待放行，依建立順序排列，還沒有決定儲位

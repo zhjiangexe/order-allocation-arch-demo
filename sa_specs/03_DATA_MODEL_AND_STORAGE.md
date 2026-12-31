@@ -162,7 +162,7 @@ erDiagram
 | stock_records、stock_record_changes | Inventory 庫存異動紀錄，只能新增 | 收貨帶入入庫單與上架的人；更正由倉庫人員提出 |
 | order_records、stock_operation_records、stock_operation_record_lines、outbound_shipment_records、order_cancellation_records | 訂單從建立到交運的操作紀錄，只能新增；Ordering、Inventory、Outbound、Fulfillment 各記自己的事，查詢時由 Fulfillment 合併 | 建立訂單與申請取消的人來自登入身分；事件觸發的動作沒有操作的人 |
 | stock_receipt_requests、stock_operation_cancellations | Inventory 冪等與取消協調紀錄 | receiptId／取消 correlation 由呼叫端或流程傳入 |
-| outbound_* | Outbound 倉內執行 | 已保留事實建立 Shipment，已指定儲位後建立揀貨工作，揀完後由人員開始包裝並建箱；simulation driver 現行自動推進 |
+| outbound_* | Outbound 倉內執行 | 已保留事實建立 Shipment，已指定儲位後建立揀貨工作，揀完後由人員包裝、集貨、上車並確認交接 |
 | outbound_carton_records | Outbound 箱子的紀錄，只能新增 | 建箱、修改物流單號或重量、放到門口、上車、搬下車、移除的人來自登入身分；訂單取消後的作廢沒有操作的人 |
 | outbound_load_records | Outbound 班車的紀錄，只能新增 | 開班車、換門口或改時間、加入與移出出貨單、停止加箱、確認交接與取消的人來自登入身分 |
 | cancellation_processes | Fulfillment（Events 模式） | 外部不可變 request、Outbound 與 Ordering outcome |

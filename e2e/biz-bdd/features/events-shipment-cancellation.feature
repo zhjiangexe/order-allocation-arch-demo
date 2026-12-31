@@ -5,7 +5,7 @@ Feature: Events 模式在倉內作業前取消 Shipment
 
   Background:
     Given 系統以 Events 模式協調履約
-    And Shipment 建立後暫緩倉內作業，保留可取消窗口
+    And 倉庫人員還沒放行，Shipment 停在待放行
 
   # case-id: EVT-SHIP-CAN-001
   Scenario: Shipment 作業前取消會釋放預留，等待訂單不需補貨即可完成
@@ -28,7 +28,7 @@ Feature: Events 模式在倉內作業前取消 Shipment
     Then 第二張訂單自行完成配貨並建立一張尚未作業的 Shipment
     And 第二張訂單已保留 8 件，但還沒有指定儲位
     And 還能答應新訂單的數量為 2 件
-    When 第二張訂單的倉內作業與交運完成
+    When 倉庫人員把第二張訂單放行、揀貨、包裝、集貨、上車並確認交接
     Then 第二張訂單履約完成，庫存作業與 8 件移動需求均已完成
     And 第二張訂單仍只有原本那張 Shipment，出貨明細為 8 件
     And 庫存餘額為在手 2 件、預留 0 件及可承諾 2 件

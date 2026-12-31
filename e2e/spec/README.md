@@ -37,9 +37,9 @@ E2E_DEPLOYMENT=microservice make e2e
 3. 以獨立 Compose project 啟動 PostgreSQL、Kafka、Debezium Connect；需要時才啟動 Temporal。
 4. 執行 migration／check，載入共用主檔／SKU／庫存 fixture，建立 topics／DLT 與 Outbox connector，再啟動所有 JVM 並等待 health。測試使用 `e2e` profile 與明確的連線參數，不依賴 monolith 的 dev seed。Monolith 需要登入，執行器用 fixture 內的測試帳號取得通行證。
 5. 先以 Events mode 驗證配貨、補貨、FIFO、取消、完整履約、入庫及 Debezium pause/resume 追趕。
-6. 以 30 秒 Outbound simulation delay 重啟 Events mode，穩定驗證 Shipment 建立後、作業前的取消窗口。
-7. 關閉 Outbound simulation 重啟 Events mode，出貨單停在待放行，由情境呼叫派工的入口：放行、調到最前面、收回、再放行；接著呼叫揀貨的入口：領單、掃描確認、確認效期、無法掃描、取消後自動放回；再呼叫包裝的入口：一次建 80 箱、重送、數量不符、缺重量、物流單號的規則、移除與完成；接著新增與停用門口，並驗證關閉集貨只影響之後放行的單；再開班車、排單、掃箱號與門口，驗證掃錯門口、換門、移出與取消；最後掃箱上車、停止加箱、核對交接清單並確認交接，驗證少一箱與上車後取消的單會擋下、交接後庫存才減少、重送不會扣兩次，以及取消沒有用到的班車。
-8. Monolith 的 all／temporal mode 另驗證成功、等待補貨與取消 workflow，並重跑同一份入庫情境；取消 Shipment 的案例同樣使用 30 秒窗口，人員派工、人員揀貨、人員包裝、集貨開關、班車集貨與上車交接的情境同樣關閉 simulation 再跑一次。
+6. 倉庫模擬維持預設的關閉，出貨單停在待放行，由情境呼叫人員入口往下做。上一步的每一張單都由 `support/ship-order.feature` 從放行做到確認交接；接著逐一驗證每個入口。先是人員放行的入口：放行、調到最前面、收回、再放行；接著呼叫揀貨的入口：領單、掃描確認、確認效期、無法掃描、取消後自動放回；再呼叫包裝的入口：一次建 80 箱、重送、數量不符、缺重量、物流單號的規則、移除與完成；接著新增與停用門口，並驗證關閉集貨只影響之後放行的單；再開班車、排單、掃箱號與門口，驗證掃錯門口、換門、移出與取消；最後掃箱上車、停止加箱、核對交接清單並確認交接，驗證少一箱與上車後取消的單會擋下、交接後庫存才減少、重送不會扣兩次，以及取消沒有用到的班車。
+7. 重啟 Events mode，只把等待訂單的掃描間隔縮短為 1 秒，驗證放行前取消後，等待中的訂單不需補貨就能接手庫存。
+8. Monolith 的 all／temporal mode 另驗證成功、等待補貨與取消 workflow，並把入庫、人員放行、揀貨、包裝、集貨開關、班車集貨與上車交接的同一份情境再跑一次。
 9. 測試成功或失敗後關閉本次所有 JVM，移除這次 E2E 的 containers 與 volumes。任何 feature 失敗都回傳非零 exit code。
 
 HTML／JUnit 報告輸出在 `e2e/spec/build/<deployment>/reports/`，各 JVM 的 log 在同層 build 目錄。
@@ -71,7 +71,7 @@ runner 將位址傳給 Karate，並設定 Fulfillment 查詢其他服務的 HTTP
 | `inventoryUrl`／`E2E_INVENTORY_URL` | 收貨、庫存與庫位 |
 | `fulfillmentUrl`／`E2E_FULFILLMENT_URL` | 履約聚合查詢、取消請求與 process 查詢 |
 | `inboundUrl`／`E2E_INBOUND_URL` | 入庫單、到倉、驗收與上架（microservice 由 `wms-service` 提供） |
-| `outboundUrl`／`E2E_OUTBOUND_URL` | 派工：出貨清單、放行、收回、調到最前面（microservice 由 `wms-service` 提供） |
+| `outboundUrl`／`E2E_OUTBOUND_URL` | 出貨：清單、放行、收回、調到最前面、揀貨、包裝、集貨與上車（microservice 由 `wms-service` 提供） |
 | `logisticsDataUrl`／`E2E_LOGISTICS_DATA_URL` | 貨主、商品、SKU、可用倉與物流商 |
 
 Monolith 的五個 URL 都指向同一服務；直接執行 Karate 時，未提供具名 URL 會退回 `E2E_BASE_URL`。

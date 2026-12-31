@@ -257,7 +257,7 @@ Feature: 兩種模式的入庫流程
     And match response[0] contains { reason: '補上材質', changes: [{ field: 'NAME', before: '馬克杯', after: '陶瓷馬克杯' }] }
 
   # case-id: INB-007
-  Scenario: 新倉庫有儲位後才能分配給貨主；上架到第二個儲位後，等待中的訂單自動完成出貨
+  Scenario: 新倉庫有儲位後才能分配給貨主；上架到第二個儲位後，等待中的訂單不必重新下單就能出貨
     * def suffix = newId()
     * def sku = skuPrefix + 'NEW-WAREHOUSE'
     * def buildOrderRequest = read('support/build-order-request.js')
@@ -324,6 +324,7 @@ Feature: 兩種模式的入庫流程
     * def arrivalId = truck.arrivalId
     * call read('support/put-away.feature') { putawayId: '#(newId())', quantity: 100, overageReason: null, expectedStatus: 200 }
 
+    * def shipped = call read('support/ship-order.feature') { orderId: '#(orderId)' }
     Given url fulfillmentUrl
     And path 'demo', 'orders', orderId, 'fulfillment'
     And retry until response.order.status == 'FULFILLED'

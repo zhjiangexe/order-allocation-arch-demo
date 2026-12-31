@@ -2,7 +2,7 @@
 @handover
 Feature: 兩種模式的上車與交接
   同一份情境在 Events 與 Temporal 各跑一次，結果必須相同。
-  runner 以關閉倉庫模擬的設定啟動，由情境放行、揀貨、包裝、集貨、上車與交接。
+  倉庫模擬預設關閉，由情境放行、揀貨、包裝、集貨、上車與交接。
 
   Background:
     * configure retry = { count: 90, interval: 1000 }

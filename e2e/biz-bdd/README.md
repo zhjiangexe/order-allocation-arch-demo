@@ -15,7 +15,7 @@ Scenario 名稱、順序與 tags。每個檔案頂端註明對照檔案；以兩
 | [Events Shipment 取消](features/events-shipment-cancellation.feature) | [events-shipment-cancellation.feature](../spec/features/events-shipment-cancellation.feature) | 1 |
 | [事件傳遞恢復](features/connector-catch-up.feature) | [connector-catch-up.feature](../spec/features/connector-catch-up.feature) | 1 |
 | [入庫（兩種模式）](features/inbound.feature) | [inbound.feature](../spec/features/inbound.feature) | 7 |
-| [人員派工（兩種模式）](features/manual-dispatch.feature) | [manual-dispatch.feature](../spec/features/manual-dispatch.feature) | 1 |
+| [人員放行（兩種模式）](features/staff-release.feature) | [staff-release.feature](../spec/features/staff-release.feature) | 1 |
 | [人員揀貨（兩種模式）](features/staff-picking.feature) | [staff-picking.feature](../spec/features/staff-picking.feature) | 1 |
 | [人員包裝（兩種模式）](features/staff-packing.feature) | [staff-packing.feature](../spec/features/staff-packing.feature) | 1 |
 | [門口建檔與集貨開關（兩種模式）](features/staging-setup.feature) | [staging-setup.feature](../spec/features/staging-setup.feature) | 2 |

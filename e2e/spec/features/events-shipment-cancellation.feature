@@ -8,7 +8,6 @@ Feature: Events 模式在倉內作業前取消 Shipment
 
   # case-id: EVT-SHIP-CAN-001
   Scenario: Shipment 作業前取消會釋放預留，等待訂單不需補貨即可完成
-    # 此 feature 由 runner 以較長 Outbound simulation delay 執行，刻意留下可取消的 CREATED 窗口。
     * def sku = 'E2E-EVT-CANCEL-SHIP'
     * def initialStock = call read('support/assert-stock-balance.feature') { sku: '#(sku)', onHand: 10, reserved: 0, available: 10 }
     * def externalOrderNo = 'KARATE-EVT-CANCEL-SHIP-' + newId()
@@ -20,7 +19,7 @@ Feature: Events 模式在倉內作業前取消 Shipment
     Then status 200
     * def orderId = response.orderId
 
-    # simulation delay 讓 CREATED 成為可觀察的穩定窗口，取消必須在倉內作業前送達。
+    # 沒有人放行，出貨單一直停在 CREATED；在倉內作業開始前取消。
     Given url fulfillmentUrl
     And path 'demo', 'orders', orderId, 'fulfillment'
     And retry until response.shipments.length == 1 && response.shipments[0].status == 'CREATED' && response.order.status == 'ALLOCATED' && response.stockOperation.operation.state == 'RESERVED'
@@ -107,8 +106,9 @@ Feature: Events 模式在倉內作業前取消 Shipment
     # 3 件已釋放並改答應第二張 8 件；取消不扣在手量，也不能留下 3 + 8。
     * def reassignedQuantity = call read('support/assert-committable-stock.feature') { sku: '#(sku)', reservedWithoutLocation: 8, committable: 2 }
 
-    # Outbound 有 30 秒 delay，完成等待給 90 秒；輪詢到交運與 Inventory 扣帳都完成。
+    # 由倉庫人員把第二張做到確認交接，再等交運與 Inventory 扣帳都完成。
     * configure retry = { count: 90, interval: 1000 }
+    * def shipped = call read('support/ship-order.feature') { orderId: '#(waitingOrderId)' }
     Given url fulfillmentUrl
     And path 'demo', 'orders', waitingOrderId, 'fulfillment'
     And retry until response.order.status == 'FULFILLED' && response.stockOperation.operation.state == 'DONE'

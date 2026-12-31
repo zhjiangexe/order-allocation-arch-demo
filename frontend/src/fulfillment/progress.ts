@@ -53,5 +53,5 @@ export function fulfillmentProgress(view: OrderFulfillmentView): FulfillmentProg
       ? '保留的貨已不夠，等待補貨後重新保留' : '等待分配；請核對庫存與批次狀態');
   }
   return result('waiting', false, operation?.state === 'RESERVED'
-    ? '已保留數量，派工時才決定從哪個儲位拿' : '履約進行中');
+    ? '已保留數量，等倉庫人員放行；放行後才決定從哪個儲位拿' : '履約進行中');
 }

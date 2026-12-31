@@ -29,14 +29,14 @@ sequenceDiagram
             DB-->>K: inventory.allocation-events
             K->>O: OrderStockReservedIntegrationEvent → ALLOCATED
             K->>W: 同事件 → 建立 Shipment
-            W->>DB: 人員或模擬排程放行（建立波次）+ Outbox
+            W->>DB: 人員放行（建立波次）+ Outbox
             DB-->>K: outbound.shipment-events
             K->>I: ShipmentReleasedIntegrationEvent
             I->>DB: 指定儲位 ASSIGNED + Outbox；COMMIT
             Note over I,W: 貨已不夠時退回 CONFIRMED，以 OrderStockReservationLostIntegrationEvent 通知停止派工
             DB-->>K: inventory.allocation-events
             K->>W: OrderAllocationCommittedIntegrationEvent → 建立揀貨工作
-            W->>DB: 揀貨、包裝、交運狀態 + Outbox
+            W->>DB: 人員揀貨、包裝、集貨、上車與確認交接 + Outbox
             DB-->>K: outbound.handover-events
             K->>I: ShipmentHandedOverIntegrationEvent
             I->>DB: 完成扣庫 DONE + 兩份 Outbox publication

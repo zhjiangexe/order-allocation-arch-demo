@@ -52,11 +52,11 @@ Feature 檔案保留業務描述與案例識別碼，供需求討論與驗收閱
 
 <!-- feature: inbound.feature -->
 
-## 9 兩種模式的人員派工
+## 9 兩種模式的人員放行
 
-[下載 Feature](biz-bdd/manual-dispatch.feature)
+[下載 Feature](biz-bdd/staff-release.feature)
 
-<!-- feature: manual-dispatch.feature -->
+<!-- feature: staff-release.feature -->
 
 ## 10 兩種模式的人員揀貨
 

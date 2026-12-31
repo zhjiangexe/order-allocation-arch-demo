@@ -9,7 +9,7 @@
 | Ordering | `Order`、`OrderLine` 與 order lifecycle | `backend/ordering` |
 | Inventory | stock operation／move、allocation、reservation、quant 與 location | `backend/inventory` |
 | Inbound | 入庫單與每一車的到倉、驗收、上架進度 | `backend/inbound` |
-| Outbound | Shipment、Wave、Picking 與 Dispatch | `backend/outbound` |
+| Outbound | Shipment、Wave、Picking、Packing 與 Loading | `backend/outbound` |
 | Logistics Data | Owner、Product、SKU 與 Facility reference data | `backend/logistics-data-context` |
 | Fulfillment Coordination | 跨 context 履約查詢、Events cancellation process 與 Temporal workflow coordination | `backend/fulfillment`、`backend/orchestration-temporal-*` |
 
@@ -100,7 +100,7 @@ Shipment 或商品主檔生命週期。詳細規則見 [Inventory 架構](../arc
 | 3PL Billing | `Not started` | 獨立 bounded context；ERP 保留開票與總帳 | 第一個 billable activity／rate card 方案進入實作 |
 | Returns | `Not started` | 先為獨立 capability，必要時升格 bounded context | RMA、退款、換貨、整新、disposition 或逆向 SLA 形成獨立語言 |
 | Inbound | `Partial` | 已有規則、資料表與 API；上架後由 Inventory 增加庫存，不擁有庫存數量；還沒有畫面 | 進行中，見[入庫設計](../architecture/inbound.md) |
-| Outbound | `Partial` | 擁有 Shipment、Wave、Picking 與 Dispatch；放行、收回與調到最前面已有畫面，揀貨之後仍由模擬程式自動執行 | 進行中，見[出貨開發計畫](../development/outbound-plan.md) |
+| Outbound | `Partial` | 擁有 Shipment、Wave、Picking、Packing 與 Loading；從放行、揀貨、包裝、集貨、上車到確認交接都由人員在畫面操作。貨少了、取消後放回、多張一起揀與定時放行還沒有 | 進行中，見[出貨開發計畫](../development/outbound-plan.md) |
 
 Inbound 與 Inventory 接通後，會新增兩個關係：
 

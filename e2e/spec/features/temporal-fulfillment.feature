@@ -23,6 +23,7 @@ Feature: Temporal 模式的配貨與履約流程
     * def orderId = response.orderId
 
     # POST 只接受訂單；retry 會持續輪詢，直到業務結果與 durable workflow 一起收斂。
+    * def shipped = call read('support/ship-order.feature') { orderId: '#(orderId)' }
     Given url fulfillmentUrl
     And path 'demo', 'orders', orderId, 'fulfillment'
     And retry until response.order.status == 'FULFILLED' && response.temporalWorkflow != null && response.temporalWorkflow.outcome == 'FULFILLMENT_COMPLETED'
@@ -52,15 +53,16 @@ Feature: Temporal 模式的配貨與履約流程
     # Workflow 成功也必須對上實際庫存：只扣出貨的 4 件，預留歸零，剩餘 16 件可再配置。
     * def completedStock = call read('support/assert-stock-balance.feature') { sku: '#(sku)', onHand: 16, reserved: 0, available: 16 }
 
-    # 每一步都留下一筆紀錄，由新到舊；時間由資料庫填入，順序就是實際發生的先後。有登入的部署只有建立訂單記得到操作的人，其餘由系統執行。
+    # 每一步都留下一筆紀錄，由新到舊；時間由資料庫填入，順序就是實際發生的先後。有登入的部署記得到每一個人員步驟是誰做的；保留庫存、建立出貨單、指定儲位與履約完成由系統執行。
     Given url fulfillmentUrl
     And path 'orders', orderId, 'records'
     When method get
     Then status 200
     * def steps = response.map(x => x.source + '/' + x.type)
-    And match steps == ['ORDER/FULFILLED', 'SHIPMENT/HANDED_OVER', 'SHIPMENT/STAGED', 'SHIPMENT/PACKED', 'SHIPMENT/PACKING_STARTED', 'SHIPMENT/PICKED', 'SHIPMENT/PICKING_STARTED', 'STOCK/LOCATIONS_ASSIGNED', 'SHIPMENT/RELEASED', 'SHIPMENT/CREATED', 'STOCK/RESERVED', 'ORDER/PLACED']
-    * assert (response[11].userId != null) == signedIn
-    * assert response.filter(x => x.userId != null).length == (signedIn ? 1 : 0)
+    And match steps == ['ORDER/FULFILLED', 'SHIPMENT/HANDED_OVER', 'SHIPMENT/STAGED', 'SHIPMENT/PACKED', 'SHIPMENT/PACKING_STARTED', 'SHIPMENT/PICKED', 'SHIPMENT/PICKING_STARTED', 'STOCK/LOCATIONS_ASSIGNED', 'SHIPMENT/RELEASED', 'SHIPMENT/EXPEDITED', 'SHIPMENT/CREATED', 'STOCK/RESERVED', 'ORDER/PLACED']
+    * def doneByPeople = response.filter(x => x.userId != null).map(x => x.type)
+    * def expectedByPeople = signedIn ? ['PLACED', 'EXPEDITED', 'RELEASED', 'PICKING_STARTED', 'PICKED', 'PACKING_STARTED', 'PACKED', 'STAGED', 'HANDED_OVER'] : []
+    And match doneByPeople contains only expectedByPeople
     And match response[7].lines == [{ locationId: '#uuid', skuCode: '#(sku)', quantity: 4 }]
 
   # case-id: TMP-FUL-002
@@ -99,6 +101,7 @@ Feature: Temporal 模式的配貨與履約流程
     Then status 200
 
     # 等待同一條 workflow 從等待點恢復並留下完成終態。
+    * def shipped = call read('support/ship-order.feature') { orderId: '#(orderId)' }
     Given url fulfillmentUrl
     And path 'demo', 'orders', orderId, 'fulfillment'
     And retry until response.order.status == 'FULFILLED' && response.temporalWorkflow.outcome == 'FULFILLMENT_COMPLETED'
@@ -124,6 +127,7 @@ Feature: Temporal 模式的配貨與履約流程
     * def orderId = response.orderId
 
     # 先跨過 handover 不可逆邊界，再驗證 Temporal 模式套用相同取消規則。
+    * def shipped = call read('support/ship-order.feature') { orderId: '#(orderId)' }
     Given url fulfillmentUrl
     And path 'demo', 'orders', orderId, 'fulfillment'
     And retry until response.order.status == 'FULFILLED' && response.temporalWorkflow.outcome == 'FULFILLMENT_COMPLETED'

@@ -2,7 +2,7 @@
 @staging
 Feature: 兩種模式的門口建檔與集貨開關
   同一份情境在 Events 與 Temporal 各跑一次，結果必須相同。
-  runner 以關閉倉庫模擬的設定啟動，由情境放行、揀貨與包裝。
+  倉庫模擬預設關閉，由情境放行、揀貨與包裝。
 
   Background:
     * configure retry = { count: 90, interval: 1000 }

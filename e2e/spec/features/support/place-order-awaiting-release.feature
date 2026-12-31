@@ -3,7 +3,7 @@ Feature: 下一張訂單並等到它的出貨單待放行
 
   Scenario:
     * def buildOrderRequest = read('build-order-request.js')
-    * def order = buildOrderRequest({ ownerId: ownerId, facilityId: facilityId, externalOrderNo: 'KARATE-DISPATCH-' + newId(), lines: [{ skuCode: sku, quantity: quantity }] })
+    * def order = buildOrderRequest({ ownerId: ownerId, facilityId: facilityId, externalOrderNo: 'KARATE-RELEASE-' + newId(), lines: [{ skuCode: sku, quantity: quantity }] })
     Given url orderingUrl
     And path 'orders'
     And request order

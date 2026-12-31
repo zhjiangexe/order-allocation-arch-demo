@@ -73,17 +73,17 @@ inventory.allocation-events
 `ShipmentHandedOver`、`ShipmentCancelled` 仍使用 durable outbox；若未來拆成不同服務，再把需要跨服務的
 內部事件升級為 outbox / inbox integration event。
 
-放行、收回與調到最前面（`ShipmentReleaseRest`）、領單與確認揀貨（`PickingRest`）、包裝（`PackingRest`）、班車（`OutboundLoadRest`）、集貨（`CartonStagingRest`）與交運（`LoadHandoverRest`）都有人員入口；dev、stage、prod 目前預設仍開啟模擬倉內作業。
+放行、收回與調到最前面（`ShipmentReleaseRest`）、領單與確認揀貨（`PickingRest`）、包裝（`PackingRest`）、班車（`OutboundLoadRest`）、集貨（`CartonStagingRest`）與交運（`LoadHandoverRest`）都有人員入口；所有環境預設都由人員操作，不會自動往下走。
 這一段揀到的數量必須等於要揀的數量；少揀與貨壞了的處理還沒有。沒有登入功能的部署分不出是誰在揀，所有人共用同一張進行中的工作。
-Scheduler 不在 JVM 記憶體保存 10 秒 timer，而是使用 `Shipment.createdAt` 與持久化狀態找回到期工作；服務重啟不會遺失。
+模擬程式不在 JVM 記憶體保存 10 秒 timer，而是使用 `Shipment.createdAt` 與持久化狀態找回到期工作；服務重啟不會遺失。
 模擬分兩次執行：先替到期的 CREATED Shipment 放行（每次放行一個 Wave，沒有操作的人）；Inventory 指定儲位、揀貨工作建立後，
 再於單一 transaction 內完成 Pick、Pack、Stage 與 carrier handover，並由 optimistic version 防止多個 instance 重複提交。
-關閉模擬（`archone.outbound.simulation.enabled=false`）後，Shipment 停在待放行，由人員放行、領單、揀貨、包裝、集貨、上車與交接。模擬時每張出貨單裝成一箱。
+壓測沒有人員，才設定 `archone.outbound.simulation.enabled` 為 `true` 打開模擬；每張出貨單裝成一箱。
 
 設定預設值：
 
 ```properties
-archone.outbound.simulation.enabled=true
+archone.outbound.simulation.enabled=false
 archone.outbound.simulation.processing-delay=10s
 archone.outbound.simulation.scheduler-delay-ms=1000
 archone.outbound.simulation.batch-limit=100
@@ -94,8 +94,8 @@ archone.outbound.automatic-putback.batch-limit=100
 `automatic-putback` 是另一個開關，不跟著模擬關閉：已經揀了貨的出貨單被取消時，由 `AutomaticPutbackScheduler` 當作貨已放回原儲位，
 完成取消並釋放庫存。人員放回的畫面完成後才會關掉它；現在關掉的話，這些單會停在「取消中」，沒有畫面能結束。
 
-完整線路以 `SimulatedWarehouseOperationsScheduler` 與其測試為準。未來由倉庫人員的操作取代
-該 scheduler，後續 handover event、Inventory 出庫完成與 Ordering fulfillment contract 不變。
+模擬與人員操作最後都發布同一個 handover event，Inventory 出庫完成與 Ordering 履約完成的部分相同。模擬的線路以
+`SimulatedWarehouseOperationsScheduler` 與其測試為準。
 
 Monolith 與 `wms-service` 都會啟動本模組；`wms-service` 同時啟動 `inbound`，因此不跟著改名。
 

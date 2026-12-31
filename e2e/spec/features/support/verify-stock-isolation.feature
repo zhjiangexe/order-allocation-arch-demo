@@ -56,6 +56,7 @@ Feature: 同 SKU 的其他貨主或倉庫不得供應目標訂單
     Then status 200
     And match response == { receiptId: '#(supplyReceiptId)', sku: '#(sku)', quantity: 5 }
 
+    * def shipped = call read('ship-order.feature') { orderId: '#(controlOrderId)', facilityId: '#(supplyFacilityId)' }
     Given url fulfillmentUrl
     And path 'demo', 'orders', controlOrderId, 'fulfillment'
     And retry until response.order.status == 'FULFILLED' && response.stockOperation != null && response.stockOperation.operation.state == 'DONE' && (!isTemporal || (response.temporalWorkflow != null && response.temporalWorkflow.outcome == 'FULFILLMENT_COMPLETED'))
@@ -96,6 +97,7 @@ Feature: 同 SKU 的其他貨主或倉庫不得供應目標訂單
     Then status 200
     And match response == { receiptId: '#(targetReceiptId)', sku: '#(sku)', quantity: 2 }
 
+    * def shipped = call read('ship-order.feature') { orderId: '#(targetOrderId)' }
     Given url fulfillmentUrl
     And path 'demo', 'orders', targetOrderId, 'fulfillment'
     And retry until response.order.status == 'FULFILLED' && response.stockOperation != null && response.stockOperation.operation.state == 'DONE' && (!isTemporal || (response.temporalWorkflow != null && response.temporalWorkflow.outcome == 'FULFILLMENT_COMPLETED'))

@@ -245,7 +245,7 @@ class OwnerAccessIntegrationTest {
 
     @Test
     @DisplayName("出貨清單：貨主人員只看到自己貨主的單；只有倉庫人員能放行、收回、調到最前面")
-    void onlyWarehouseStaffDispatchesShipments() {
+    void onlyWarehouseStaffReleasesShipments() {
         UUID shipmentA = createShipment(OWNER_A);
         UUID shipmentB = createShipment(OWNER_B);
         String queue = "/shipments?facilityId=" + OrderFixtures.FACILITY_ID;

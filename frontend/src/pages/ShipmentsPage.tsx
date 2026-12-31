@@ -54,7 +54,7 @@ export function ShipmentsPage() {
 function Queue({ facilityId, ownerId, until, owners }: {
   facilityId: string; ownerId: string; until: string; owners: readonly OwnerView[];
 }) {
-  const { dispatchShipments, pickShipments, packShipments } = usePermissions();
+  const { releaseShipments, pickShipments, packShipments } = usePermissions();
   const currentUserId = useCurrentUser()?.userId ?? null;
   const { entries, error, reload } = useReleaseQueue(facilityId, ownerId);
   const { carriers } = useCarriers();
@@ -106,7 +106,7 @@ function Queue({ facilityId, ownerId, until, owners }: {
     <section className={styles.box}>
       <div className={styles.row}>
         <h3>待放行 {beforeRelease.length} 張</h3>
-        {dispatchShipments && releasable.length > 0 ? <span className={styles.push}>
+        {releaseShipments && releasable.length > 0 ? <span className={styles.push}>
           <button type="button" onClick={() => setPicked(new Set(
             pickedEntries.length === releasable.length ? [] : releasable.map(entry => entry.shipmentId)))}>
             {pickedEntries.length === releasable.length ? '全部取消' : '全部勾選'}
@@ -119,7 +119,7 @@ function Queue({ facilityId, ownerId, until, owners }: {
       </div>
       <p className={styles.muted}>由上到下是建議的處理順序：調到最前面的、優先度高的、出貨期限早的排前面。放行後倉庫才會開始揀。</p>
       <DataTable label="待放行的出貨單" empty={until ? '這個期限以前沒有待放行的出貨單。' : '沒有待放行的出貨單。'}
-        headers={dispatchShipments ? ['勾選', '訂單', '貨主', '怎麼送', '出貨期限', '數量', '狀態', '操作'] : ['訂單', '貨主', '怎麼送', '出貨期限', '數量', '狀態']}
+        headers={releaseShipments ? ['勾選', '訂單', '貨主', '怎麼送', '出貨期限', '數量', '狀態', '操作'] : ['訂單', '貨主', '怎麼送', '出貨期限', '數量', '狀態']}
         rows={beforeRelease.map(entry => {
           const waiting = entry.status === 'WAITING_FOR_STOCK';
           const state = <>
@@ -128,7 +128,7 @@ function Queue({ facilityId, ownerId, until, owners }: {
           </>;
           return {
             key: entry.shipmentId,
-            cells: dispatchShipments ? [
+            cells: releaseShipments ? [
               waiting ? null : <input type="checkbox" aria-label={`勾選 ${cells(entry)[0] as string}`}
                 checked={picked.has(entry.shipmentId)} onChange={() => toggle(entry.shipmentId)} />,
               ...cells(entry), state,
@@ -141,12 +141,12 @@ function Queue({ facilityId, ownerId, until, owners }: {
       <h3>已放行，等待揀貨 {released.length} 張</h3>
       <p className={styles.muted}>開始揀貨以後就不能收回；要停止出貨請取消訂單。</p>
       <DataTable label="已放行的出貨單" empty="沒有已放行、等待揀貨的出貨單。"
-        headers={dispatchShipments ? ['訂單', '貨主', '怎麼送', '出貨期限', '數量', '狀態', '操作'] : ['訂單', '貨主', '怎麼送', '出貨期限', '數量', '狀態']}
+        headers={releaseShipments ? ['訂單', '貨主', '怎麼送', '出貨期限', '數量', '狀態', '操作'] : ['訂單', '貨主', '怎麼送', '出貨期限', '數量', '狀態']}
         rows={released.map(entry => {
           const state = entry.pickingWorkReady ? '可以開始揀' : '正在決定儲位';
           return {
             key: entry.shipmentId,
-            cells: dispatchShipments
+            cells: releaseShipments
               ? [...cells(entry), state, <button type="button" onClick={() => setDialog({ kind: 'unrelease', entry })}>收回</button>]
               : [...cells(entry), state],
           };

@@ -2,7 +2,7 @@
 Feature: 取消一張訂單並等到訂單、庫存與出貨單都取消
 
   Scenario:
-    * def cancellation = { requestId: '#(newId())', requestedAt: '#(now())', reason: '派工情境結束' }
+    * def cancellation = { requestId: '#(newId())', requestedAt: '#(now())', reason: '放行情境結束' }
     Given url fulfillmentUrl
     And path 'orders', orderId, 'cancellation-requests'
     And request cancellation

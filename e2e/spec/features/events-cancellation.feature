@@ -91,6 +91,7 @@ Feature: Events 模式的取消流程
     And request receipt
     When method post
     Then status 200
+    * def shipped = call read('support/ship-order.feature') { orderId: '#(liveOrderId)' }
     Given url fulfillmentUrl
     And path 'demo', 'orders', liveOrderId, 'fulfillment'
     And retry until response.order.status == 'FULFILLED'
@@ -117,6 +118,7 @@ Feature: Events 模式的取消流程
     * def orderId = response.orderId
 
     # 先跨過 handover 不可逆邊界，再送出取消命令。
+    * def shipped = call read('support/ship-order.feature') { orderId: '#(orderId)' }
     Given url fulfillmentUrl
     And path 'demo', 'orders', orderId, 'fulfillment'
     And retry until response.order.status == 'FULFILLED'

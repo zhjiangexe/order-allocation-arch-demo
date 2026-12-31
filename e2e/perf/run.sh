@@ -78,9 +78,10 @@ cmd_up() {
   if curl -sf -o /dev/null http://localhost:28290/actuator/health; then
     echo "app 已經在跑，略過啟動"
   else
+    # 壓測沒有倉庫人員，由模擬程式把出貨單做到交運。
     echo "啟動 app（partition-key-strategy=${partition_key_strategy}，Kafka concurrency=${kafka_concurrency}），log 寫到 ${APP_LOG}"
     (cd "${REPO_ROOT}/backend" && nohup ./gradlew :deployments:monolith:bootRun \
-      --args="--spring.profiles.active=dev --spring.kafka.listener.concurrency=${kafka_concurrency} --management.endpoints.web.exposure.include=prometheus,health --archone.allocation.partition-key-strategy=${partition_key_strategy}" \
+      --args="--spring.profiles.active=dev --spring.kafka.listener.concurrency=${kafka_concurrency} --management.endpoints.web.exposure.include=prometheus,health --archone.allocation.partition-key-strategy=${partition_key_strategy} --archone.outbound.simulation.enabled=true" \
       > "${APP_LOG}" 2>&1 &)
     app_started=true
     echo -n "等待 app 就緒"
