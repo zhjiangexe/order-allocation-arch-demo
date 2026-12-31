@@ -41,11 +41,11 @@ services:
     volumes:
       - ${scratch}:/flyway/sql:ro
 EOF
-printf '\nSELECT 1;\n' >>"${scratch}/V1__create_catalog_tables.sql"
+printf '\nSELECT 1;\n' >>"${scratch}/V1__create_messaging_tables.sql"
 expect_failure "${repository_root}/scripts/migrate.sh" validate \
   "${compose[@]}" -f "${scratch}/override.yml"
-cp "${repository_root}/database/migrations/V1__create_catalog_tables.sql" "${scratch}/"
-rm "${scratch}/V8__record_cancellation_process_outcomes.sql"
+cp "${repository_root}/database/migrations/V1__create_messaging_tables.sql" "${scratch}/"
+rm "${scratch}/V8__create_fulfillment_tables.sql"
 expect_failure "${repository_root}/scripts/migrate.sh" check \
   "${compose[@]}" -f "${scratch}/override.yml"
 

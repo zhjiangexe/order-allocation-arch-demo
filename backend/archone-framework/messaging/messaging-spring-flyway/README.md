@@ -13,4 +13,4 @@ messagingFlyway.migrate();
 預設使用 `archone_messaging` schema、獨立的
 `flyway_archone_messaging_schema_history`，以及
 `classpath:db/migration/archone-messaging`。既有 `order-promising` 不引用本 module；它繼續由
-application-owned `V5`、`V7`、`V8` 管理 `public.event_inbox`／`public.event_outbox`。
+application-owned `V1__create_messaging_tables.sql` 管理 `public.event_inbox`／`public.event_outbox`。

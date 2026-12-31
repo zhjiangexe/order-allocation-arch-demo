@@ -2,7 +2,7 @@
 
 `database/migrations` 是 monolith 與目前共用 schema 的 microservices 唯一的 SQL 來源。
 SQL 不打包進 application jar；一般應用程式不依賴 Flyway，也不在啟動時修改 schema。
-本次只搬移 V1–V8，不變更 SQL 內容或 Flyway checksum；已套用目前 V1–V8 的資料庫可以直接驗證。
+系統還沒上線，目前每個模組一份直接建表的 SQL；要改資料表時怎麼做，見「上線前的規則」。
 
 ## 本機與 CI/CD 共用入口
 
@@ -68,74 +68,69 @@ stage／prod 的 `scripts/deploy.sh up|deploy|restart` 只執行 `check` 後啟�
 必要回填，再另一次移除舊欄位；破壞性變更另外安排核准、備份與恢復方案。
 application rollback 不等於 schema rollback；本入口不自動回退 SQL。
 
-## Schema 內容與歷史
+## Schema 內容
 
-此專案尚未上線，原 V1–V32 已整理為六份直接建立最終模型的 migration。
-歷史版本可由 Git 查閱；不再建立已淘汰的表格或執行舊資料轉換。
+每個模組一份 migration，直接建立最終的資料表，沒有 `ALTER`，也沒有搬舊資料的 `UPDATE`。
+編號就是建立順序：後面的檔案可以參照前面的表。
 
-| Migration | 職責 |
-| --- | --- |
-| V1 | 貨主、商品／SKU、設施、庫位與貨主設施關係 |
-| V2 | 訂單與訂單行，包含履約與取消關聯 |
-| V3 | 庫存批次、配貨政策、StockOperation／Move、取消與收貨冪等記錄 |
-| V4 | Subscriber-aware Inbox 與含 headers 的 Outbox |
-| V5 | WMS Shipment、波次、揀貨、交運與收貨 |
-| V6 | Inventory 的 deferred constraint triggers、functions 與 Ordering 來源 View |
-| V7 | Events cancellation process |
-| V8 | Cancellation outcome 記錄 |
-| V9 | 使用者帳號、角色與密碼雜湊 |
-| V10 | 貨主人員可存取的貨主 |
-| V11 | 入庫單、到倉、驗收、上架與數量調整；移除從未使用的 `wms_inbound_*` |
-| V12 | `stock_pools` 改名為 `stock_quants`，`stock_pool_id` 改名為 `stock_quant_id`；資料不變 |
-| V13 | 上架紀錄記錄從何時開始等待庫存增加，並可標示「需要處理」 |
-| V14 | 入庫單的操作紀錄（只能新增），以及供清單篩選的狀態 |
-| V15 | 庫存異動紀錄（只能新增）；更正庫存的搬運沒有作業單，改記更正編號 |
-| V16 | 商品設定是否有效期，沒有效期時效期欄位為空；商品的操作紀錄（只能新增） |
-| V17 | 配貨範圍從單一儲位改成整座倉庫；同一行商品可以從多個儲位揀貨 |
-| V18 | 貨主、倉庫與儲位的建檔與操作紀錄；儲位代碼改成同一座倉庫內不重複 |
-| V19 | `wms_*` 資料表改名為 `outbound_*`；資料不變 |
-| V20 | 取消流程的 `wms_outcome`、`WAITING_WMS` 改名為 `outbound_outcome`、`WAITING_OUTBOUND` |
-| V21 | 庫存作業與搬運新增 `RESERVED`：數量已保留、還沒指定儲位 |
-| V22 | 出貨明細改為每筆搬運一列，不記儲位；出貨單新增 `WAITING_FOR_STOCK` |
-| V23 | 訂單從建立到交運的操作紀錄：訂單、庫存作業、出貨單、取消申請各一張只能新增的表 |
-| V24 | 庫存紀錄的「釋放庫存」從 `RELEASED` 改名為 `UNRESERVED`；只改代碼名稱，紀錄內容不變 |
-| V25 | 波次改為只能新增的放行紀錄；出貨單新增調到最前面的時間；出貨單紀錄加上操作的人與原因，新增收回、調到最前面；庫存紀錄新增拿掉儲位 |
-| V26 | 揀貨前的準備：出貨單記下貨主單號（新增 Ordering → Outbound 的來源 View `shipment_order_sources`）；商品規格新增可不填的條碼，商品紀錄的「改後」可以是空的；揀貨任務新增要拿的效期與「同儲位還有別的效期」 |
-| V27 | 人員揀貨：揀貨工作新增由誰揀與開始時間，一個人同時只有一張還沒揀完的工作；揀貨任務新增確認的人與無法掃描的原因；出貨單紀錄新增開始揀貨、接手揀貨（接手要有原因，可以不只一次） |
+| Migration | 模組 | 內容 |
+| --- | --- | --- |
+| `V1__create_messaging_tables.sql` | 共用的事件基礎設施 | Subscriber-aware Inbox 與含 headers 的 Outbox |
+| `V2__create_logistics_data_tables.sql` | logistics-data | 貨主、倉庫、貨主可用的倉庫、商品、規格（含條碼），以及貨主、倉庫、商品的操作紀錄 |
+| `V3__create_identity_tables.sql` | identity | 使用者帳號、角色、密碼雜湊，以及貨主人員能看的貨主 |
+| `V4__create_ordering_tables.sql` | ordering | 訂單、訂單明細、訂單的操作紀錄與取消申請紀錄 |
+| `V5__create_inventory_tables.sql` | inventory | 儲位、庫存餘額、配貨政策、StockOperation／Move、收貨冪等記錄、庫存的操作紀錄；交易結束時檢查的跨表限制；Ordering 來源 View |
+| `V6__create_inbound_tables.sql` | inbound | 入庫單、到倉、驗收、數量調整、上架，以及入庫單的操作紀錄 |
+| `V7__create_outbound_tables.sql` | outbound | 出貨單、波次（放行紀錄）、揀貨工作與任務、交運、出貨單的操作紀錄；Ordering 來源 View |
+| `V8__create_fulfillment_tables.sql` | fulfillment | Events 模式的取消流程 |
 
-欄位、PRIMARY KEY、UNIQUE、CHECK 與 FOREIGN KEY 都在各自的 CREATE TABLE 內定義。
-索引緊接其表格；跨表的 deferred guards 在所有表建立後定義，保留交易結束時的完整性檢查。
-沒有為了整理 schema 改變既有 nullable、default、索引、外鍵刪除策略或業務約束。
+每個檔案裡的排法相同：資料表依參照順序排列，欄位、PRIMARY KEY、UNIQUE、CHECK 與 FOREIGN KEY 都寫在
+CREATE TABLE 內，索引緊接在表後面；接著是 function 與 trigger，最後是 View。
+「紀錄只能新增」的 function `reject_record_change` 定義在 V2，後面的模組直接使用。
+
+## 上線前的規則
+
+系統還沒有需要保留資料的環境，所以：
+
+- 要改資料表，直接改那個模組的建表檔，不新增 `ALTER` 的 migration。新的模組才新增檔案，編號接在最後。
+- 改過的檔案 checksum 會變，既有的開發資料庫無法再套用，必須重建（見「既有開發資料庫」）。
+- 有了需要保留資料的正式環境之後，這條規則作廢：已套用的檔案不再改寫，一律新增版本 migration，
+  並照上面「共用 schema 的變更」的做法先相容、再移除。
 
 ## Seed
 
-Migration 只建立 schema；空白資料庫套用原 V1–V32 後同樣沒有業務 seed rows。
-舊 UPDATE／INSERT SELECT 是歷史資料轉換，不是新環境必需的示範資料，已移除。
+Migration 只建立 schema，不寫入任何業務資料。
 
-Monolith dev profile 的 `DevSeedDataInitializer` 直接建立現行主檔、庫存批次、訂單與 StockOperation／Move，
-不依賴 allocation demand、stock picking 或 Outbound 舊欄位回填。主檔先於參照它的庫存與訂單建立，
-整批 seed 在同一個 transaction 內完成，讓 deferred guards 驗證最終一致性；重跑不重複新增。
-`owner_allocation_policies` 是可選的貨主覆寫，未設定時使用 application 預設 `DISPATCH_DATE_FIRST`，
-不需要將舊版對既有 owners 的回填改成 dev seed。
+Monolith dev profile 的 `DevSeedDataInitializer` 直接建立主檔、庫存、訂單與 StockOperation／Move。
+主檔先於參照它的庫存與訂單建立，整批 seed 在同一個 transaction 內完成，讓交易結束時的檢查驗證最終一致性；
+重跑不重複新增。`owner_allocation_policies` 是可選的貨主覆寫，未設定時使用 application 預設
+`DISPATCH_DATE_FIRST`。
 
 ## 既有開發資料庫
 
-先前將 V1–V32 整理為 V1–V6 並不是舊 schema 的升級路徑；若 DB 仍使用原 V1–V32 history，
-會與目前版本不相容，
-不能以 `flyway repair` 解決。請使用空白資料庫，或備份／確認資料可捨棄後另行重建。
-簡報環境的 `make demo-down` 保留所有資料，不會自動清空舊 schema；本次程式修改也沒有刪除其資料。
-未來有需要保留資料的正式環境後，新增版本 migration，不再改寫已套用的檔案。
+合併或修改建表檔之後，既有資料庫的 Flyway history 與 SQL 對不上，`validate` 會失敗；
+這不是升級路徑，不能以 `flyway repair` 解決。請使用空白資料庫，或確認資料可捨棄後重建：
+
+```bash
+make demo-down MODE=events   # 只停止服務，資料還在
+docker volume rm archone-demo-events_postgres-data archone-demo-events_kafka-data archone-demo-events_temporal-data
+make demo-up MODE=events
+```
+
+Kafka 與 Temporal 的資料要一起清掉，否則會留下指向舊資料的事件與流程。Temporal 模式把指令裡的 `events` 換成 `temporal`。
+`make dev-up` 的開發環境做法相同，volume 名稱以 `docker volume ls` 為準。
 
 ## 驗證
 
-整理時於獨立 PostgreSQL 16 資料庫分別套用原 V1–V32 與新版 V1–V6；
-`pg_dump --schema-only --no-owner --no-privileges` 與 data-only dump 排除隨機的 restrict token 後完全一致。
-比對涵蓋 27 張表、24 個額外索引（不含 PK／UNIQUE 自帶索引）、1 個 View、4 個 function 與 6 個 trigger。
+這一版是把原本的 V1–V27 合併而成。合併時在獨立的 PostgreSQL 16 分別套用原 V1–V27 與新的 V1–V8，
+`pg_dump --schema-only --no-owner --no-privileges` 排除隨機的 restrict token 後完全一致，兩邊也都沒有資料。
+比對涵蓋 48 張表、53 個額外索引（不含 PK／UNIQUE 自帶索引）、2 個 View、10 個 function 與 26 個 trigger；
+欄位順序、nullable、default、索引、外鍵刪除策略與業務限制都沒有改變。原本的檔案可由 Git 查閱。
 
 若本機曾編譯舊 migration，先執行 `./gradlew :deployments:monolith:clean :deployments:deployment-support:clean` 清除舊的 build resources，
 避免舊 SQL 殘留在輸出目錄；此命令只清編譯產物，不會清資料庫。
 
-從 repository root 執行獨立 runner 的驗證（空 DB、重跑、checksum 失敗、版本不符與 V7 → V8 升級）：
+從 repository root 執行獨立 runner 的驗證（空 DB、重跑、checksum 失敗、版本不符，以及只套用到 V7 的資料庫補上 V8）：
 
 ```bash
 ./scripts/verify-migrations.sh

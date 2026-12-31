@@ -281,7 +281,7 @@ flowchart TD
 
 ### 2-3 訂單操作紀錄 `order_records`
 
-只能新增；`trg_order_records_append_only` 會擋下修改與刪除。V23 之前建立的訂單沒有紀錄，不補造。
+只能新增；`trg_order_records_append_only` 會擋下修改與刪除。
 
 | 欄位 | 中文說明 | PostgreSQL 型別 | PK／FK | 允許 NULL | DEFAULT | Unique／Check／FK 約束 |
 | --- | --- | --- | --- | --- | --- | --- |

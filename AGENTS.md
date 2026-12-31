@@ -17,6 +17,12 @@
 - 測試程式（unit test、SIT、fixture）也一樣：測試資料的 ID 要和正式環境是同一種。固定值的 `UUID.fromString("…")` 不受影響。
 - bounded context 的正式程式由架構規則 BC-63 檢查；整個後端（含測試與共用模組）由 `./scripts/verify-architecture.sh` 檢查。`architecture-rules` 裡故意違規的 fixture 是唯一例外。
 
+## Database migrations
+
+- 系統還沒上線：要改資料表，直接改 `database/migrations` 裡那個模組的建表檔，不要新增 `ALTER` 的 migration；新的模組才新增檔案。
+- 改完用 `./scripts/verify-migrations.sh` 驗證，並告訴使用者既有的開發資料庫要重建（做法見 `database/README.md`）。
+- 有正式環境之後這條作廢，改回「只新增版本 migration」；以 `database/README.md` 的「上線前的規則」為準。
+
 ## Integration Event boundaries
 
 - Application／Domain business code不得直接依賴 versioned Integration Event contract、

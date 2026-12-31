@@ -14,8 +14,9 @@
 兩種組裝共用 `database/migrations`，啟動 app 前須完成獨立 migration／check。
 SQL 不在 application jar 內；版本相容性與 CI/CD 關卡見[資料庫流程](../../database/README.md)。
 
-原 V1–V32 history 與目前整理後的 SQL 不相容；請另建空白資料庫，或在確認資料可捨棄後重建開發環境。
-`make demo-down` 會保留資料，down／up 不會轉換舊 history；不要用 `flyway repair` 取代 schema 遷移。
+系統還沒上線，migration 直接寫成每個模組一份建表檔，改資料表時直接改那一份（見資料庫流程的「上線前的規則」）。
+所以沒有「從舊版升級」的路徑：SQL 改過之後，既有的開發資料庫要重建。`make demo-down` 會保留資料，
+down／up 不會轉換舊 history；不要用 `flyway repair` 代替重建。
 
 ## Monolith
 
@@ -56,78 +57,6 @@ make stage-deploy
 
 prod 對應 `docker/env/prod.env.example` 與 `make prod-deploy`。完整變數與部署責任請見
 [`docker/README.md`](../../docker/README.md)。
-
-### 升級到 V20
-
-V19、V20 會改資料表、事件 topic 與事件名稱，新舊版本不能同時執行：
-
-1. 停止收單，等進行中的訂單與取消都完成。
-2. 確認 `event_outbox` 已全部送出，consumer lag 為 0，並處理完舊 topic 的 DLT；升級後畫面不再查詢舊 topic。
-3. 停止所有舊版 app，執行 migration，再依 `scripts/ensure-kafka-dlts.sh` 建立新的 topic。
-4. 啟動新版 app 後恢復收單。
-
-舊 topic 是 `promising.allocation-events`、`promising.fulfillment-handoffs`、`wms.shipment-events`，確認不再需要後可自行刪除。
-示範與開發環境可以直接清除資料重建。
-
-### 升級到 V22
-
-V21、V22 把配貨分成「保留數量」與「指定儲位」，新舊版本不能同時執行：
-
-1. 停止收單，確認 `event_outbox` 已全部送出，consumer lag 為 0。
-2. Temporal 模式：等所有履約流程完成或取消；新版無法接續舊流程。
-3. 停止所有舊版 app，執行 migration，再啟動新版 app 並恢復收單。
-
-Events 模式中，升級前已配好儲位的訂單不必先出完貨；升級後放行時會沿用原本的儲位。
-
-### 升級到 V23
-
-V23 只新增操作紀錄的資料表，不改既有資料。先執行 migration 再啟動新版 app；舊版 app 不寫這些表，可以在 migration 之後繼續執行到換版為止。
-
-升級前建立的訂單沒有操作紀錄，畫面會說明「這張單在開始記錄前建立」；升級後才發生的步驟會照常記錄。
-
-### 升級到 V24
-
-V24 把庫存紀錄的「釋放庫存」從 `RELEASED` 改名為 `UNRESERVED`，新舊版本不能同時執行：舊版 app 寫入 `RELEASED` 會被資料庫拒絕，
-取消訂單因此失敗。停掉舊版 app，執行 migration，再啟動新版。
-
-紀錄筆數與內容不變，只有代碼名稱不同。
-
-### 升級到 V25
-
-V25 把波次改成「一次放行的紀錄」，並新增收回與調到最前面。資料表、兩個事件與 Temporal 流程的輸入都有變動，新舊版本不能同時執行：
-
-1. 停止收單，確認 `event_outbox` 已全部送出，consumer lag 為 0。
-2. Temporal 模式：等已放行的出貨單都做完交運或取消。流程多了「收回」的等待點，沒有用舊版留下的歷史驗證過能不能接著跑。
-3. 停止所有舊版 app，執行 migration，再啟動新版 app 並恢復收單。
-
-Events 模式中，升級前已放行的單不必先出完貨；升級後照常揀貨、交運。
-
-migration 對既有資料的處理：
-
-- 只排進波次、還沒放行的出貨單回到待放行，那些波次刪除；它們沒有放行過，不是放行紀錄。
-- 放行過的波次保留。舊波次沒有放行的人；出貨期限條件是模擬程式當時填的值，照原樣保留。
-- 波次與「波次放行了哪些出貨單」從此只能新增，修改與刪除會被資料庫拒絕。
-
-### 升級到 V26
-
-V26 是揀貨畫面之前的準備，欄位都是新增的，舊資料不需要人工處理：
-
-- 出貨單新增貨主單號。既有出貨單由 migration 從訂單補上；找不到訂單的出貨單改填訂單識別碼。之後新建立的出貨單一定要讀得到訂單，讀不到會失敗並重試。
-- 商品規格新增可不填的條碼，既有規格都沒有條碼。
-- 揀貨任務新增要拿的效期。升級前已建立的揀貨任務沒有效期，也不會要求確認效期；升級前送出的儲位結果（事件與 Temporal 流程內的資料）沒有這兩項，照樣讀得進來。
-- 「取消後自動放回」有自己的開關（monolith 為 `ORDER_PROMISING_AUTOMATIC_PUTBACK_ENABLED`，`wms-service` 為 `ARCHONE_AUTOMATIC_PUTBACK_ENABLED`），預設開啟。原本關閉倉庫模擬會連它一起關掉，現在不會。
-
-新舊版本不能同時執行：舊版 app 建立出貨單時不會填貨主單號，會被資料庫拒絕。停止舊版 app、執行 migration、再啟動新版 app。
-
-### 升級到 V27
-
-V27 讓倉庫人員領單揀貨，欄位都是新增的，舊資料不需要人工處理：
-
-- 揀貨工作新增由誰揀與開始時間。升級前已經開始的揀貨工作沒有揀貨人，開始時間用第一筆確認的時間補上；這種單要由人員在「出貨」頁接手才能繼續揀。
-- 揀貨任務新增確認的人與無法掃描的原因，既有任務都是空的。
-- 出貨單紀錄多「開始揀貨」與「接手揀貨」。倉庫模擬完成的出貨單也會多一筆「開始揀貨」，操作的人是系統。
-
-新舊版本不能同時執行：舊版 app 開始揀貨時不會記開始時間，會被資料庫拒絕。停止舊版 app、執行 migration、再啟動新版 app。
 
 ## Microservice
 

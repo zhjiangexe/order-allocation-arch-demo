@@ -1,4 +1,4 @@
--- 事件基礎設施；Inbox 以 subscriber + event 識別消費，Outbox 保存通用 headers。
+-- 事件基礎設施：Inbox 以 subscriber + event 識別已處理的事件，Outbox 保存要送出的事件與通用 headers。
 
 CREATE TABLE event_inbox (
     event_id UUID NOT NULL,
@@ -20,7 +20,7 @@ CREATE TABLE event_outbox (
     partition_key VARCHAR(255) NOT NULL,
     payload JSONB NOT NULL,
     "timestamp" TIMESTAMPTZ NOT NULL,
-    headers TEXT DEFAULT '{}'::TEXT NOT NULL,
+    headers TEXT DEFAULT '{}' NOT NULL,
     CONSTRAINT event_outbox_pkey PRIMARY KEY (id)
 );
 
