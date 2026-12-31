@@ -8,6 +8,7 @@ import com.flowzati.archone.contracts.outbound.v1.ShipmentCancelledIntegrationEv
 import com.flowzati.archone.contracts.outbound.v1.ShipmentHandedOverIntegrationEvent;
 import com.flowzati.archone.foundation.access.AccessibleOwners;
 import com.flowzati.archone.foundation.error.ApplicationConflictException;
+import com.flowzati.archone.foundation.error.ApplicationRuleViolationException;
 import com.flowzati.archone.foundation.error.BusinessAccessDeniedException;
 import com.flowzati.archone.foundation.error.DomainConflictException;
 import com.flowzati.archone.foundation.time.BusinessClock;
@@ -21,12 +22,30 @@ import com.flowzati.archone.outbound.dispatch.application.usecase.StageShipmentU
 import com.flowzati.archone.outbound.dispatch.domain.enums.ShipmentDispatchStatus;
 import com.flowzati.archone.outbound.dispatch.infrastructure.messaging.ShipmentHandedOverIntegrationEventAdapter;
 import com.flowzati.archone.outbound.picking.application.invocation.ConfirmPickCommand;
+import com.flowzati.archone.outbound.picking.application.invocation.StartPickingWorkCommand;
+import com.flowzati.archone.outbound.picking.application.result.PickTaskView;
 import com.flowzati.archone.outbound.picking.application.usecase.ConfirmPickUsecase;
+import com.flowzati.archone.outbound.picking.application.usecase.StartPickingWorkUsecase;
 import com.flowzati.archone.outbound.picking.domain.aggregate.PickingWork;
+import com.flowzati.archone.outbound.picking.domain.entity.PickTask;
 import com.flowzati.archone.outbound.picking.domain.enums.PickTaskStatus;
+import com.flowzati.archone.outbound.picking.domain.enums.PickingErrorCode;
+import com.flowzati.archone.outbound.picking.domain.enums.PickingWorkStatus;
+import com.flowzati.archone.outbound.process.application.enums.PickingProcessErrorCode;
+import com.flowzati.archone.outbound.process.application.invocation.ConfirmScannedPickCommand;
 import com.flowzati.archone.outbound.process.application.invocation.CreatePickingWorkCommand;
+import com.flowzati.archone.outbound.process.application.invocation.GetCurrentPickingWorkQuery;
+import com.flowzati.archone.outbound.process.application.invocation.StartNextPickingWorkCommand;
+import com.flowzati.archone.outbound.process.application.invocation.TakeOverPickingWorkCommand;
 import com.flowzati.archone.outbound.process.application.invocation.UnreleaseShipmentCommand;
+import com.flowzati.archone.outbound.process.application.result.PickingWorkView;
+import com.flowzati.archone.outbound.process.application.service.PickingWorkViewService;
+import com.flowzati.archone.outbound.process.application.store.PickingQueueStore;
+import com.flowzati.archone.outbound.process.application.usecase.ConfirmScannedPickUsecase;
 import com.flowzati.archone.outbound.process.application.usecase.CreatePickingWorkUsecase;
+import com.flowzati.archone.outbound.process.application.usecase.GetCurrentPickingWorkUsecase;
+import com.flowzati.archone.outbound.process.application.usecase.StartNextPickingWorkUsecase;
+import com.flowzati.archone.outbound.process.application.usecase.TakeOverPickingWorkUsecase;
 import com.flowzati.archone.outbound.process.application.usecase.UnreleaseShipmentUsecase;
 import com.flowzati.archone.outbound.shipment.application.event.ShipmentReleased;
 import com.flowzati.archone.outbound.shipment.application.event.ShipmentUnreleased;
@@ -84,6 +103,9 @@ class ShipmentProcessTest {
     private static final UUID OWNER_ID = new UUID(0, 10);
     private static final UUID FACILITY_ID = new UUID(0, 20);
     private static final UUID STAFF_ID = new UUID(0, 30);
+    private static final UUID ANN = new UUID(0, 31);
+    private static final UUID BEN = new UUID(0, 32);
+    private static final UUID CAT = new UUID(0, 33);
 
     private final AtomicLong sequence = new AtomicLong(100);
     private final InMemoryShipmentStore shipmentRepository = new InMemoryShipmentStore();
@@ -101,7 +123,12 @@ class ShipmentProcessTest {
     private ReleaseWaveUsecase releaseWave;
     private UnreleaseShipmentUsecase unreleaseShipment;
     private ExpediteShipmentUsecase expediteShipment;
+    private StartPickingWorkUsecase startPickingWork;
     private ConfirmPickUsecase confirmPick;
+    private StartNextPickingWorkUsecase startNextPickingWork;
+    private GetCurrentPickingWorkUsecase currentPickingWork;
+    private ConfirmScannedPickUsecase confirmScannedPick;
+    private TakeOverPickingWorkUsecase takeOverPickingWork;
     private PackShipmentUsecase packShipment;
     private StageShipmentUsecase stageShipment;
     private HandOverShipmentUsecase handOverShipment;
@@ -127,7 +154,16 @@ class ShipmentProcessTest {
         unreleaseShipment =
                 new UnreleaseShipmentUsecase(shipmentRepository, pickingWorkStore, records, unreleased::add);
         expediteShipment = new ExpediteShipmentUsecase(shipmentRepository, records);
+        startPickingWork = new StartPickingWorkUsecase(pickingWorkStore, domainEvents);
         confirmPick = new ConfirmPickUsecase(pickingWorkStore, domainEvents);
+        var pickingQueue = new InMemoryPickingQueueStore();
+        var pickingWorkViews = new PickingWorkViewService(pickingWorkStore, shipmentRepository);
+        startNextPickingWork = new StartNextPickingWorkUsecase(pickingQueue, startPickingWork, pickingWorkViews);
+        currentPickingWork = new GetCurrentPickingWorkUsecase(pickingQueue, pickingWorkViews);
+        confirmScannedPick =
+                new ConfirmScannedPickUsecase(pickingWorkStore, shipmentRepository, confirmPick, pickingWorkViews);
+        takeOverPickingWork =
+                new TakeOverPickingWorkUsecase(pickingWorkStore, shipmentRepository, pickingQueue, records);
         packShipment = new PackShipmentUsecase(shipmentRepository, shipmentDispatchStore, domainEvents);
         stageShipment = new StageShipmentUsecase(shipmentDispatchStore, domainEvents);
         handOverShipment = new HandOverShipmentUsecase(shipmentDispatchStore, domainEvents);
@@ -412,7 +448,7 @@ class ShipmentProcessTest {
         Shipment shipment = createTwoLineShipment(70, T0.plusSeconds(3_600));
         Wave wave = releaseWithLocations(shipment);
         var firstTask = pickingWork(shipment).pickTasks().getFirst();
-        confirmPick.handle(new ConfirmPickCommand(firstTask.id(), firstTask.requestedQuantity(), T0.plusSeconds(20)));
+        confirmPick.handle(pickCommand(firstTask, T0.plusSeconds(20)));
 
         assertThatThrownBy(() -> unreleaseShipment.execute(unreleaseCommand(shipment, "太晚了")))
                 .isInstanceOfSatisfying(
@@ -482,7 +518,7 @@ class ShipmentProcessTest {
         Shipment shipment = createTwoLineShipment(70, T0.plusSeconds(3_600));
         releaseWithLocations(shipment);
         var firstTask = pickingWork(shipment).pickTasks().getFirst();
-        confirmPick.handle(new ConfirmPickCommand(firstTask.id(), firstTask.requestedQuantity(), T0.plusSeconds(20)));
+        confirmPick.handle(pickCommand(firstTask, T0.plusSeconds(20)));
 
         assertThatThrownBy(() -> expediteShipment.execute(new ExpediteShipmentCommand(
                         shipment.id(), AccessibleOwners.all(), STAFF_ID, "太晚了", T0.plusSeconds(30))))
@@ -623,6 +659,7 @@ class ShipmentProcessTest {
                 .containsExactly(
                         ShipmentRecordType.CREATED,
                         ShipmentRecordType.RELEASED,
+                        ShipmentRecordType.PICKING_STARTED,
                         ShipmentRecordType.PICKED,
                         ShipmentRecordType.PACKED,
                         ShipmentRecordType.STAGED,
@@ -646,6 +683,164 @@ class ShipmentProcessTest {
     }
 
     @Test
+    void givesEachPickerADifferentShipmentAndTheSameOneAgainUntilItIsPicked() {
+        Shipment first = createTwoLineShipment(70, T0.plusSeconds(3_600));
+        Shipment second = createTwoLineShipment(70, T0.plusSeconds(3_600));
+        releaseWithLocations(first, second);
+
+        PickingWorkView annsWork = startPicking(ANN).orElseThrow();
+        PickingWorkView bensWork = startPicking(BEN).orElseThrow();
+
+        assertThat(annsWork.shipmentId()).isEqualTo(first.id());
+        assertThat(annsWork.externalOrderNo()).isEqualTo(first.externalOrderNo());
+        assertThat(annsWork.pickerId()).isEqualTo(ANN);
+        assertThat(bensWork.shipmentId()).isEqualTo(second.id());
+        assertThat(startPicking(ANN)).contains(annsWork);
+        assertThat(currentPickingWork.find(new GetCurrentPickingWorkQuery(FACILITY_ID, ANN)))
+                .contains(annsWork);
+        assertThat(startPicking(CAT)).isEmpty();
+        assertThat(currentPickingWork.find(new GetCurrentPickingWorkQuery(FACILITY_ID, CAT)))
+                .isEmpty();
+        assertThat(first.status()).isEqualTo(ShipmentStatus.PICKING);
+        assertThat(records.all())
+                .filteredOn(saved -> saved.type() == ShipmentRecordType.PICKING_STARTED)
+                .extracting(ShipmentRecord::shipmentId, ShipmentRecord::userId)
+                .containsExactly(tuple(first.id(), ANN), tuple(second.id(), BEN));
+    }
+
+    @Test
+    void recordsWhoPickedEachTaskAndWhoFinishedTheShipment() {
+        Shipment shipment = createTwoLineShipment(70, T0.plusSeconds(3_600));
+        releaseWithLocations(shipment);
+        PickingWorkView work = startPicking(ANN).orElseThrow();
+
+        PickingWorkView afterFirst =
+                confirmScannedPick.handle(scan(ANN, work.pickTasks().get(0)));
+        assertThat(afterFirst.status()).isEqualTo("IN_PROGRESS");
+        confirmScannedPick.handle(scan(ANN, work.pickTasks().get(0)));
+        PickingWorkView done =
+                confirmScannedPick.handle(scan(ANN, work.pickTasks().get(1)));
+
+        assertThat(done.status()).isEqualTo("COMPLETED");
+        assertThat(done.pickTasks()).allSatisfy(task -> {
+            assertThat(task.status()).isEqualTo("PICKED");
+            assertThat(task.pickedBy()).isEqualTo(ANN);
+        });
+        assertThat(shipment.status()).isEqualTo(ShipmentStatus.PICKED);
+        assertThat(records.all())
+                .filteredOn(saved -> saved.type() == ShipmentRecordType.PICKED)
+                .extracting(ShipmentRecord::userId)
+                .containsExactly(ANN);
+        assertThat(startPicking(ANN)).isEmpty();
+    }
+
+    @Test
+    void rejectsAQuantityOtherThanTheRequestedOne() {
+        Shipment shipment = createTwoLineShipment(70, T0.plusSeconds(3_600));
+        releaseWithLocations(shipment);
+        PickTaskView task = startPicking(ANN).orElseThrow().pickTasks().getFirst();
+
+        assertThatThrownBy(() -> confirmScannedPick.handle(scan(ANN, task, task.requestedQuantity() - 1)))
+                .isInstanceOfSatisfying(
+                        ApplicationRuleViolationException.class,
+                        exception ->
+                                assertThat(exception.errorCode()).isEqualTo(PickingProcessErrorCode.QUANTITY_MISMATCH));
+        assertThat(pickingWork(shipment).pickTasks()).allMatch(pending -> pending.status() == PickTaskStatus.PENDING);
+    }
+
+    @Test
+    void stopsThePickerOnceCancellationIsRequested() {
+        Shipment shipment = createTwoLineShipment(70, T0.plusSeconds(3_600));
+        releaseWithLocations(shipment);
+        PickingWorkView work = startPicking(ANN).orElseThrow();
+        confirmScannedPick.handle(scan(ANN, work.pickTasks().get(0)));
+        cancelShipment.handle(
+                new CancelShipmentCommand(nextId(), shipment.id(), T0.plusSeconds(30), "customer request"));
+
+        assertThatThrownBy(() ->
+                        confirmScannedPick.handle(scan(ANN, work.pickTasks().get(1))))
+                .isInstanceOfSatisfying(
+                        ApplicationConflictException.class,
+                        exception -> assertThat(exception.errorCode())
+                                .isEqualTo(PickingProcessErrorCode.STOPPED_BY_CANCELLATION));
+
+        assertThat(shipment.status()).isEqualTo(ShipmentStatus.CANCELLING);
+        assertThat(currentPickingWork.find(new GetCurrentPickingWorkQuery(FACILITY_ID, ANN)))
+                .hasValueSatisfying(
+                        current -> assertThat(current.stoppedByCancellation()).isTrue());
+        assertThat(confirmScannedPick.handle(scan(ANN, work.pickTasks().get(0))).stoppedByCancellation())
+                .isTrue();
+        assertThatThrownBy(() -> takeOverPickingWork.execute(
+                        new TakeOverPickingWorkCommand(work.pickingWorkId(), AccessibleOwners.all(), BEN, "換班")))
+                .isInstanceOf(ApplicationConflictException.class);
+    }
+
+    @Test
+    void takesOverWithAReasonOnlyWhenThePickerHasNothingInHand() {
+        Shipment first = createTwoLineShipment(70, T0.plusSeconds(3_600));
+        Shipment second = createTwoLineShipment(70, T0.plusSeconds(3_600));
+        releaseWithLocations(first, second);
+        PickingWorkView annsWork = startPicking(ANN).orElseThrow();
+        startPicking(BEN);
+        confirmScannedPick.handle(scan(ANN, annsWork.pickTasks().get(0)));
+
+        assertThatThrownBy(() -> takeOverPickingWork.execute(
+                        new TakeOverPickingWorkCommand(annsWork.pickingWorkId(), AccessibleOwners.all(), BEN, "換班")))
+                .isInstanceOfSatisfying(
+                        ApplicationConflictException.class,
+                        exception -> assertThat(exception.errorCode())
+                                .isEqualTo(PickingProcessErrorCode.PICKER_HAS_UNFINISHED_WORK));
+
+        TakeOverPickingWorkCommand takeOver =
+                new TakeOverPickingWorkCommand(annsWork.pickingWorkId(), AccessibleOwners.all(), CAT, " 安下班了 ");
+        assertThat(takeOverPickingWork.execute(takeOver)).isTrue();
+        assertThat(takeOverPickingWork.execute(takeOver)).isFalse();
+
+        assertThat(records.all())
+                .filteredOn(saved -> saved.type() == ShipmentRecordType.PICKING_TAKEN_OVER)
+                .extracting(ShipmentRecord::shipmentId, ShipmentRecord::userId, ShipmentRecord::reason)
+                .containsExactly(tuple(first.id(), CAT, "安下班了"));
+        assertThatThrownBy(() ->
+                        confirmScannedPick.handle(scan(ANN, annsWork.pickTasks().get(1))))
+                .isInstanceOfSatisfying(
+                        DomainConflictException.class,
+                        exception ->
+                                assertThat(exception.errorCode()).isEqualTo(PickingErrorCode.HELD_BY_ANOTHER_PICKER));
+        PickingWorkView done =
+                confirmScannedPick.handle(scan(CAT, annsWork.pickTasks().get(1)));
+        assertThat(done.pickTasks()).extracting(PickTaskView::pickedBy).containsExactly(ANN, CAT);
+        assertThat(startPicking(ANN)).isEmpty();
+    }
+
+    @Test
+    void refusesToConfirmOrTakeOverAnotherOwnersPicking() {
+        Shipment shipment = createTwoLineShipment(70, T0.plusSeconds(3_600));
+        releaseWithLocations(shipment);
+        PickingWorkView work = startPicking(ANN).orElseThrow();
+        AccessibleOwners otherOwner = AccessibleOwners.only(Set.of(new UUID(0, 11)));
+        PickTaskView task = work.pickTasks().getFirst();
+
+        assertThatThrownBy(() -> confirmScannedPick.handle(new ConfirmScannedPickCommand(
+                        task.pickTaskId(),
+                        otherOwner,
+                        ANN,
+                        task.sourceLocationId(),
+                        task.skuCode(),
+                        task.requestedQuantity(),
+                        false,
+                        null,
+                        null,
+                        T0.plusSeconds(20))))
+                .isInstanceOf(BusinessAccessDeniedException.class);
+        assertThatThrownBy(() -> takeOverPickingWork.execute(
+                        new TakeOverPickingWorkCommand(work.pickingWorkId(), otherOwner, BEN, "不是我的")))
+                .isInstanceOf(BusinessAccessDeniedException.class);
+        assertThat(startNextPickingWork.handle(
+                        new StartNextPickingWorkCommand(FACILITY_ID, otherOwner, BEN, T0.plusSeconds(20))))
+                .isEmpty();
+    }
+
+    @Test
     void cancelsReleasedWorkWithoutPhysicalPutback() {
         Shipment shipment = createTwoLineShipment(70, T0.plusSeconds(3_600));
         releaseWithLocations(shipment);
@@ -663,7 +858,7 @@ class ShipmentProcessTest {
         Shipment shipment = createTwoLineShipment(70, T0.plusSeconds(3_600));
         releaseWithLocations(shipment);
         var firstTask = pickingWork(shipment).pickTasks().getFirst();
-        confirmPick.handle(new ConfirmPickCommand(firstTask.id(), firstTask.requestedQuantity(), T0.plusSeconds(20)));
+        confirmPick.handle(pickCommand(firstTask, T0.plusSeconds(20)));
 
         CancelShipmentStatus status = cancelShipment.handle(
                 new CancelShipmentCommand(nextId(), shipment.id(), T0.plusSeconds(30), "customer request"));
@@ -725,8 +920,7 @@ class ShipmentProcessTest {
 
         for (int index = 0; index < pickingWork(shipment).pickTasks().size(); index++) {
             var task = pickingWork(shipment).pickTasks().get(index);
-            ConfirmPickCommand pick =
-                    new ConfirmPickCommand(task.id(), task.requestedQuantity(), T0.plusSeconds(20 + index));
+            ConfirmPickCommand pick = pickCommand(task, T0.plusSeconds(20 + index));
             confirmPick.handle(pick);
             confirmPick.handle(pick);
         }
@@ -749,6 +943,7 @@ class ShipmentProcessTest {
                 .containsExactly(
                         ShipmentRecordType.CREATED,
                         ShipmentRecordType.RELEASED,
+                        ShipmentRecordType.PICKING_STARTED,
                         ShipmentRecordType.PICKED,
                         ShipmentRecordType.PACKED,
                         ShipmentRecordType.STAGED,
@@ -831,10 +1026,51 @@ class ShipmentProcessTest {
         return new CreatePickingWorkCommand.Pick(line.orderLineId(), line.moveId(), line.skuCode(), nextId(), quantity);
     }
 
+    private Optional<PickingWorkView> startPicking(UUID pickerId) {
+        return startNextPickingWork.handle(
+                new StartNextPickingWorkCommand(FACILITY_ID, AccessibleOwners.all(), pickerId, T0.plusSeconds(18)));
+    }
+
+    private ConfirmScannedPickCommand scan(UUID pickerId, PickTaskView task) {
+        return scan(pickerId, task, task.requestedQuantity());
+    }
+
+    private ConfirmScannedPickCommand scan(UUID pickerId, PickTaskView task, int quantity) {
+        return new ConfirmScannedPickCommand(
+                task.pickTaskId(),
+                AccessibleOwners.all(),
+                pickerId,
+                task.sourceLocationId(),
+                task.skuCode(),
+                quantity,
+                false,
+                null,
+                null,
+                T0.plusSeconds(20));
+    }
+
+    /** 系統確認一筆揀貨；工作還沒開始時先由系統開始。 */
+    private ConfirmPickCommand pickCommand(PickTask task, Instant confirmedAt) {
+        pickingWorkStore
+                .findByPickTaskId(task.id())
+                .filter(PickingWork::isUnstarted)
+                .ifPresent(work -> startPickingWork.handle(new StartPickingWorkCommand(work.id(), null, confirmedAt)));
+        return new ConfirmPickCommand(
+                task.id(),
+                null,
+                task.sourceLocationId(),
+                task.skuCode(),
+                task.requestedQuantity(),
+                true,
+                task.expiryDate(),
+                null,
+                confirmedAt);
+    }
+
     private void confirmAllPickTasks(Shipment shipment) {
         for (int index = 0; index < pickingWork(shipment).pickTasks().size(); index++) {
             var task = pickingWork(shipment).pickTasks().get(index);
-            confirmPick.handle(new ConfirmPickCommand(task.id(), task.requestedQuantity(), T0.plusSeconds(20 + index)));
+            confirmPick.handle(pickCommand(task, T0.plusSeconds(20 + index)));
         }
     }
 
@@ -935,6 +1171,37 @@ class ShipmentProcessTest {
         @Override
         public void save(Shipment shipment) {
             shipments.put(shipment.id(), shipment);
+        }
+    }
+
+    /** 依建立順序領取；真正的排序與同時領取由資料庫查詢負責，在 SIT 驗證。 */
+    private final class InMemoryPickingQueueStore implements PickingQueueStore {
+
+        @Override
+        public void serializeClaimsOf(UUID pickerId) {}
+
+        @Override
+        public Optional<UUID> findUnfinishedWorkId(UUID pickerId, UUID facilityId) {
+            return pickingWorkStore.all().stream()
+                    .filter(work -> work.status() == PickingWorkStatus.IN_PROGRESS
+                            || work.status() == PickingWorkStatus.EXCEPTION)
+                    .filter(work -> work.isHeldBy(pickerId))
+                    .map(PickingWork::id)
+                    .findFirst();
+        }
+
+        @Override
+        public Optional<UUID> lockNextUnstartedWorkId(UUID facilityId, AccessibleOwners owners) {
+            return pickingWorkStore.all().stream()
+                    .filter(PickingWork::isUnstarted)
+                    .filter(work -> shipmentRepository
+                            .findById(work.shipmentId())
+                            .filter(shipment -> shipment.facilityId().equals(facilityId)
+                                    && shipment.status() == ShipmentStatus.RELEASED
+                                    && owners.includes(shipment.ownerId()))
+                            .isPresent())
+                    .map(PickingWork::id)
+                    .findFirst();
         }
     }
 

@@ -14,6 +14,11 @@ public class InMemoryPickingWorkStore implements PickingWorkStore {
     private final Map<UUID, PickingWork> works = new LinkedHashMap<>();
 
     @Override
+    public Optional<PickingWork> findById(UUID pickingWorkId) {
+        return Optional.ofNullable(works.get(pickingWorkId));
+    }
+
+    @Override
     public Optional<PickingWork> findByShipmentId(UUID shipmentId) {
         return works.values().stream()
                 .filter(work -> work.shipmentId().equals(shipmentId))
@@ -45,5 +50,9 @@ public class InMemoryPickingWorkStore implements PickingWorkStore {
     @Override
     public void delete(PickingWork pickingWork) {
         works.remove(pickingWork.id());
+    }
+
+    public List<PickingWork> all() {
+        return List.copyOf(works.values());
     }
 }

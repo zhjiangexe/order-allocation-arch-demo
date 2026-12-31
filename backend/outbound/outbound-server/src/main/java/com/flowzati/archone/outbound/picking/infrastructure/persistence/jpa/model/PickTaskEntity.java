@@ -49,6 +49,12 @@ public class PickTaskEntity {
     @Column(name = "confirmed_at")
     private Instant confirmedAt;
 
+    @Column(name = "picked_by")
+    private UUID pickedBy;
+
+    @Column(name = "unscannable_reason")
+    private String unscannableReason;
+
     protected PickTaskEntity() {}
 
     public PickTaskEntity(
@@ -62,7 +68,9 @@ public class PickTaskEntity {
             boolean mixedExpiry,
             int pickedQuantity,
             PickTaskStatus status,
-            Instant confirmedAt) {
+            Instant confirmedAt,
+            UUID pickedBy,
+            String unscannableReason) {
         this.id = id;
         this.orderLineId = orderLineId;
         this.moveId = moveId;
@@ -74,6 +82,8 @@ public class PickTaskEntity {
         this.pickedQuantity = pickedQuantity;
         this.status = status;
         this.confirmedAt = confirmedAt;
+        this.pickedBy = pickedBy;
+        this.unscannableReason = unscannableReason;
     }
 
     public UUID getId() {
@@ -118,5 +128,13 @@ public class PickTaskEntity {
 
     public Instant getConfirmedAt() {
         return confirmedAt;
+    }
+
+    public UUID getPickedBy() {
+        return pickedBy;
+    }
+
+    public String getUnscannableReason() {
+        return unscannableReason;
     }
 }

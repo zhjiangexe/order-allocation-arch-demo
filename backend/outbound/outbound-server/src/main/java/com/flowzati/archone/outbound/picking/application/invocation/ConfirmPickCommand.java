@@ -1,6 +1,32 @@
 package com.flowzati.archone.outbound.picking.application.invocation;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.UUID;
 
-public record ConfirmPickCommand(UUID pickTaskId, int actualQuantity, Instant confirmedAt) {}
+/**
+ * 確認一筆揀貨。
+ *
+ * @param pickedBy 確認的人；系統或沒有登入功能的部署為 {@code null}
+ * @param scannedLocationId 掃到的儲位；掃不了改用手動確認時可以是 {@code null}
+ * @param scannedSkuCode 掃到的商品；掃不了改用手動確認時可以是 {@code null}
+ * @param expiryConfirmed 是否確認過拿的是 {@code confirmedExpiryDate} 這個效期
+ * @param unscannableReason 掃不了的原因；有掃描時為 {@code null}
+ */
+public record ConfirmPickCommand(
+        UUID pickTaskId,
+        UUID pickedBy,
+        UUID scannedLocationId,
+        String scannedSkuCode,
+        int quantity,
+        boolean expiryConfirmed,
+        LocalDate confirmedExpiryDate,
+        String unscannableReason,
+        Instant confirmedAt) {
+
+    public ConfirmPickCommand {
+        if (pickTaskId == null || confirmedAt == null) {
+            throw new IllegalArgumentException("Pick confirmation requires a pick task and a time");
+        }
+    }
+}

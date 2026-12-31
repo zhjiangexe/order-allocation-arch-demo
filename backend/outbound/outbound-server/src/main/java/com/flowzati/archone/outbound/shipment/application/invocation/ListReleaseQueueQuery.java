@@ -3,7 +3,7 @@ package com.flowzati.archone.outbound.shipment.application.invocation;
 import com.flowzati.archone.foundation.access.AccessibleOwners;
 import java.util.UUID;
 
-/** 一座倉庫裡待放行、等待補貨與已放行但還沒開始揀的出貨單。 */
+/** 一座倉庫裡待放行、等待補貨、已放行與正在揀的出貨單。 */
 public record ListReleaseQueueQuery(UUID facilityId, AccessibleOwners owners) {
 
     public ListReleaseQueueQuery {

@@ -48,7 +48,12 @@ public class ApiSecurityConfiguration {
                                 "/facilities/*/locations",
                                 "/waves",
                                 "/shipments/*/unrelease",
-                                "/shipments/*/expedite")
+                                "/shipments/*/expedite",
+                                "/picking-works/start",
+                                "/picking-works/*/takeover",
+                                "/pick-tasks/*/confirm")
+                        .hasRole(Role.WAREHOUSE_STAFF.name())
+                        .requestMatchers(HttpMethod.GET, "/picking-works/current")
                         .hasRole(Role.WAREHOUSE_STAFF.name())
                         .requestMatchers(
                                 HttpMethod.PUT,

@@ -35,7 +35,11 @@ aggregate 或 persistence model。
 | Release／放行 | Outbound | 把出貨單交給倉庫開始揀；以波次為單位，一次一批 | Unreserve（釋放庫存） |
 | Unrelease／收回 | Outbound | 把已放行、還沒開始揀的出貨單退回待放行；以出貨單為單位，要填原因。儲位取消，數量仍然保留 | 取消訂單、Unreserve |
 | Expedite／調到最前面 | Outbound | 讓一張還沒開始揀的出貨單排在最前面，要填原因 | Release Priority（下單時給的優先級） |
-| Picking Work | Outbound | 一組可執行的揀貨工作與 Pick Tasks | Allocation |
+| Picking Work／揀貨工作 | Outbound | 一張出貨單要揀的全部，由一個人從頭揀到完；底下每一筆是一個 Pick Task（到哪個儲位、拿哪個商品、哪個效期、幾件） | Allocation、Wave |
+| Picker／揀貨人 | Outbound | 現在負責這張揀貨工作的人；一個人手上同時只有一張還沒揀完的工作 | 確認某一筆的人（Picked By，接手後仍是原本的人） |
+| Start Picking／開始揀貨 | Outbound | 人員按「開始」領取排最前面的一張揀貨工作；兩個人不會領到同一張 | Release（放行只是允許開始揀） |
+| Confirm Pick／確認揀貨 | Outbound | 掃儲位、掃商品、核對數量（同儲位有不同效期時再確認效期）後確認一筆 Pick Task；掃不了要寫原因 | 包裝時的複核 |
+| Take Over／接手 | Outbound | 把別人還沒揀完的揀貨工作改成自己揀，要填原因；已確認的部分照算 | Unrelease（收回會讓整張單退回待放行） |
 | Handover | Outbound | 貨物已由倉庫交付承運商的 terminal fact | Delivered |
 | Fulfilled | Ordering | Ordering 已記錄 Order 履約責任完成 | Outbound Handover 狀態 |
 | Cancellation Request | Fulfillment | 具 immutable identity、時間與原因的跨 context 協調請求 | 已取消 |

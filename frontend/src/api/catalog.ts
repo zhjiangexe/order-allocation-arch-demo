@@ -77,6 +77,12 @@ export class Catalog {
     return this.skuByOwnerAndCode.get(ownerId)?.get(skuCode);
   }
 
+  /** 現場掃到的字：先當條碼找，找不到再當規格編碼。同一個貨主的條碼與規格編碼不會互相重複。 */
+  findSkuByScan(ownerId: string, scanned: string): CatalogSku | undefined {
+    const skus = this.entries.get(ownerId)?.skus ?? [];
+    return skus.find((sku) => sku.barcode === scanned) ?? skus.find((sku) => sku.skuCode === scanned);
+  }
+
   /** 查不到回 `undefined`，用途是把批次列表裡的 `facilityId` 換成看得懂的設施名稱。 */
   findFacility(ownerId: string, facilityId: string): FacilityView | undefined {
     return this.facilitiesOf(ownerId).find((facility) => facility.facilityId === facilityId);

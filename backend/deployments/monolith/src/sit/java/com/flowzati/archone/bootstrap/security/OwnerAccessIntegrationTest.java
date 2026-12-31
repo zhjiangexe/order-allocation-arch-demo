@@ -3,6 +3,7 @@ package com.flowzati.archone.bootstrap.security;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.flowzati.archone.ArchoneApplication;
+import com.flowzati.archone.foundation.identity.IdGenerator;
 import com.flowzati.archone.identity.application.store.UserStore;
 import com.flowzati.archone.identity.domain.aggregate.User;
 import com.flowzati.archone.identity.domain.enums.Role;
@@ -313,6 +314,87 @@ class OwnerAccessIntegrationTest {
                         String.class,
                         shipmentA))
                 .containsExactly("RELEASED:" + userId("warehouse"), "UNRELEASED:" + userId("warehouse"));
+    }
+
+    @Test
+    @DisplayName("揀貨：只有倉庫人員能領單、確認與接手；領到的單記在自己名下，另一個人要接手才能繼續")
+    void onlyWarehouseStaffPicks() {
+        UUID shipmentId = createShipment(OWNER_A);
+        assertThat(status(post(warehouse, "/waves", releaseBody(shipmentId)))).isEqualTo(200);
+        UUID pickingWorkId = IdGenerator.nextId();
+        UUID pickTaskId = IdGenerator.nextId();
+        UUID locationId = IdGenerator.nextId();
+        jdbcTemplate.update(
+                "INSERT INTO outbound_picking_works (id, shipment_id, status, version) VALUES (?, ?, 'OPEN', 0)",
+                pickingWorkId,
+                shipmentId);
+        jdbcTemplate.update(
+                "INSERT INTO outbound_pick_tasks (id, work_id, order_line_id, move_id, sku_code, source_location_id,"
+                        + " requested_quantity, status) VALUES (?, ?, ?, ?, 'SKU-1', ?, 3, 'PENDING')",
+                pickTaskId,
+                pickingWorkId,
+                IdGenerator.nextId(),
+                IdGenerator.nextId(),
+                locationId);
+        String start = "{\"facilityId\": \"" + OrderFixtures.FACILITY_ID + "\"}";
+        String current = "/picking-works/current?facilityId=" + OrderFixtures.FACILITY_ID;
+        String confirm = "/pick-tasks/" + pickTaskId + "/confirm";
+        String scan = "{\"scannedLocationId\": \"" + locationId + "\", \"scannedSkuCode\": \"%s\", \"quantity\": 3}";
+        String takeover = "/picking-works/" + pickingWorkId + "/takeover";
+        String reason = "{\"reason\": \"原本的人下班了\"}";
+
+        for (String token : List.of(ownerStaffA, support)) {
+            assertThat(status(post(token, "/picking-works/start", start))).isEqualTo(403);
+            assertThat(status(get(token, current))).isEqualTo(403);
+            assertThat(status(post(token, confirm, scan.formatted("SKU-1")))).isEqualTo(403);
+            assertThat(status(post(token, takeover, reason))).isEqualTo(403);
+        }
+        assertThat(status(post(warehouse, "/picking-works/start", "{}"))).isEqualTo(400);
+        assertThat(json(get(warehouse, current)).get("work").isNull()).isTrue();
+
+        JsonNode started = json(post(warehouse, "/picking-works/start", start)).get("work");
+        assertThat(started.get("pickingWorkId").asString()).isEqualTo(pickingWorkId.toString());
+        assertThat(started.get("pickerId").asString()).isEqualTo(userId("warehouse"));
+        assertThat(started.get("externalOrderNo").asString()).startsWith("EXT-");
+        assertThat(json(get(warehouse, current))
+                        .get("work")
+                        .get("pickingWorkId")
+                        .asString())
+                .as("重新整理後找回同一張")
+                .isEqualTo(pickingWorkId.toString());
+
+        String anotherPicker = logIn("warehouse-2", Role.WAREHOUSE_STAFF, Set.of());
+        assertThat(json(post(anotherPicker, "/picking-works/start", start))
+                        .get("work")
+                        .isNull())
+                .as("沒有別的單可以揀")
+                .isTrue();
+        ResponseEntity<String> notMine = post(anotherPicker, confirm, scan.formatted("SKU-1"));
+        assertThat(status(notMine)).isEqualTo(409);
+        assertThat(json(notMine).get("code").asString()).isEqualTo("OUTBOUND_PICKING_HELD_BY_ANOTHER_PICKER");
+        assertThat(status(post(anotherPicker, takeover, "{\"reason\": \" \"}")))
+                .as("接手一定要寫原因")
+                .isEqualTo(400);
+        assertThat(json(post(anotherPicker, takeover, reason)).get("changed").asBoolean())
+                .isTrue();
+
+        ResponseEntity<String> wrongSku = post(anotherPicker, confirm, scan.formatted("SKU-2"));
+        assertThat(status(wrongSku)).isEqualTo(422);
+        assertThat(json(wrongSku).get("code").asString()).isEqualTo("OUTBOUND_PICKING_WRONG_SKU");
+        JsonNode picked = json(post(anotherPicker, confirm, scan.formatted("SKU-1")));
+        assertThat(picked.get("status").asString()).isEqualTo("COMPLETED");
+        assertThat(picked.get("pickTasks").get(0).get("pickedBy").asString()).isEqualTo(userId("warehouse-2"));
+        assertThat(status(post(warehouse, "/pick-tasks/" + UNKNOWN_ID + "/confirm", scan.formatted("SKU-1"))))
+                .isEqualTo(404);
+
+        assertThat(jdbcTemplate.queryForList(
+                        "SELECT type || ':' || recorded_by FROM outbound_shipment_records"
+                                + " WHERE shipment_id = ? AND type LIKE 'PICK%' ORDER BY id",
+                        String.class, shipmentId))
+                .containsExactly(
+                        "PICKING_STARTED:" + userId("warehouse"),
+                        "PICKING_TAKEN_OVER:" + userId("warehouse-2"),
+                        "PICKED:" + userId("warehouse-2"));
     }
 
     @Test

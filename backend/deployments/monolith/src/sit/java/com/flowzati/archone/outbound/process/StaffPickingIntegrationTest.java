@@ -1,0 +1,428 @@
+package com.flowzati.archone.outbound.process;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.when;
+
+import com.flowzati.archone.ArchoneApplication;
+import com.flowzati.archone.foundation.access.AccessibleOwners;
+import com.flowzati.archone.foundation.error.BusinessException;
+import com.flowzati.archone.foundation.identity.IdGenerator;
+import com.flowzati.archone.outbound.picking.application.result.PickTaskView;
+import com.flowzati.archone.outbound.picking.domain.enums.PickingErrorCode;
+import com.flowzati.archone.outbound.process.application.enums.PickingProcessErrorCode;
+import com.flowzati.archone.outbound.process.application.invocation.ConfirmScannedPickCommand;
+import com.flowzati.archone.outbound.process.application.invocation.CreatePickingWorkCommand;
+import com.flowzati.archone.outbound.process.application.invocation.GetCurrentPickingWorkQuery;
+import com.flowzati.archone.outbound.process.application.invocation.StartNextPickingWorkCommand;
+import com.flowzati.archone.outbound.process.application.invocation.TakeOverPickingWorkCommand;
+import com.flowzati.archone.outbound.process.application.invocation.UnreleaseShipmentCommand;
+import com.flowzati.archone.outbound.process.application.result.PickingWorkView;
+import com.flowzati.archone.outbound.process.application.usecase.ConfirmScannedPickUsecase;
+import com.flowzati.archone.outbound.process.application.usecase.CreatePickingWorkUsecase;
+import com.flowzati.archone.outbound.process.application.usecase.GetCurrentPickingWorkUsecase;
+import com.flowzati.archone.outbound.process.application.usecase.StartNextPickingWorkUsecase;
+import com.flowzati.archone.outbound.process.application.usecase.TakeOverPickingWorkUsecase;
+import com.flowzati.archone.outbound.process.application.usecase.UnreleaseShipmentUsecase;
+import com.flowzati.archone.outbound.shipment.application.invocation.CreateShipmentCommand;
+import com.flowzati.archone.outbound.shipment.application.invocation.ExpediteShipmentCommand;
+import com.flowzati.archone.outbound.shipment.application.invocation.ListReleaseQueueQuery;
+import com.flowzati.archone.outbound.shipment.application.invocation.MovementLine;
+import com.flowzati.archone.outbound.shipment.application.result.ReleaseQueueEntry;
+import com.flowzati.archone.outbound.shipment.application.result.ShipmentOrderSource;
+import com.flowzati.archone.outbound.shipment.application.store.ShipmentOrderSourceStore;
+import com.flowzati.archone.outbound.shipment.application.usecase.CreateShipmentUsecase;
+import com.flowzati.archone.outbound.shipment.application.usecase.ExpediteShipmentUsecase;
+import com.flowzati.archone.outbound.shipment.application.usecase.ListReleaseQueueUsecase;
+import com.flowzati.archone.outbound.shipment.domain.enums.ShipmentStatus;
+import com.flowzati.archone.outbound.wave.application.invocation.ReleaseWaveCommand;
+import com.flowzati.archone.outbound.wave.application.usecase.ReleaseWaveUsecase;
+import com.flowzati.archone.testsupport.PostgreSQLTestConfiguration;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+
+/** 人員揀貨在真的資料庫上：領單的順序與同時領取、確認內容的保存、接手的紀錄。 */
+@SpringBootTest(
+        classes = ArchoneApplication.class,
+        properties = "spring.kafka.listener.auto-startup=false",
+        webEnvironment = SpringBootTest.WebEnvironment.NONE)
+@ActiveProfiles("test")
+@Import(PostgreSQLTestConfiguration.class)
+class StaffPickingIntegrationTest {
+
+    private static final Instant NOW = PostgreSQLTestConfiguration.NOW;
+    private static final UUID FACILITY_ID = IdGenerator.nextId();
+    private static final UUID OWNER_ID = IdGenerator.nextId();
+    private static final UUID OTHER_OWNER_ID = IdGenerator.nextId();
+    private static final UUID STAFF_ID = IdGenerator.nextId();
+    private static final UUID LOCATION_ID = IdGenerator.nextId();
+    private static final LocalDate EXPIRY = LocalDate.of(2027, 6, 30);
+
+    @Autowired
+    private CreateShipmentUsecase createShipmentUsecase;
+
+    @Autowired
+    private ReleaseWaveUsecase releaseWaveUsecase;
+
+    @Autowired
+    private CreatePickingWorkUsecase createPickingWorkUsecase;
+
+    @Autowired
+    private ExpediteShipmentUsecase expediteShipmentUsecase;
+
+    @Autowired
+    private UnreleaseShipmentUsecase unreleaseShipmentUsecase;
+
+    @Autowired
+    private ListReleaseQueueUsecase listReleaseQueueUsecase;
+
+    @Autowired
+    private StartNextPickingWorkUsecase startNextPickingWorkUsecase;
+
+    @Autowired
+    private GetCurrentPickingWorkUsecase getCurrentPickingWorkUsecase;
+
+    @Autowired
+    private ConfirmScannedPickUsecase confirmScannedPickUsecase;
+
+    @Autowired
+    private TakeOverPickingWorkUsecase takeOverPickingWorkUsecase;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
+    /** 這裡的出貨單沒有對應的訂單；讀取訂單的部分由收單到出貨的整合測試驗證。 */
+    @MockitoBean
+    private ShipmentOrderSourceStore shipmentOrderSourceStore;
+
+    @BeforeEach
+    void provideOrderNumbers() {
+        when(shipmentOrderSourceStore.findByOrderId(any()))
+                .thenAnswer(call -> Optional.of(new ShipmentOrderSource("SO-" + call.getArgument(0))));
+    }
+
+    @AfterEach
+    void clearDatabase() {
+        jdbcTemplate.update("DELETE FROM event_outbox");
+        jdbcTemplate.update("DELETE FROM outbound_dispatches");
+        jdbcTemplate.update("DELETE FROM outbound_pick_tasks");
+        jdbcTemplate.update("DELETE FROM outbound_picking_works");
+        jdbcTemplate.update("DELETE FROM outbound_shipment_lines");
+        // 波次與操作紀錄不准刪除，只能整張清空。
+        jdbcTemplate.execute("TRUNCATE outbound_wave_shipments, outbound_waves");
+        jdbcTemplate.execute("TRUNCATE outbound_shipment_records");
+        jdbcTemplate.update("DELETE FROM outbound_shipments");
+    }
+
+    @Test
+    @DisplayName("好幾個人同時按開始，每個人拿到不同的單；重複多輪結果都一樣")
+    void pickersStartingTogetherEachGetADifferentShipment() throws Exception {
+        int pickers = 6;
+        ExecutorService executor = Executors.newFixedThreadPool(pickers);
+        try {
+            for (int round = 0; round < 8; round++) {
+                List<UUID> shipments = new ArrayList<>();
+                for (int index = 0; index < pickers - 1; index++) {
+                    shipments.add(releasedWithLocations(OWNER_ID, 50, false));
+                }
+                CyclicBarrier together = new CyclicBarrier(pickers);
+                List<Future<Optional<PickingWorkView>>> starts = new ArrayList<>();
+                for (int index = 0; index < pickers; index++) {
+                    UUID picker = IdGenerator.nextId();
+                    starts.add(executor.submit(() -> {
+                        together.await(10, TimeUnit.SECONDS);
+                        return start(picker, AccessibleOwners.all());
+                    }));
+                }
+
+                List<UUID> started = new ArrayList<>();
+                for (Future<Optional<PickingWorkView>> start : starts) {
+                    start.get(30, TimeUnit.SECONDS)
+                            .map(PickingWorkView::shipmentId)
+                            .ifPresent(started::add);
+                }
+
+                assertThat(started)
+                        .as("第 %d 輪：5 張單、6 個人，每張單剛好一個人，多出來的那個人沒有單", round + 1)
+                        .containsExactlyInAnyOrderElementsOf(shipments);
+                assertThat(jdbcTemplate.queryForObject(
+                                "SELECT count(DISTINCT picker_id) FROM outbound_picking_works"
+                                        + " WHERE status = 'IN_PROGRESS'",
+                                Integer.class))
+                        .isEqualTo(pickers - 1);
+                clearDatabase();
+            }
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
+    @DisplayName("同一個人同時送兩次開始，手上還是只有一張單")
+    void aPickerStartingTwiceAtOnceHoldsOneShipment() throws Exception {
+        releasedWithLocations(OWNER_ID, 50, false);
+        releasedWithLocations(OWNER_ID, 50, false);
+        UUID picker = IdGenerator.nextId();
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        try {
+            CyclicBarrier together = new CyclicBarrier(2);
+            Callable<Optional<PickingWorkView>> start = () -> {
+                together.await(10, TimeUnit.SECONDS);
+                return start(picker, AccessibleOwners.all());
+            };
+            Future<Optional<PickingWorkView>> first = executor.submit(start);
+            Future<Optional<PickingWorkView>> second = executor.submit(start);
+
+            assertThat(first.get(30, TimeUnit.SECONDS).orElseThrow().pickingWorkId())
+                    .isEqualTo(second.get(30, TimeUnit.SECONDS).orElseThrow().pickingWorkId());
+        } finally {
+            executor.shutdownNow();
+        }
+        assertThat(jdbcTemplate.queryForObject(
+                        "SELECT count(*) FROM outbound_picking_works WHERE status = 'IN_PROGRESS'", Integer.class))
+                .isOne();
+    }
+
+    @Test
+    @DisplayName("領單的順序就是出貨頁由上到下的順序；只領得到自己看得到的貨主")
+    void claimsInTheOrderTheDispatchPageShows() {
+        UUID low = releasedWithLocations(OWNER_ID, 10, false);
+        UUID high = releasedWithLocations(OWNER_ID, 90, false);
+        UUID urgent = releasedWithLocations(OTHER_OWNER_ID, 10, false);
+        UUID withoutLocations = released(OWNER_ID, 99).shipmentId();
+        assertThat(expediteShipmentUsecase.execute(
+                        new ExpediteShipmentCommand(urgent, AccessibleOwners.all(), STAFF_ID, "客戶加價急件", NOW)))
+                .isTrue();
+        List<UUID> shown =
+                listReleaseQueueUsecase.list(new ListReleaseQueueQuery(FACILITY_ID, AccessibleOwners.all())).stream()
+                        .filter(ReleaseQueueEntry::pickingWorkReady)
+                        .map(ReleaseQueueEntry::shipmentId)
+                        .toList();
+        assertThat(shown).containsExactly(urgent, high, low).doesNotContain(withoutLocations);
+
+        assertThat(start(IdGenerator.nextId(), AccessibleOwners.only(Set.of(OWNER_ID))))
+                .as("看不到另一個貨主的急件，領到自己貨主裡排最前面的")
+                .hasValueSatisfying(work -> assertThat(work.shipmentId()).isEqualTo(high));
+        assertThat(start(IdGenerator.nextId(), AccessibleOwners.all()))
+                .hasValueSatisfying(work -> assertThat(work.shipmentId()).isEqualTo(urgent));
+        assertThat(start(IdGenerator.nextId(), AccessibleOwners.all()))
+                .hasValueSatisfying(work -> assertThat(work.shipmentId()).isEqualTo(low));
+        assertThat(start(IdGenerator.nextId(), AccessibleOwners.all()))
+                .as("儲位還沒決定的單不能領")
+                .isEmpty();
+    }
+
+    @Test
+    @DisplayName("確認的內容存進資料庫：誰揀的、掃不了的原因；重送不重複計數；揀完後紀錄上有開始與完成的人")
+    void storesWhoPickedEachTaskAndCountsAResendOnce() {
+        UUID shipmentId = releasedWithLocations(OWNER_ID, 50, true);
+        UUID picker = IdGenerator.nextId();
+        PickingWorkView work = start(picker, AccessibleOwners.all()).orElseThrow();
+        assertThat(work.externalOrderNo()).startsWith("SO-");
+        assertThat(work.pickTasks()).hasSize(2);
+        PickTaskView dated = work.pickTasks().stream()
+                .filter(task -> task.expiryDate() != null)
+                .findFirst()
+                .orElseThrow();
+        PickTaskView other = work.pickTasks().stream()
+                .filter(task -> task.expiryDate() == null)
+                .findFirst()
+                .orElseThrow();
+
+        assertRejected(
+                () -> confirmScannedPickUsecase.handle(confirm(picker, dated, LOCATION_ID, "SKU-1", false, null, null)),
+                PickingErrorCode.EXPIRY_NOT_CONFIRMED.value());
+        assertRejected(
+                () -> confirmScannedPickUsecase.handle(
+                        confirm(picker, dated, IdGenerator.nextId(), "SKU-1", true, EXPIRY, null)),
+                PickingErrorCode.WRONG_LOCATION.value());
+        confirmScannedPickUsecase.handle(confirm(picker, dated, LOCATION_ID, "SKU-1", true, EXPIRY, null));
+        PickingWorkView resent =
+                confirmScannedPickUsecase.handle(confirm(picker, dated, LOCATION_ID, "SKU-1", true, EXPIRY, null));
+        assertThat(resent.status()).isEqualTo("IN_PROGRESS");
+        assertThat(getCurrentPickingWorkUsecase.find(new GetCurrentPickingWorkQuery(FACILITY_ID, picker)))
+                .as("重新整理後接著做")
+                .contains(resent);
+
+        PickingWorkView done =
+                confirmScannedPickUsecase.handle(confirm(picker, other, null, null, true, null, "儲位標籤破損"));
+
+        assertThat(done.status()).isEqualTo("COMPLETED");
+        assertThat(jdbcTemplate.queryForList(
+                        "SELECT status || ':' || picked_quantity || ':' || (picked_by = ?) || ':'"
+                                + " || coalesce(unscannable_reason, '') FROM outbound_pick_tasks"
+                                + " ORDER BY expiry_date NULLS LAST",
+                        String.class,
+                        picker))
+                .containsExactly("PICKED:2:true:", "PICKED:1:true:儲位標籤破損");
+        assertThat(jdbcTemplate.queryForObject(
+                        "SELECT status FROM outbound_shipments WHERE id = ?", String.class, shipmentId))
+                .isEqualTo(ShipmentStatus.PICKED.name());
+        assertThat(jdbcTemplate.queryForList(
+                        "SELECT type || ':' || (recorded_by = ?) FROM outbound_shipment_records"
+                                + " WHERE shipment_id = ? AND type LIKE 'PICK%' ORDER BY id",
+                        String.class, picker, shipmentId))
+                .containsExactly("PICKING_STARTED:true", "PICKED:true");
+        assertThat(getCurrentPickingWorkUsecase.find(new GetCurrentPickingWorkQuery(FACILITY_ID, picker)))
+                .isEmpty();
+    }
+
+    @Test
+    @DisplayName("出貨頁看得到誰在揀、揀到第幾筆；開始揀以後不能收回")
+    void theDispatchPageShowsWhoIsPickingAndHowFar() {
+        UUID shipmentId = releasedWithLocations(OWNER_ID, 50, true);
+        UUID picker = IdGenerator.nextId();
+        PickingWorkView work = start(picker, AccessibleOwners.all()).orElseThrow();
+        PickTaskView dated = work.pickTasks().stream()
+                .filter(task -> task.expiryDate() != null)
+                .findFirst()
+                .orElseThrow();
+        confirmScannedPickUsecase.handle(confirm(picker, dated, LOCATION_ID, "SKU-1", true, EXPIRY, null));
+
+        assertThat(listReleaseQueueUsecase.list(new ListReleaseQueueQuery(FACILITY_ID, AccessibleOwners.all())))
+                .singleElement()
+                .satisfies(entry -> {
+                    assertThat(entry.shipmentId()).isEqualTo(shipmentId);
+                    assertThat(entry.status()).isEqualTo(ShipmentStatus.PICKING);
+                    assertThat(entry.pickingWorkId()).isEqualTo(work.pickingWorkId());
+                    assertThat(entry.pickerId()).isEqualTo(picker);
+                    assertThat(entry.pickingStartedAt()).isEqualTo(NOW);
+                    assertThat(entry.pickTaskCount()).isEqualTo(2);
+                    assertThat(entry.confirmedPickTaskCount()).isEqualTo(1);
+                });
+        assertThatThrownBy(() -> unreleaseShipmentUsecase.execute(
+                        new UnreleaseShipmentCommand(shipmentId, AccessibleOwners.all(), STAFF_ID, "太晚了", NOW)))
+                .isInstanceOf(BusinessException.class);
+    }
+
+    @Test
+    @DisplayName("接手要寫原因並留下紀錄，可以不只一次；手上有單的人不能接手")
+    void takingOverLeavesARecordEachTime() {
+        UUID shipmentId = releasedWithLocations(OWNER_ID, 50, false);
+        releasedWithLocations(OWNER_ID, 40, false);
+        UUID ann = IdGenerator.nextId();
+        UUID ben = IdGenerator.nextId();
+        UUID cat = IdGenerator.nextId();
+        PickingWorkView work = start(ann, AccessibleOwners.all()).orElseThrow();
+        start(ben, AccessibleOwners.all());
+
+        assertRejected(
+                () -> takeOverPickingWorkUsecase.execute(
+                        new TakeOverPickingWorkCommand(work.pickingWorkId(), AccessibleOwners.all(), ben, "換班")),
+                PickingProcessErrorCode.PICKER_HAS_UNFINISHED_WORK.value());
+        assertThat(takeOverPickingWorkUsecase.execute(
+                        new TakeOverPickingWorkCommand(work.pickingWorkId(), AccessibleOwners.all(), cat, "安下班了")))
+                .isTrue();
+        assertThat(takeOverPickingWorkUsecase.execute(
+                        new TakeOverPickingWorkCommand(work.pickingWorkId(), AccessibleOwners.all(), ann, "安回來了")))
+                .isTrue();
+
+        assertThat(jdbcTemplate.queryForList(
+                        "SELECT reason FROM outbound_shipment_records"
+                                + " WHERE shipment_id = ? AND type = 'PICKING_TAKEN_OVER' ORDER BY id",
+                        String.class,
+                        shipmentId))
+                .containsExactly("安下班了", "安回來了");
+        assertRejected(
+                () -> confirmScannedPickUsecase.handle(
+                        confirm(cat, work.pickTasks().getFirst(), LOCATION_ID, "SKU-1", false, null, null)),
+                PickingErrorCode.HELD_BY_ANOTHER_PICKER.value());
+        assertThat(getCurrentPickingWorkUsecase.find(new GetCurrentPickingWorkQuery(FACILITY_ID, ann)))
+                .hasValueSatisfying(
+                        current -> assertThat(current.pickingWorkId()).isEqualTo(work.pickingWorkId()));
+    }
+
+    private Optional<PickingWorkView> start(UUID picker, AccessibleOwners owners) {
+        return startNextPickingWorkUsecase.handle(new StartNextPickingWorkCommand(FACILITY_ID, owners, picker, NOW));
+    }
+
+    private static ConfirmScannedPickCommand confirm(
+            UUID picker,
+            PickTaskView task,
+            UUID scannedLocationId,
+            String scannedSkuCode,
+            boolean expiryConfirmed,
+            LocalDate confirmedExpiryDate,
+            String unscannableReason) {
+        return new ConfirmScannedPickCommand(
+                task.pickTaskId(),
+                AccessibleOwners.all(),
+                picker,
+                scannedLocationId,
+                scannedSkuCode,
+                task.requestedQuantity(),
+                expiryConfirmed,
+                confirmedExpiryDate,
+                unscannableReason,
+                NOW.plusSeconds(60));
+    }
+
+    private static void assertRejected(org.assertj.core.api.ThrowableAssert.ThrowingCallable action, String code) {
+        assertThatThrownBy(action)
+                .isInstanceOfSatisfying(
+                        BusinessException.class,
+                        exception -> assertThat(exception.errorCode().value()).isEqualTo(code));
+    }
+
+    /** @param twoExpiries 同一個儲位拿兩種效期（一種有日期、一種沒有），都要確認效期 */
+    private UUID releasedWithLocations(UUID ownerId, int releasePriority, boolean twoExpiries) {
+        Released released = released(ownerId, releasePriority);
+        List<CreatePickingWorkCommand.Pick> picks = twoExpiries
+                ? List.of(
+                        new CreatePickingWorkCommand.Pick(
+                                released.orderLineId(), released.moveId(), "SKU-1", LOCATION_ID, 2, EXPIRY, true),
+                        new CreatePickingWorkCommand.Pick(
+                                released.orderLineId(), released.moveId(), "SKU-1", LOCATION_ID, 1, null, true))
+                : List.of(new CreatePickingWorkCommand.Pick(
+                        released.orderLineId(), released.moveId(), "SKU-1", LOCATION_ID, 3));
+        createPickingWorkUsecase.execute(
+                new CreatePickingWorkCommand(released.stockOperationId(), released.waveId(), picks));
+        return released.shipmentId();
+    }
+
+    private Released released(UUID ownerId, int releasePriority) {
+        Released released = new Released(
+                IdGenerator.nextId(),
+                IdGenerator.nextId(),
+                IdGenerator.nextId(),
+                IdGenerator.nextId(),
+                IdGenerator.nextId());
+        createShipmentUsecase.handle(new CreateShipmentCommand(
+                released.shipmentId(),
+                released.stockOperationId(),
+                IdGenerator.nextId(),
+                ownerId,
+                FACILITY_ID,
+                List.of(new MovementLine(released.orderLineId(), released.moveId(), "SKU-1", 3)),
+                NOW.plusSeconds(3600),
+                releasePriority,
+                NOW));
+        releaseWaveUsecase.handle(new ReleaseWaveCommand(
+                released.waveId(), FACILITY_ID, null, null, List.of(released.shipmentId()), NOW, STAFF_ID));
+        return released;
+    }
+
+    private record Released(UUID shipmentId, UUID stockOperationId, UUID orderLineId, UUID moveId, UUID waveId) {}
+}

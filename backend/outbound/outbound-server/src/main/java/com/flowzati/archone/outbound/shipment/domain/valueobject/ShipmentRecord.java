@@ -8,7 +8,7 @@ import java.util.UUID;
  *
  * @param cancellationRequestId 由哪一次取消申請造成；與取消無關時為 {@code null}
  * @param userId 操作的人；系統做的為 {@code null}
- * @param reason 為什麼這樣做；收回與調到最前面一定要填，其他動作為 {@code null}
+ * @param reason 為什麼這樣做；收回、調到最前面與接手揀貨一定要填，其他動作為 {@code null}
  */
 public record ShipmentRecord(
         UUID shipmentId, ShipmentRecordType type, UUID cancellationRequestId, UUID userId, String reason) {
@@ -19,9 +19,12 @@ public record ShipmentRecord(
         if (shipmentId == null || type == null) {
             throw new IllegalArgumentException("Shipment record requires a shipment and a type");
         }
-        boolean reasonRequired = type == ShipmentRecordType.UNRELEASED || type == ShipmentRecordType.EXPEDITED;
+        boolean reasonRequired = type == ShipmentRecordType.UNRELEASED
+                || type == ShipmentRecordType.EXPEDITED
+                || type == ShipmentRecordType.PICKING_TAKEN_OVER;
         if (reasonRequired && (reason == null || reason.isBlank())) {
-            throw new IllegalArgumentException("A reason is required to unrelease or expedite a shipment");
+            throw new IllegalArgumentException(
+                    "A reason is required to unrelease or expedite a shipment, or to take over its picking");
         }
         if (reason != null && reason.length() > MAX_REASON_LENGTH) {
             throw new IllegalArgumentException("Reason must not exceed " + MAX_REASON_LENGTH + " characters");

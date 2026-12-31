@@ -5,12 +5,16 @@ import java.time.Instant;
 import java.util.UUID;
 
 /**
- * 佇列中的一張出貨單。
+ * 佇列中的一張出貨單：待放行、等待補貨、已放行或正在揀。
  *
  * @param externalOrderNo 貨主給這張訂單的單號
  * @param waveId 目前由哪一個波次放行；還沒放行是 {@code null}
  * @param expeditedAt 調到最前面的時間；沒有調過是 {@code null}
- * @param pickingWorkReady 儲位是否已決定、可以開始揀
+ * @param pickingWorkId 揀貨工作；儲位還沒決定是 {@code null}
+ * @param pickerId 現在由誰揀；還沒開始或沒有登入功能的部署是 {@code null}
+ * @param pickingStartedAt 開始揀的時間；還沒開始是 {@code null}
+ * @param pickTaskCount 要揀幾筆（一個儲位的一種效期算一筆）
+ * @param confirmedPickTaskCount 已經確認幾筆
  */
 public record ReleaseQueueEntry(
         UUID shipmentId,
@@ -25,4 +29,14 @@ public record ReleaseQueueEntry(
         Instant createdAt,
         int lineCount,
         int unitCount,
-        boolean pickingWorkReady) {}
+        UUID pickingWorkId,
+        UUID pickerId,
+        Instant pickingStartedAt,
+        int pickTaskCount,
+        int confirmedPickTaskCount) {
+
+    /** 儲位是否已決定、可以開始揀。 */
+    public boolean pickingWorkReady() {
+        return pickingWorkId != null;
+    }
+}

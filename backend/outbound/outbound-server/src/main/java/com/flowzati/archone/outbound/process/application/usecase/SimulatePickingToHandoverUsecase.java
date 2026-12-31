@@ -7,8 +7,10 @@ import com.flowzati.archone.outbound.dispatch.application.usecase.HandOverShipme
 import com.flowzati.archone.outbound.dispatch.application.usecase.PackShipmentUsecase;
 import com.flowzati.archone.outbound.dispatch.application.usecase.StageShipmentUsecase;
 import com.flowzati.archone.outbound.picking.application.invocation.ConfirmPickCommand;
+import com.flowzati.archone.outbound.picking.application.invocation.StartPickingWorkCommand;
 import com.flowzati.archone.outbound.picking.application.store.PickingWorkStore;
 import com.flowzati.archone.outbound.picking.application.usecase.ConfirmPickUsecase;
+import com.flowzati.archone.outbound.picking.application.usecase.StartPickingWorkUsecase;
 import com.flowzati.archone.outbound.picking.domain.aggregate.PickingWork;
 import com.flowzati.archone.outbound.picking.domain.enums.PickingWorkStatus;
 import com.flowzati.archone.outbound.process.application.invocation.SimulatePickingToHandoverCommand;
@@ -29,6 +31,7 @@ public class SimulatePickingToHandoverUsecase {
     private static final Logger log = LoggerFactory.getLogger(SimulatePickingToHandoverUsecase.class);
 
     private final PickingWorkStore pickingWorkStore;
+    private final StartPickingWorkUsecase startPickingWorkUsecase;
     private final ConfirmPickUsecase confirmPickUsecase;
     private final PackShipmentUsecase packShipmentUsecase;
     private final StageShipmentUsecase stageShipmentUsecase;
@@ -36,11 +39,13 @@ public class SimulatePickingToHandoverUsecase {
 
     public SimulatePickingToHandoverUsecase(
             PickingWorkStore pickingWorkStore,
+            StartPickingWorkUsecase startPickingWorkUsecase,
             ConfirmPickUsecase confirmPickUsecase,
             PackShipmentUsecase packShipmentUsecase,
             StageShipmentUsecase stageShipmentUsecase,
             HandOverShipmentUsecase handOverShipmentUsecase) {
         this.pickingWorkStore = pickingWorkStore;
+        this.startPickingWorkUsecase = startPickingWorkUsecase;
         this.confirmPickUsecase = confirmPickUsecase;
         this.packShipmentUsecase = packShipmentUsecase;
         this.stageShipmentUsecase = stageShipmentUsecase;
@@ -57,10 +62,19 @@ public class SimulatePickingToHandoverUsecase {
         if (pickingWork.status() != PickingWorkStatus.OPEN) {
             return false;
         }
+        startPickingWorkUsecase.handle(new StartPickingWorkCommand(pickingWork.id(), null, command.processedAt()));
         pickingWork
                 .pickTasks()
-                .forEach(task -> confirmPickUsecase.handle(
-                        new ConfirmPickCommand(task.id(), task.requestedQuantity(), command.processedAt())));
+                .forEach(task -> confirmPickUsecase.handle(new ConfirmPickCommand(
+                        task.id(),
+                        null,
+                        task.sourceLocationId(),
+                        task.skuCode(),
+                        task.requestedQuantity(),
+                        true,
+                        task.expiryDate(),
+                        null,
+                        command.processedAt())));
         packShipmentUsecase.handle(new PackShipmentCommand(shipmentId, command.processedAt()));
         stageShipmentUsecase.handle(new StageShipmentCommand(shipmentId, command.processedAt()));
         handOverShipmentUsecase.handle(new HandOverShipmentCommand(shipmentId, command.processedAt()));

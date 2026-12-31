@@ -6,7 +6,7 @@
 | --- | --- |
 | `shipment` | 履約需求與整體進度 checkpoint；`Shipment` |
 | `wave` | 一次放行的紀錄：誰、何時、選了什麼條件、放行哪些出貨單；`Wave` |
-| `picking` | 現場揀貨與短揀；`PickingWork`、`PickTask` |
+| `picking` | 現場揀貨與短揀：由誰揀、每一筆的掃描確認；`PickingWork`、`PickTask` |
 | `dispatch` | 包裝、集貨、承運商交接；`ShipmentDispatch` |
 | `process` | 跨 aggregate 的 application orchestration、排程與 Temporal adapter；不是 domain |
 
@@ -27,10 +27,16 @@ inventory.allocation-events
               └─ Shipment 改為 RELEASED 並發布 ShipmentReleased（integration event / outbox）
   → Inventory 指定儲位後回覆（events：inventory.allocation-events；temporal：createPickingWork activity）
   → CreatePickingWorkUsecase：建立 PickingWork / PickTask；出貨單已不屬於這次放行的波次時略過
-  → ConfirmPickUsecase
-      └─ PickingWorkStatusChanged（同步 Application Event）
+  → 領單：人員在「揀貨」頁按開始（POST /picking-works/start → StartNextPickingWorkUsecase），或模擬程式以系統身分開始
+      └─ 依「出貨」頁的順序鎖住下一張還沒有人揀的工作（FOR UPDATE SKIP LOCKED），兩個人不會領到同一張；
+         手上有還沒揀完的工作時回傳那一張（一個人同時只有一張，資料庫以 unique index 保證）
+      └─ StartPickingWorkUsecase：PickingWork 改為 IN_PROGRESS，記下由誰揀與開始時間
+  → 確認：POST /pick-tasks/{id}/confirm → ConfirmScannedPickUsecase（訂單已申請取消、數量不符時擋下）
+      └─ ConfirmPickUsecase：核對掃到的儲位、商品與效期；掃不了要有原因。已確認的那一筆重送不會再算一次
+      └─ PickingWorkStatusChanged（同步 Application Event，帶著操作的人）
           └─ WarehouseProcessEventListener → RecordPickingProgressUsecase
-              └─ 更新 Shipment picking checkpoint
+              └─ 更新 Shipment picking checkpoint，並記下「開始揀貨」「揀貨完成」
+  （接手：POST /picking-works/{id}/takeover → TakeOverPickingWorkUsecase，要寫原因，留下「接手揀貨」；自己手上還有工作時拒絕）
   → Pack / Stage / HandOver use cases
       └─ ShipmentDispatchStatusChanged（同步 Application Event）
           └─ WarehouseProcessEventListener → RecordDispatchProgressUsecase
@@ -48,11 +54,12 @@ inventory.allocation-events
 `ShipmentHandedOver`、`ShipmentCancelled` 仍使用 durable outbox；若未來拆成不同服務，再把需要跨服務的
 內部事件升級為 outbox / inbox integration event。
 
-放行、收回與調到最前面已有人員入口（`ShipmentReleaseRest`）；揀貨之後還沒有，因此 dev、stage、prod 預設仍開啟模擬倉內作業。
+放行、收回與調到最前面（`ShipmentReleaseRest`）、領單與確認揀貨（`PickingRest`）已有人員入口；包裝之後還沒有，因此 dev、stage、prod 預設仍開啟模擬倉內作業。
+這一段揀到的數量必須等於要揀的數量；少揀與貨壞了的處理還沒有。沒有登入功能的部署分不出是誰在揀，所有人共用同一張進行中的工作。
 Scheduler 不在 JVM 記憶體保存 10 秒 timer，而是使用 `Shipment.createdAt` 與持久化狀態找回到期工作；服務重啟不會遺失。
 模擬分兩次執行：先替到期的 CREATED Shipment 放行（每次放行一個 Wave，沒有操作的人）；Inventory 指定儲位、揀貨工作建立後，
 再於單一 transaction 內完成 Pick、Pack、Stage 與 carrier handover，並由 optimistic version 防止多個 instance 重複提交。
-關閉模擬（`archone.outbound.simulation.enabled=false`）後，Shipment 停在待放行，由人員放行；放行後會停在已放行，直到揀貨畫面完成。
+關閉模擬（`archone.outbound.simulation.enabled=false`）後，Shipment 停在待放行，由人員放行、領單、揀貨；揀完後停在已揀貨，直到包裝畫面完成。
 
 設定預設值：
 

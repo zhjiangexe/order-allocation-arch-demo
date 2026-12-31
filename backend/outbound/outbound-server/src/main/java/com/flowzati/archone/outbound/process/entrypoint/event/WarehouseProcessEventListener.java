@@ -48,8 +48,8 @@ public class WarehouseProcessEventListener {
 
     @EventListener
     public void on(PickingWorkStatusChanged event) {
-        recordPickingProgressUsecase.execute(
-                new RecordPickingProgressCommand(event.shipmentId(), event.status(), event.occurredAt()));
+        recordPickingProgressUsecase.execute(new RecordPickingProgressCommand(
+                event.shipmentId(), event.status(), event.occurredAt(), event.changedBy()));
     }
 
     @EventListener

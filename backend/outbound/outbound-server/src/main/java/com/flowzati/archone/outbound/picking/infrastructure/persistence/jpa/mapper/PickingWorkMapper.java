@@ -16,7 +16,9 @@ public final class PickingWorkMapper {
                 entity.getId(),
                 entity.getShipmentId(),
                 entity.getPickTasks().stream().map(PickingWorkMapper::toDomain).toList(),
-                entity.getStatus());
+                entity.getStatus(),
+                entity.getPickerId(),
+                entity.getStartedAt());
     }
 
     public static PickingWorkEntity toEntity(PickingWork work) {
@@ -31,6 +33,8 @@ public final class PickingWorkMapper {
         }
         entity.setShipmentId(work.shipmentId());
         entity.setStatus(work.status());
+        entity.setPickerId(work.pickerId());
+        entity.setStartedAt(work.startedAt());
         entity.replacePickTasks(
                 work.pickTasks().stream().map(PickingWorkMapper::toEntity).toList());
     }
@@ -47,7 +51,9 @@ public final class PickingWorkMapper {
                 entity.isMixedExpiry(),
                 entity.getPickedQuantity(),
                 entity.getStatus(),
-                entity.getConfirmedAt());
+                entity.getConfirmedAt(),
+                entity.getPickedBy(),
+                entity.getUnscannableReason());
     }
 
     private static PickTaskEntity toEntity(PickTask task) {
@@ -62,6 +68,8 @@ public final class PickingWorkMapper {
                 task.mixedExpiry(),
                 task.pickedQuantity(),
                 task.status(),
-                task.confirmedAt());
+                task.confirmedAt(),
+                task.pickedBy(),
+                task.unscannableReason());
     }
 }

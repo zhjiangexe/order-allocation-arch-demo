@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.flowzati.archone.outbound.picking.domain.aggregate.PickingWork;
 import com.flowzati.archone.outbound.picking.domain.entity.PickTask;
+import com.flowzati.archone.outbound.picking.domain.valueobject.PickConfirmation;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
@@ -17,7 +18,12 @@ class PickingWorkMapperTest {
         PickTask firstTask = new PickTask(id(4), id(5), id(6), "SKU-A", id(7), 3, LocalDate.of(2027, 3, 1), true);
         PickTask secondTask = new PickTask(id(8), id(9), id(10), "SKU-B", id(11), 2, null, false);
         PickingWork work = new PickingWork(id(1), id(2), List.of(firstTask, secondTask));
-        work.confirmPick(firstTask.id(), 3, Instant.parse("2026-08-20T01:00:00Z"));
+        Instant startedAt = Instant.parse("2026-08-20T00:55:00Z");
+        work.start(id(20), startedAt);
+        work.confirmPick(
+                firstTask.id(),
+                new PickConfirmation(
+                        id(20), null, null, 3, true, LocalDate.of(2027, 3, 1), "標籤破損", startedAt.plusSeconds(300)));
 
         PickingWork restored = PickingWorkMapper.toDomain(PickingWorkMapper.toEntity(work));
 

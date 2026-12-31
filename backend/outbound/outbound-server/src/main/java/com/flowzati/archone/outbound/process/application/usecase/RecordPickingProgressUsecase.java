@@ -34,11 +34,16 @@ public class RecordPickingProgressUsecase {
             boolean alreadyPicked = shipment.status() == ShipmentStatus.PICKED;
             shipment.recordPickingCompleted(command.occurredAt());
             if (!alreadyPicked) {
-                shipmentRecordStore.save(ShipmentRecord.of(shipment.id(), ShipmentRecordType.PICKED));
+                shipmentRecordStore.save(ShipmentRecord.by(shipment.id(), ShipmentRecordType.PICKED, command.userId()));
             }
         } else if (command.status() == PickingWorkStatus.IN_PROGRESS
                 || command.status() == PickingWorkStatus.EXCEPTION) {
+            boolean alreadyPicking = shipment.status() == ShipmentStatus.PICKING;
             shipment.recordPickingStarted(command.occurredAt());
+            if (!alreadyPicking) {
+                shipmentRecordStore.save(
+                        ShipmentRecord.by(shipment.id(), ShipmentRecordType.PICKING_STARTED, command.userId()));
+            }
         } else {
             return;
         }

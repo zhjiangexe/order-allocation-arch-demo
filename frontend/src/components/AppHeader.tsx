@@ -11,12 +11,12 @@ import styles from './AppHeader.module.css';
 export function AppHeader() {
   const session = useOwnerSession();
   const user = useCurrentUser();
-  const { viewDeadLetters, viewWarehouseSetup, viewShipments } = usePermissions();
+  const { viewDeadLetters, viewWarehouseSetup, viewShipments, pickShipments } = usePermissions();
   const location = useLocation();
   const navigate = useNavigate();
   const needsAttention = useInboundCounts()?.needsAttention ?? 0;
   // 這些頁面不只看一個貨主，選了也沒有作用。
-  const showsOwner = !['/dead-letters', '/inbound', '/shipments', '/warehouses', '/owners'].some(path => location.pathname.startsWith(path));
+  const showsOwner = !['/dead-letters', '/inbound', '/shipments', '/picking', '/warehouses', '/owners'].some(path => location.pathname.startsWith(path));
   useEffect(() => { void refreshInboundCounts(); }, [location.pathname]);
   return (
     <header className={styles.header}>
@@ -33,6 +33,9 @@ export function AppHeader() {
         </NavLink>
         {viewShipments ? <NavLink to="/shipments" className={linkClass}>
           出貨
+        </NavLink> : null}
+        {pickShipments ? <NavLink to="/picking" className={linkClass}>
+          揀貨
         </NavLink> : null}
         <NavLink to="/stock" className={linkClass}>
           庫存

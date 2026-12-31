@@ -24,6 +24,12 @@ public class PickingWorkStoreAdapter implements PickingWorkStore {
 
     @Override
     @Transactional(readOnly = true)
+    public Optional<PickingWork> findById(UUID pickingWorkId) {
+        return repository.findById(pickingWorkId).map(PickingWorkMapper::toDomain);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public Optional<PickingWork> findByShipmentId(UUID shipmentId) {
         return repository.findByShipmentId(shipmentId).map(PickingWorkMapper::toDomain);
     }

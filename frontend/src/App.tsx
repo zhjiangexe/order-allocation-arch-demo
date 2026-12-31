@@ -9,6 +9,7 @@ import { InboundOrderPage } from './pages/InboundOrderPage';
 import { InboundPage } from './pages/InboundPage';
 import { OrdersPage } from './pages/OrdersPage';
 import { OwnersPage } from './pages/OwnersPage';
+import { PickingPage } from './pages/PickingPage';
 import { ProductsPage } from './pages/ProductsPage';
 import { ShipmentsPage } from './pages/ShipmentsPage';
 import { StockPage } from './pages/StockPage';
@@ -21,7 +22,7 @@ export function App() {
 }
 
 function Workspace() {
-  const { viewDeadLetters, viewWarehouseSetup, viewShipments } = usePermissions();
+  const { viewDeadLetters, viewWarehouseSetup, viewShipments, pickShipments } = usePermissions();
   return (
     <>
       <AppHeader />
@@ -29,6 +30,7 @@ function Workspace() {
         <Routes>
           {viewDeadLetters ? <Route path="/dead-letters" element={<DeadLettersPage />} /> : null}
           {viewShipments ? <Route path="/shipments" element={<ShipmentsPage />} /> : null}
+          {pickShipments ? <Route path="/picking" element={<PickingPage />} /> : null}
           {viewWarehouseSetup ? <>
             <Route path="/warehouses" element={<WarehousesPage />} />
             <Route path="/warehouses/:facilityId" element={<WarehousePage />} />

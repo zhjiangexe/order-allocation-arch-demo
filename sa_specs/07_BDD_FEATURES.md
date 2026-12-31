@@ -57,3 +57,9 @@ Feature 檔案保留業務描述與案例識別碼，供需求討論與驗收閱
 [下載 Feature](biz-bdd/manual-dispatch.feature)
 
 <!-- feature: manual-dispatch.feature -->
+
+## 10 兩種模式的人員揀貨
+
+[下載 Feature](biz-bdd/staff-picking.feature)
+
+<!-- feature: staff-picking.feature -->

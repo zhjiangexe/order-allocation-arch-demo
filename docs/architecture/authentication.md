@@ -90,6 +90,7 @@ Access Token 只放簽發者、使用者 ID、簽發時間與到期時間，有�
 | `POST /stock-receipts` | 可 | 不可 | 不可 |
 | `GET /shipments` | 可 | 只列出有權限 Owner 的出貨單，且限於這些 Owner 使用的 Facility | 可 |
 | `POST /waves`、`POST /shipments/{shipmentId}/unrelease`、`POST /shipments/{shipmentId}/expedite` | 可 | 不可 | 不可 |
+| `POST /picking-works/start`、`GET /picking-works/current`、`POST /pick-tasks/{pickTaskId}/confirm`、`POST /picking-works/{pickingWorkId}/takeover` | 可；領到的單記在登入的人名下 | 不可 | 不可 |
 | `GET /demo/dead-letters/**` | 不可 | 不可 | 可 |
 | `/internal/**` | 不可 | 不可 | 不可 |
 | 健康檢查；management port 的監控指標 | 不需登入 | 不需登入 | 不需登入 |

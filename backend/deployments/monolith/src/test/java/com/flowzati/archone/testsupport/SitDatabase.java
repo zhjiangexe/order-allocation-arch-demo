@@ -58,6 +58,8 @@ public final class SitDatabase {
         "event_outbox",
         "event_inbox",
         "outbound_pick_tasks",
+        "outbound_picking_works",
+        "outbound_dispatches",
         "outbound_shipment_lines",
         "outbound_shipments",
         "stock_receipt_requests",

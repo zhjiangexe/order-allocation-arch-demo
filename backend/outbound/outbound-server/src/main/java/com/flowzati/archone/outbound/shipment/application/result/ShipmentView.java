@@ -55,19 +55,6 @@ public record ShipmentView(
                         .map(line -> new ShipmentLineView(
                                 line.orderLineId(), line.moveId(), line.skuCode(), line.quantity()))
                         .toList(),
-                pickTasks.stream()
-                        .map(task -> new PickTaskView(
-                                task.id(),
-                                task.orderLineId(),
-                                task.moveId(),
-                                task.skuCode(),
-                                task.sourceLocationId(),
-                                task.requestedQuantity(),
-                                task.expiryDate(),
-                                task.mixedExpiry(),
-                                task.pickedQuantity(),
-                                task.status().name(),
-                                task.confirmedAt()))
-                        .toList());
+                pickTasks.stream().map(PickTaskView::from).toList());
     }
 }

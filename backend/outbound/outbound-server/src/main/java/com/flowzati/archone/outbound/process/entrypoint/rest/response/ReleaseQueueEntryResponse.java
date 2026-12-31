@@ -9,6 +9,11 @@ import java.util.UUID;
  * @param waveId 目前由哪一個波次放行；還沒放行是 {@code null}
  * @param expeditedAt 調到最前面的時間；沒有調過是 {@code null}
  * @param pickingWorkReady 儲位是否已決定、可以開始揀
+ * @param pickingWorkId 揀貨工作；儲位還沒決定是 {@code null}
+ * @param pickerId 現在由誰揀；還沒開始或沒有登入功能的部署是 {@code null}
+ * @param pickingStartedAt 開始揀的時間；還沒開始是 {@code null}
+ * @param pickTaskCount 要揀幾筆（一個儲位的一種效期算一筆）
+ * @param confirmedPickTaskCount 已經確認幾筆
  */
 public record ReleaseQueueEntryResponse(
         UUID shipmentId,
@@ -23,7 +28,12 @@ public record ReleaseQueueEntryResponse(
         Instant createdAt,
         int lineCount,
         int unitCount,
-        boolean pickingWorkReady) {
+        boolean pickingWorkReady,
+        UUID pickingWorkId,
+        UUID pickerId,
+        Instant pickingStartedAt,
+        int pickTaskCount,
+        int confirmedPickTaskCount) {
 
     public static ReleaseQueueEntryResponse from(ReleaseQueueEntry entry) {
         return new ReleaseQueueEntryResponse(
@@ -39,6 +49,11 @@ public record ReleaseQueueEntryResponse(
                 entry.createdAt(),
                 entry.lineCount(),
                 entry.unitCount(),
-                entry.pickingWorkReady());
+                entry.pickingWorkReady(),
+                entry.pickingWorkId(),
+                entry.pickerId(),
+                entry.pickingStartedAt(),
+                entry.pickTaskCount(),
+                entry.confirmedPickTaskCount());
     }
 }

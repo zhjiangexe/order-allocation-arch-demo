@@ -16,6 +16,7 @@ Scenario 名稱、順序與 tags。每個檔案頂端註明對照檔案；以兩
 | [事件傳遞恢復](features/connector-catch-up.feature) | [connector-catch-up.feature](../spec/features/connector-catch-up.feature) | 1 |
 | [入庫（兩種模式）](features/inbound.feature) | [inbound.feature](../spec/features/inbound.feature) | 7 |
 | [人員派工（兩種模式）](features/manual-dispatch.feature) | [manual-dispatch.feature](../spec/features/manual-dispatch.feature) | 1 |
+| [人員揀貨（兩種模式）](features/staff-picking.feature) | [staff-picking.feature](../spec/features/staff-picking.feature) | 1 |
 | [Temporal 履約](features/temporal-fulfillment.feature) | [temporal-fulfillment.feature](../spec/features/temporal-fulfillment.feature) | 5 |
 | [Temporal 取消](features/temporal-cancellation.feature) | [temporal-cancellation.feature](../spec/features/temporal-cancellation.feature) | 2 |
 
@@ -49,7 +50,7 @@ python3 e2e/biz-bdd/check_traceability.py --list
 維護方式：
 
 - 新案例在兩邊各新增一個 Scenario，配置同一個尚未使用的 ID。
-- ID 前綴為 `CAT`、`MSG`、`EVT-FUL`、`EVT-CAN`、`EVT-SHIP-CAN`、`TMP-FUL`、`TMP-CAN` 或 `INB`，
+- ID 前綴為 `CAT`、`MSG`、`EVT-FUL`、`EVT-CAN`、`EVT-SHIP-CAN`、`TMP-FUL`、`TMP-CAN`、`INB`、`DSP` 或 `PCK`，
   後接流水號，例如 `CAT-001`。前綴方便辨識來源，不由檔名動態產生。
 - 已配置 ID 不因改名、搬檔或插入案例而重新編號；刪除後也不要挪給不同的業務案例。
 - 同一案例改名時同步修改兩邊名稱，保留 ID；名稱不一致會由檢查提示。

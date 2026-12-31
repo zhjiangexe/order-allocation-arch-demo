@@ -5,6 +5,7 @@ import com.flowzati.archone.outbound.picking.application.invocation.ConfirmPickC
 import com.flowzati.archone.outbound.picking.application.port.PickingWorkStatusChangedPublisher;
 import com.flowzati.archone.outbound.picking.application.store.PickingWorkStore;
 import com.flowzati.archone.outbound.picking.domain.aggregate.PickingWork;
+import com.flowzati.archone.outbound.picking.domain.valueobject.PickConfirmation;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -30,18 +31,28 @@ public class ConfirmPickUsecase {
                 .findByPickTaskId(command.pickTaskId())
                 .orElseThrow(() -> new IllegalStateException("PickingWork not found: " + command.pickTaskId()));
         var previousStatus = work.status();
-        work.confirmPick(command.pickTaskId(), command.actualQuantity(), command.confirmedAt());
+        work.confirmPick(
+                command.pickTaskId(),
+                new PickConfirmation(
+                        command.pickedBy(),
+                        command.scannedLocationId(),
+                        command.scannedSkuCode(),
+                        command.quantity(),
+                        command.expiryConfirmed(),
+                        command.confirmedExpiryDate(),
+                        command.unscannableReason(),
+                        command.confirmedAt()));
         pickingWorkStore.save(work);
         if (work.status() != previousStatus) {
-            pickingStatusChangedPublisher.publish(
-                    new PickingWorkStatusChanged(work.id(), work.shipmentId(), work.status(), command.confirmedAt()));
+            pickingStatusChangedPublisher.publish(new PickingWorkStatusChanged(
+                    work.id(), work.shipmentId(), work.status(), command.confirmedAt(), command.pickedBy()));
         }
         log.info(
-                "Outbound pick confirmed: pickingWorkId={}, shipmentId={}, pickTaskId={}, actualQuantity={}, status={}",
+                "Outbound pick confirmed: pickingWorkId={}, shipmentId={}, pickTaskId={}, quantity={}, status={}",
                 work.id(),
                 work.shipmentId(),
                 command.pickTaskId(),
-                command.actualQuantity(),
+                command.quantity(),
                 work.status());
     }
 }

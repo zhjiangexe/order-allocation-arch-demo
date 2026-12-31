@@ -236,7 +236,7 @@ class WarehouseProcessEventTransactionIntegrationTest {
     }
 
     @Test
-    @DisplayName("出貨清單只列還沒開始揀的單，調到最前面的排第一，其餘依優先級與出貨期限")
+    @DisplayName("出貨清單：調到最前面的排第一，其餘依優先級與出貨期限")
     void listsTheReleaseQueueInWorkingOrder() {
         UUID low = createShipment(FACILITY_ID, OWNER_ID, 10);
         UUID high = createShipment(FACILITY_ID, OWNER_ID, 90);

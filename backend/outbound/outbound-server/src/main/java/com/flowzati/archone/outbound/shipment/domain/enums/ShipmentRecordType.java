@@ -7,6 +7,9 @@ public enum ShipmentRecordType {
     UNRELEASED,
     /** 調到佇列最前面。 */
     EXPEDITED,
+    PICKING_STARTED,
+    /** 還沒揀完的工作換人接手。 */
+    PICKING_TAKEN_OVER,
     PICKED,
     PACKED,
     STAGED,

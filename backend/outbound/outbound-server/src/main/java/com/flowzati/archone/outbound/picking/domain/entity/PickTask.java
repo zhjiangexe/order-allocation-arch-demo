@@ -1,8 +1,12 @@
 package com.flowzati.archone.outbound.picking.domain.entity;
 
+import com.flowzati.archone.foundation.error.DomainRuleViolationException;
 import com.flowzati.archone.outbound.picking.domain.enums.PickTaskStatus;
+import com.flowzati.archone.outbound.picking.domain.enums.PickingErrorCode;
+import com.flowzati.archone.outbound.picking.domain.valueobject.PickConfirmation;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.Objects;
 import java.util.UUID;
 
 /** 現場實揀任務；不修改庫存，貨物完成 custody handover 後才由 inventory 正式完成 StockMove。 */
@@ -22,6 +26,8 @@ public class PickTask {
     private int pickedQuantity;
     private PickTaskStatus status;
     private Instant confirmedAt;
+    private UUID pickedBy;
+    private String unscannableReason;
 
     public PickTask(
             UUID id,
@@ -63,7 +69,9 @@ public class PickTask {
             boolean mixedExpiry,
             int pickedQuantity,
             PickTaskStatus status,
-            Instant confirmedAt) {
+            Instant confirmedAt,
+            UUID pickedBy,
+            String unscannableReason) {
         PickTask task = new PickTask(
                 id, orderLineId, moveId, skuCode, sourceLocationId, requestedQuantity, expiryDate, mixedExpiry);
         if (status == null || pickedQuantity < 0 || pickedQuantity > requestedQuantity) {
@@ -79,30 +87,60 @@ public class PickTask {
         if (status == PickTaskStatus.SHORT_PICKED && pickedQuantity >= requestedQuantity) {
             throw new IllegalArgumentException("Short-picked task must be below requested quantity");
         }
-        if (!confirmed && pickedQuantity != 0) {
-            throw new IllegalArgumentException("Unconfirmed PickTask cannot contain a picked quantity");
+        if (!confirmed && (pickedQuantity != 0 || pickedBy != null || unscannableReason != null)) {
+            throw new IllegalArgumentException("Unconfirmed PickTask cannot contain a confirmation");
         }
         task.pickedQuantity = pickedQuantity;
         task.status = status;
         task.confirmedAt = confirmedAt;
+        task.pickedBy = pickedBy;
+        task.unscannableReason = unscannableReason;
         return task;
     }
 
-    public PickTaskStatus confirm(int actualQuantity, Instant confirmedAt) {
+    /**
+     * 確認這一筆拿到的貨。有掃描時儲位與商品必須相符；這一格有好幾種效期時，必須確認拿的是要求的那一種。
+     *
+     * <p>已經確認過的任務不會再改，重送時回傳原本的結果。
+     */
+    public PickTaskStatus confirm(PickConfirmation confirmation) {
         if (status == PickTaskStatus.PICKED || status == PickTaskStatus.SHORT_PICKED) {
             return status;
         }
         if (status != PickTaskStatus.PENDING) {
             throw new IllegalStateException("Only a pending pick task can be confirmed, was " + status);
         }
+        int actualQuantity = confirmation.quantity();
         if (actualQuantity < 0 || actualQuantity > requestedQuantity) {
             throw new IllegalArgumentException("Actual quantity must be between zero and requested quantity");
         }
-        if (confirmedAt == null) {
-            throw new IllegalArgumentException("Pick confirmation time is required");
+        if (!confirmation.manual()
+                && (confirmation.scannedLocationId() == null || confirmation.scannedSkuCode() == null)) {
+            throw new DomainRuleViolationException(
+                    PickingErrorCode.SCAN_REQUIRED,
+                    "Scan the location and the SKU, or state why they cannot be scanned: " + id);
+        }
+        if (confirmation.scannedLocationId() != null
+                && !confirmation.scannedLocationId().equals(sourceLocationId)) {
+            throw new DomainRuleViolationException(
+                    PickingErrorCode.WRONG_LOCATION, "Scanned location is not the one this pick takes from: " + id);
+        }
+        if (confirmation.scannedSkuCode() != null
+                && !confirmation.scannedSkuCode().equals(skuCode)) {
+            throw new DomainRuleViolationException(
+                    PickingErrorCode.WRONG_SKU, "Scanned SKU is not the one this pick takes: " + id);
+        }
+        if (mixedExpiry
+                && !(confirmation.expiryConfirmed()
+                        && Objects.equals(confirmation.confirmedExpiryDate(), expiryDate))) {
+            throw new DomainRuleViolationException(
+                    PickingErrorCode.EXPIRY_NOT_CONFIRMED,
+                    "This location holds several expiry dates; confirm the one this pick takes: " + id);
         }
         pickedQuantity = actualQuantity;
-        this.confirmedAt = confirmedAt;
+        confirmedAt = confirmation.confirmedAt();
+        pickedBy = confirmation.pickedBy();
+        unscannableReason = confirmation.unscannableReason();
         status = actualQuantity == requestedQuantity ? PickTaskStatus.PICKED : PickTaskStatus.SHORT_PICKED;
         return status;
     }
@@ -160,5 +198,15 @@ public class PickTask {
 
     public Instant confirmedAt() {
         return confirmedAt;
+    }
+
+    /** 確認這一筆的人；系統確認、沒有登入功能的部署或還沒確認時為 {@code null}。 */
+    public UUID pickedBy() {
+        return pickedBy;
+    }
+
+    /** 掃不了改用手動確認的原因；有掃描時為 {@code null}。 */
+    public String unscannableReason() {
+        return unscannableReason;
     }
 }

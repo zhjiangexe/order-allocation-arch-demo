@@ -21,11 +21,14 @@ public class ShipmentQueueViewStoreAdapter implements ShipmentQueueViewStore {
              (SELECT count(*) FROM outbound_shipment_lines line WHERE line.shipment_id = shipment.id) AS line_count,
              (SELECT coalesce(sum(line.quantity), 0) FROM outbound_shipment_lines line
                WHERE line.shipment_id = shipment.id) AS unit_count,
-             EXISTS (SELECT 1 FROM outbound_picking_works work WHERE work.shipment_id = shipment.id)
-               AS picking_work_ready
+             work.id AS picking_work_id, work.picker_id, work.started_at AS picking_started_at,
+             (SELECT count(*) FROM outbound_pick_tasks task WHERE task.work_id = work.id) AS pick_task_count,
+             (SELECT count(*) FROM outbound_pick_tasks task
+               WHERE task.work_id = work.id AND task.status IN ('PICKED', 'SHORT_PICKED')) AS confirmed_pick_task_count
         FROM outbound_shipments shipment
+        LEFT JOIN outbound_picking_works work ON work.shipment_id = shipment.id
        WHERE shipment.facility_id = :facilityId
-         AND shipment.status IN ('CREATED', 'WAITING_FOR_STOCK', 'RELEASED')
+         AND shipment.status IN ('CREATED', 'WAITING_FOR_STOCK', 'RELEASED', 'PICKING')
          %s
        ORDER BY shipment.expedited_at ASC NULLS LAST, shipment.release_priority DESC, shipment.dispatch_by,
                 shipment.created_at, shipment.id
@@ -65,6 +68,7 @@ public class ShipmentQueueViewStoreAdapter implements ShipmentQueueViewStore {
 
     private static ReleaseQueueEntry toEntry(ResultSet row, int ignored) throws SQLException {
         Timestamp expeditedAt = row.getTimestamp("expedited_at");
+        Timestamp pickingStartedAt = row.getTimestamp("picking_started_at");
         return new ReleaseQueueEntry(
                 row.getObject("id", UUID.class),
                 row.getObject("order_id", UUID.class),
@@ -78,6 +82,10 @@ public class ShipmentQueueViewStoreAdapter implements ShipmentQueueViewStore {
                 row.getTimestamp("created_at").toInstant(),
                 row.getInt("line_count"),
                 row.getInt("unit_count"),
-                row.getBoolean("picking_work_ready"));
+                row.getObject("picking_work_id", UUID.class),
+                row.getObject("picker_id", UUID.class),
+                pickingStartedAt == null ? null : pickingStartedAt.toInstant(),
+                row.getInt("pick_task_count"),
+                row.getInt("confirmed_pick_task_count"));
     }
 }

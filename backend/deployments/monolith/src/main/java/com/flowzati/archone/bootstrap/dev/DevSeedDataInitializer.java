@@ -267,14 +267,15 @@ public class DevSeedDataInitializer implements ApplicationRunner {
         // 甲貨主：常溫一款帶兩個規格（重量不同），冷凍一款
         product(FIRST_OWNER_ID, 11, AMBIENT_PRODUCT_CODE, "烏龍茶", TemperatureZoneType.AMBIENT);
         product(FIRST_OWNER_ID, 12, FROZEN_PRODUCT_CODE, "冷凍水餃", TemperatureZoneType.FROZEN);
-        sku(FIRST_OWNER_ID, 21, AVAILABLE_SKU, AMBIENT_PRODUCT_CODE, "500ml", 520);
-        sku(FIRST_OWNER_ID, 22, EMPTY_SKU, AMBIENT_PRODUCT_CODE, "1L", 1000);
-        sku(FIRST_OWNER_ID, 23, PARTIALLY_RESERVED_SKU, FROZEN_PRODUCT_CODE, "500g", 500);
+        // 條碼用 20 開頭的店內碼，不會撞到真實商品；留一個規格沒有條碼，示範現場改掃規格編碼。
+        sku(FIRST_OWNER_ID, 21, AVAILABLE_SKU, AMBIENT_PRODUCT_CODE, "500ml", 520, "2000000000213");
+        sku(FIRST_OWNER_ID, 22, EMPTY_SKU, AMBIENT_PRODUCT_CODE, "1L", 1000, "2000000000220");
+        sku(FIRST_OWNER_ID, 23, PARTIALLY_RESERVED_SKU, FROZEN_PRODUCT_CODE, "500g", 500, null);
 
         // 乙貨主：刻意使用與甲貨主相同的款號與 SKU 代碼，且是完全不同的商品
         product(SECOND_OWNER_ID, 13, AMBIENT_PRODUCT_CODE, "麥茶", TemperatureZoneType.AMBIENT);
-        sku(SECOND_OWNER_ID, 24, AVAILABLE_SKU, AMBIENT_PRODUCT_CODE, "600ml", 610);
-        sku(SECOND_OWNER_ID, 25, EMPTY_SKU, AMBIENT_PRODUCT_CODE, "1L", 1050);
+        sku(SECOND_OWNER_ID, 24, AVAILABLE_SKU, AMBIENT_PRODUCT_CODE, "600ml", 610, "2000000000244");
+        sku(SECOND_OWNER_ID, 25, EMPTY_SKU, AMBIENT_PRODUCT_CODE, "1L", 1050, null);
     }
 
     /**
@@ -635,8 +636,15 @@ public class DevSeedDataInitializer implements ApplicationRunner {
         productStore.save(new Product(uuid(idSuffix), ownerId, productCode, name, zone, true));
     }
 
-    private void sku(UUID ownerId, int idSuffix, String skuCode, String productCode, String specName, int weight) {
-        skuStore.save(new Sku(uuid(idSuffix), ownerId, skuCode, productCode, specName, weight));
+    private void sku(
+            UUID ownerId,
+            int idSuffix,
+            String skuCode,
+            String productCode,
+            String specName,
+            int weight,
+            String barcode) {
+        skuStore.save(new Sku(uuid(idSuffix), ownerId, skuCode, productCode, specName, weight, barcode));
     }
 
     private void batch(

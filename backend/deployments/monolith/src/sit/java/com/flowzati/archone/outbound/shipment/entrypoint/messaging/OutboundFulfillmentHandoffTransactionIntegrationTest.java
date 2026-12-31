@@ -24,9 +24,9 @@ import com.flowzati.archone.messaging.events.EventMessageHeaders;
 import com.flowzati.archone.messaging.events.IntegrationEvent;
 import com.flowzati.archone.messaging.events.IntegrationEventSerializer;
 import com.flowzati.archone.messaging.testsupport.ControllableMessageConsumerImplementation;
-import com.flowzati.archone.outbound.picking.application.invocation.ConfirmPickCommand;
+import com.flowzati.archone.outbound.picking.application.invocation.StartPickingWorkCommand;
 import com.flowzati.archone.outbound.picking.application.store.PickingWorkStore;
-import com.flowzati.archone.outbound.picking.application.usecase.ConfirmPickUsecase;
+import com.flowzati.archone.outbound.picking.application.usecase.StartPickingWorkUsecase;
 import com.flowzati.archone.outbound.picking.domain.enums.PickTaskStatus;
 import com.flowzati.archone.outbound.process.application.invocation.CreatePickingWorkCommand;
 import com.flowzati.archone.outbound.process.application.invocation.SimulatePickingToHandoverCommand;
@@ -127,7 +127,7 @@ class OutboundFulfillmentHandoffTransactionIntegrationTest {
     private UnreleaseShipmentUsecase unreleaseShipmentUsecase;
 
     @Autowired
-    private ConfirmPickUsecase confirmPickUsecase;
+    private StartPickingWorkUsecase startPickingWorkUsecase;
 
     @Autowired
     private SimulatePickingToHandoverUsecase simulatePickingToHandover;
@@ -304,12 +304,13 @@ class OutboundFulfillmentHandoffTransactionIntegrationTest {
         UUID shipmentId = shipmentIdOf(stockOperationId);
         release(shipmentId);
         emit(assigned(reserved));
-        UUID pickTaskId = jdbcTemplate.queryForObject("SELECT id FROM outbound_pick_tasks", UUID.class);
+        UUID pickingWorkId = jdbcTemplate.queryForObject("SELECT id FROM outbound_picking_works", UUID.class);
 
         loseWithStaleShipment(
                 shipmentId,
                 () -> unreleaseShipmentUsecase.execute(unreleaseCommand(shipmentId)),
-                () -> confirmPickUsecase.handle(new ConfirmPickCommand(pickTaskId, 1, PostgreSQLTestConfiguration.NOW)),
+                () -> startPickingWorkUsecase.handle(
+                        new StartPickingWorkCommand(pickingWorkId, null, PostgreSQLTestConfiguration.NOW)),
                 ApplicationConflictException.class);
 
         assertThat(shipmentStore.findById(shipmentId))
@@ -329,13 +330,13 @@ class OutboundFulfillmentHandoffTransactionIntegrationTest {
         UUID shipmentId = shipmentIdOf(stockOperationId);
         release(shipmentId);
         emit(assigned(reserved));
-        UUID pickTaskId = jdbcTemplate.queryForObject("SELECT id FROM outbound_pick_tasks", UUID.class);
-        var pick = new ConfirmPickCommand(pickTaskId, 1, PostgreSQLTestConfiguration.NOW);
+        UUID pickingWorkId = jdbcTemplate.queryForObject("SELECT id FROM outbound_picking_works", UUID.class);
+        var start = new StartPickingWorkCommand(pickingWorkId, null, PostgreSQLTestConfiguration.NOW);
 
-        // 揀貨工作已被收回刪掉，那一次揀貨確認找不到工作而整筆撤回。
+        // 揀貨工作已被收回刪掉，那一次開始揀貨找不到工作而整筆撤回。
         loseWithStaleShipment(
                 shipmentId,
-                () -> confirmPickUsecase.handle(pick),
+                () -> startPickingWorkUsecase.handle(start),
                 () -> unreleaseShipmentUsecase.execute(unreleaseCommand(shipmentId)),
                 IllegalStateException.class);
 
@@ -343,7 +344,7 @@ class OutboundFulfillmentHandoffTransactionIntegrationTest {
                 .hasValueSatisfying(shipment -> assertThat(shipment.status()).isEqualTo(ShipmentStatus.CREATED));
         assertThat(count("outbound_picking_works")).isZero();
         assertThat(unreleasedEventCount(shipmentId)).isOne();
-        assertThatThrownBy(() -> confirmPickUsecase.handle(pick)).hasMessageContaining("PickingWork not found");
+        assertThatThrownBy(() -> startPickingWorkUsecase.handle(start)).hasMessageContaining("PickingWork not found");
     }
 
     @Test

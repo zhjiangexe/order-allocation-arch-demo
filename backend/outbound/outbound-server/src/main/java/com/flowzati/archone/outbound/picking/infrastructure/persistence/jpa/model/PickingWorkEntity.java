@@ -13,6 +13,7 @@ import jakarta.persistence.OneToMany;
 import jakarta.persistence.OrderBy;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -31,6 +32,12 @@ public class PickingWorkEntity {
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     private PickingWorkStatus status;
+
+    @Column(name = "picker_id")
+    private UUID pickerId;
+
+    @Column(name = "started_at")
+    private Instant startedAt;
 
     @OneToMany(cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
     @JoinColumn(name = "work_id", nullable = false)
@@ -65,6 +72,22 @@ public class PickingWorkEntity {
 
     public void setStatus(PickingWorkStatus status) {
         this.status = status;
+    }
+
+    public UUID getPickerId() {
+        return pickerId;
+    }
+
+    public void setPickerId(UUID pickerId) {
+        this.pickerId = pickerId;
+    }
+
+    public Instant getStartedAt() {
+        return startedAt;
+    }
+
+    public void setStartedAt(Instant startedAt) {
+        this.startedAt = startedAt;
     }
 
     public List<PickTaskEntity> getPickTasks() {

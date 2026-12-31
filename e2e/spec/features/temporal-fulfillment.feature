@@ -58,10 +58,10 @@ Feature: Temporal 模式的配貨與履約流程
     When method get
     Then status 200
     * def steps = response.map(x => x.source + '/' + x.type)
-    And match steps == ['ORDER/FULFILLED', 'SHIPMENT/HANDED_OVER', 'SHIPMENT/STAGED', 'SHIPMENT/PACKED', 'SHIPMENT/PICKED', 'STOCK/LOCATIONS_ASSIGNED', 'SHIPMENT/RELEASED', 'SHIPMENT/CREATED', 'STOCK/RESERVED', 'ORDER/PLACED']
-    * assert (response[9].userId != null) == signedIn
+    And match steps == ['ORDER/FULFILLED', 'SHIPMENT/HANDED_OVER', 'SHIPMENT/STAGED', 'SHIPMENT/PACKED', 'SHIPMENT/PICKED', 'SHIPMENT/PICKING_STARTED', 'STOCK/LOCATIONS_ASSIGNED', 'SHIPMENT/RELEASED', 'SHIPMENT/CREATED', 'STOCK/RESERVED', 'ORDER/PLACED']
+    * assert (response[10].userId != null) == signedIn
     * assert response.filter(x => x.userId != null).length == (signedIn ? 1 : 0)
-    And match response[5].lines == [{ locationId: '#uuid', skuCode: '#(sku)', quantity: 4 }]
+    And match response[6].lines == [{ locationId: '#uuid', skuCode: '#(sku)', quantity: 4 }]
 
   # case-id: TMP-FUL-002
   Scenario: Temporal workflow 在缺貨期間保持等待，補貨後從原 workflow 繼續完成

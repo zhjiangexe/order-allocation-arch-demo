@@ -7,6 +7,8 @@ import java.util.UUID;
 
 public interface PickingWorkStore {
 
+    Optional<PickingWork> findById(UUID pickingWorkId);
+
     Optional<PickingWork> findByShipmentId(UUID shipmentId);
 
     Optional<PickingWork> findByPickTaskId(UUID pickTaskId);

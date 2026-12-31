@@ -343,9 +343,10 @@ paths:
   /shipments:
     get:
       operationId: listReleaseQueue
-      summary: 一座倉庫待放行與已放行、還沒開始揀的出貨單
+      summary: 一座倉庫待放行、已放行與揀貨中的出貨單
       description: >-
         依處理順序排列：調到最前面的（先調的在前）、優先級高的、出貨期限早的、先建立的。
+        揀貨中的單附上現在由誰揀與已確認幾筆；整張揀完後不再列出。
         沒有權限或不存在的倉庫回傳空陣列。
       tags:
         - Outbound
@@ -462,6 +463,130 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ShipmentActionResponse"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+  /picking-works/start:
+    post:
+      operationId: startNextPickingWork
+      summary: 領一張出貨單開始揀
+      description: >-
+        手上有還沒揀完的工作時回傳那一張，不會多領。否則領這座倉庫排最前面、已放行且儲位已決定的一張，
+        順序與 GET /shipments 相同；兩個人同時呼叫不會領到同一張。沒有可以揀的單時 work 為 null。
+        領到時出貨單變成揀貨中，並留下一筆「開始揀貨」的紀錄。
+      tags:
+        - Outbound
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StartPickingRequest"
+      responses:
+        "200":
+          description: 成功。
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CurrentPickingWorkResponse"
+        "400":
+          $ref: "#/components/responses/Problem"
+  /picking-works/current:
+    get:
+      operationId: getCurrentPickingWork
+      summary: 手上還沒揀完的那一張
+      description: 重新整理畫面後用來接著做。手上沒有工作時 work 為 null。
+      tags:
+        - Outbound
+      parameters:
+        - name: facilityId
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: 成功。
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CurrentPickingWorkResponse"
+        "400":
+          $ref: "#/components/responses/Problem"
+  /pick-tasks/{pickTaskId}/confirm:
+    post:
+      operationId: confirmPick
+      summary: 掃描後確認一筆揀貨
+      description: >-
+        儲位、商品要與這一筆相符，數量要等於要揀的數量；那一格同一個商品有不同效期時還要確認效期。
+        掃不了時改填 unscannableReason，有填就不必掃，但掃到的仍然會核對。不符合時回 422，這一筆仍然待揀。
+        已經確認過的那一筆重送，回傳目前的內容，不會再算一次。
+        這張單不在呼叫的人手上、揀貨已結束，或訂單已申請取消時回 409。
+        整張揀完時出貨單變成已揀貨，並留下一筆「揀貨完成」的紀錄。
+      tags:
+        - Outbound
+      parameters:
+        - name: pickTaskId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConfirmPickRequest"
+      responses:
+        "200":
+          description: 成功；回傳整張揀貨工作的最新內容。
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PickingWorkResponse"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+  /picking-works/{pickingWorkId}/takeover:
+    post:
+      operationId: takeOverPickingWork
+      summary: 接手別人還沒揀完的出貨單
+      description: >-
+        這張單改由呼叫的人揀，已經確認的部分保留原本確認的人，並留下一筆「接手揀貨」的紀錄。
+        本來就在自己手上時不做任何事，changed 為 false。
+        自己手上還有沒揀完的工作、揀貨已結束，或訂單已申請取消時回 409。
+      tags:
+        - Outbound
+      parameters:
+        - name: pickingWorkId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ShipmentReasonRequest"
+      responses:
+        "200":
+          description: 成功。
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PickingWorkActionResponse"
         "400":
           $ref: "#/components/responses/Problem"
         "404":
@@ -1743,7 +1868,7 @@ components:
             ORDER：PLACED、CANCELLED、CANCELLATION_REJECTED、FULFILLED。
             CANCELLATION：REQUESTED、REJECTED。
             STOCK：RESERVED、LOCATIONS_ASSIGNED、LOCATIONS_UNASSIGNED、RESERVATION_LOST、UNRESERVED。
-            SHIPMENT：CREATED、RELEASED、UNRELEASED、EXPEDITED、PICKED、PACKED、STAGED、HANDED_OVER、CANCELLED、CANCELLATION_REJECTED。
+            SHIPMENT：CREATED、RELEASED、UNRELEASED、EXPEDITED、PICKING_STARTED、PICKING_TAKEN_OVER、PICKED、PACKED、STAGED、HANDED_OVER、CANCELLED、CANCELLATION_REJECTED。
         at:
           type: string
           format: date-time
@@ -1755,7 +1880,7 @@ components:
             - "null"
           format: uuid
         reason:
-          description: 申請取消、收回出貨單、調到最前面時填的原因；其他步驟為 null。
+          description: 申請取消、收回出貨單、調到最前面、接手揀貨時填的原因；其他步驟為 null。
           type:
             - string
             - "null"
@@ -1989,6 +2114,11 @@ components:
         - lineCount
         - unitCount
         - pickingWorkReady
+        - pickingWorkId
+        - pickerId
+        - pickingStartedAt
+        - pickTaskCount
+        - confirmedPickTaskCount
       properties:
         shipmentId:
           type: string
@@ -2008,6 +2138,7 @@ components:
             - CREATED
             - WAITING_FOR_STOCK
             - RELEASED
+            - PICKING
         waveId:
           description: 目前由哪一個波次放行；還沒放行為 null。
           type:
@@ -2038,6 +2169,226 @@ components:
         pickingWorkReady:
           type: boolean
           description: 儲位已經決定、可以開始揀。
+        pickingWorkId:
+          description: 揀貨工作；儲位還沒決定時為 null。
+          type:
+            - string
+            - "null"
+          format: uuid
+        pickerId:
+          description: 現在由誰揀；還沒有人開始、由系統模擬，或沒有登入功能的部署為 null。
+          type:
+            - string
+            - "null"
+          format: uuid
+        pickingStartedAt:
+          description: 開始揀的時間；還沒開始為 null。
+          type:
+            - string
+            - "null"
+          format: date-time
+        pickTaskCount:
+          description: 這張單要揀幾筆；儲位還沒決定時為 0。
+          type: integer
+          format: int32
+        confirmedPickTaskCount:
+          description: 已經確認幾筆。
+          type: integer
+          format: int32
+    StartPickingRequest:
+      type: object
+      required:
+        - facilityId
+      properties:
+        facilityId:
+          type: string
+          format: uuid
+    CurrentPickingWorkResponse:
+      type: object
+      required:
+        - work
+      properties:
+        work:
+          description: 手上的揀貨工作；沒有時為 null。
+          oneOf:
+            - $ref: "#/components/schemas/PickingWorkResponse"
+            - type: "null"
+    PickingWorkResponse:
+      type: object
+      required:
+        - pickingWorkId
+        - shipmentId
+        - orderId
+        - externalOrderNo
+        - ownerId
+        - facilityId
+        - dispatchBy
+        - status
+        - pickerId
+        - startedAt
+        - stoppedByCancellation
+        - pickTasks
+      properties:
+        pickingWorkId:
+          type: string
+          format: uuid
+        shipmentId:
+          type: string
+          format: uuid
+        orderId:
+          type: string
+          format: uuid
+        externalOrderNo:
+          description: 貨主單號。
+          type: string
+        ownerId:
+          type: string
+          format: uuid
+        facilityId:
+          type: string
+          format: uuid
+        dispatchBy:
+          type: string
+          format: date-time
+        status:
+          type: string
+          enum:
+            - OPEN
+            - IN_PROGRESS
+            - EXCEPTION
+            - COMPLETED
+            - CANCELLED
+        pickerId:
+          description: 現在由誰揀；沒有登入功能的部署為 null。
+          type:
+            - string
+            - "null"
+          format: uuid
+        startedAt:
+          type:
+            - string
+            - "null"
+          format: date-time
+        stoppedByCancellation:
+          type: boolean
+          description: 訂單已申請取消或已取消，不能再揀。
+        pickTasks:
+          type: array
+          items:
+            $ref: "#/components/schemas/PickTaskResponse"
+    PickTaskResponse:
+      type: object
+      required:
+        - pickTaskId
+        - skuCode
+        - sourceLocationId
+        - requestedQuantity
+        - expiryDate
+        - mixedExpiry
+        - pickedQuantity
+        - status
+        - confirmedAt
+        - pickedBy
+        - unscannableReason
+      properties:
+        pickTaskId:
+          type: string
+          format: uuid
+        skuCode:
+          type: string
+        sourceLocationId:
+          type: string
+          format: uuid
+        requestedQuantity:
+          type: integer
+          format: int32
+        expiryDate:
+          description: 要拿的效期；沒有效期的商品為 null。
+          type:
+            - string
+            - "null"
+          format: date
+        mixedExpiry:
+          type: boolean
+          description: 這個儲位同一個商品還有別的效期，確認時要一併確認效期。
+        pickedQuantity:
+          type: integer
+          format: int32
+        status:
+          type: string
+          enum:
+            - PENDING
+            - PICKED
+            - SHORT_PICKED
+            - CANCELLED
+        confirmedAt:
+          type:
+            - string
+            - "null"
+          format: date-time
+        pickedBy:
+          description: 確認這一筆的人；還沒確認、由系統模擬，或沒有登入功能的部署為 null。
+          type:
+            - string
+            - "null"
+          format: uuid
+        unscannableReason:
+          description: 掃不了改用手動確認的原因；有掃描時為 null。
+          type:
+            - string
+            - "null"
+    ConfirmPickRequest:
+      type: object
+      required:
+        - quantity
+      properties:
+        scannedLocationId:
+          description: 掃到的儲位。畫面把儲位代碼換成 ID 後送出。
+          type:
+            - string
+            - "null"
+          format: uuid
+        scannedSkuCode:
+          description: 掃到的商品規格編碼。畫面把條碼換成規格編碼後送出；沒有條碼的商品直接掃規格編碼。
+          type:
+            - string
+            - "null"
+          maxLength: 64
+        quantity:
+          description: 必須等於這一筆要揀的數量。
+          type: integer
+          format: int32
+          minimum: 0
+        expiryConfirmed:
+          description: 已確認拿的是指定效期的貨；mixedExpiry 為 true 時必須為 true。不填視為 false。
+          type:
+            - boolean
+            - "null"
+        confirmedExpiryDate:
+          description: 確認的效期；mixedExpiry 為 true 時必須等於這一筆的 expiryDate。
+          type:
+            - string
+            - "null"
+          format: date
+        unscannableReason:
+          description: 掃不了的原因；有填就不必掃儲位與商品。
+          type:
+            - string
+            - "null"
+          maxLength: 512
+          pattern: \S
+    PickingWorkActionResponse:
+      type: object
+      required:
+        - pickingWorkId
+        - changed
+      properties:
+        pickingWorkId:
+          type: string
+          format: uuid
+        changed:
+          type: boolean
+          description: 這次呼叫是否換了人；本來就在自己手上時為 false。
     ReleaseWaveRequest:
       type: object
       required:

@@ -62,6 +62,7 @@ VALUES
     ('E2E-EVT-CANCEL-SHIP',    'Events 出貨前取消',      10),
     ('E2E-EVT-CANCEL-DONE',    'Events 完成後取消',      10),
     ('E2E-EVT-DISPATCH',       'Events 人員派工',        30),
+    ('E2E-EVT-PICK',           'Events 人員揀貨',         5),
     ('E2E-EVT-INB-BATCH',      'Events 分批上架',         0),
     ('E2E-EVT-INB-OVERAGE',    'Events 超量上架',         0),
     ('E2E-EVT-INB-TRUCKS',     'Events 分車送達',         0),
@@ -80,6 +81,7 @@ VALUES
     ('E2E-TMP-CANCEL-SHIP',    'Temporal 出貨前取消',    10),
     ('E2E-TMP-CANCEL-DONE',    'Temporal 完成後取消',    10),
     ('E2E-TMP-DISPATCH',       'Temporal 人員派工',      30),
+    ('E2E-TMP-PICK',           'Temporal 人員揀貨',       5),
     -- 前端驗收專用；既有 Karate scenarios 不消耗這些 SKU。
     ('UI-EVT-HAPPY', 'EVT 前端 有貨', 20),
     ('UI-EVT-WAKE', 'EVT 前端 補貨等待', 0),
@@ -122,6 +124,18 @@ SELECT
     on_hand_quantity,
     0
 FROM e2e_sku_fixture
+ON CONFLICT (owner_id, location_id, sku_code, in_date, expiry_date) DO NOTHING;
+
+-- 人員揀貨：同一格另外有一批較早到期的 3 件，下 5 件會拿 3 + 2，兩筆揀貨都要確認效期。
+INSERT INTO stock_quants (
+    id, owner_id, location_id, sku_code, in_date, expiry_date,
+    on_hand_quantity, reserved_quantity)
+SELECT
+    md5('karate-e2e-pick-early:' || sku_code)::uuid,
+    '00000000-0000-0000-0000-000000000001',
+    '00000000-0000-0000-0000-000000000021',
+    sku_code, DATE '2026-01-01', DATE '2098-12-31', 3, 0
+FROM (VALUES ('E2E-EVT-PICK'), ('E2E-TMP-PICK')) AS skus(sku_code)
 ON CONFLICT (owner_id, location_id, sku_code, in_date, expiry_date) DO NOTHING;
 
 -- UI FEFO：原批 2099-12-31 有 5；較早有效批 2 + 3；過期批 7。

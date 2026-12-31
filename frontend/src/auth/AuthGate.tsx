@@ -21,6 +21,8 @@ export function usePermissions() {
     maintainProducts: role === 'WAREHOUSE_STAFF' || role === 'OWNER_STAFF',
     /** 放行、收回、調到最前面。 */
     dispatchShipments: role === 'WAREHOUSE_STAFF',
+    /** 領單、掃描確認與接手。 */
+    pickShipments: role === 'WAREHOUSE_STAFF',
     /** 派工清單列出整座倉庫的出貨單。 */
     viewShipments: role === 'WAREHOUSE_STAFF' || role === 'SYSTEM_SUPPORT',
     /** 倉庫、儲位與貨主。 */

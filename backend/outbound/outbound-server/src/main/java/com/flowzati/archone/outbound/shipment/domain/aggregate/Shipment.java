@@ -402,6 +402,11 @@ public class Shipment {
         return lines;
     }
 
+    /** 已申請取消或已取消：現場不能再揀、再包。 */
+    public boolean isStoppedByCancellation() {
+        return status == ShipmentStatus.CANCELLING || status == ShipmentStatus.CANCELLED;
+    }
+
     /** 數量已保留、還沒放行，也沒有被取消。 */
     public boolean isReleasable() {
         return status == ShipmentStatus.CREATED;

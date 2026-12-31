@@ -5,6 +5,7 @@ import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiError } from '../api/client';
+import * as inbound from '../api/inbound';
 import * as outbound from '../api/outbound';
 import type { ReleaseQueueEntry } from '../api/outbound';
 import * as warehouseSetup from '../api/warehouseSetup';
@@ -19,7 +20,8 @@ const OWNER = { ownerId: 'owner-1', code: 'OWNER-A', name: '甲貨主' };
 function entry(overrides: Partial<ReleaseQueueEntry> = {}): ReleaseQueueEntry {
   return { shipmentId: 'shipment-1', orderId: 'order-1', externalOrderNo: 'SO-1', ownerId: OWNER.ownerId, status: 'CREATED', waveId: null,
     dispatchBy: '2099-01-02T08:00:00Z', releasePriority: 50, expeditedAt: null, createdAt: '2026-12-30T01:00:00Z',
-    lineCount: 2, unitCount: 5, pickingWorkReady: false, ...overrides };
+    lineCount: 2, unitCount: 5, pickingWorkReady: false,
+    pickingWorkId: null, pickerId: null, pickingStartedAt: null, pickTaskCount: 0, confirmedPickTaskCount: 0, ...overrides };
 }
 
 const QUEUE = [
@@ -127,11 +129,42 @@ describe('ShipmentsPage', () => {
     expect(within(rowOf(waiting, 'SO-2')).queryByRole('button', { name: '調到最前面' })).not.toBeInTheDocument();
   });
 
+  it('揀貨中的單列出在誰手上與進度；別人的單可以寫原因接手，自己手上還有單時說明不能接手', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(inbound, 'listUserNames').mockResolvedValue([{ userId: 'picker-9', displayName: '王小明' }]);
+    vi.mocked(outbound.listReleaseQueue).mockResolvedValue([
+      entry({ shipmentId: 'shipment-5', externalOrderNo: 'SO-5', status: 'PICKING', pickingWorkId: 'work-5', pickerId: 'picker-9',
+        pickingStartedAt: '2026-12-31T03:00:00Z', pickTaskCount: 3, confirmedPickTaskCount: 1 }),
+      entry({ shipmentId: 'shipment-6', externalOrderNo: 'SO-6', status: 'PICKING', pickingWorkId: 'work-6', pickerId: 'user',
+        pickTaskCount: 2, confirmedPickTaskCount: 0 }),
+    ]);
+    const takeOver = vi.spyOn(outbound, 'takeOverPickingWork')
+      .mockRejectedValueOnce(new ApiError(409, JSON.stringify({ code: 'OUTBOUND_PICKING_PICKER_HAS_UNFINISHED_WORK' })))
+      .mockResolvedValueOnce({ pickingWorkId: 'work-5', changed: true });
+    open();
+    const picking = await table('揀貨中的出貨單');
+    expect(screen.getByRole('heading', { name: '揀貨中 2 張' })).toBeInTheDocument();
+    expect(screen.queryByRole('table', { name: '待放行的出貨單' })).not.toBeInTheDocument();
+    await waitFor(() => expect(rowOf(picking, 'SO-5')).toHaveTextContent('王小明'));
+    expect(rowOf(picking, 'SO-5')).toHaveTextContent('已揀 1／3 筆');
+    expect(rowOf(picking, 'SO-6')).toHaveTextContent('在你手上');
+    expect(within(rowOf(picking, 'SO-6')).queryByRole('button', { name: '接手' })).not.toBeInTheDocument();
+
+    await user.click(within(rowOf(picking, 'SO-5')).getByRole('button', { name: '接手' }));
+    const dialog = screen.getByRole('dialog');
+    await user.type(within(dialog).getByLabelText('原因'), '原本的人下班了');
+    await user.click(within(dialog).getByRole('button', { name: '接手' }));
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('你手上還有一張沒揀完的單');
+    await user.click(within(dialog).getByRole('button', { name: '接手' }));
+    expect(await screen.findByText('已接手 SO-5，請到「揀貨」頁繼續。')).toBeInTheDocument();
+    expect(takeOver).toHaveBeenLastCalledWith('work-5', '原本的人下班了');
+  });
+
   it('不是倉庫人員時只能看，沒有放行、收回、調到最前面', async () => {
     open(page => <CurrentUserContext.Provider value={{ userId: 'support', displayName: '系統維運', role: 'SYSTEM_SUPPORT' }}>{page}</CurrentUserContext.Provider>);
     const waiting = await table('待放行的出貨單');
     expect(within(waiting).getByText('SO-1')).toBeInTheDocument();
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /放行|收回|調到最前面|全部勾選/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /放行|收回|調到最前面|全部勾選|接手/ })).not.toBeInTheDocument();
   });
 });

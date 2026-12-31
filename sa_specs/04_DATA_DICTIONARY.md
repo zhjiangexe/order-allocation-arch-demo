@@ -739,12 +739,16 @@ flowchart TD
 | --- | --- | --- | --- | --- | --- | --- |
 | `id` | 揀貨工作的唯一識別碼。 | `UUID` | PK | 否 | `無` | `outbound_picking_works_pkey` |
 | `shipment_id` | 出貨單識別碼。 | `UUID` | FK | 否 | `無` | `uq_outbound_picking_works_shipment`<br>`fk_outbound_picking_works_shipment` |
-| `status` | 揀貨工作狀態。 | `VARCHAR(32)` | — | 否 | `無` | `ck_outbound_picking_works_status` |
+| `status` | 揀貨工作狀態。 | `VARCHAR(32)` | — | 否 | `無` | `ck_outbound_picking_works_status`<br>`ck_outbound_picking_works_started`<br>`ux_outbound_picking_works_picker` |
+| `picker_id` | 現在由誰揀；還沒有人開始、由系統模擬，或沒有登入功能的部署為空。換人接手時改成接手的人。 | `UUID` | — | 是 | `無` | `ck_outbound_picking_works_started`<br>`ux_outbound_picking_works_picker` |
+| `started_at` | 開始揀的時間；還沒開始為空。 | `TIMESTAMPTZ` | — | 是 | `無` | `ck_outbound_picking_works_started` |
 | `version` | 樂觀鎖版本號，用於偵測並行更新衝突。 | `BIGINT` | — | 否 | `0` | — |
 
 | 約束 | 精確定義 |
 | --- | --- |
 | `ck_outbound_picking_works_status` | `CHECK ( status IN ('OPEN', 'IN_PROGRESS', 'EXCEPTION', 'COMPLETED', 'CANCELLED'))` |
+| `ck_outbound_picking_works_started` | `CHECK ((status <> 'OPEN' OR started_at IS NULL) AND (status NOT IN ('IN_PROGRESS', 'EXCEPTION', 'COMPLETED') OR started_at IS NOT NULL) AND (picker_id IS NULL OR started_at IS NOT NULL))` |
+| `ux_outbound_picking_works_picker` | `UNIQUE INDEX (picker_id) WHERE picker_id IS NOT NULL AND status IN ('IN_PROGRESS', 'EXCEPTION')`；一個人手上同時只有一張還沒揀完的工作 |
 | `uq_outbound_picking_works_shipment` | `UNIQUE (shipment_id)` |
 | `outbound_picking_works_pkey` | `PRIMARY KEY (id)` |
 | `fk_outbound_picking_works_shipment` | `FOREIGN KEY (shipment_id) REFERENCES outbound_shipments(id)` |
@@ -766,6 +770,8 @@ flowchart TD
 | `picked_quantity` | 已確認揀取的數量。 | `INTEGER` | — | 否 | `0` | `ck_outbound_pick_tasks_quantities` |
 | `status` | 揀貨任務狀態。 | `VARCHAR(32)` | — | 否 | `無` | `ck_outbound_pick_tasks_confirmation`<br>`ck_outbound_pick_tasks_status` |
 | `confirmed_at` | 揀貨任務確認完成的時間。 | `TIMESTAMPTZ` | — | 是 | `無` | `ck_outbound_pick_tasks_confirmation` |
+| `picked_by` | 確認這一筆的人；還沒確認、由系統模擬，或沒有登入功能的部署為空。換人接手後，已確認的仍是原本的人。 | `UUID` | — | 是 | `無` | `ck_outbound_pick_tasks_picked_by` |
+| `unscannable_reason` | 掃不了改用手動確認的原因；有掃描時為空。 | `VARCHAR(512)` | — | 是 | `無` | `ck_outbound_pick_tasks_picked_by`<br>`ck_outbound_pick_tasks_unscannable_reason` |
 | `work_id` | 所屬揀貨工作識別碼。 | `UUID` | FK | 否 | `無` | `fk_outbound_pick_tasks_work` |
 
 | 約束 | 精確定義 |
@@ -773,6 +779,8 @@ flowchart TD
 | `ck_outbound_pick_tasks_confirmation` | `CHECK ( (status IN ('PICKED', 'SHORT_PICKED') AND confirmed_at IS NOT NULL) OR (status IN ('PENDING', 'CANCELLED') AND confirmed_at IS NULL))` |
 | `ck_outbound_pick_tasks_quantities` | `CHECK ( requested_quantity > 0 AND picked_quantity BETWEEN 0 AND requested_quantity)` |
 | `ck_outbound_pick_tasks_status` | `CHECK (status IN ('PENDING', 'PICKED', 'SHORT_PICKED', 'CANCELLED'))` |
+| `ck_outbound_pick_tasks_picked_by` | `CHECK (status IN ('PICKED', 'SHORT_PICKED') OR (picked_by IS NULL AND unscannable_reason IS NULL))` |
+| `ck_outbound_pick_tasks_unscannable_reason` | `CHECK (unscannable_reason IS NULL OR btrim(unscannable_reason) <> '')` |
 | `uq_outbound_pick_tasks_move_location_expiry` | `UNIQUE NULLS NOT DISTINCT (move_id, source_location_id, expiry_date)` |
 | `outbound_pick_tasks_pkey` | `PRIMARY KEY (id)` |
 | `fk_outbound_pick_tasks_work` | `FOREIGN KEY (work_id) REFERENCES outbound_picking_works(id) ON DELETE CASCADE` |
@@ -803,26 +811,26 @@ flowchart TD
 
 ### 4-8 出貨單操作紀錄 `outbound_shipment_records`
 
-只能新增；`trg_outbound_shipment_records_append_only` 會擋下修改與刪除。人員放行、收回、調到最前面有操作的人；模擬程式與事件觸發的沒有。
+只能新增；`trg_outbound_shipment_records_append_only` 會擋下修改與刪除。人員放行、收回、調到最前面、開始揀貨、接手揀貨、揀貨完成有操作的人；模擬程式與事件觸發的沒有。
 
 | 欄位 | 中文說明 | PostgreSQL 型別 | PK／FK | 允許 NULL | DEFAULT | Unique／Check／FK 約束 |
 | --- | --- | --- | --- | --- | --- | --- |
 | `id` | 遞增編號，同一時間的多筆仍分得出先後。 | `BIGINT` | PK | 否 | `GENERATED ALWAYS AS IDENTITY` | `outbound_shipment_records_pkey` |
 | `shipment_id` | 出貨單識別碼；交易結束時才檢查。 | `UUID` | FK | 否 | `無` | `fk_outbound_shipment_records_shipment`<br>`ux_outbound_shipment_records_once` |
-| `type` | 建立出貨單 CREATED、放行 RELEASED、收回 UNRELEASED、調到最前面 EXPEDITED、揀貨完成 PICKED、包裝完成 PACKED、集貨完成 STAGED、交給物流商 HANDED_OVER、出貨單已取消 CANCELLED、出貨單無法取消 CANCELLATION_REJECTED。 | `VARCHAR(32)` | — | 否 | `無` | `ck_outbound_shipment_records_type`<br>`ck_outbound_shipment_records_cancellation_request`<br>`ck_outbound_shipment_records_reason`<br>`ux_outbound_shipment_records_once` |
+| `type` | 建立出貨單 CREATED、放行 RELEASED、收回 UNRELEASED、調到最前面 EXPEDITED、開始揀貨 PICKING_STARTED、接手揀貨 PICKING_TAKEN_OVER、揀貨完成 PICKED、包裝完成 PACKED、集貨完成 STAGED、交給物流商 HANDED_OVER、出貨單已取消 CANCELLED、出貨單無法取消 CANCELLATION_REJECTED。 | `VARCHAR(32)` | — | 否 | `無` | `ck_outbound_shipment_records_type`<br>`ck_outbound_shipment_records_cancellation_request`<br>`ck_outbound_shipment_records_reason`<br>`ux_outbound_shipment_records_once` |
 | `cancellation_request_id` | 取消或拒絕的是哪一次申請；其他動作為空。 | `UUID` | — | 是 | `無` | `ck_outbound_shipment_records_cancellation_request` |
 | `recorded_by` | 操作的人；系統做的為空。 | `UUID` | — | 是 | `無` | — |
-| `reason` | 收回與調到最前面的原因；其他動作為空。 | `VARCHAR(512)` | — | 是 | `無` | `ck_outbound_shipment_records_reason` |
+| `reason` | 收回、調到最前面與接手揀貨的原因；其他動作為空。 | `VARCHAR(512)` | — | 是 | `無` | `ck_outbound_shipment_records_reason` |
 | `recorded_at` | 寫入紀錄的時間，由資料庫填入；各模組的紀錄靠它合併出先後。 | `TIMESTAMPTZ` | — | 否 | `clock_timestamp()` | — |
 
 | 約束 | 精確定義 |
 | --- | --- |
 | `outbound_shipment_records_pkey` | `PRIMARY KEY (id)` |
-| `ck_outbound_shipment_records_type` | `CHECK (type IN ('CREATED', 'RELEASED', 'UNRELEASED', 'EXPEDITED', 'PICKED', 'PACKED', 'STAGED', 'HANDED_OVER', 'CANCELLED', 'CANCELLATION_REJECTED'))` |
-| `ck_outbound_shipment_records_reason` | `CHECK (type NOT IN ('UNRELEASED', 'EXPEDITED') OR (reason IS NOT NULL AND btrim(reason) <> ''))` |
+| `ck_outbound_shipment_records_type` | `CHECK (type IN ('CREATED', 'RELEASED', 'UNRELEASED', 'EXPEDITED', 'PICKING_STARTED', 'PICKING_TAKEN_OVER', 'PICKED', 'PACKED', 'STAGED', 'HANDED_OVER', 'CANCELLED', 'CANCELLATION_REJECTED'))` |
+| `ck_outbound_shipment_records_reason` | `CHECK (type NOT IN ('UNRELEASED', 'EXPEDITED', 'PICKING_TAKEN_OVER') OR (reason IS NOT NULL AND btrim(reason) <> ''))` |
 | `ck_outbound_shipment_records_cancellation_request` | `CHECK ((type IN ('CANCELLED', 'CANCELLATION_REJECTED')) = (cancellation_request_id IS NOT NULL))` |
 | `fk_outbound_shipment_records_shipment` | `FOREIGN KEY (shipment_id) REFERENCES outbound_shipments(id) DEFERRABLE INITIALLY DEFERRED` |
-| `ux_outbound_shipment_records_once` | `UNIQUE INDEX (shipment_id, type) WHERE type NOT IN ('RELEASED', 'UNRELEASED')`；收回後可以再放行、再收回，貨不夠而退回等待的出貨單也會再放行一次，所以這兩種不在內 |
+| `ux_outbound_shipment_records_once` | `UNIQUE INDEX (shipment_id, type) WHERE type NOT IN ('RELEASED', 'UNRELEASED', 'PICKING_TAKEN_OVER')`；收回後可以再放行、再收回，貨不夠而退回等待的出貨單也會再放行一次，同一張單也可以換人接手不只一次，所以這三種不在內 |
 
 <a id="fulfillment"></a>
 

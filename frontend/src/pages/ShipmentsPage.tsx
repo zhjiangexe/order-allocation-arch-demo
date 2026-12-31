@@ -1,21 +1,23 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import {
-  expediteShipment, listReleaseQueue, releaseWave, unreleaseShipment, type ReleaseQueueEntry, type ReleaseWaveResult,
+  expediteShipment, listReleaseQueue, releaseWave, takeOverPickingWork, unreleaseShipment,
+  type ReleaseQueueEntry, type ReleaseWaveResult,
 } from '../api/outbound';
 import type { FacilityView, OwnerView } from '../api/types';
 import { listAllFacilities } from '../api/warehouseSetup';
-import { usePermissions } from '../auth/AuthGate';
+import { useCurrentUser, usePermissions } from '../auth/AuthGate';
 import { DataTable } from '../components/DataTable';
 import { ReasonField } from '../components/Field';
 import { SaveDialog } from '../components/SaveDialog';
 import { Select, SelectOption } from '../components/Select';
+import { useUserNames } from '../hooks/useUserNames';
 import styles from '../inbound/Inbound.module.css';
 import { useOwnerSession } from '../owner/OwnerSession';
 
-type Dialog = { kind: 'release'; entries: ReleaseQueueEntry[] } | { kind: 'unrelease' | 'expedite'; entry: ReleaseQueueEntry };
+type Dialog = { kind: 'release'; entries: ReleaseQueueEntry[] } | { kind: 'unrelease' | 'expedite' | 'takeover'; entry: ReleaseQueueEntry };
 
-/** 派工：決定哪些出貨單現在交給倉庫揀。同一位倉庫人員處理所有貨主的單，因此不跟著頁首選的貨主篩選。 */
+/** 派工：決定哪些出貨單現在交給倉庫揀，並看得到每一張正在揀的單在誰手上。同一位倉庫人員處理所有貨主的單，因此不跟著頁首選的貨主篩選。 */
 export function ShipmentsPage() {
   const owners = useOwnerSession()?.owners ?? [];
   const { facilities, error } = useFacilities();
@@ -48,15 +50,19 @@ export function ShipmentsPage() {
 function Queue({ facilityId, ownerId, until, owners }: {
   facilityId: string; ownerId: string; until: string; owners: readonly OwnerView[];
 }) {
-  const { dispatchShipments } = usePermissions();
+  const { dispatchShipments, pickShipments } = usePermissions();
+  const currentUserId = useCurrentUser()?.userId ?? null;
   const { entries, error, reload } = useReleaseQueue(facilityId, ownerId);
+  const userName = useUserNames(useMemo(() => (entries ?? []).map(entry => entry.pickerId), [entries]));
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
   const cutoff = until ? endOfDay(until) : null;
-  const beforeRelease = (entries ?? []).filter(entry => entry.status !== 'RELEASED' && (!cutoff || new Date(entry.dispatchBy) <= cutoff));
+  const beforeRelease = (entries ?? []).filter(entry =>
+    (entry.status === 'CREATED' || entry.status === 'WAITING_FOR_STOCK') && (!cutoff || new Date(entry.dispatchBy) <= cutoff));
   const released = (entries ?? []).filter(entry => entry.status === 'RELEASED');
+  const picking = (entries ?? []).filter(entry => entry.status === 'PICKING');
   const releasable = beforeRelease.filter(entry => entry.status === 'CREATED');
   const pickedEntries = releasable.filter(entry => picked.has(entry.shipmentId));
   const ownerName = (id: string) => owners.find(owner => owner.ownerId === id)?.name ?? id;
@@ -139,10 +145,27 @@ function Queue({ facilityId, ownerId, until, owners }: {
           };
         })} />
     </section>
+    <section className={styles.box}>
+      <h3>揀貨中 {picking.length} 張</h3>
+      <p className={styles.muted}>一張單由一個人揀到完。原本的人不能繼續時，由另一個人接手，已經揀好的部分照算。</p>
+      <DataTable label="揀貨中的出貨單" empty="沒有正在揀的出貨單。"
+        headers={pickShipments ? ['訂單', '貨主', '出貨期限', '數量', '揀貨人', '進度', '操作'] : ['訂單', '貨主', '出貨期限', '數量', '揀貨人', '進度']}
+        rows={picking.map(entry => {
+          const progress = `已揀 ${entry.confirmedPickTaskCount}／${entry.pickTaskCount} 筆`;
+          const mine = entry.pickerId === currentUserId;
+          return {
+            key: entry.shipmentId,
+            cells: pickShipments ? [
+              ...cells(entry), userName(entry.pickerId), progress,
+              mine ? <span className={styles.muted}>在你手上</span>
+                : <button type="button" onClick={() => setDialog({ kind: 'takeover', entry })}>接手</button>,
+            ] : [...cells(entry), userName(entry.pickerId), progress],
+          };
+        })} />
+    </section>
     {dialog?.kind === 'release' ? <ReleaseDialog entries={dialog.entries} facilityId={facilityId} ownerId={ownerId} cutoff={cutoff}
       onDone={result => finish(releaseSummary(result))} onClose={() => finish(null)} /> : null}
-    {dialog?.kind === 'unrelease' || dialog?.kind === 'expedite' ? <ReasonDialog kind={dialog.kind}
-      orderNo={cells(dialog.entry)[0] as string} shipmentId={dialog.entry.shipmentId}
+    {dialog && dialog.kind !== 'release' ? <ReasonDialog kind={dialog.kind} orderNo={dialog.entry.externalOrderNo} entry={dialog.entry}
       onDone={finish} onClose={() => finish(null)} /> : null}
   </>;
 }
@@ -166,24 +189,31 @@ function ReleaseDialog({ entries, facilityId, ownerId, cutoff, onDone, onClose }
 
 const REASON_DIALOGS = {
   unrelease: {
-    title: '收回出貨單', submitLabel: '收回', send: (shipmentId: string, reason: string) => unreleaseShipment(shipmentId, reason),
+    title: '收回出貨單', submitLabel: '收回', send: (entry: ReleaseQueueEntry, reason: string) => unreleaseShipment(entry.shipmentId, reason),
     explain: '收回後這張單回到待放行，已決定的儲位會取消，保留給這張訂單的庫存不變。',
-    done: '已收回 ', unchanged: ' 已經不是「已放行」，沒有收回。',
+    done: (orderNo: string) => `已收回 ${orderNo}。`, unchanged: ' 已經不是「已放行」，沒有收回。',
   },
   expedite: {
-    title: '調到最前面', submitLabel: '調到最前面', send: (shipmentId: string, reason: string) => expediteShipment(shipmentId, reason),
+    title: '調到最前面', submitLabel: '調到最前面', send: (entry: ReleaseQueueEntry, reason: string) => expediteShipment(entry.shipmentId, reason),
     explain: '這張單會排在待放行清單的最上面；有好幾張調過時，先調的排前面。',
-    done: '已把這張單調到最前面：', unchanged: ' 已經調到最前面了。',
+    done: (orderNo: string) => `已把這張單調到最前面：${orderNo}。`, unchanged: ' 已經調到最前面了。',
+  },
+  takeover: {
+    title: '接手揀貨', submitLabel: '接手',
+    // 揀貨中的單一定有揀貨工作。
+    send: (entry: ReleaseQueueEntry, reason: string) => takeOverPickingWork(entry.pickingWorkId ?? '', reason),
+    explain: '接手後這張單改由你揀，原本的人不能再確認；已經揀好的部分照算。你手上還有沒揀完的單時不能接手。',
+    done: (orderNo: string) => `已接手 ${orderNo}，請到「揀貨」頁繼續。`, unchanged: ' 已經在你手上了。',
   },
 } as const;
 
-function ReasonDialog({ kind, orderNo, shipmentId, onDone, onClose }: {
-  kind: keyof typeof REASON_DIALOGS; orderNo: string; shipmentId: string; onDone: (message: string) => void; onClose: () => void;
+function ReasonDialog({ kind, orderNo, entry, onDone, onClose }: {
+  kind: keyof typeof REASON_DIALOGS; orderNo: string; entry: ReleaseQueueEntry; onDone: (message: string) => void; onClose: () => void;
 }) {
   const [reason, setReason] = useState('');
   const text = REASON_DIALOGS[kind];
-  return <SaveDialog title={text.title} submitLabel={text.submitLabel} save={() => text.send(shipmentId, reason.trim())}
-    onSaved={result => onDone(result.changed ? `${text.done}${orderNo}。` : `${orderNo}${text.unchanged}`)} onClose={onClose}>
+  return <SaveDialog title={text.title} submitLabel={text.submitLabel} save={(): Promise<{ changed: boolean }> => text.send(entry, reason.trim())}
+    onSaved={result => onDone(result.changed ? text.done(orderNo) : `${orderNo}${text.unchanged}`)} onClose={onClose}>
     <p className={styles.big}>{orderNo}</p>
     <p className={styles.full}>{text.explain}</p>
     <ReasonField value={reason} onChange={setReason} />

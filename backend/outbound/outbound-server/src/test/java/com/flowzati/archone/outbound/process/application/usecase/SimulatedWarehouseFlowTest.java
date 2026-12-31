@@ -9,6 +9,7 @@ import com.flowzati.archone.outbound.dispatch.application.usecase.PackShipmentUs
 import com.flowzati.archone.outbound.dispatch.application.usecase.StageShipmentUsecase;
 import com.flowzati.archone.outbound.dispatch.infrastructure.messaging.ShipmentHandedOverIntegrationEventAdapter;
 import com.flowzati.archone.outbound.picking.application.usecase.ConfirmPickUsecase;
+import com.flowzati.archone.outbound.picking.application.usecase.StartPickingWorkUsecase;
 import com.flowzati.archone.outbound.picking.domain.enums.PickTaskStatus;
 import com.flowzati.archone.outbound.process.application.invocation.CreatePickingWorkCommand;
 import com.flowzati.archone.outbound.process.application.invocation.SimulatePickingToHandoverCommand;
@@ -68,7 +69,12 @@ class SimulatedWarehouseFlowTest {
     private final CreatePickingWorkUsecase createPickingWork =
             new CreatePickingWorkUsecase(shipmentRepository, pickingWorkStore);
     private final SimulatePickingToHandoverUsecase pickingSimulation = new SimulatePickingToHandoverUsecase(
-            pickingWorkStore, confirmPickUsecase, packShipmentUsecase, stageShipmentUsecase, handOverShipmentUsecase);
+            pickingWorkStore,
+            new StartPickingWorkUsecase(pickingWorkStore, domainEvents),
+            confirmPickUsecase,
+            packShipmentUsecase,
+            stageShipmentUsecase,
+            handOverShipmentUsecase);
 
     @Test
     void stopsAfterReleaseUntilLocationsAreAssigned() {
