@@ -4,6 +4,8 @@ import com.flowzati.archone.foundation.error.ApplicationConflictException;
 import com.flowzati.archone.outbound.shipment.application.enums.ShipmentApplicationErrorCode;
 import com.flowzati.archone.outbound.shipment.application.invocation.CreateShipmentCommand;
 import com.flowzati.archone.outbound.shipment.application.result.CreateShipmentResult;
+import com.flowzati.archone.outbound.shipment.application.result.ShipmentOrderSource;
+import com.flowzati.archone.outbound.shipment.application.store.ShipmentOrderSourceStore;
 import com.flowzati.archone.outbound.shipment.application.store.ShipmentRecordStore;
 import com.flowzati.archone.outbound.shipment.application.store.ShipmentStore;
 import com.flowzati.archone.outbound.shipment.domain.aggregate.Shipment;
@@ -21,10 +23,15 @@ public class CreateShipmentUsecase {
 
     private final ShipmentStore shipmentStore;
     private final ShipmentRecordStore shipmentRecordStore;
+    private final ShipmentOrderSourceStore shipmentOrderSourceStore;
 
-    public CreateShipmentUsecase(ShipmentStore shipmentStore, ShipmentRecordStore shipmentRecordStore) {
+    public CreateShipmentUsecase(
+            ShipmentStore shipmentStore,
+            ShipmentRecordStore shipmentRecordStore,
+            ShipmentOrderSourceStore shipmentOrderSourceStore) {
         this.shipmentStore = shipmentStore;
         this.shipmentRecordStore = shipmentRecordStore;
+        this.shipmentOrderSourceStore = shipmentOrderSourceStore;
     }
 
     /**
@@ -65,11 +72,15 @@ public class CreateShipmentUsecase {
 
     private Shipment create(CreateShipmentCommand command) {
         List<ShipmentLine> lines = shipmentLines(command);
+        ShipmentOrderSource order = shipmentOrderSourceStore
+                .findByOrderId(command.orderId())
+                .orElseThrow(() -> new IllegalStateException("Order not found for Shipment: " + command.orderId()));
 
         Shipment shipment = Shipment.create(
                 command.shipmentId(),
                 command.stockOperationId(),
                 command.orderId(),
+                order.externalOrderNo(),
                 command.ownerId(),
                 command.facilityId(),
                 lines,

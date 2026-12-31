@@ -22,6 +22,7 @@ import com.flowzati.archone.contracts.outbound.v1.ShipmentHandedOverIntegrationE
 import com.flowzati.archone.contracts.outbound.v1.ShipmentReleasedIntegrationEvent;
 import com.flowzati.archone.contracts.outbound.v1.ShipmentUnreleasedIntegrationEvent;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -84,6 +85,51 @@ class IntegrationEventContractTest {
     }
 
     @Test
+    void listsOnePickPerLocationAndExpiryDate() {
+        UUID shelf = new UUID(0, 31);
+        UUID otherShelf = new UUID(0, 32);
+        LocalDate march = LocalDate.of(2027, 3, 1);
+        LocalDate june = LocalDate.of(2027, 6, 1);
+        var event = new OrderAllocationCommittedIntegrationEvent(
+                EVENT_ID,
+                ALLOCATION_ID,
+                ORDER_ID,
+                new UUID(0, 3),
+                new UUID(0, 4),
+                STOCK_OPERATION_TYPE_ID,
+                SOURCE_LOCATION_ID,
+                DESTINATION_LOCATION_ID,
+                List.of(new OrderAllocationCommittedIntegrationEvent.AssignedMove(
+                        ORDER_LINE_ID,
+                        MOVE_ID,
+                        "SKU-1",
+                        10,
+                        List.of(
+                                new OrderAllocationCommittedIntegrationEvent.BatchPick(
+                                        new UUID(0, 41), shelf, 1, march, false),
+                                new OrderAllocationCommittedIntegrationEvent.BatchPick(
+                                        new UUID(0, 42), shelf, 2, march, true),
+                                new OrderAllocationCommittedIntegrationEvent.BatchPick(
+                                        new UUID(0, 43), shelf, 3, june, true),
+                                new OrderAllocationCommittedIntegrationEvent.BatchPick(
+                                        new UUID(0, 44), otherShelf, 4, june, false)))),
+                OCCURRED_AT.plusSeconds(3600),
+                80,
+                OCCURRED_AT,
+                null);
+
+        // 同一個儲位同一個效期的兩批合成一筆；只要其中一批要分辨效期，整筆都要。
+        assertThat(event.picksByLocation())
+                .containsExactly(
+                        new OrderAllocationCommittedIntegrationEvent.LocationPick(
+                                ORDER_LINE_ID, MOVE_ID, "SKU-1", shelf, 3, march, true),
+                        new OrderAllocationCommittedIntegrationEvent.LocationPick(
+                                ORDER_LINE_ID, MOVE_ID, "SKU-1", shelf, 3, june, true),
+                        new OrderAllocationCommittedIntegrationEvent.LocationPick(
+                                ORDER_LINE_ID, MOVE_ID, "SKU-1", otherShelf, 4, june, false));
+    }
+
+    @Test
     void providesACompleteStandaloneFulfillmentHandoff() {
         UUID ownerId = new UUID(0, 3);
         UUID facilityId = new UUID(0, 4);
@@ -114,7 +160,7 @@ class IntegrationEventContractTest {
         // 舊事件的批次沒有儲位，改用事件的來源儲位。
         assertThat(event.picksByLocation())
                 .containsExactly(new OrderAllocationCommittedIntegrationEvent.LocationPick(
-                        ORDER_LINE_ID, MOVE_ID, "SKU-1", SOURCE_LOCATION_ID, 3));
+                        ORDER_LINE_ID, MOVE_ID, "SKU-1", SOURCE_LOCATION_ID, 3, null, false));
         assertThat(event.getDispatchBy()).isEqualTo(dispatchBy);
         assertThat(event.getReleasePriority()).isEqualTo(80);
         assertThatThrownBy(() -> new OrderAllocationCommittedIntegrationEvent(

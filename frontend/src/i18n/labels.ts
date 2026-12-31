@@ -96,6 +96,7 @@ const recordedFieldLabels: Record<string, string> = {
   HAS_EXPIRY_DATE: '是否有效期',
   SPEC_NAME: '規格名稱',
   WEIGHT_GRAM: '重量',
+  BARCODE: '條碼',
 };
 
 const productRecordTypeLabels: Record<string, string> = {
@@ -109,7 +110,9 @@ export const expiryDateLabel = (hasExpiryDate: boolean) => (hasExpiryDate ? '要
 export const recordedFieldLabel = (value: string) => labelOf(recordedFieldLabels, value);
 export const productRecordTypeLabel = (value: string) => labelOf(productRecordTypeLabels, value);
 
-export function recordedValueLabel(field: string, value: string): string {
+/** `null` 代表沒有內容，例如還沒有條碼。 */
+export function recordedValueLabel(field: string, value: string | null): string {
+  if (value === null) return '無';
   if (field === 'TEMPERATURE_ZONE') return temperatureZoneLabel(value);
   if (field === 'HAS_EXPIRY_DATE') return value === 'true' ? '有' : '沒有';
   if (field === 'WEIGHT_GRAM') return `${Number(value).toLocaleString()} g`;
@@ -210,6 +213,7 @@ export const orderRecordLabel = (source: string, type: string) => labelOf(orderR
 const errorLabels: Record<string, string> = {
   CATALOG_PRODUCT_CODE_EXISTS: '這個商品編碼已經有人用了，請換一個，或在原商品下新增規格。',
   CATALOG_SKU_CODE_EXISTS: '這個規格編碼已經有人用了，請換一個。',
+  CATALOG_SKU_BARCODE_EXISTS: '這個條碼或編碼已經是另一個規格的條碼或編碼，現場掃到時會分不出是哪一個，請換一個。',
   CATALOG_EXPIRY_SETTING_IN_USE: '這個商品已經上架過，不能再改是否有效期。',
   CATALOG_OWNER_CODE_EXISTS: '這個貨主代碼已經有人用了，請換一個。',
   CATALOG_FACILITY_CODE_EXISTS: '這個倉庫代碼已經有人用了，請換一個。',

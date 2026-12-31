@@ -75,7 +75,9 @@ public final class TemporalShipmentActivitiesAdapter implements ShipmentActiviti
                                 move.moveId(),
                                 move.skuCode(),
                                 move.sourceLocationId(),
-                                move.quantity()))
+                                move.quantity(),
+                                move.expiryDate(),
+                                move.mixedExpiry()))
                         .toList()));
     }
 

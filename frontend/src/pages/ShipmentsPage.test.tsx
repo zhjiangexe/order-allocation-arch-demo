@@ -5,10 +5,8 @@ import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiError } from '../api/client';
-import * as client from '../api/client';
 import * as outbound from '../api/outbound';
 import type { ReleaseQueueEntry } from '../api/outbound';
-import type { OrderView } from '../api/types';
 import * as warehouseSetup from '../api/warehouseSetup';
 import { CurrentUserContext } from '../auth/AuthGate';
 import { OwnerSessionContext } from '../owner/OwnerSession';
@@ -19,24 +17,22 @@ import { ShipmentsPage } from './ShipmentsPage';
 const OWNER = { ownerId: 'owner-1', code: 'OWNER-A', name: '甲貨主' };
 
 function entry(overrides: Partial<ReleaseQueueEntry> = {}): ReleaseQueueEntry {
-  return { shipmentId: 'shipment-1', orderId: 'order-1', ownerId: OWNER.ownerId, status: 'CREATED', waveId: null,
+  return { shipmentId: 'shipment-1', orderId: 'order-1', externalOrderNo: 'SO-1', ownerId: OWNER.ownerId, status: 'CREATED', waveId: null,
     dispatchBy: '2099-01-02T08:00:00Z', releasePriority: 50, expeditedAt: null, createdAt: '2026-12-30T01:00:00Z',
     lineCount: 2, unitCount: 5, pickingWorkReady: false, ...overrides };
 }
 
 const QUEUE = [
   entry(),
-  entry({ shipmentId: 'shipment-2', orderId: 'order-2', dispatchBy: '2099-01-05T08:00:00Z', unitCount: 3 }),
-  entry({ shipmentId: 'shipment-3', orderId: 'order-3', status: 'WAITING_FOR_STOCK' }),
-  entry({ shipmentId: 'shipment-4', orderId: 'order-4', status: 'RELEASED', waveId: 'wave-0', pickingWorkReady: true }),
+  entry({ shipmentId: 'shipment-2', orderId: 'order-2', externalOrderNo: 'SO-2', dispatchBy: '2099-01-05T08:00:00Z', unitCount: 3 }),
+  entry({ shipmentId: 'shipment-3', orderId: 'order-3', externalOrderNo: 'SO-3', status: 'WAITING_FOR_STOCK' }),
+  entry({ shipmentId: 'shipment-4', orderId: 'order-4', externalOrderNo: 'SO-4', status: 'RELEASED', waveId: 'wave-0', pickingWorkReady: true }),
 ];
 
 beforeEach(() => {
   vi.restoreAllMocks();
   supportDialogs();
   vi.spyOn(warehouseSetup, 'listAllFacilities').mockResolvedValue([{ facilityId: 'facility-1', code: 'WH-NORTH', name: '北部倉' }]);
-  vi.spyOn(client, 'listRecentOrders').mockResolvedValue(
-    ['order-1', 'order-2', 'order-3', 'order-4'].map((orderId, index) => ({ orderId, externalOrderNo: `SO-${index + 1}` }) as OrderView));
   vi.spyOn(outbound, 'listReleaseQueue').mockResolvedValue(QUEUE);
 });
 
@@ -123,7 +119,7 @@ describe('ShipmentsPage', () => {
     const dialog = screen.getByRole('dialog');
     await user.type(within(dialog).getByLabelText('原因'), '客戶催貨');
     vi.mocked(outbound.listReleaseQueue).mockResolvedValue([
-      entry({ shipmentId: 'shipment-2', orderId: 'order-2', expeditedAt: '2026-12-31T02:00:00Z' }), entry()]);
+      entry({ shipmentId: 'shipment-2', orderId: 'order-2', externalOrderNo: 'SO-2', expeditedAt: '2026-12-31T02:00:00Z' }), entry()]);
     await user.click(within(dialog).getByRole('button', { name: '調到最前面' }));
     expect(await screen.findByText('已把這張單調到最前面：SO-2。')).toBeInTheDocument();
     expect(expedite).toHaveBeenCalledWith('shipment-2', '客戶催貨');

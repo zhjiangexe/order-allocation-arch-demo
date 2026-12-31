@@ -66,6 +66,7 @@ function catalogOf(...owners: OwnerView[]) {
             productCode: 'P-TEA',
             specName: isOwnerA ? '500ml' : '600ml',
             weightGram: isOwnerA ? 520 : 610,
+            barcode: null,
             productName: isOwnerA ? '烏龍茶' : '麥茶', hasExpiryDate: true,
           },
           {
@@ -75,6 +76,7 @@ function catalogOf(...owners: OwnerView[]) {
             productCode: 'P-COFFEE',
             specName: '330ml',
             weightGram: 350,
+            barcode: null,
             productName: isOwnerA ? '黑咖啡' : '拿鐵', hasExpiryDate: true,
           },
         ],

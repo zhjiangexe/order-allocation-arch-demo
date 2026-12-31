@@ -3,6 +3,7 @@ package com.flowzati.archone.inventory.allocation.application.event;
 import com.flowzati.archone.inventory.allocation.application.result.StockOperationAssignmentResult;
 import com.flowzati.archone.inventory.movement.domain.valueobject.StockOperationSource;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
@@ -71,8 +72,12 @@ public record StockOperationAssigned(
                                 move.skuCode(),
                                 move.quantity(),
                                 move.moveLines().stream()
-                                        .map(line ->
-                                                new MoveLine(line.stockQuantId(), line.locationId(), line.quantity()))
+                                        .map(line -> new MoveLine(
+                                                line.stockQuantId(),
+                                                line.locationId(),
+                                                line.quantity(),
+                                                line.expiryDate(),
+                                                line.mixedExpiry()))
                                         .toList()))
                         .toList());
     }
@@ -105,8 +110,14 @@ public record StockOperationAssigned(
         }
     }
 
-    /** One committed Stock Move-to-Quant quantity carried by the assignment event. */
-    public record MoveLine(UUID stockQuantId, UUID locationId, int quantity) {
+    /**
+     * One committed Stock Move-to-Quant quantity carried by the assignment event.
+     *
+     * @param expiryDate 這批的效期；沒有效期的商品為 {@code null}
+     * @param mixedExpiry 這個儲位同一個貨主同一個商品還有別的效期的貨，拿的時候要分辨
+     */
+    public record MoveLine(
+            UUID stockQuantId, UUID locationId, int quantity, LocalDate expiryDate, boolean mixedExpiry) {
 
         public MoveLine {
             if (stockQuantId == null || locationId == null || quantity <= 0) {

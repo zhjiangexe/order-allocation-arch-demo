@@ -32,11 +32,26 @@ class ProductRecordTest {
                         new RecordedChange(RecordedField.NAME, "馬克杯", "陶瓷杯"),
                         new RecordedChange(RecordedField.TEMPERATURE_ZONE, "AMBIENT", "CHILLED"),
                         new RecordedChange(RecordedField.HAS_EXPIRY_DATE, "false", "true"));
-        assertThat(red.withDetails("紅色", 350).changesFrom(red)).isEmpty();
-        assertThat(red.withDetails("深紅色", 360).changesFrom(red))
+        assertThat(red.withDetails("紅色", 350, null).changesFrom(red)).isEmpty();
+        assertThat(red.withDetails("深紅色", 360, null).changesFrom(red))
                 .containsExactly(
                         new RecordedChange(RecordedField.SPEC_NAME, "紅色", "深紅色"),
                         new RecordedChange(RecordedField.WEIGHT_GRAM, "350", "360"));
+    }
+
+    @Test
+    @DisplayName("條碼的加上、更換與清除都記下改前與改後")
+    void recordsBarcodeChanges() {
+        Sku labelled = red.withDetails("紅色", 350, "4710001000017");
+
+        assertThat(red.allContent()).extracting(RecordedChange::field).doesNotContain(RecordedField.BARCODE);
+        assertThat(labelled.allContent()).contains(new RecordedChange(RecordedField.BARCODE, null, "4710001000017"));
+        assertThat(labelled.changesFrom(red))
+                .containsExactly(new RecordedChange(RecordedField.BARCODE, null, "4710001000017"));
+        assertThat(labelled.withDetails("紅色", 350, "4710001000024").changesFrom(labelled))
+                .containsExactly(new RecordedChange(RecordedField.BARCODE, "4710001000017", "4710001000024"));
+        assertThat(labelled.withDetails("紅色", 350, null).changesFrom(labelled))
+                .containsExactly(new RecordedChange(RecordedField.BARCODE, "4710001000017", null));
     }
 
     @Test

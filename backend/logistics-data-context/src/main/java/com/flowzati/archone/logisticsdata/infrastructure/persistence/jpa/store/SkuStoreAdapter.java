@@ -36,6 +36,13 @@ public class SkuStoreAdapter implements SkuStore {
     }
 
     @Override
+    public List<Sku> findByScannableCode(UUID ownerId, String code) {
+        return repository.findByOwnerIdAndScannableCode(ownerId, code).stream()
+                .map(SkuMapper::toDomain)
+                .toList();
+    }
+
+    @Override
     public List<Sku> findByProduct(UUID ownerId, String productCode) {
         return repository.findByOwnerIdAndProductCodeOrderBySkuCodeAsc(ownerId, productCode).stream()
                 .map(SkuMapper::toDomain)

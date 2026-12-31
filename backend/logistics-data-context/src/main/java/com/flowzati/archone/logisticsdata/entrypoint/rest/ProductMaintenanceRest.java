@@ -103,7 +103,14 @@ public class ProductMaintenanceRest {
             @Valid @RequestBody UpdateSkuRequest request) {
         currentUserAccess.accessibleOwners().requireAccess(ownerId);
         return SkuResponse.from(updateSkuUsecase.update(new UpdateSkuCommand(
-                ownerId, userId(), productCode, skuCode, request.specName(), request.weightGram(), request.reason())));
+                ownerId,
+                userId(),
+                productCode,
+                skuCode,
+                request.specName(),
+                request.weightGram(),
+                request.barcode(),
+                request.reason())));
     }
 
     /** 由新到舊。 */

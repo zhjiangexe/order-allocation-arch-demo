@@ -3,6 +3,7 @@ package com.flowzati.archone.orchestration.contract.activity.outbound;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.flowzati.archone.orchestration.contract.activity.inventory.AssignedStockMove;
 import com.flowzati.archone.orchestration.contract.workflow.order.invocation.ReservedStockMove;
 import com.flowzati.archone.orchestration.contract.workflow.order.invocation.StockReservedInput;
 import com.google.protobuf.ByteString;
@@ -10,6 +11,7 @@ import io.temporal.activity.ActivityMethod;
 import io.temporal.api.common.v1.Payload;
 import io.temporal.common.converter.DefaultDataConverter;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -87,6 +89,58 @@ class ShipmentActivitiesContractTest {
 
         assertThat(result).isEqualTo(new ReleaseToWarehouseActivityResult(ID));
         assertSerializedJson(result, legacyJson);
+    }
+
+    @Test
+    void readsPickingWorkInputRecordedBeforePicksCarriedExpiryDates() throws Exception {
+        String legacyJson = """
+                {
+                  "processId": "process-1",
+                  "stockOperationId": "%1$s",
+                  "waveId": "%1$s",
+                  "moves": [{
+                    "orderLineId": "%1$s",
+                    "moveId": "%1$s",
+                    "skuCode": "SKU-1",
+                    "sourceLocationId": "%1$s",
+                    "quantity": 3
+                  }]
+                }
+                """.formatted(ID);
+
+        CreatePickingWorkActivityInput input = DefaultDataConverter.STANDARD_INSTANCE.fromPayload(
+                jsonPayload(legacyJson), CreatePickingWorkActivityInput.class, CreatePickingWorkActivityInput.class);
+
+        assertThat(input)
+                .isEqualTo(new CreatePickingWorkActivityInput(
+                        "process-1", ID, ID, List.of(new AssignedStockMove(ID, ID, "SKU-1", ID, 3, null, false))));
+    }
+
+    @Test
+    void readsAndWritesExpiryDatesOnPickingWorkInput() throws Exception {
+        String json = """
+                {
+                  "processId": "process-1",
+                  "stockOperationId": "%1$s",
+                  "waveId": "%1$s",
+                  "moves": [{
+                    "orderLineId": "%1$s",
+                    "moveId": "%1$s",
+                    "skuCode": "SKU-1",
+                    "sourceLocationId": "%1$s",
+                    "quantity": 3,
+                    "expiryDate": "2027-03-01",
+                    "mixedExpiry": true
+                  }]
+                }
+                """.formatted(ID);
+
+        CreatePickingWorkActivityInput input = DefaultDataConverter.STANDARD_INSTANCE.fromPayload(
+                jsonPayload(json), CreatePickingWorkActivityInput.class, CreatePickingWorkActivityInput.class);
+
+        assertThat(input.moves())
+                .containsExactly(new AssignedStockMove(ID, ID, "SKU-1", ID, 3, LocalDate.of(2027, 3, 1), true));
+        assertSerializedJson(input, json);
     }
 
     private static Payload jsonPayload(String json) {

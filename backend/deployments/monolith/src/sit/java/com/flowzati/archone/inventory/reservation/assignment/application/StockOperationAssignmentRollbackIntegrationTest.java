@@ -21,6 +21,7 @@ import com.flowzati.archone.inventory.allocation.domain.service.ShipCompleteFefo
 import com.flowzati.archone.inventory.allocation.infrastructure.messaging.StockOperationAssignedIntegrationEventAdapter;
 import com.flowzati.archone.inventory.allocation.infrastructure.messaging.StockReservationLostIntegrationEventAdapter;
 import com.flowzati.archone.inventory.allocation.infrastructure.messaging.StockReservedIntegrationEventAdapter;
+import com.flowzati.archone.inventory.allocation.infrastructure.persistence.jdbc.store.MixedExpiryLocationStoreAdapter;
 import com.flowzati.archone.inventory.allocation.infrastructure.persistence.jdbc.store.OwnerAllocationPolicyStoreAdapter;
 import com.flowzati.archone.inventory.allocation.infrastructure.persistence.jdbc.store.StockAllocationSupplyStoreAdapter;
 import com.flowzati.archone.inventory.allocation.infrastructure.persistence.jdbc.store.StockReservationCandidateStoreAdapter;
@@ -79,6 +80,7 @@ import org.springframework.transaction.support.TransactionTemplate;
     StockMoveLineStoreAdapter.class,
     StockQuantStoreAdapter.class,
     StockAllocationSupplyStoreAdapter.class,
+    MixedExpiryLocationStoreAdapter.class,
     StockOperationTypeStoreAdapter.class,
     StockReservationCandidateStoreAdapter.class,
     OwnerAllocationPolicyStoreAdapter.class,

@@ -2,6 +2,8 @@ package com.flowzati.archone.outbound.shipment.entrypoint.messaging;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.when;
 
 import com.flowzati.archone.ArchoneApplication;
 import com.flowzati.archone.contracts.inventory.v1.InventoryEventDestinations;
@@ -37,6 +39,8 @@ import com.flowzati.archone.outbound.process.application.usecase.SimulatePicking
 import com.flowzati.archone.outbound.process.application.usecase.SimulateWaveReleaseUsecase;
 import com.flowzati.archone.outbound.process.application.usecase.UnreleaseShipmentUsecase;
 import com.flowzati.archone.outbound.shipment.application.invocation.CancelShipmentCommand;
+import com.flowzati.archone.outbound.shipment.application.result.ShipmentOrderSource;
+import com.flowzati.archone.outbound.shipment.application.store.ShipmentOrderSourceStore;
 import com.flowzati.archone.outbound.shipment.application.store.ShipmentStore;
 import com.flowzati.archone.outbound.shipment.application.usecase.CancelShipmentUsecase;
 import com.flowzati.archone.outbound.shipment.domain.enums.CancelShipmentStatus;
@@ -44,12 +48,15 @@ import com.flowzati.archone.outbound.shipment.domain.enums.ShipmentCancellationS
 import com.flowzati.archone.outbound.shipment.domain.enums.ShipmentStatus;
 import com.flowzati.archone.testsupport.PostgreSQLTestConfiguration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -59,6 +66,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -80,6 +88,16 @@ class OutboundFulfillmentHandoffTransactionIntegrationTest {
 
     @Autowired
     private ShipmentStore shipmentStore;
+
+    /** 這裡直接送庫存事件，沒有對應的訂單；讀取訂單的部分由收單到出貨的整合測試驗證。 */
+    @MockitoBean
+    private ShipmentOrderSourceStore shipmentOrderSourceStore;
+
+    @BeforeEach
+    void provideOrderNumbers() {
+        when(shipmentOrderSourceStore.findByOrderId(any()))
+                .thenAnswer(call -> Optional.of(new ShipmentOrderSource("SO-" + call.getArgument(0))));
+    }
 
     @Autowired
     private PickingWorkStore pickingWorkStore;
@@ -151,7 +169,7 @@ class OutboundFulfillmentHandoffTransactionIntegrationTest {
     }
 
     @Test
-    void createsOnePickTaskPerLocationAndAcceptsTheSameAssignmentAgain() {
+    void createsOnePickTaskPerLocationAndExpiryDateAndAcceptsTheSameAssignmentAgain() {
         UUID stockOperationId = UUID.randomUUID();
         UUID firstLocation = UUID.randomUUID();
         UUID secondLocation = UUID.randomUUID();
@@ -163,15 +181,26 @@ class OutboundFulfillmentHandoffTransactionIntegrationTest {
 
         var picks = List.of(
                 new OrderAllocationCommittedIntegrationEvent.BatchPick(UUID.randomUUID(), firstLocation, 2),
-                new OrderAllocationCommittedIntegrationEvent.BatchPick(UUID.randomUUID(), secondLocation, 4),
+                new OrderAllocationCommittedIntegrationEvent.BatchPick(
+                        UUID.randomUUID(), secondLocation, 3, LocalDate.of(2027, 3, 1), true),
+                new OrderAllocationCommittedIntegrationEvent.BatchPick(
+                        UUID.randomUUID(), secondLocation, 1, LocalDate.of(2027, 6, 1), true),
                 new OrderAllocationCommittedIntegrationEvent.BatchPick(UUID.randomUUID(), firstLocation, 1));
         emit(assigned(reserved, picks));
         emit(assigned(reserved, picks));
 
         assertThat(count("outbound_picking_works")).isOne();
         UUID moveId = reserved.getMoves().getFirst().moveId();
-        assertThat(jdbcTemplate.queryForList("SELECT requested_quantity FROM outbound_pick_tasks", Integer.class))
-                .containsExactlyInAnyOrder(3, 4);
+        assertThat(jdbcTemplate.queryForList("""
+                SELECT source_location_id::text || ' ' || requested_quantity || ' '
+                       || COALESCE(expiry_date::text, '-') || ' ' || mixed_expiry
+                  FROM outbound_pick_tasks
+                """, String.class))
+                .as("同一個儲位兩種效期各一筆任務，效期與要不要確認效期都存下來")
+                .containsExactlyInAnyOrder(
+                        firstLocation + " 3 - false",
+                        secondLocation + " 3 2027-03-01 true",
+                        secondLocation + " 1 2027-06-01 true");
         assertThat(shipmentStore.findById(shipmentId)).hasValueSatisfying(shipment -> {
             assertThat(shipment.lines()).singleElement().satisfies(line -> {
                 assertThat(line.moveId()).isEqualTo(moveId);

@@ -180,6 +180,61 @@ class ProductMaintenanceApiIntegrationTest {
     }
 
     @Test
+    @DisplayName("規格可以加上、更換、清除條碼，都留紀錄；條碼不能跟同貨主另一個規格的條碼或編碼相同")
+    void maintainsSkuBarcodes() {
+        post(warehouse, PRODUCTS, NEW_CUP);
+
+        assertThat(json(get(warehouse, PRODUCTS + "/P-CUP/skus"))
+                        .get(0)
+                        .get("barcode")
+                        .isNull())
+                .as("條碼可以不填")
+                .isTrue();
+        assertThat(field(putSku("CUP-RED", "\"4710001000017\"", "補上條碼"), "barcode"))
+                .isEqualTo("4710001000017");
+        assertThat(status(putSku("CUP-BLUE", "\"4710001000017\"", "補上條碼")))
+                .as("另一個規格已經用了這個條碼")
+                .isEqualTo(409);
+        assertThat(status(putSku("CUP-BLUE", "\"CUP-RED\"", "補上條碼")))
+                .as("條碼跟另一個規格的編碼相同，掃到時分不出是哪一個")
+                .isEqualTo(409);
+        assertThat(status(post(
+                        warehouse,
+                        PRODUCTS + "/P-CUP/skus",
+                        "{\"skuCode\": \"4710001000017\", \"specName\": \"綠色\", \"weightGram\": 350}")))
+                .as("新規格的編碼跟既有的條碼相同")
+                .isEqualTo(409);
+        assertThat(status(putSku("CUP-BLUE", "\" 4710001000024\"", "補上條碼")))
+                .as("條碼前後不能有空白")
+                .isEqualTo(400);
+        assertThat(status(putSku("CUP-RED", "\"CUP-RED\"", "條碼就是編碼")))
+                .as("條碼可以跟自己的編碼相同")
+                .isEqualTo(200);
+        assertThat(json(putSku("CUP-RED", "null", "標籤撕掉了")).get("barcode").isNull())
+                .as("送出沒有條碼就是清除")
+                .isTrue();
+
+        JsonNode cleared = records().get(0).get("changes").get(0);
+        assertThat(cleared.get("field").asString()).isEqualTo("BARCODE");
+        assertThat(cleared.get("before").asString()).isEqualTo("CUP-RED");
+        assertThat(cleared.get("after").isNull()).isTrue();
+        JsonNode added = records().get(2).get("changes").get(0);
+        assertThat(added.get("before").isNull()).isTrue();
+        assertThat(added.get("after").asString()).isEqualTo("4710001000017");
+
+        assertThat(status(post(
+                        warehouse,
+                        PRODUCTS + "/P-CUP/skus",
+                        "{\"skuCode\": \"CUP-GREEN\", \"specName\": \"綠色\", \"weightGram\": 350,"
+                                + " \"barcode\": \"4710001000031\"}")))
+                .isEqualTo(200);
+        assertThat(records().get(0).get("changes"))
+                .as("新增規格時，條碼也記在新增的內容裡")
+                .anyMatch(change -> change.get("field").asString().equals("BARCODE")
+                        && change.get("after").asString().equals("4710001000031"));
+    }
+
+    @Test
     @DisplayName("還沒上架前可以改是否有效期，有過庫存就不行；庫存的效期必須符合商品設定")
     void locksExpirySettingOnceStocked() {
         post(warehouse, PRODUCTS, NEW_CUP);
@@ -240,6 +295,15 @@ class ProductMaintenanceApiIntegrationTest {
         return put(warehouse, PRODUCTS + "/P-CUP", """
                 {"name": "%s", "temperatureZone": "AMBIENT", "hasExpiryDate": %s, "reason": "%s"}
                 """.formatted(name, hasExpiryDate, reason));
+    }
+
+    private ResponseEntity<String> putSku(String skuCode, String barcodeJson, String reason) {
+        String specName = skuCode.equals("CUP-RED") ? "紅色" : "藍色";
+        int weightGram = skuCode.equals("CUP-RED") ? 350 : 355;
+        return put(warehouse, PRODUCTS + "/P-CUP/skus/" + skuCode, """
+                {"specName": "%s", "weightGram": %d, "barcode": %s, "reason": "%s"}
+                """.formatted(
+                        specName, weightGram, barcodeJson, reason));
     }
 
     private JsonNode records() {

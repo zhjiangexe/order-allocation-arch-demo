@@ -19,6 +19,7 @@ import com.flowzati.archone.inventory.allocation.domain.service.ShipCompleteFefo
 import com.flowzati.archone.inventory.allocation.infrastructure.messaging.StockOperationAssignedIntegrationEventAdapter;
 import com.flowzati.archone.inventory.allocation.infrastructure.messaging.StockReservationLostIntegrationEventAdapter;
 import com.flowzati.archone.inventory.allocation.infrastructure.messaging.StockReservedIntegrationEventAdapter;
+import com.flowzati.archone.inventory.allocation.infrastructure.persistence.jdbc.store.MixedExpiryLocationStoreAdapter;
 import com.flowzati.archone.inventory.allocation.infrastructure.persistence.jdbc.store.OwnerAllocationPolicyStoreAdapter;
 import com.flowzati.archone.inventory.allocation.infrastructure.persistence.jdbc.store.StockAllocationSupplyStoreAdapter;
 import com.flowzati.archone.inventory.allocation.infrastructure.persistence.jdbc.store.StockReservationCandidateStoreAdapter;
@@ -90,6 +91,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
     StockQuantStoreAdapter.class,
     StockRecordStoreAdapter.class,
     StockAllocationSupplyStoreAdapter.class,
+    MixedExpiryLocationStoreAdapter.class,
     StockOperationTypeStoreAdapter.class,
     StockReservationCandidateStoreAdapter.class,
     OwnerAllocationPolicyStoreAdapter.class,
@@ -208,7 +210,39 @@ class StockOperationAssignmentPersistenceIntegrationTest {
                         org.assertj.core.groups.Tuple.tuple(QUANT_1, OrderFixtures.LOCATION_ID, 2),
                         org.assertj.core.groups.Tuple.tuple(QUANT_1, OrderFixtures.LOCATION_ID, 1),
                         org.assertj.core.groups.Tuple.tuple(QUANT_2, secondLocation, 3));
+        assertThat(committed.moves().stream().flatMap(move -> move.moveLines().stream()))
+                .as("兩個儲位各只有一種效期，不用分辨")
+                .noneMatch(line -> line.mixedExpiry());
         assertThat(assign(ASSIGNED_AT)).isEqualTo(committed);
+    }
+
+    @Test
+    @DisplayName("每一筆帶上要拿的效期；同一個儲位同一個商品還有別的效期時標記出來，重送時依當下的庫存重算")
+    void reportsExpiryDatesAndLocationsHoldingSeveralOfThem() {
+        assertThat(reserve()).isTrue();
+
+        var committed = assign(ASSIGNED_AT);
+        entityManager.flush();
+
+        assertThat(committed.moves().stream().flatMap(move -> move.moveLines().stream()))
+                .extracting(line -> line.stockQuantId(), line -> line.expiryDate(), line -> line.mixedExpiry())
+                .containsExactlyInAnyOrder(
+                        org.assertj.core.groups.Tuple.tuple(QUANT_1, LocalDate.parse("2026-09-01"), true),
+                        org.assertj.core.groups.Tuple.tuple(QUANT_1, LocalDate.parse("2026-09-01"), true),
+                        org.assertj.core.groups.Tuple.tuple(QUANT_2, LocalDate.parse("2026-10-01"), true));
+
+        // 另一種效期搬到別的儲位，原儲位留下一列數量為零的舊效期：都不算「還有別的效期」。
+        UUID secondLocation = uuid(70);
+        jdbcTemplate.update(
+                "INSERT INTO stock_locations (id, facility_id, code, name, usage) VALUES (?, ?, 'B-02', 'B-02', 'INTERNAL')",
+                secondLocation,
+                OrderFixtures.FACILITY_ID);
+        jdbcTemplate.update("UPDATE stock_quants SET location_id = ? WHERE id = ?", secondLocation, QUANT_2);
+        insertQuant(uuid(24), LocalDate.parse("2026-11-01"), 0);
+        entityManager.clear();
+
+        assertThat(assign(ASSIGNED_AT).moves().stream().flatMap(move -> move.moveLines().stream()))
+                .noneMatch(line -> line.mixedExpiry());
     }
 
     @Test

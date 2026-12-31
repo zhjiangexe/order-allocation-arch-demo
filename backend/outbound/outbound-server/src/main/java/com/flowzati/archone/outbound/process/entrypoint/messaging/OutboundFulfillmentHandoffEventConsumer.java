@@ -83,7 +83,13 @@ public class OutboundFulfillmentHandoffEventConsumer {
                 event.getReleaseId(),
                 event.picksByLocation().stream()
                         .map(pick -> new CreatePickingWorkCommand.Pick(
-                                pick.orderLineId(), pick.moveId(), pick.skuCode(), pick.locationId(), pick.quantity()))
+                                pick.orderLineId(),
+                                pick.moveId(),
+                                pick.skuCode(),
+                                pick.locationId(),
+                                pick.quantity(),
+                                pick.expiryDate(),
+                                pick.mixedExpiry()))
                         .toList()));
     }
 

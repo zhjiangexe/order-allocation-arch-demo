@@ -63,6 +63,8 @@ public record ShipmentView(
                                 task.skuCode(),
                                 task.sourceLocationId(),
                                 task.requestedQuantity(),
+                                task.expiryDate(),
+                                task.mixedExpiry(),
                                 task.pickedQuantity(),
                                 task.status().name(),
                                 task.confirmedAt()))

@@ -14,7 +14,8 @@ public final class SkuMapper {
                 sku.getSkuCode(),
                 sku.getProductCode(),
                 sku.getSpecName(),
-                sku.getWeightGram());
+                sku.getWeightGram(),
+                sku.getBarcode());
     }
 
     public static Sku toDomain(SkuEntity entity) {
@@ -24,6 +25,7 @@ public final class SkuMapper {
                 entity.getSkuCode(),
                 entity.getProductCode(),
                 entity.getSpecName(),
-                entity.getWeightGram());
+                entity.getWeightGram(),
+                entity.getBarcode());
     }
 }

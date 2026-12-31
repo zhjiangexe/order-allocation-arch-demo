@@ -79,6 +79,23 @@ class IntegrationEventJsonContractTest {
         }
     }
 
+    @Test
+    void readsAnAssignmentPublishedBeforePicksCarriedExpiryDates() throws Exception {
+        try (InputStream golden = getClass().getResourceAsStream("/contracts/order-allocation-committed-v1.json")) {
+            var payload = (tools.jackson.databind.node.ObjectNode) objectMapper.readTree(golden);
+            var batchPick = (tools.jackson.databind.node.ObjectNode)
+                    payload.get("moves").get(0).get("batchPicks").get(0);
+            batchPick.remove("expiryDate");
+            batchPick.remove("mixedExpiry");
+
+            var event = objectMapper.readValue(payload.toString(), OrderAllocationCommittedIntegrationEvent.class);
+
+            var pick = event.getMoves().get(0).batchPicks().get(0);
+            assertThat(pick.expiryDate()).isNull();
+            assertThat(pick.mixedExpiry()).isFalse();
+        }
+    }
+
     @ParameterizedTest(name = "{0}")
     @MethodSource("contracts")
     void matchesGoldenPayloadAndRoundTrips(
@@ -171,7 +188,11 @@ class IntegrationEventJsonContractTest {
                                         "SKU-1",
                                         3,
                                         java.util.List.of(new OrderAllocationCommittedIntegrationEvent.BatchPick(
-                                                STOCK_QUANT_ID, LOCATION_ID, 3)))),
+                                                STOCK_QUANT_ID,
+                                                LOCATION_ID,
+                                                3,
+                                                java.time.LocalDate.of(2027, 3, 1),
+                                                true)))),
                                 OCCURRED_AT.plusSeconds(3600),
                                 80,
                                 OCCURRED_AT,

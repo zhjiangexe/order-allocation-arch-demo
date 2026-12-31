@@ -7,6 +7,8 @@ public enum CatalogErrorCode implements ErrorCode {
     SKU_NOT_FOUND("CATALOG_SKU_NOT_FOUND"),
     PRODUCT_CODE_EXISTS("CATALOG_PRODUCT_CODE_EXISTS"),
     SKU_CODE_EXISTS("CATALOG_SKU_CODE_EXISTS"),
+    /** 同一個貨主的另一個規格已經用了這個條碼，或這個條碼跟另一個規格的編碼相同；現場掃到時會分不出是哪一個。 */
+    SKU_BARCODE_EXISTS("CATALOG_SKU_BARCODE_EXISTS"),
     /** 已經上架過的商品，不能再改是否有效期。 */
     EXPIRY_SETTING_IN_USE("CATALOG_EXPIRY_SETTING_IN_USE"),
     OWNER_NOT_FOUND("CATALOG_OWNER_NOT_FOUND"),

@@ -23,6 +23,7 @@ public class Shipment {
     private final UUID id;
     private final UUID stockOperationId;
     private final UUID orderId;
+    private final String externalOrderNo;
     private final UUID ownerId;
     private final UUID facilityId;
     private final List<ShipmentLine> lines;
@@ -42,6 +43,7 @@ public class Shipment {
             UUID id,
             UUID stockOperationId,
             UUID orderId,
+            String externalOrderNo,
             UUID ownerId,
             UUID facilityId,
             List<ShipmentLine> lines,
@@ -50,6 +52,9 @@ public class Shipment {
             int releasePriority) {
         if (id == null || stockOperationId == null || orderId == null || ownerId == null || facilityId == null) {
             throw new IllegalArgumentException("Shipment requires shipment, picking, order, owner and facility IDs");
+        }
+        if (externalOrderNo == null || externalOrderNo.isBlank()) {
+            throw new IllegalArgumentException("Shipment requires the owner's order number");
         }
         if (lines == null || lines.isEmpty()) {
             throw new IllegalArgumentException("Shipment requires movement lines");
@@ -67,6 +72,7 @@ public class Shipment {
         this.id = id;
         this.stockOperationId = stockOperationId;
         this.orderId = orderId;
+        this.externalOrderNo = externalOrderNo;
         this.ownerId = ownerId;
         this.facilityId = facilityId;
         this.lines = List.copyOf(lines);
@@ -80,6 +86,7 @@ public class Shipment {
             UUID id,
             UUID stockOperationId,
             UUID orderId,
+            String externalOrderNo,
             UUID ownerId,
             UUID facilityId,
             List<ShipmentLine> lines,
@@ -87,7 +94,16 @@ public class Shipment {
             int releasePriority,
             Instant createdAt) {
         return new Shipment(
-                id, stockOperationId, orderId, ownerId, facilityId, lines, createdAt, dispatchBy, releasePriority);
+                id,
+                stockOperationId,
+                orderId,
+                externalOrderNo,
+                ownerId,
+                facilityId,
+                lines,
+                createdAt,
+                dispatchBy,
+                releasePriority);
     }
 
     /** 由 persistence adapter 還原完整 aggregate，不重播 command。 */
@@ -95,6 +111,7 @@ public class Shipment {
             UUID id,
             UUID stockOperationId,
             UUID orderId,
+            String externalOrderNo,
             UUID ownerId,
             UUID facilityId,
             List<ShipmentLine> lines,
@@ -110,7 +127,16 @@ public class Shipment {
             String cancellationReason,
             Instant cancelledAt) {
         Shipment shipment = new Shipment(
-                id, stockOperationId, orderId, ownerId, facilityId, lines, createdAt, dispatchBy, releasePriority);
+                id,
+                stockOperationId,
+                orderId,
+                externalOrderNo,
+                ownerId,
+                facilityId,
+                lines,
+                createdAt,
+                dispatchBy,
+                releasePriority);
         if (status == null) {
             throw new IllegalArgumentException("Persisted Shipment status is required");
         }
@@ -357,6 +383,11 @@ public class Shipment {
 
     public UUID orderId() {
         return orderId;
+    }
+
+    /** 貨主給這張訂單的單號；建立出貨單時記下，之後不變。 */
+    public String externalOrderNo() {
+        return externalOrderNo;
     }
 
     public UUID ownerId() {

@@ -10,6 +10,7 @@ import com.flowzati.archone.inventory.allocation.application.result.AssignedMove
 import com.flowzati.archone.inventory.allocation.application.result.AssignedMoveLine;
 import com.flowzati.archone.inventory.allocation.application.result.StockLocationAssignment;
 import com.flowzati.archone.inventory.allocation.application.result.StockOperationAssignmentResult;
+import com.flowzati.archone.inventory.allocation.application.store.MixedExpiryLocationStore;
 import com.flowzati.archone.inventory.allocation.application.store.StockAllocationSupplyStore;
 import com.flowzati.archone.inventory.allocation.domain.service.StockAllocationPlanner;
 import com.flowzati.archone.inventory.allocation.domain.valueobject.StockAllocationProposal;
@@ -41,6 +42,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Component;
 
@@ -55,6 +57,7 @@ public class StockAssignmentService {
     private final StockOperationTypeStore stockOperationTypeStore;
     private final CommittableStockStore committableStockStore;
     private final StockAllocationSupplyStore stockAllocationSupplyStore;
+    private final MixedExpiryLocationStore mixedExpiryLocationStore;
     private final StockOperationRecordStore stockOperationRecordStore;
     private final StockAllocationPlanner planner;
     private final StockOperationAssignedPublisher assignmentPublisher;
@@ -68,6 +71,7 @@ public class StockAssignmentService {
             StockOperationTypeStore stockOperationTypeStore,
             CommittableStockStore committableStockStore,
             StockAllocationSupplyStore stockAllocationSupplyStore,
+            MixedExpiryLocationStore mixedExpiryLocationStore,
             StockOperationRecordStore stockOperationRecordStore,
             StockAllocationPlanner planner,
             StockOperationAssignedPublisher assignmentPublisher,
@@ -79,6 +83,7 @@ public class StockAssignmentService {
         this.stockOperationTypeStore = stockOperationTypeStore;
         this.committableStockStore = committableStockStore;
         this.stockAllocationSupplyStore = stockAllocationSupplyStore;
+        this.mixedExpiryLocationStore = mixedExpiryLocationStore;
         this.stockOperationRecordStore = stockOperationRecordStore;
         this.planner = planner;
         this.assignmentPublisher = assignmentPublisher;
@@ -280,8 +285,11 @@ public class StockAssignmentService {
             List<StockMoveLine> moveLines,
             List<StockQuant> stockQuants,
             Instant assignedAt) {
-        Map<UUID, UUID> locationsByStockQuant =
-                stockQuants.stream().collect(Collectors.toMap(StockQuant::getId, StockQuant::getLocationId));
+        Map<UUID, StockQuant> stockQuantsById =
+                stockQuants.stream().collect(Collectors.toMap(StockQuant::getId, Function.identity()));
+        // 重新發布時依當下的庫存重算：之後才放進同一格的別種效期，也要提醒拿的人分辨。
+        Set<UUID> mixedExpiryStockQuants = mixedExpiryLocationStore.findStockQuantsStoredWithAnotherExpiry(
+                moveLines.stream().map(StockMoveLine::stockQuantId).toList());
         Map<UUID, List<StockMoveLine>> moveLinesByMove = moveLines.stream()
                 .collect(Collectors.groupingBy(StockMoveLine::moveId, LinkedHashMap::new, Collectors.toList()));
         List<AssignedMove> assignedMoves = moves.stream()
@@ -294,10 +302,15 @@ public class StockAssignmentService {
                         move.getDemandQuantity(),
                         moveLinesByMove.getOrDefault(move.getId(), List.of()).stream()
                                 .sorted(Comparator.comparing(StockMoveLine::stockQuantId))
-                                .map(moveLine -> new AssignedMoveLine(
-                                        moveLine.stockQuantId(),
-                                        locationsByStockQuant.get(moveLine.stockQuantId()),
-                                        moveLine.quantity()))
+                                .map(moveLine -> {
+                                    StockQuant stockQuant = stockQuantsById.get(moveLine.stockQuantId());
+                                    return new AssignedMoveLine(
+                                            moveLine.stockQuantId(),
+                                            stockQuant.getLocationId(),
+                                            moveLine.quantity(),
+                                            stockQuant.getExpiryDate(),
+                                            mixedExpiryStockQuants.contains(moveLine.stockQuantId()));
+                                })
                                 .toList()))
                 .toList();
         if (moveLinesByMove.keySet().stream()

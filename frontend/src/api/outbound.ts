@@ -3,6 +3,8 @@ import { request } from './client';
 export interface ReleaseQueueEntry {
   shipmentId: string;
   orderId: string;
+  /** 貨主給這張訂單的單號。 */
+  externalOrderNo: string;
   ownerId: string;
   status: 'CREATED' | 'WAITING_FOR_STOCK' | 'RELEASED';
   /** 目前由哪一個波次放行；還沒放行是 null。 */

@@ -31,6 +31,20 @@ class SkuTest {
     }
 
     @Test
+    @DisplayName("條碼可以沒有；有的話不能是空白，前後也不能有空白")
+    void acceptsAnOptionalBarcode() {
+        assertThat(new Sku(UUID.randomUUID(), OWNER_ID, "SKU-A", "P-1", "500ml", 520).getBarcode())
+                .isNull();
+        assertThat(new Sku(UUID.randomUUID(), OWNER_ID, "SKU-A", "P-1", "500ml", 520, "4710001000017").getBarcode())
+                .isEqualTo("4710001000017");
+        for (String barcode : new String[] {"", "  ", " 4710001000017", "4710001000017 "}) {
+            assertThatThrownBy(() -> new Sku(UUID.randomUUID(), OWNER_ID, "SKU-A", "P-1", "500ml", 520, barcode))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("Barcode");
+        }
+    }
+
+    @Test
     @DisplayName("不應持有溫層——溫層屬款層級，放這裡會讓同款兩溫層變成可表達的狀態")
     void doesNotCarryTemperatureZone() {
         assertThat(Sku.class.getDeclaredFields()).extracting(Field::getName).doesNotContain("temperatureZone");

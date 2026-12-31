@@ -22,6 +22,7 @@ import com.flowzati.archone.orchestration.contract.activity.inventory.AssignedSt
 import com.flowzati.archone.orchestration.contract.activity.inventory.RequestAllocationActivityInput;
 import com.flowzati.archone.orchestration.contract.activity.inventory.UnassignStockLocationsActivityInput;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -57,8 +58,11 @@ class TemporalInventoryAllocationActivitiesAdapterTest {
         verify(allocateOrderUsecase).execute(new AllocateOrderCommand(orderId));
     }
 
+    private static final LocalDate MARCH = LocalDate.of(2027, 3, 1);
+    private static final LocalDate JUNE = LocalDate.of(2027, 6, 1);
+
     @Test
-    void mergesBatchesInTheSameLocation() {
+    void mergesBatchesOfTheSameExpiryDateInTheSameLocation() {
         UUID lineId = new UUID(0, 2);
         UUID moveId = new UUID(0, 3);
         UUID locationA = new UUID(0, 4);
@@ -70,11 +74,13 @@ class TemporalInventoryAllocationActivitiesAdapterTest {
                         lineId.toString(),
                         1,
                         "SKU-1",
-                        6,
+                        11,
                         List.of(
                                 new AssignedMoveLine(new UUID(0, 11), locationA, 1),
-                                new AssignedMoveLine(new UUID(0, 12), locationB, 2),
-                                new AssignedMoveLine(new UUID(0, 13), locationA, 3)))));
+                                new AssignedMoveLine(new UUID(0, 12), locationB, 2, MARCH, false),
+                                new AssignedMoveLine(new UUID(0, 13), locationA, 3),
+                                new AssignedMoveLine(new UUID(0, 14), locationB, 1, MARCH, true),
+                                new AssignedMoveLine(new UUID(0, 15), locationB, 4, JUNE, true)))));
         when(assignStockLocationsUsecase.execute(new AssignStockLocationsCommand(OPERATION_ID, null)))
                 .thenReturn(StockLocationAssignment.assigned(assignment));
 
@@ -84,7 +90,8 @@ class TemporalInventoryAllocationActivitiesAdapterTest {
         assertThat(result.moves())
                 .containsExactly(
                         new AssignedStockMove(lineId, moveId, "SKU-1", locationA, 4),
-                        new AssignedStockMove(lineId, moveId, "SKU-1", locationB, 2));
+                        new AssignedStockMove(lineId, moveId, "SKU-1", locationB, 3, MARCH, true),
+                        new AssignedStockMove(lineId, moveId, "SKU-1", locationB, 4, JUNE, true));
     }
 
     @ParameterizedTest

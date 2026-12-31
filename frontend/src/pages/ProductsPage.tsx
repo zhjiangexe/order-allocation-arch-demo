@@ -101,6 +101,7 @@ export function ProductsPage() {
                         <th>SKU</th>
                         <th>規格</th>
                         <th>重量</th>
+                        <th>條碼</th>
                         <th>SKU 識別碼</th>
                         {maintainProducts ? <th>操作</th> : null}
                       </tr>
@@ -111,6 +112,7 @@ export function ProductsPage() {
                           <td><code>{sku.skuCode}</code></td>
                           <td>{sku.specName}</td>
                           <td>{sku.weightGram.toLocaleString()} g</td>
+                          <td>{sku.barcode ? <code>{sku.barcode}</code> : '—'}</td>
                           <td className={styles.identifier}>{sku.skuId}</td>
                           {maintainProducts ? (
                             <td>
@@ -167,7 +169,7 @@ function filterProducts(
       normalized,
     );
     const matchingSkus = skus.filter((sku) =>
-      includesKeyword([sku.skuCode, sku.specName, String(sku.weightGram)], normalized),
+      includesKeyword([sku.skuCode, sku.specName, String(sku.weightGram), sku.barcode ?? ''], normalized),
     );
     if (!productMatches && matchingSkus.length === 0) {
       return [];

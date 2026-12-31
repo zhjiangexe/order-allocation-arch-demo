@@ -26,6 +26,7 @@ import com.flowzati.archone.outbound.shipment.application.usecase.CreateShipment
 import com.flowzati.archone.outbound.shipment.application.usecase.HoldShipmentForStockUsecase;
 import com.flowzati.archone.outbound.shipment.domain.enums.CancelShipmentStatus;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -114,13 +115,15 @@ class TemporalShipmentActivitiesAdapterTest {
                 "process-1",
                 stockOperationId,
                 waveId,
-                List.of(new AssignedStockMove(orderLineId, moveId, "SKU-1", locationId, 3))));
+                List.of(new AssignedStockMove(
+                        orderLineId, moveId, "SKU-1", locationId, 3, LocalDate.of(2027, 3, 1), true))));
 
         verify(createPickingWorkUsecase)
                 .execute(new CreatePickingWorkCommand(
                         stockOperationId,
                         waveId,
-                        List.of(new CreatePickingWorkCommand.Pick(orderLineId, moveId, "SKU-1", locationId, 3))));
+                        List.of(new CreatePickingWorkCommand.Pick(
+                                orderLineId, moveId, "SKU-1", locationId, 3, LocalDate.of(2027, 3, 1), true))));
     }
 
     @Test

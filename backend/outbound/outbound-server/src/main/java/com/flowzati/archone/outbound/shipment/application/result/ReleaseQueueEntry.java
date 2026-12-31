@@ -7,6 +7,7 @@ import java.util.UUID;
 /**
  * 佇列中的一張出貨單。
  *
+ * @param externalOrderNo 貨主給這張訂單的單號
  * @param waveId 目前由哪一個波次放行；還沒放行是 {@code null}
  * @param expeditedAt 調到最前面的時間；沒有調過是 {@code null}
  * @param pickingWorkReady 儲位是否已決定、可以開始揀
@@ -14,6 +15,7 @@ import java.util.UUID;
 public record ReleaseQueueEntry(
         UUID shipmentId,
         UUID orderId,
+        String externalOrderNo,
         UUID ownerId,
         ShipmentStatus status,
         UUID waveId,

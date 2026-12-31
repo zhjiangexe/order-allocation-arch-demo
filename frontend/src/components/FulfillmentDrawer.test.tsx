@@ -117,7 +117,7 @@ it('only a pending order offers an inbound order prefilled with each line', asyn
   const order = samples.events.order;
   const stockCatalog = new Catalog([{ owner: { ownerId: order.ownerId, code: 'O', name: 'Owner' },
     facilities: [{ facilityId: order.facilityId, code: 'F', name: 'Facility' }], products: [], locations: [],
-    skus: [{ skuId: 'sku', ownerId: order.ownerId, skuCode: order.lines[0]!.skuCode, productCode: 'P', productName: 'Product', hasExpiryDate: true, specName: 'Spec', weightGram: 1 }],
+    skus: [{ skuId: 'sku', ownerId: order.ownerId, skuCode: order.lines[0]!.skuCode, productCode: 'P', productName: 'Product', hasExpiryDate: true, specName: 'Spec', weightGram: 1, barcode: null }],
   }]);
   const details = (status: string) => <MemoryRouter><FulfillmentDetails data={{ ...samples.events, order: { ...order, status } }} catalog={stockCatalog} />
     <Routes><Route path="/inbound" element={<StateProbe />} /><Route path="*" element={null} /></Routes></MemoryRouter>;

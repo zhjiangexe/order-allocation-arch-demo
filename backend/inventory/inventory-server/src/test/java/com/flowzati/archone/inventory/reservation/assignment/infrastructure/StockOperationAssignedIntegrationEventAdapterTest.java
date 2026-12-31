@@ -20,6 +20,7 @@ import com.flowzati.archone.inventory.movement.domain.valueobject.StockOperation
 import com.flowzati.archone.messaging.events.IntegrationEventPublication;
 import com.flowzati.archone.messaging.events.IntegrationEventPublisher;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -52,6 +53,10 @@ class StockOperationAssignedIntegrationEventAdapterTest {
                                     .getFirst()
                                     .stockQuantId())
                             .isEqualTo(uuid(20));
+                    assertThat(event.picksByLocation())
+                            .as("效期與要不要分辨效期一起帶出去")
+                            .containsExactly(new OrderAllocationCommittedIntegrationEvent.LocationPick(
+                                    uuid(10), uuid(8), "SKU-A", uuid(21), 3, LocalDate.of(2027, 3, 1), true));
                 });
         assertThat(publication.getValue().aggregate().type()).isEqualTo(OrderingAggregateTypes.ORDER);
         assertThat(publication.getValue().aggregate().id()).isEqualTo(uuid(2).toString());
@@ -90,7 +95,7 @@ class StockOperationAssignedIntegrationEventAdapterTest {
                         1,
                         "SKU-A",
                         3,
-                        List.of(new AssignedMoveLine(uuid(20), uuid(21), 3)))));
+                        List.of(new AssignedMoveLine(uuid(20), uuid(21), 3, LocalDate.of(2027, 3, 1), true)))));
     }
 
     private static UUID uuid(long value) {

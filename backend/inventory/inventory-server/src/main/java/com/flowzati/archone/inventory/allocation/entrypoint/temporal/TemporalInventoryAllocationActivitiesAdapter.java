@@ -4,7 +4,6 @@ import com.flowzati.archone.foundation.simulation.SimulationUtil;
 import com.flowzati.archone.inventory.allocation.application.invocation.AllocateOrderCommand;
 import com.flowzati.archone.inventory.allocation.application.invocation.AssignStockLocationsCommand;
 import com.flowzati.archone.inventory.allocation.application.invocation.UnassignStockLocationsCommand;
-import com.flowzati.archone.inventory.allocation.application.result.AssignedMoveLine;
 import com.flowzati.archone.inventory.allocation.application.result.StockLocationAssignment;
 import com.flowzati.archone.inventory.allocation.application.result.StockOperationAssignmentResult;
 import com.flowzati.archone.inventory.allocation.application.usecase.AllocateOrderUsecase;
@@ -18,6 +17,7 @@ import com.flowzati.archone.orchestration.contract.activity.inventory.InventoryA
 import com.flowzati.archone.orchestration.contract.activity.inventory.RequestAllocationActivityInput;
 import com.flowzati.archone.orchestration.contract.activity.inventory.UnassignStockLocationsActivityInput;
 import com.flowzati.archone.support.spring.orchestration.EnabledInTemporalMode;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.UUID;
@@ -64,22 +64,24 @@ public final class TemporalInventoryAllocationActivitiesAdapter implements Inven
         unassignStockLocationsUsecase.execute(new UnassignStockLocationsCommand(input.stockOperationId()));
     }
 
-    /** 同一儲位的不同批合成一筆：揀貨只需要知道去哪個儲位拿多少。 */
+    /** 同一儲位同一個效期的不同批合成一筆：揀貨只需要知道去哪個儲位拿哪個效期、拿多少。 */
     private static List<AssignedStockMove> moves(StockOperationAssignmentResult assignment) {
         return assignment.moves().stream()
                 .flatMap(move -> move.moveLines().stream()
-                        .collect(Collectors.groupingBy(
-                                AssignedMoveLine::locationId,
-                                LinkedHashMap::new,
-                                Collectors.summingInt(AssignedMoveLine::quantity)))
-                        .entrySet()
-                        .stream()
-                        .map(pick -> new AssignedStockMove(
-                                UUID.fromString(move.sourceLineId()),
-                                move.moveId(),
-                                move.skuCode(),
-                                pick.getKey(),
-                                pick.getValue())))
+                        .collect(Collectors.toMap(
+                                line -> Arrays.asList(line.locationId(), line.expiryDate()),
+                                line -> new AssignedStockMove(
+                                        UUID.fromString(move.sourceLineId()),
+                                        move.moveId(),
+                                        move.skuCode(),
+                                        line.locationId(),
+                                        line.quantity(),
+                                        line.expiryDate(),
+                                        line.mixedExpiry()),
+                                AssignedStockMove::plus,
+                                LinkedHashMap::new))
+                        .values()
+                        .stream())
                 .toList();
     }
 }

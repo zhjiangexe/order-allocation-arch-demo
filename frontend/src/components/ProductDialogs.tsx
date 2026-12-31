@@ -11,6 +11,8 @@ import { Select, SelectOption } from './Select';
 const TEMPERATURE_ZONES: readonly TemperatureZone[] = ['AMBIENT', 'CHILLED', 'FROZEN'];
 const CODE_PATTERN = '[A-Za-z0-9][A-Za-z0-9._\\-]{0,63}';
 const CODE_HINT = '英文字母、數字與 . _ -，建立後不能改';
+const BARCODE_PATTERN = '[!-~]([ -~]{0,62}[!-~])?';
+const BARCODE_HINT = '可不填；沒有條碼時，現場改掃規格編碼';
 
 export type ProductDialogTarget =
   | { kind: 'create-product' }
@@ -33,9 +35,9 @@ export function ProductDialog({ target, ownerId, onSaved, onClose }: {
 
 interface DialogProps { ownerId: string; onSaved: () => void; onClose: () => void }
 interface ProductFields { name: string; temperatureZone: TemperatureZone | ''; hasExpiryDate: boolean | null }
-interface SkuFields { skuCode: string; specName: string; weightGram: string }
+interface SkuFields { skuCode: string; specName: string; weightGram: string; barcode: string }
 
-const EMPTY_SKU: SkuFields = { skuCode: '', specName: '', weightGram: '' };
+const EMPTY_SKU: SkuFields = { skuCode: '', specName: '', weightGram: '', barcode: '' };
 
 function CreateProductDialog({ ownerId, onSaved, onClose }: DialogProps) {
   const [productCode, setProductCode] = useState('');
@@ -75,7 +77,7 @@ function EditProductDialog({ ownerId, product, onSaved, onClose }: DialogProps &
 
 function SkuDialog({ ownerId, product, sku, onSaved, onClose }: DialogProps & { product: ProductView; sku?: SkuView }) {
   const [fields, setFields] = useState<SkuFields>(
-    sku ? { skuCode: sku.skuCode, specName: sku.specName, weightGram: String(sku.weightGram) } : EMPTY_SKU);
+    sku ? { skuCode: sku.skuCode, specName: sku.specName, weightGram: String(sku.weightGram), barcode: sku.barcode ?? '' } : EMPTY_SKU);
   const [reason, setReason] = useState('');
 
   return <SaveDialog title={sku ? `修改規格 ${sku.skuCode}` : `新增「${product.name}」的規格`} onSaved={onSaved} onClose={onClose}
@@ -117,6 +119,8 @@ function SkuFieldInputs({ fields, onChange, codeFixed = false }: {
       <input type="number" required min={1} max={2147483647} step={1} value={fields.weightGram}
         onChange={event => onChange({ ...fields, weightGram: event.target.value })} />
     </Field>
+    <TextField label="條碼" value={fields.barcode} required={false} pattern={BARCODE_PATTERN} maxLength={64} hint={BARCODE_HINT}
+      onChange={barcode => onChange({ ...fields, barcode })} />
   </>;
 }
 
@@ -125,6 +129,6 @@ function productDetails({ name, temperatureZone, hasExpiryDate }: ProductFields)
   return temperatureZone === '' || hasExpiryDate === null ? null : { name: name.trim(), temperatureZone, hasExpiryDate };
 }
 
-function skuDetails({ specName, weightGram }: SkuFields) {
-  return { specName: specName.trim(), weightGram: Number(weightGram) };
+function skuDetails({ specName, weightGram, barcode }: SkuFields) {
+  return { specName: specName.trim(), weightGram: Number(weightGram), barcode: barcode.trim() || null };
 }

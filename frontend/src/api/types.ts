@@ -79,6 +79,8 @@ export interface ProductView {
 export interface SkuDetails {
   specName: string;
   weightGram: number;
+  /** 貼在貨上、現場掃描用的條碼；沒有時為 `null`，現場改掃規格編碼。 */
+  barcode: string | null;
 }
 
 export interface NewSkuRequest extends SkuDetails {
@@ -96,13 +98,13 @@ export interface CreateProductRequest extends ProductDetails {
   skus: NewSkuRequest[];
 }
 
-/** 商品的一次新增或修改；`before` 在新增時為 `null`。 */
+/** 商品的一次新增或修改；原本沒有內容時 `before` 為 `null`，改成沒有內容時 `after` 為 `null`。 */
 export interface ProductRecordView {
   type: 'PRODUCT_CREATED' | 'PRODUCT_UPDATED' | 'SKU_ADDED' | 'SKU_UPDATED';
   at: string;
   userId: string | null;
   skuCode: string | null;
-  changes: Array<{ field: string; before: string | null; after: string }>;
+  changes: Array<{ field: string; before: string | null; after: string | null }>;
   reason: string | null;
 }
 
@@ -114,6 +116,8 @@ export interface SkuView {
   productCode: string;
   specName: string;
   weightGram: number;
+  /** 沒有條碼時為 `null`，現場改掃規格編碼。 */
+  barcode: string | null;
 }
 
 /** 訂單的一行。`status` 隨整張單走（ship-complete），所有行一起配到或一起缺貨。 */

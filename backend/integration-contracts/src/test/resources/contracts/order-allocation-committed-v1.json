@@ -17,7 +17,9 @@
         {
           "stockQuantId": "00000000-0000-0000-0000-000000000014",
           "locationId": "00000000-0000-0000-0000-000000000005",
-          "quantity": 3
+          "quantity": 3,
+          "expiryDate": "2027-03-01",
+          "mixedExpiry": true
         }
       ]
     }

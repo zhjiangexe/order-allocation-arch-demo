@@ -10,6 +10,7 @@ Feature: 下一張訂單並等到它的出貨單待放行
     When method post
     Then status 200
     * def orderId = response.orderId
+    * def externalOrderNo = order.externalOrderNo
 
     Given url fulfillmentUrl
     And path 'demo', 'orders', orderId, 'fulfillment'

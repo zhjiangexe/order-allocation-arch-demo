@@ -36,15 +36,26 @@ public class SkuEntity {
     @Column(name = "weight_gram", nullable = false)
     private int weightGram;
 
+    @Column(name = "barcode")
+    private String barcode;
+
     protected SkuEntity() {}
 
-    public SkuEntity(UUID id, UUID ownerId, String skuCode, String productCode, String specName, int weightGram) {
+    public SkuEntity(
+            UUID id,
+            UUID ownerId,
+            String skuCode,
+            String productCode,
+            String specName,
+            int weightGram,
+            String barcode) {
         this.id = id;
         this.ownerId = ownerId;
         this.skuCode = skuCode;
         this.productCode = productCode;
         this.specName = specName;
         this.weightGram = weightGram;
+        this.barcode = barcode;
     }
 
     public UUID getId() {
@@ -69,5 +80,9 @@ public class SkuEntity {
 
     public int getWeightGram() {
         return weightGram;
+    }
+
+    public String getBarcode() {
+        return barcode;
     }
 }

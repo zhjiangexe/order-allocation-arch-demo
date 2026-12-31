@@ -38,6 +38,7 @@ function catalog() {
           productCode: 'P-TEA',
           specName: '500ml',
           weightGram: 520,
+          barcode: null,
           productName: '烏龍茶', hasExpiryDate: true,
         },
         {
@@ -47,6 +48,7 @@ function catalog() {
           productCode: 'P-TEA',
           specName: '1L',
           weightGram: 1020,
+          barcode: null,
           productName: '烏龍茶', hasExpiryDate: true,
         },
         {
@@ -56,6 +58,7 @@ function catalog() {
           productCode: 'P-COFFEE',
           specName: '330ml',
           weightGram: 350,
+          barcode: null,
           productName: '黑咖啡', hasExpiryDate: true,
         },
       ],

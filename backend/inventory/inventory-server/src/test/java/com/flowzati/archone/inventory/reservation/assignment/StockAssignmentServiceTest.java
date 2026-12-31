@@ -15,7 +15,9 @@ import com.flowzati.archone.inventory.allocation.application.event.StockOperatio
 import com.flowzati.archone.inventory.allocation.application.event.StockReservationLost;
 import com.flowzati.archone.inventory.allocation.application.port.StockOperationAssignedPublisher;
 import com.flowzati.archone.inventory.allocation.application.port.StockReservationLostPublisher;
+import com.flowzati.archone.inventory.allocation.application.result.AssignedMoveLine;
 import com.flowzati.archone.inventory.allocation.application.service.StockAssignmentService;
+import com.flowzati.archone.inventory.allocation.application.store.MixedExpiryLocationStore;
 import com.flowzati.archone.inventory.allocation.application.store.StockAllocationSupplyStore;
 import com.flowzati.archone.inventory.allocation.domain.service.ShipCompleteFefoStockAllocationPlanner;
 import com.flowzati.archone.inventory.allocation.domain.valueobject.StockAllocationSupply;
@@ -80,6 +82,7 @@ class StockAssignmentServiceTest {
     private StockOperationTypeStore stockOperationTypeStore;
     private CommittableStockStore committableStockStore;
     private StockAllocationSupplyStore stockAllocationSupplyStore;
+    private MixedExpiryLocationStore mixedExpiryLocationStore;
     private StockOperationAssignedPublisher assignmentPublisher;
     private StockReservationLostPublisher reservationLostPublisher;
     private StockOperationRecordStore records;
@@ -93,6 +96,7 @@ class StockAssignmentServiceTest {
         stockOperationTypeStore = mock(StockOperationTypeStore.class);
         committableStockStore = mock(CommittableStockStore.class);
         stockAllocationSupplyStore = mock(StockAllocationSupplyStore.class);
+        mixedExpiryLocationStore = mock(MixedExpiryLocationStore.class);
         assignmentPublisher = mock(StockOperationAssignedPublisher.class);
         reservationLostPublisher = mock(StockReservationLostPublisher.class);
         records = mock(StockOperationRecordStore.class);
@@ -116,10 +120,19 @@ class StockAssignmentServiceTest {
         persisted(operation, moves, List.of());
         supply(first, second);
         when(stockQuantStore.lockByIds(Set.of(QUANT_1, QUANT_2))).thenReturn(List.of(first, second));
+        when(mixedExpiryLocationStore.findStockQuantsStoredWithAnotherExpiry(List.of(QUANT_1, QUANT_1, QUANT_2)))
+                .thenReturn(Set.of(QUANT_2));
 
         var result = service().assign(STOCK_OPERATION_ID, RELEASE_ID, TODAY, ASSIGNED_AT);
 
         assertThat(result.outcome()).isEqualTo(StockAssignmentOutcome.ASSIGNED);
+        assertThat(result.assignment().orElseThrow().moves().stream().flatMap(move -> move.moveLines().stream()))
+                .as("每一筆帶上那一批的效期，以及那個儲位是不是還有別的效期")
+                .extracting(AssignedMoveLine::stockQuantId, AssignedMoveLine::expiryDate, AssignedMoveLine::mixedExpiry)
+                .containsExactly(
+                        tuple(QUANT_1, LocalDate.parse("2026-12-31"), false),
+                        tuple(QUANT_1, LocalDate.parse("2026-12-31"), false),
+                        tuple(QUANT_2, LocalDate.parse("2026-12-31"), true));
         assertThat(operation.state()).isEqualTo(StockOperationState.ASSIGNED);
         assertThat(moves).allMatch(move -> move.getState() == MoveState.ASSIGNED);
         assertThat(first.getReservedQuantity()).isEqualTo(3);
@@ -306,6 +319,7 @@ class StockAssignmentServiceTest {
                 stockOperationTypeStore,
                 committableStockStore,
                 stockAllocationSupplyStore,
+                mixedExpiryLocationStore,
                 records,
                 new ShipCompleteFefoStockAllocationPlanner(),
                 assignmentPublisher,

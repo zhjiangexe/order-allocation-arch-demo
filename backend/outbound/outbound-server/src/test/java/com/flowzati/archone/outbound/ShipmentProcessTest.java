@@ -2,6 +2,7 @@ package com.flowzati.archone.outbound;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 
 import com.flowzati.archone.contracts.outbound.v1.ShipmentCancelledIntegrationEvent;
 import com.flowzati.archone.contracts.outbound.v1.ShipmentHandedOverIntegrationEvent;
@@ -36,6 +37,7 @@ import com.flowzati.archone.outbound.shipment.application.invocation.ExpediteShi
 import com.flowzati.archone.outbound.shipment.application.invocation.HoldShipmentForStockCommand;
 import com.flowzati.archone.outbound.shipment.application.invocation.MovementLine;
 import com.flowzati.archone.outbound.shipment.application.result.CreateShipmentResult;
+import com.flowzati.archone.outbound.shipment.application.result.ShipmentOrderSource;
 import com.flowzati.archone.outbound.shipment.application.store.ShipmentStore;
 import com.flowzati.archone.outbound.shipment.application.usecase.CancelShipmentUsecase;
 import com.flowzati.archone.outbound.shipment.application.usecase.CompleteShipmentCancellationUsecase;
@@ -108,7 +110,8 @@ class ShipmentProcessTest {
 
     @BeforeEach
     void setUp() {
-        createShipment = new CreateShipmentUsecase(shipmentRepository, records);
+        createShipment = new CreateShipmentUsecase(
+                shipmentRepository, records, orderId -> Optional.of(new ShipmentOrderSource("SO-" + orderId)));
         holdShipment = new HoldShipmentForStockUsecase(shipmentRepository);
         createPickingWork = new CreatePickingWorkUsecase(shipmentRepository, pickingWorkStore);
         var shipmentHandedOverPublisher = new ShipmentHandedOverIntegrationEventAdapter(publications::add);
@@ -132,6 +135,25 @@ class ShipmentProcessTest {
                 shipmentRepository, records, shipmentCancelledPublisher, domainEvents, fixedClock());
         completeShipmentCancellation = new CompleteShipmentCancellationUsecase(
                 shipmentRepository, records, shipmentCancelledPublisher, domainEvents);
+    }
+
+    @Test
+    void recordsTheOwnersOrderNumberWhenTheShipmentIsCreated() {
+        Shipment shipment = createTwoLineShipment(70, T0.plusSeconds(3_600));
+
+        assertThat(shipment.externalOrderNo()).isEqualTo("SO-" + shipment.orderId());
+    }
+
+    @Test
+    void doesNotCreateAShipmentForAnOrderItCannotRead() {
+        var withoutOrders = new CreateShipmentUsecase(shipmentRepository, records, orderId -> Optional.empty());
+        CreateShipmentCommand command = createShipmentCommand(nextId(), nextId(), 70, T0.plusSeconds(3_600));
+
+        assertThatThrownBy(() -> withoutOrders.handle(command))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining(command.orderId().toString());
+        assertThat(shipmentRepository.findByStockOperationId(command.stockOperationId()))
+                .isEmpty();
     }
 
     @Test
@@ -231,6 +253,45 @@ class ShipmentProcessTest {
         assertThat(pickingWork(shipment).pickTasks())
                 .extracting(task -> task.requestedQuantity())
                 .containsExactly(1, 2, 2);
+    }
+
+    @Test
+    void createsOnePickTaskPerExpiryDateInTheSameLocation() {
+        Shipment shipment = createTwoLineShipment(70, T0.plusSeconds(3_600));
+        release(shipment);
+        ShipmentLine first = shipment.lines().getFirst();
+        ShipmentLine second = shipment.lines().getLast();
+        UUID shelf = nextId();
+        LocalDate march = LocalDate.of(2027, 3, 1);
+        LocalDate june = LocalDate.of(2027, 6, 1);
+
+        createPickingWork.execute(new CreatePickingWorkCommand(
+                shipment.stockOperationId(),
+                shipment.waveId(),
+                List.of(
+                        new CreatePickingWorkCommand.Pick(
+                                first.orderLineId(), first.moveId(), first.skuCode(), shelf, 1, march, true),
+                        new CreatePickingWorkCommand.Pick(
+                                first.orderLineId(), first.moveId(), first.skuCode(), shelf, 2, june, true),
+                        pick(second, 2))));
+
+        assertThat(pickingWork(shipment).pickTasks())
+                .extracting(
+                        task -> task.sourceLocationId().equals(shelf),
+                        task -> task.requestedQuantity(),
+                        task -> task.expiryDate(),
+                        task -> task.mixedExpiry())
+                .containsExactly(tuple(true, 1, march, true), tuple(true, 2, june, true), tuple(false, 2, null, false));
+        assertThatThrownBy(() -> new CreatePickingWorkCommand(
+                        shipment.stockOperationId(),
+                        shipment.waveId(),
+                        List.of(
+                                new CreatePickingWorkCommand.Pick(
+                                        first.orderLineId(), first.moveId(), first.skuCode(), shelf, 1, march, true),
+                                new CreatePickingWorkCommand.Pick(
+                                        first.orderLineId(), first.moveId(), first.skuCode(), shelf, 2, march, true))))
+                .as("同一筆搬運在同一個儲位、同一個效期只會有一筆")
+                .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test

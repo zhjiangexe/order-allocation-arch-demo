@@ -33,7 +33,8 @@ allocation → movement → balance → location
 
 配貨範圍是貨主＋倉庫＋SKU：同一座倉庫各儲位的庫存一起依效期取用，不限於作業類型的預設來源儲位。
 `StockOperation`／`StockMove` 上的來源位置只是該倉庫的預設值，實際從哪個儲位取貨以 `StockMoveLine` 指向的 quant
-為準，並在指定儲位後隨 `OrderAllocationCommitted` 事件傳給出貨端；同一筆 move 分散在多個儲位時，每個儲位各一個揀貨任務。
+為準，並在指定儲位後隨 `OrderAllocationCommitted` 事件傳給出貨端；同一筆 move 分散在多個儲位時，每個儲位各一個揀貨任務。每一批帶上效期（`expiryDate`），
+以及決定儲位的當下那個儲位同一個貨主、同一個商品是不是還有別的效期的在手量（`mixedExpiry`）；同一個儲位拿兩種效期時也各一個揀貨任務。
 
 倉庫新增第一個儲位時，同一個交易也建立它的收貨與出貨作業類型，因此 `CreateStockLocationUsecase` 放在 `movement`。
 沒有儲位的倉庫不能分配給貨主，由 `owner_facilities` 上的資料庫檢查擋下。

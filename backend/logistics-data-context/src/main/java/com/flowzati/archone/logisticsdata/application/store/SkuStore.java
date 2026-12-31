@@ -16,4 +16,7 @@ public interface SkuStore {
 
     /** 列出某貨主某一款的所有規格，以規格編碼遞增排序。 */
     List<Sku> findByProduct(UUID ownerId, String productCode);
+
+    /** 現場掃到這個值時會指到的規格：條碼或規格編碼等於它的都算。 */
+    List<Sku> findByScannableCode(UUID ownerId, String code);
 }

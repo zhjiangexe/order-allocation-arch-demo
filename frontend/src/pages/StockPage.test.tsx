@@ -31,8 +31,8 @@ beforeEach(() => {
   vi.spyOn(client, 'listProducts').mockResolvedValue([
     { productId: 'p1', ownerId: OWNER.ownerId, productCode: 'P-TEA', name: '烏龍茶', temperatureZone: 'AMBIENT', hasExpiryDate: true }]);
   vi.spyOn(client, 'listSkus').mockResolvedValue([
-    { skuId: 's1', ownerId: OWNER.ownerId, productCode: 'P-TEA', skuCode: 'TEA-500', specName: '六入', weightGram: 3120 },
-    { skuId: 's2', ownerId: OWNER.ownerId, productCode: 'P-TEA', skuCode: 'TEA-900', specName: '十二入', weightGram: 6240 }]);
+    { skuId: 's1', ownerId: OWNER.ownerId, productCode: 'P-TEA', skuCode: 'TEA-500', specName: '六入', weightGram: 3120, barcode: null },
+    { skuId: 's2', ownerId: OWNER.ownerId, productCode: 'P-TEA', skuCode: 'TEA-900', specName: '十二入', weightGram: 6240, barcode: null }]);
   vi.spyOn(inbound, 'listUserNames').mockResolvedValue([{ userId: 'user', displayName: '王小明' }]);
   vi.spyOn(stock, 'listStockRecords').mockResolvedValue([]);
   vi.spyOn(stock, 'listCommittableStock').mockResolvedValue([{ sku: 'TEA-500', reservedWithoutLocation: 2, committableQuantity: 5 }]);

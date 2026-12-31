@@ -15,6 +15,7 @@ import com.flowzati.archone.outbound.shipment.application.invocation.MovementLin
 import com.flowzati.archone.outbound.shipment.application.usecase.CreateShipmentUsecase;
 import com.flowzati.archone.outbound.shipment.application.usecase.HoldShipmentForStockUsecase;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -68,7 +69,7 @@ class OutboundFulfillmentHandoffEventConsumerTest {
     }
 
     @Test
-    void createsOnePickPerLocationWhenLocationsAreAssigned() {
+    void createsOnePickPerLocationAndExpiryDateWhenLocationsAreAssigned() {
         UUID locationA = UUID.randomUUID();
         UUID locationB = UUID.randomUUID();
         UUID waveId = UUID.randomUUID();
@@ -90,7 +91,9 @@ class OutboundFulfillmentHandoffEventConsumerTest {
                                 new OrderAllocationCommittedIntegrationEvent.BatchPick(UUID.randomUUID(), locationA, 1),
                                 new OrderAllocationCommittedIntegrationEvent.BatchPick(UUID.randomUUID(), locationA, 3),
                                 new OrderAllocationCommittedIntegrationEvent.BatchPick(
-                                        UUID.randomUUID(), locationB, 2)))),
+                                        UUID.randomUUID(), locationB, 1, LocalDate.of(2027, 3, 1), true),
+                                new OrderAllocationCommittedIntegrationEvent.BatchPick(
+                                        UUID.randomUUID(), locationB, 1, LocalDate.of(2027, 6, 1), true)))),
                 DISPATCH_BY,
                 80,
                 NOW,
@@ -105,7 +108,10 @@ class OutboundFulfillmentHandoffEventConsumerTest {
         assertThat(command.getValue().picks())
                 .containsExactlyInAnyOrder(
                         new CreatePickingWorkCommand.Pick(orderLineId, moveId, "SKU-1", locationA, 4),
-                        new CreatePickingWorkCommand.Pick(orderLineId, moveId, "SKU-1", locationB, 2));
+                        new CreatePickingWorkCommand.Pick(
+                                orderLineId, moveId, "SKU-1", locationB, 1, LocalDate.of(2027, 3, 1), true),
+                        new CreatePickingWorkCommand.Pick(
+                                orderLineId, moveId, "SKU-1", locationB, 1, LocalDate.of(2027, 6, 1), true));
     }
 
     @Test

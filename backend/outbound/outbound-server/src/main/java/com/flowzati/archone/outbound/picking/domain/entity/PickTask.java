@@ -2,6 +2,7 @@ package com.flowzati.archone.outbound.picking.domain.entity;
 
 import com.flowzati.archone.outbound.picking.domain.enums.PickTaskStatus;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.UUID;
 
 /** 現場實揀任務；不修改庫存，貨物完成 custody handover 後才由 inventory 正式完成 StockMove。 */
@@ -13,12 +14,24 @@ public class PickTask {
     private final String skuCode;
     private final UUID sourceLocationId;
     private final int requestedQuantity;
+    /** 要拿的效期；沒有效期的商品是 {@code null}。 */
+    private final LocalDate expiryDate;
+    /** 這個儲位同一個商品還有別的效期，拿的時候要確認效期。 */
+    private final boolean mixedExpiry;
+
     private int pickedQuantity;
     private PickTaskStatus status;
     private Instant confirmedAt;
 
     public PickTask(
-            UUID id, UUID orderLineId, UUID moveId, String skuCode, UUID sourceLocationId, int requestedQuantity) {
+            UUID id,
+            UUID orderLineId,
+            UUID moveId,
+            String skuCode,
+            UUID sourceLocationId,
+            int requestedQuantity,
+            LocalDate expiryDate,
+            boolean mixedExpiry) {
         if (id == null || orderLineId == null || moveId == null || sourceLocationId == null) {
             throw new IllegalArgumentException("Pick task requires task, order line, move and location IDs");
         }
@@ -34,6 +47,8 @@ public class PickTask {
         this.skuCode = skuCode;
         this.sourceLocationId = sourceLocationId;
         this.requestedQuantity = requestedQuantity;
+        this.expiryDate = expiryDate;
+        this.mixedExpiry = mixedExpiry;
         this.status = PickTaskStatus.PENDING;
     }
 
@@ -44,10 +59,13 @@ public class PickTask {
             String skuCode,
             UUID sourceLocationId,
             int requestedQuantity,
+            LocalDate expiryDate,
+            boolean mixedExpiry,
             int pickedQuantity,
             PickTaskStatus status,
             Instant confirmedAt) {
-        PickTask task = new PickTask(id, orderLineId, moveId, skuCode, sourceLocationId, requestedQuantity);
+        PickTask task = new PickTask(
+                id, orderLineId, moveId, skuCode, sourceLocationId, requestedQuantity, expiryDate, mixedExpiry);
         if (status == null || pickedQuantity < 0 || pickedQuantity > requestedQuantity) {
             throw new IllegalArgumentException("Persisted PickTask state is invalid");
         }
@@ -122,6 +140,14 @@ public class PickTask {
 
     public int requestedQuantity() {
         return requestedQuantity;
+    }
+
+    public LocalDate expiryDate() {
+        return expiryDate;
+    }
+
+    public boolean mixedExpiry() {
+        return mixedExpiry;
     }
 
     public int pickedQuantity() {

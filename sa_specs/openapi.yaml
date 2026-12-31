@@ -728,6 +728,8 @@ paths:
           $ref: "#/components/responses/Problem"
         "404":
           $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
   /owners/{ownerId}/facilities:
     get:
       operationId: listOwnerFacilities
@@ -1682,6 +1684,13 @@ components:
           type: integer
           format: int32
           minimum: 1
+        barcode:
+          description: 貼在貨上、現場掃描用的條碼；可不填，沒有條碼時現場改掃規格編碼。同一個貨主不能重複，也不能跟另一個規格的編碼相同，否則回 409 `CATALOG_SKU_BARCODE_EXISTS`。
+          type:
+            - string
+            - "null"
+          maxLength: 64
+          pattern: "^[!-~]([ -~]{0,62}[!-~])?$"
     UpdateSkuRequest:
       type: object
       required:
@@ -1698,6 +1707,13 @@ components:
           type: integer
           format: int32
           minimum: 1
+        barcode:
+          description: 可不填；不填或 null 就是沒有條碼，原本有條碼的規格會被清除。
+          type:
+            - string
+            - "null"
+          maxLength: 64
+          pattern: "^[!-~]([ -~]{0,62}[!-~])?$"
         reason:
           type: string
           minLength: 1
@@ -1801,11 +1817,15 @@ components:
               field:
                 type: string
               before:
+                description: 原本沒有內容時為 null。
                 type:
                   - string
                   - "null"
               after:
-                type: string
+                description: 改成沒有內容時為 null，例如清除條碼。
+                type:
+                  - string
+                  - "null"
         reason:
           type:
             - string
@@ -1819,6 +1839,7 @@ components:
         - productCode
         - specName
         - weightGram
+        - barcode
       properties:
         skuId:
           type: string
@@ -1836,6 +1857,11 @@ components:
           type: integer
           format: int32
           minimum: 1
+        barcode:
+          description: 沒有條碼時為 null。
+          type:
+            - string
+            - "null"
     FacilityResponse:
       type: object
       required:
@@ -1952,6 +1978,7 @@ components:
       required:
         - shipmentId
         - orderId
+        - externalOrderNo
         - ownerId
         - status
         - waveId
@@ -1969,6 +1996,9 @@ components:
         orderId:
           type: string
           format: uuid
+        externalOrderNo:
+          description: 貨主單號；出貨單建立時記下。
+          type: string
         ownerId:
           type: string
           format: uuid

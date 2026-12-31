@@ -147,6 +147,7 @@ class SimulatedWarehouseFlowTest {
                 nextId(),
                 nextId(),
                 nextId(),
+                "SO-1",
                 nextId(),
                 nextId(),
                 List.of(

@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
 
-import { listRecentOrders } from '../api/client';
 import {
   expediteShipment, listReleaseQueue, releaseWave, unreleaseShipment, type ReleaseQueueEntry, type ReleaseWaveResult,
 } from '../api/outbound';
@@ -13,9 +12,6 @@ import { SaveDialog } from '../components/SaveDialog';
 import { Select, SelectOption } from '../components/Select';
 import styles from '../inbound/Inbound.module.css';
 import { useOwnerSession } from '../owner/OwnerSession';
-
-/** 訂單 API 一次最多回傳的筆數。 */
-const ORDER_LIMIT = 100;
 
 type Dialog = { kind: 'release'; entries: ReleaseQueueEntry[] } | { kind: 'unrelease' | 'expedite'; entry: ReleaseQueueEntry };
 
@@ -53,7 +49,7 @@ function Queue({ facilityId, ownerId, until, owners }: {
   facilityId: string; ownerId: string; until: string; owners: readonly OwnerView[];
 }) {
   const { dispatchShipments } = usePermissions();
-  const { entries, orderNos, error, reload } = useReleaseQueue(facilityId, ownerId);
+  const { entries, error, reload } = useReleaseQueue(facilityId, ownerId);
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -82,7 +78,7 @@ function Queue({ facilityId, ownerId, until, owners }: {
   function cells(entry: ReleaseQueueEntry) {
     const overdue = new Date(entry.dispatchBy).getTime() < Date.now();
     return [
-      orderNos.get(entry.orderId) ?? `訂單 ${entry.orderId.slice(0, 8)}`,
+      entry.externalOrderNo,
       ownerName(entry.ownerId),
       <>{formatTime(entry.dispatchBy)}{overdue ? <span className={styles.bad}>　逾期</span> : null}</>,
       `${entry.lineCount} 項 ${entry.unitCount} 件`,
@@ -222,19 +218,16 @@ function useFacilities() {
   return state;
 }
 
-/** 重新讀取時保留原本的清單，畫面不閃動。出貨單只帶訂單編號，貨主單號另外向訂單查；查不到時顯示訂單編號的前幾碼。 */
+/** 重新讀取時保留原本的清單，畫面不閃動。 */
 function useReleaseQueue(facilityId: string, ownerId: string) {
-  const [state, setState] = useState<{ entries: ReleaseQueueEntry[] | null; orderNos: ReadonlyMap<string, string>; error: string | null }>(
-    { entries: null, orderNos: new Map(), error: null });
+  const [state, setState] = useState<{ entries: ReleaseQueueEntry[] | null; error: string | null }>({ entries: null, error: null });
   const [version, setVersion] = useState(0);
   const reload = useCallback(() => setVersion(current => current + 1), []);
   useEffect(() => {
     const controller = new AbortController();
-    const orders = listRecentOrders(ORDER_LIMIT, controller.signal, ownerId || undefined).catch(() => []);
-    Promise.all([listReleaseQueue(facilityId, ownerId, controller.signal), orders])
-      .then(([entries, recent]) => {
-        if (!controller.signal.aborted)
-          setState({ entries, orderNos: new Map(recent.map(order => [order.orderId, order.externalOrderNo])), error: null });
+    listReleaseQueue(facilityId, ownerId, controller.signal)
+      .then(entries => {
+        if (!controller.signal.aborted) setState({ entries, error: null });
       })
       .catch((cause: unknown) => {
         if (!controller.signal.aborted) setState(previous => ({ ...previous, error: cause instanceof Error ? cause.message : String(cause) }));

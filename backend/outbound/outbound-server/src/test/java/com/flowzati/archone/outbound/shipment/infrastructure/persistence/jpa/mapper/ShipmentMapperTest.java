@@ -19,7 +19,16 @@ class ShipmentMapperTest {
         UUID waveId = id(2);
         ShipmentLine line = new ShipmentLine(id(3), id(4), "SKU-A", 3);
         Shipment shipment = Shipment.create(
-                shipmentId, id(6), id(7), id(8), id(9), List.of(line), CREATED_AT.plusSeconds(3_600), 80, CREATED_AT);
+                shipmentId,
+                id(6),
+                id(7),
+                "SO-1",
+                id(8),
+                id(9),
+                List.of(line),
+                CREATED_AT.plusSeconds(3_600),
+                80,
+                CREATED_AT);
         shipment.expedite(CREATED_AT.plusSeconds(1));
         shipment.release(waveId, CREATED_AT.plusSeconds(2));
         shipment.recordPickingStarted(CREATED_AT.plusSeconds(3));

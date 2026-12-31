@@ -55,6 +55,7 @@ describe('ProductsPage', () => {
         skuCode: ownerId === OWNER_A.ownerId ? 'TEA-500' : 'BARLEY-600',
         specName: ownerId === OWNER_A.ownerId ? '500ml 六入' : '600ml',
         weightGram: ownerId === OWNER_A.ownerId ? 3120 : 620,
+        barcode: ownerId === OWNER_A.ownerId ? '4710001000017' : null,
       },
     ]);
   });
@@ -114,7 +115,7 @@ describe('ProductsPage', () => {
     const dialog = screen.getByRole('dialog', { name: '新增商品' });
     await user.type(within(dialog).getByLabelText(/商品編碼/), 'P-CUP');
     await user.type(within(dialog).getByLabelText('品名'), '馬克杯');
-    await user.type(within(dialog).getByLabelText(/規格編碼/), 'CUP-RED');
+    await user.type(within(dialog).getByLabelText(/^規格編碼/), 'CUP-RED');
     await user.type(within(dialog).getByLabelText('規格名稱'), '紅色');
     await user.type(within(dialog).getByLabelText('重量（公克）'), '350');
     expect(within(dialog).getByRole('button', { name: '送出' })).toBeDisabled();
@@ -126,7 +127,7 @@ describe('ProductsPage', () => {
 
     expect(create).toHaveBeenCalledWith(OWNER_A.ownerId, {
       productCode: 'P-CUP', name: '馬克杯', temperatureZone: 'AMBIENT', hasExpiryDate: false,
-      skus: [{ skuCode: 'CUP-RED', specName: '紅色', weightGram: 350 }],
+      skus: [{ skuCode: 'CUP-RED', specName: '紅色', weightGram: 350, barcode: null }],
     });
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     await waitFor(() => expect(vi.mocked(client.listProducts).mock.calls.length).toBeGreaterThan(loads));
@@ -150,11 +151,34 @@ describe('ProductsPage', () => {
     expect(within(dialog).getByLabelText('修改原因')).toHaveValue('選錯');
   });
 
+  it('條碼可不填；修改規格時可以補上或清除，沒有條碼的規格顯示為空', async () => {
+    const update = vi.spyOn(client, 'updateSku').mockResolvedValue({
+      skuId: 'sku', ownerId: OWNER_A.ownerId, productCode: 'P-TEA', skuCode: 'TEA-500', specName: '500ml 六入', weightGram: 3120, barcode: null,
+    });
+    render(<ProductsPage />, { wrapper: AsWarehouseStaff });
+    const user = userEvent.setup();
+    expect(await screen.findByText('4710001000017')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: '修改規格 TEA-500' }));
+    const dialog = screen.getByRole('dialog');
+    expect(within(dialog).getByLabelText(/條碼/)).toHaveValue('4710001000017');
+    await user.clear(within(dialog).getByLabelText(/條碼/));
+    await user.type(within(dialog).getByLabelText('修改原因'), '標籤撕掉了');
+    await user.click(within(dialog).getByRole('button', { name: '送出' }));
+
+    expect(update).toHaveBeenCalledWith(OWNER_A.ownerId, 'P-TEA', 'TEA-500', {
+      specName: '500ml 六入', weightGram: 3120, barcode: null, reason: '標籤撕掉了',
+    });
+  });
+
   it('異動紀錄列出誰、改前、改後與原因', async () => {
     vi.spyOn(inbound, 'listUserNames').mockResolvedValue([{ userId: 'user', displayName: '倉庫人員' }]);
     vi.spyOn(client, 'listProductRecords').mockResolvedValue([{
       type: 'SKU_UPDATED', at: '2026-12-27T02:00:00Z', userId: 'user', skuCode: 'TEA-500', reason: '重新秤重',
-      changes: [{ field: 'WEIGHT_GRAM', before: '3120', after: '3150' }],
+      changes: [{ field: 'WEIGHT_GRAM', before: '3120', after: '3150' }, { field: 'BARCODE', before: '4710001000017', after: null }],
+    }, {
+      type: 'SKU_ADDED', at: '2026-12-26T02:00:00Z', userId: 'user', skuCode: 'TEA-500', reason: null,
+      changes: [{ field: 'SPEC_NAME', before: null, after: '500ml 六入' }],
     }]);
     render(<ProductsPage />, { wrapper: AsWarehouseStaff });
     const user = userEvent.setup();
@@ -166,6 +190,9 @@ describe('ProductsPage', () => {
     expect(records).toHaveTextContent('修改規格 TEA-500');
     await waitFor(() => expect(records).toHaveTextContent('倉庫人員'));
     expect(records).toHaveTextContent('重量：3,120 g → 3,150 g');
+    expect(records).toHaveTextContent('條碼：4710001000017 → 無');
+    expect(records).toHaveTextContent('規格名稱：500ml 六入');
+    expect(records).not.toHaveTextContent('無 → 500ml 六入');
     expect(records).toHaveTextContent('原因：重新秤重');
   });
 });

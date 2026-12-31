@@ -21,7 +21,7 @@ flowchart TD
 | [Inbound｜入庫](#inbound) | [inbound_orders](#inbound_orders)、[inbound_order_lines](#inbound_order_lines)、[inbound_arrivals](#inbound_arrivals)、[inbound_arrival_lines](#inbound_arrival_lines)、[inbound_putaways](#inbound_putaways)、[inbound_quantity_adjustments](#inbound_quantity_adjustments)、[inbound_order_records](#inbound_order_records)、[inbound_order_record_changes](#inbound_order_record_changes) |
 | [Fulfillment｜取消協調](#fulfillment) | [cancellation_processes](#cancellation_processes)、[order_cancellation_records](#order_cancellation_records) |
 | [Messaging｜事件基礎設施](#messaging) | [event_inbox](#event_inbox)、[event_outbox](#event_outbox) |
-| [需求來源 View](#source-view) | [stock_order_movement_sources](#stock_order_movement_sources) |
+| [需求來源 View](#source-view) | [stock_order_movement_sources](#stock_order_movement_sources)、[shipment_order_sources](#shipment_order_sources) |
 
 每一行是一個實體欄位。「無」表示資料庫未設定預設值；PK 隱含不可為空，複合 FK 須整組解讀。各表下方另列完整約束定義。
 
@@ -78,10 +78,13 @@ flowchart TD
 | `product_code` | 貨主範圍內的商品代碼。 | `VARCHAR(64)` | FK（複合） | 否 | `無` | `fk_skus_product` |
 | `spec_name` | 商品規格名稱。 | `VARCHAR(255)` | — | 否 | `無` | — |
 | `weight_gram` | 單件規格重量，單位為公克。 | `INTEGER` | — | 否 | `無` | `ck_skus_weight_positive` |
+| `barcode` | 貼在貨上、現場掃描用的條碼；沒有時為空，現場改掃規格代碼。同一個貨主不能重複。 | `VARCHAR(64)` | — | 是 | `無` | `ck_skus_barcode`<br>`ux_skus_owner_barcode` |
 
 | 約束 | 精確定義 |
 | --- | --- |
 | `ck_skus_weight_positive` | `CHECK (weight_gram > 0)` |
+| `ck_skus_barcode` | `CHECK (barcode IS NULL OR (barcode <> '' AND barcode = btrim(barcode)))` |
+| `ux_skus_owner_barcode` | `UNIQUE INDEX (owner_id, barcode) WHERE barcode IS NOT NULL` |
 | `skus_pkey` | `PRIMARY KEY (id)` |
 | `uq_skus_owner_code` | `UNIQUE (owner_id, sku_code)` |
 | `fk_skus_product` | `FOREIGN KEY (owner_id, product_code) REFERENCES products(owner_id, product_code)` |
@@ -154,10 +157,11 @@ flowchart TD
 | `record_id` | 所屬商品異動紀錄。 | `BIGINT` | FK | 否 | `無` | `fk_product_record_changes_record` |
 | `field` | 改了哪一項：NAME、TEMPERATURE_ZONE、HAS_EXPIRY_DATE、SPEC_NAME、WEIGHT_GRAM。 | `VARCHAR(32)` | — | 否 | `無` | — |
 | `value_before` | 改前；新增時為空。 | `VARCHAR(255)` | — | 是 | `無` | — |
-| `value_after` | 改後。 | `VARCHAR(255)` | — | 否 | `無` | — |
+| `value_after` | 改後；空值代表改成沒有內容，例如清除條碼。 | `VARCHAR(255)` | — | 是 | `無` | `ck_product_record_changes_value` |
 
 | 約束 | 精確定義 |
 | --- | --- |
+| `ck_product_record_changes_value` | `CHECK (value_before IS NOT NULL OR value_after IS NOT NULL)` |
 | `product_record_changes_pkey` | `PRIMARY KEY (id)` |
 | `fk_product_record_changes_record` | `FOREIGN KEY (record_id) REFERENCES product_records(id)` |
 
@@ -644,6 +648,7 @@ flowchart TD
 | --- | --- | --- | --- | --- | --- | --- |
 | `id` | 出貨單的唯一識別碼。 | `UUID` | PK | 否 | `無` | `outbound_shipments_pkey` |
 | `order_id` | 訂單識別碼。 | `UUID` | — | 否 | `無` | — |
+| `external_order_no` | 貨主單號；出貨單建立時從 [shipment_order_sources](#shipment_order_sources) 記下，之後不變。 | `VARCHAR(128)` | — | 否 | `無` | `ck_outbound_shipments_external_order_no` |
 | `owner_id` | 貨主識別碼，用於區分資料與庫存歸屬。 | `UUID` | — | 否 | `無` | — |
 | `facility_id` | 設施識別碼，指定作業所屬倉儲設施。 | `UUID` | — | 否 | `無` | — |
 | `created_at` | 資料建立時間。 | `TIMESTAMPTZ` | — | 否 | `無` | — |
@@ -665,6 +670,7 @@ flowchart TD
 | `ck_outbound_shipments_cancellation_matches_status` | `CHECK ( cancellation_state IS NULL OR (cancellation_state = 'REQUESTED' AND status = 'CANCELLING') OR (cancellation_state = 'COMPLETED' AND status = 'CANCELLED') OR (cancellation_state = 'REJECTED' AND status = 'HANDED_OVER_TO_CARRIER'))` |
 | `ck_outbound_shipments_cancellation_metadata` | `CHECK ( (cancellation_state IS NULL AND cancellation_request_id IS NULL AND cancellation_requested_at IS NULL AND cancellation_reason IS NULL AND cancelled_at IS NULL) OR (cancellation_state IN ('REQUESTED', 'REJECTED') AND cancellation_request_id IS NOT NULL AND cancellation_requested_at IS NOT NULL AND cancellation_reason IS NOT NULL AND cancelled_at IS NULL) OR (cancellation_state = 'COMPLETED' AND cancellation_request_id IS NOT NULL AND cancellation_requested_at IS NOT NULL AND cancellation_reason IS NOT NULL AND cancelled_at IS NOT NULL))` |
 | `ck_outbound_shipments_cancellation_state` | `CHECK ( cancellation_state IS NULL OR cancellation_state IN ('REQUESTED', 'COMPLETED', 'REJECTED'))` |
+| `ck_outbound_shipments_external_order_no` | `CHECK (btrim(external_order_no) <> '')` |
 | `ck_outbound_shipments_release_priority` | `CHECK (release_priority BETWEEN 0 AND 100)` |
 | `ck_outbound_shipments_status` | `CHECK (status IN ( 'CREATED', 'WAITING_FOR_STOCK', 'RELEASED', 'PICKING', 'PICKED', 'PACKED', 'READY_FOR_DISPATCH', 'HANDED_OVER_TO_CARRIER', 'CANCELLING', 'CANCELLED'))` |
 | `uq_outbound_shipments_stock_operation` | `UNIQUE (stock_operation_id)` |
@@ -751,9 +757,11 @@ flowchart TD
 | --- | --- | --- | --- | --- | --- | --- |
 | `id` | 揀貨任務的唯一識別碼。 | `UUID` | PK | 否 | `無` | `outbound_pick_tasks_pkey` |
 | `order_line_id` | 來源訂單明細識別碼。 | `UUID` | — | 否 | `無` | — |
-| `move_id` | 庫存移動需求識別碼。 | `UUID` | — | 否 | `無` | `uq_outbound_pick_tasks_move_location` |
+| `move_id` | 庫存移動需求識別碼。 | `UUID` | — | 否 | `無` | `uq_outbound_pick_tasks_move_location_expiry` |
 | `sku_code` | 貨主範圍內的商品規格代碼，用於配貨與庫存識別。 | `VARCHAR(64)` | — | 否 | `無` | — |
-| `source_location_id` | 要去揀貨的庫位；同一筆移動分散在多個庫位時各一列。 | `UUID` | — | 否 | `無` | `uq_outbound_pick_tasks_move_location` |
+| `source_location_id` | 要去揀貨的庫位；同一筆移動分散在多個庫位時各一列。 | `UUID` | — | 否 | `無` | `uq_outbound_pick_tasks_move_location_expiry` |
+| `expiry_date` | 要拿的效期；沒有效期的商品為空。同一筆移動在同一個庫位拿兩種效期時各一列。 | `DATE` | — | 是 | `無` | `uq_outbound_pick_tasks_move_location_expiry` |
+| `mixed_expiry` | 決定庫位的當下，這個庫位同一個商品還有別的效期；拿的時候要確認效期。 | `BOOLEAN` | — | 否 | `FALSE` | — |
 | `requested_quantity` | 揀貨任務要求的數量。 | `INTEGER` | — | 否 | `無` | `ck_outbound_pick_tasks_quantities` |
 | `picked_quantity` | 已確認揀取的數量。 | `INTEGER` | — | 否 | `0` | `ck_outbound_pick_tasks_quantities` |
 | `status` | 揀貨任務狀態。 | `VARCHAR(32)` | — | 否 | `無` | `ck_outbound_pick_tasks_confirmation`<br>`ck_outbound_pick_tasks_status` |
@@ -765,7 +773,7 @@ flowchart TD
 | `ck_outbound_pick_tasks_confirmation` | `CHECK ( (status IN ('PICKED', 'SHORT_PICKED') AND confirmed_at IS NOT NULL) OR (status IN ('PENDING', 'CANCELLED') AND confirmed_at IS NULL))` |
 | `ck_outbound_pick_tasks_quantities` | `CHECK ( requested_quantity > 0 AND picked_quantity BETWEEN 0 AND requested_quantity)` |
 | `ck_outbound_pick_tasks_status` | `CHECK (status IN ('PENDING', 'PICKED', 'SHORT_PICKED', 'CANCELLED'))` |
-| `uq_outbound_pick_tasks_move_location` | `UNIQUE (move_id, source_location_id)` |
+| `uq_outbound_pick_tasks_move_location_expiry` | `UNIQUE NULLS NOT DISTINCT (move_id, source_location_id, expiry_date)` |
 | `outbound_pick_tasks_pkey` | `PRIMARY KEY (id)` |
 | `fk_outbound_pick_tasks_work` | `FOREIGN KEY (work_id) REFERENCES outbound_picking_works(id) ON DELETE CASCADE` |
 
@@ -933,6 +941,17 @@ flowchart TD
 | quantity | 明細需求數量 | INTEGER | order_lines.quantity |
 
 View 篩選條件、用途與跨表一致性規則見 [資料模型與儲存](03_DATA_MODEL_AND_STORAGE.md)。
+
+<a id="shipment_order_sources"></a>
+
+### 7-2 出貨單的訂單資料檢視 `shipment_order_sources`
+
+普通 View，Outbound 建立出貨單時用它讀訂單上要記下來的資料；不儲存獨立資料列，沒有自帶 PK、FK、DEFAULT 或索引。已取消的訂單也讀得到。
+
+| View 欄位 | 中文說明 | PostgreSQL 型別 | 資料來源 |
+| --- | --- | --- | --- |
+| order_id | 訂單識別碼 | UUID | orders.id |
+| external_order_no | 貨主單號 | VARCHAR(128) | orders.external_order_no |
 
 <a id="inbound"></a>
 

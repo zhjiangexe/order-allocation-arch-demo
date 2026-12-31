@@ -97,6 +97,18 @@ class CatalogMapperTest {
             assertThat(restored.getProductCode()).isEqualTo("P-1");
             assertThat(restored.getSpecName()).isEqualTo("500ml");
             assertThat(restored.getWeightGram()).isEqualTo(520);
+            assertThat(restored.getBarcode()).isNull();
+        }
+
+        @Test
+        @DisplayName("條碼往返後不遺失")
+        void keepsTheBarcode() {
+            Sku sku = new Sku(UUID.randomUUID(), OWNER_ID, "SKU-A", "P-1", "500ml", 520, "4710001000017");
+
+            SkuEntity entity = SkuMapper.toEntity(sku);
+
+            assertThat(entity.getBarcode()).isEqualTo("4710001000017");
+            assertThat(SkuMapper.toDomain(entity).getBarcode()).isEqualTo("4710001000017");
         }
 
         @Test

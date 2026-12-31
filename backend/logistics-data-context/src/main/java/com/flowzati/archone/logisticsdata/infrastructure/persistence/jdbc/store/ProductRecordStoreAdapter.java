@@ -30,7 +30,7 @@ public class ProductRecordStoreAdapter implements ProductRecordStore {
 
     private static final String INSERT_CHANGE = """
       INSERT INTO product_record_changes (record_id, field, value_before, value_after)
-      VALUES (:recordId, :field, CAST(:before AS VARCHAR), :after)
+      VALUES (:recordId, :field, CAST(:before AS VARCHAR), CAST(:after AS VARCHAR))
       """;
 
     private static final String BY_PRODUCT = """

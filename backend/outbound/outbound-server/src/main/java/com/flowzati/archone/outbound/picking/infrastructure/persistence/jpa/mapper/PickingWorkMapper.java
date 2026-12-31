@@ -43,6 +43,8 @@ public final class PickingWorkMapper {
                 entity.getSkuCode(),
                 entity.getSourceLocationId(),
                 entity.getRequestedQuantity(),
+                entity.getExpiryDate(),
+                entity.isMixedExpiry(),
                 entity.getPickedQuantity(),
                 entity.getStatus(),
                 entity.getConfirmedAt());
@@ -56,6 +58,8 @@ public final class PickingWorkMapper {
                 task.skuCode(),
                 task.sourceLocationId(),
                 task.requestedQuantity(),
+                task.expiryDate(),
+                task.mixedExpiry(),
                 task.pickedQuantity(),
                 task.status(),
                 task.confirmedAt());

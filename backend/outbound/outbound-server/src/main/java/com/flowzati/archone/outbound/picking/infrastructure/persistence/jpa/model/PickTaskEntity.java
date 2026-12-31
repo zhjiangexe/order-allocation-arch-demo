@@ -8,6 +8,7 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.UUID;
 
 @Entity
@@ -32,6 +33,12 @@ public class PickTaskEntity {
     @Column(name = "requested_quantity", nullable = false)
     private int requestedQuantity;
 
+    @Column(name = "expiry_date")
+    private LocalDate expiryDate;
+
+    @Column(name = "mixed_expiry", nullable = false)
+    private boolean mixedExpiry;
+
     @Column(name = "picked_quantity", nullable = false)
     private int pickedQuantity;
 
@@ -51,6 +58,8 @@ public class PickTaskEntity {
             String skuCode,
             UUID sourceLocationId,
             int requestedQuantity,
+            LocalDate expiryDate,
+            boolean mixedExpiry,
             int pickedQuantity,
             PickTaskStatus status,
             Instant confirmedAt) {
@@ -60,6 +69,8 @@ public class PickTaskEntity {
         this.skuCode = skuCode;
         this.sourceLocationId = sourceLocationId;
         this.requestedQuantity = requestedQuantity;
+        this.expiryDate = expiryDate;
+        this.mixedExpiry = mixedExpiry;
         this.pickedQuantity = pickedQuantity;
         this.status = status;
         this.confirmedAt = confirmedAt;
@@ -87,6 +98,14 @@ public class PickTaskEntity {
 
     public int getRequestedQuantity() {
         return requestedQuantity;
+    }
+
+    public LocalDate getExpiryDate() {
+        return expiryDate;
+    }
+
+    public boolean isMixedExpiry() {
+        return mixedExpiry;
     }
 
     public int getPickedQuantity() {

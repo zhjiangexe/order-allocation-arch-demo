@@ -55,7 +55,9 @@ public class CreatePickingWorkUsecase {
                                 pick.moveId(),
                                 pick.skuCode(),
                                 pick.locationId(),
-                                pick.quantity()))
+                                pick.quantity(),
+                                pick.expiryDate(),
+                                pick.mixedExpiry()))
                         .toList()));
     }
 

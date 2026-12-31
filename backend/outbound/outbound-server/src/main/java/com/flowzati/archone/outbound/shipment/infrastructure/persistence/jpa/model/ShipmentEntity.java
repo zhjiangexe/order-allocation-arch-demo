@@ -34,6 +34,9 @@ public class ShipmentEntity {
     @Column(name = "order_id", nullable = false)
     private UUID orderId;
 
+    @Column(name = "external_order_no", nullable = false, updatable = false)
+    private String externalOrderNo;
+
     @Column(name = "owner_id", nullable = false)
     private UUID ownerId;
 
@@ -108,6 +111,14 @@ public class ShipmentEntity {
 
     public void setOrderId(UUID orderId) {
         this.orderId = orderId;
+    }
+
+    public String getExternalOrderNo() {
+        return externalOrderNo;
+    }
+
+    public void setExternalOrderNo(String externalOrderNo) {
+        this.externalOrderNo = externalOrderNo;
     }
 
     public UUID getOwnerId() {

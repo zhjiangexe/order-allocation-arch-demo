@@ -26,6 +26,8 @@ Feature: 兩種模式的人員派工
     Then status 200
     * def mine = response.filter(x => shipmentIds.indexOf(x.shipmentId) >= 0)
     And match mine.map(x => x.shipmentId) == shipmentIds
+    # 出貨單自己記著貨主單號，畫面不必再向訂單查。
+    And match mine.map(x => x.externalOrderNo) == placed.map(x => x.externalOrderNo)
     And match each mine contains { status: 'CREATED', waveId: null, expeditedAt: null, pickingWorkReady: false }
     And match mine[2] contains { lineCount: 1, unitCount: 4 }
 

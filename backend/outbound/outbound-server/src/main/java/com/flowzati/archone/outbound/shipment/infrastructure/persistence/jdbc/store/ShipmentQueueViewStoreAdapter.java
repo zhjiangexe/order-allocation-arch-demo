@@ -16,7 +16,7 @@ import org.springframework.stereotype.Repository;
 public class ShipmentQueueViewStoreAdapter implements ShipmentQueueViewStore {
 
     private static final String SELECT = """
-      SELECT shipment.id, shipment.order_id, shipment.owner_id, shipment.status, shipment.wave_id,
+      SELECT shipment.id, shipment.order_id, shipment.external_order_no, shipment.owner_id, shipment.status, shipment.wave_id,
              shipment.dispatch_by, shipment.release_priority, shipment.expedited_at, shipment.created_at,
              (SELECT count(*) FROM outbound_shipment_lines line WHERE line.shipment_id = shipment.id) AS line_count,
              (SELECT coalesce(sum(line.quantity), 0) FROM outbound_shipment_lines line
@@ -68,6 +68,7 @@ public class ShipmentQueueViewStoreAdapter implements ShipmentQueueViewStore {
         return new ReleaseQueueEntry(
                 row.getObject("id", UUID.class),
                 row.getObject("order_id", UUID.class),
+                row.getString("external_order_no"),
                 row.getObject("owner_id", UUID.class),
                 ShipmentStatus.valueOf(row.getString("status")),
                 row.getObject("wave_id", UUID.class),

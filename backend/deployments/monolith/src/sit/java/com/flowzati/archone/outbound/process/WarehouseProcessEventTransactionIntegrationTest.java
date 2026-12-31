@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.when;
 
 import com.flowzati.archone.ArchoneApplication;
 import com.flowzati.archone.contracts.outbound.v1.ShipmentReleasedIntegrationEvent;
@@ -18,6 +19,8 @@ import com.flowzati.archone.outbound.shipment.application.invocation.ListRelease
 import com.flowzati.archone.outbound.shipment.application.invocation.MovementLine;
 import com.flowzati.archone.outbound.shipment.application.port.ShipmentReleasedPublisher;
 import com.flowzati.archone.outbound.shipment.application.result.ReleaseQueueEntry;
+import com.flowzati.archone.outbound.shipment.application.result.ShipmentOrderSource;
+import com.flowzati.archone.outbound.shipment.application.store.ShipmentOrderSourceStore;
 import com.flowzati.archone.outbound.shipment.application.store.ShipmentStore;
 import com.flowzati.archone.outbound.shipment.application.usecase.CreateShipmentUsecase;
 import com.flowzati.archone.outbound.shipment.application.usecase.ExpediteShipmentUsecase;
@@ -28,9 +31,11 @@ import com.flowzati.archone.outbound.wave.application.usecase.ReleaseWaveUsecase
 import com.flowzati.archone.testsupport.PostgreSQLTestConfiguration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -38,6 +43,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.IllegalTransactionStateException;
 
@@ -82,6 +88,16 @@ class WarehouseProcessEventTransactionIntegrationTest {
 
     @MockitoSpyBean
     private ShipmentReleasedPublisher shipmentReleasedPublisher;
+
+    /** 這裡的出貨單沒有對應的訂單；讀取訂單的部分由收單到出貨的整合測試驗證。 */
+    @MockitoBean
+    private ShipmentOrderSourceStore shipmentOrderSourceStore;
+
+    @BeforeEach
+    void provideOrderNumbers() {
+        when(shipmentOrderSourceStore.findByOrderId(any()))
+                .thenAnswer(call -> Optional.of(new ShipmentOrderSource("SO-" + call.getArgument(0))));
+    }
 
     @Autowired
     private JdbcTemplate jdbcTemplate;

@@ -6,6 +6,7 @@ import com.flowzati.archone.ArchoneApplication;
 import com.flowzati.archone.identity.application.store.UserStore;
 import com.flowzati.archone.identity.domain.aggregate.User;
 import com.flowzati.archone.identity.domain.enums.Role;
+import com.flowzati.archone.ordering.application.store.OrderStore;
 import com.flowzati.archone.outbound.shipment.application.invocation.CreateShipmentCommand;
 import com.flowzati.archone.outbound.shipment.application.invocation.MovementLine;
 import com.flowzati.archone.outbound.shipment.application.usecase.CreateShipmentUsecase;
@@ -69,6 +70,9 @@ class OwnerAccessIntegrationTest {
 
     @Autowired
     private CreateShipmentUsecase createShipmentUsecase;
+
+    @Autowired
+    private OrderStore orderStore;
 
     private String warehouse;
     private String ownerStaffA;
@@ -249,6 +253,9 @@ class OwnerAccessIntegrationTest {
                 .containsExactlyInAnyOrder(shipmentA.toString(), shipmentB.toString());
         assertThat(values(get(support, queue), "shipmentId")).hasSize(2);
         assertThat(values(get(ownerStaffA, queue), "shipmentId")).containsExactly(shipmentA.toString());
+        assertThat(values(get(ownerStaffA, queue), "externalOrderNo"))
+                .as("出貨單建立時記下貨主單號")
+                .allMatch(orderNo -> orderNo.startsWith("EXT-"));
         assertThat(values(get(ownerStaffWithoutOwner, queue), "shipmentId")).isEmpty();
         assertThat(status(get(ownerStaffA, queue + "&ownerId=" + OWNER_B))).isEqualTo(403);
         assertThat(values(get(ownerStaffA, "/shipments?facilityId=" + FACILITY_ONLY_B), "shipmentId"))
@@ -353,10 +360,12 @@ class OwnerAccessIntegrationTest {
 
     private UUID createShipment(UUID ownerId) {
         UUID shipmentId = UUID.randomUUID();
+        UUID orderId = UUID.randomUUID();
+        orderStore.save(OrderFixtures.pendingOrder(orderId, ownerId, "SKU-1", 3, PostgreSQLTestConfiguration.NOW));
         createShipmentUsecase.handle(new CreateShipmentCommand(
                 shipmentId,
                 UUID.randomUUID(),
-                UUID.randomUUID(),
+                orderId,
                 ownerId,
                 OrderFixtures.FACILITY_ID,
                 List.of(new MovementLine(UUID.randomUUID(), UUID.randomUUID(), "SKU-1", 3)),

@@ -29,8 +29,8 @@ beforeEach(() => {
     { productId: 'p2', ownerId: OWNER.ownerId, productCode: 'P-CUP', name: '馬克杯', temperatureZone: 'AMBIENT', hasExpiryDate: false },
   ]);
   vi.spyOn(client, 'listSkus').mockImplementation(async (ownerId, productCode) => [productCode === 'P-TEA'
-    ? { skuId: 's1', ownerId, productCode, skuCode: 'TEA-500', specName: '六入', weightGram: 3120 }
-    : { skuId: 's2', ownerId, productCode, skuCode: 'CUP-1', specName: '白色', weightGram: 300 }]);
+    ? { skuId: 's1', ownerId, productCode, skuCode: 'TEA-500', specName: '六入', weightGram: 3120, barcode: null }
+    : { skuId: 's2', ownerId, productCode, skuCode: 'CUP-1', specName: '白色', weightGram: 300, barcode: null }]);
   vi.spyOn(inbound, 'listUserNames').mockResolvedValue([{ userId: 'user', displayName: '王小明' }]);
   vi.spyOn(inbound, 'getInboundOrderCounts').mockResolvedValue({
     unfinished: 3, due: 1, awaitingInspection: 1, awaitingPutaway: 0, needsAttention: 0, finished: 8,

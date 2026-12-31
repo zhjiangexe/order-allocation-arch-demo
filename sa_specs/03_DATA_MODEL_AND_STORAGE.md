@@ -105,6 +105,7 @@ erDiagram
     outbound_shipments {
         uuid id PK
         uuid order_id
+        varchar external_order_no
         uuid stock_operation_id UK
         varchar status
         varchar cancellation_state
@@ -118,6 +119,8 @@ erDiagram
         uuid id PK
         uuid work_id FK
         uuid move_id
+        date expiry_date
+        boolean mixed_expiry
         integer requested_quantity
         integer picked_quantity
     }
@@ -165,6 +168,8 @@ View 的逐欄型別與來源見 [資料字典：stock_order_movement_sources](0
 
 `stock_order_movement_sources` 是普通 view，僅排除 `orders.cancelled_at IS NOT NULL` 的訂單，不是另一個儲存的需求狀態，也沒有自帶 PK／索引。
 
+`shipment_order_sources` 是 Ordering → Outbound 的唯讀來源 view：Outbound 建立出貨單時讀一次貨主單號，記在 `outbound_shipments.external_order_no`，之後畫面與揀貨都用出貨單自己的這一欄，不再向訂單查。逐欄來源見 [資料字典：shipment_order_sources](04_DATA_DICTIONARY.md#shipment_order_sources)。
+
 | 防呆條件 | 實作位置 | 失敗處置 |
 | --- | --- | --- |
 | operation 至少一個 move，所有 move state 與 operation 一致 | 作業一致性延遲約束 | deferred constraint trigger 在交易結束時拋 `check_violation` |
@@ -182,6 +187,7 @@ View 的逐欄型別與來源見 [資料字典：stock_order_movement_sources](0
 | 索引定義 | 所屬資料表 |
 | --- | --- |
 | `CREATE INDEX idx_skus_product ON skus (owner_id, product_code);` | `skus` |
+| `CREATE UNIQUE INDEX ux_skus_owner_barcode ON skus (owner_id, barcode) WHERE (barcode IS NOT NULL);` | `skus` |
 | `CREATE INDEX idx_orders_recent ON orders (received_at DESC, id DESC);` | `orders` |
 | `CREATE UNIQUE INDEX uq_orders_cancellation_request ON orders (cancellation_request_id) WHERE (cancellation_request_id IS NOT NULL);` | `orders` |
 | `CREATE UNIQUE INDEX uq_orders_fulfilled_shipment ON orders (fulfilled_by_shipment_id) WHERE (fulfilled_by_shipment_id IS NOT NULL);` | `orders` |

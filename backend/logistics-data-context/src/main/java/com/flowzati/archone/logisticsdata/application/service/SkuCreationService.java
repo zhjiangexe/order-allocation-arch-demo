@@ -19,10 +19,13 @@ public class SkuCreationService {
 
     private final SkuStore skuStore;
     private final ProductRecordStore productRecordStore;
+    private final SkuScanCodeService skuScanCodeService;
 
-    public SkuCreationService(SkuStore skuStore, ProductRecordStore productRecordStore) {
+    public SkuCreationService(
+            SkuStore skuStore, ProductRecordStore productRecordStore, SkuScanCodeService skuScanCodeService) {
         this.skuStore = skuStore;
         this.productRecordStore = productRecordStore;
+        this.skuScanCodeService = skuScanCodeService;
     }
 
     public Sku create(Product product, NewSku newSku, Instant now, UUID userId) {
@@ -32,11 +35,13 @@ public class SkuCreationService {
                 newSku.skuCode(),
                 product.getProductCode(),
                 newSku.specName(),
-                newSku.weightGram());
+                newSku.weightGram(),
+                newSku.barcode());
         if (skuStore.findByCode(product.getOwnerId(), newSku.skuCode()).isPresent()) {
             throw new AlreadyExistsException(
                     CatalogErrorCode.SKU_CODE_EXISTS, "SKU code already exists: " + newSku.skuCode());
         }
+        skuScanCodeService.requireUnambiguous(sku);
         skuStore.save(sku);
         productRecordStore.save(
                 product.getId(), ProductRecord.skuAdded(sku.getSkuCode(), sku.allContent(), now, userId));
