@@ -23,6 +23,7 @@ import com.flowzati.archone.outbound.shipment.domain.enums.DeliveryMethod;
 import com.flowzati.archone.outbound.shipment.domain.enums.ShipmentStatus;
 import com.flowzati.archone.outbound.shipment.domain.valueobject.ShipTo;
 import com.flowzati.archone.outbound.shipment.domain.valueobject.ShipmentLine;
+import com.flowzati.archone.outbound.testsupport.InMemoryOutboundSettingsStore;
 import com.flowzati.archone.outbound.testsupport.InMemoryPackingStores;
 import com.flowzati.archone.outbound.testsupport.InMemoryPickingWorkStore;
 import com.flowzati.archone.outbound.testsupport.InMemoryShipmentDispatchStore;
@@ -57,6 +58,7 @@ class SimulatedWarehouseFlowTest {
     private final List<ShipmentReleased> released = new java.util.ArrayList<>();
     private final SynchronousOutboundDomainEvents domainEvents = new SynchronousOutboundDomainEvents(
             shipmentRepository,
+            new InMemoryOutboundSettingsStore(),
             records,
             pickingWorkStore,
             shipmentDispatchStore,
@@ -92,7 +94,8 @@ class SimulatedWarehouseFlowTest {
                     packingStores.cartons(),
                     shipmentRepository,
                     records,
-                    shipmentDispatchStore),
+                    shipmentDispatchStore,
+                    stageShipmentUsecase),
             stageShipmentUsecase,
             handOverShipmentUsecase);
 

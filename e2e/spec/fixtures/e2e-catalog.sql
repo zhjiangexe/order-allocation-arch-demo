@@ -70,6 +70,7 @@ VALUES
     ('E2E-EVT-DISPATCH',       'Events 人員派工',        30),
     ('E2E-EVT-PICK',           'Events 人員揀貨',         5),
     ('E2E-EVT-PACK',           'Events 人員包裝',       970),
+    ('E2E-EVT-STAGE',          'Events 集貨設定',        10),
     ('E2E-EVT-INB-BATCH',      'Events 分批上架',         0),
     ('E2E-EVT-INB-OVERAGE',    'Events 超量上架',         0),
     ('E2E-EVT-INB-TRUCKS',     'Events 分車送達',         0),
@@ -90,6 +91,7 @@ VALUES
     ('E2E-TMP-DISPATCH',       'Temporal 人員派工',      30),
     ('E2E-TMP-PICK',           'Temporal 人員揀貨',       5),
     ('E2E-TMP-PACK',           'Temporal 人員包裝',     970),
+    ('E2E-TMP-STAGE',          'Temporal 集貨設定',      10),
     -- 前端驗收專用；既有 Karate scenarios 不消耗這些 SKU。
     ('UI-EVT-HAPPY', 'EVT 前端 有貨', 20),
     ('UI-EVT-WAKE', 'EVT 前端 補貨等待', 0),

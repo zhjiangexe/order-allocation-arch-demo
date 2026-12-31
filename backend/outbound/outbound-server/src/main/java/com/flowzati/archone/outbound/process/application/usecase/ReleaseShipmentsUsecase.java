@@ -1,6 +1,7 @@
 package com.flowzati.archone.outbound.process.application.usecase;
 
 import com.flowzati.archone.outbound.process.application.invocation.ReleaseShipmentsCommand;
+import com.flowzati.archone.outbound.settings.application.store.OutboundSettingsStore;
 import com.flowzati.archone.outbound.shipment.application.event.ShipmentReleased;
 import com.flowzati.archone.outbound.shipment.application.port.ShipmentReleasedPublisher;
 import com.flowzati.archone.outbound.shipment.application.store.ShipmentRecordStore;
@@ -18,14 +19,17 @@ import org.springframework.transaction.annotation.Transactional;
 public class ReleaseShipmentsUsecase {
 
     private final ShipmentStore shipmentStore;
+    private final OutboundSettingsStore outboundSettingsStore;
     private final ShipmentRecordStore shipmentRecordStore;
     private final ShipmentReleasedPublisher shipmentReleasedPublisher;
 
     public ReleaseShipmentsUsecase(
             ShipmentStore shipmentStore,
+            OutboundSettingsStore outboundSettingsStore,
             ShipmentRecordStore shipmentRecordStore,
             ShipmentReleasedPublisher shipmentReleasedPublisher) {
         this.shipmentStore = shipmentStore;
+        this.outboundSettingsStore = outboundSettingsStore;
         this.shipmentRecordStore = shipmentRecordStore;
         this.shipmentReleasedPublisher = shipmentReleasedPublisher;
     }
@@ -37,7 +41,9 @@ public class ReleaseShipmentsUsecase {
             Shipment shipment = shipmentStore
                     .findById(shipmentId)
                     .orElseThrow(() -> new IllegalStateException("Shipment not found: " + shipmentId));
-            if (shipment.release(command.waveId(), command.releasedAt())) {
+            boolean stagingRequired =
+                    outboundSettingsStore.findByFacility(shipment.facilityId()).stagingRequired();
+            if (shipment.release(command.waveId(), stagingRequired, command.releasedAt())) {
                 shipmentStore.save(shipment);
                 shipmentRecordStore.save(
                         ShipmentRecord.by(shipment.id(), ShipmentRecordType.RELEASED, command.releasedBy()));

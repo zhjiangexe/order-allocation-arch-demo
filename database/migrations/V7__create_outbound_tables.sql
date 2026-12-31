@@ -1,4 +1,4 @@
--- 出貨單、波次、揀貨、包裝、交運，以及出貨單與箱子的操作紀錄。
+-- 出貨單、波次、揀貨、包裝、交運、倉庫的門口與出貨設定，以及出貨單與箱子的操作紀錄。
 
 -- 箱子的「同一個物流單號不能用在兩張出貨單」要用 EXCLUDE 限制條件才擋得住同時送出的兩筆，
 -- 混用等於與不等於需要這個 PostgreSQL 內建的延伸模組。
@@ -15,6 +15,8 @@ CREATE TABLE outbound_shipments (
     release_priority INTEGER NOT NULL,
     status VARCHAR(32) NOT NULL,
     wave_id UUID,
+    -- 放行當下倉庫的集貨設定；之後修改設定不影響這張單。
+    staging_required BOOLEAN,
     cancellation_state VARCHAR(32),
     cancellation_request_id UUID,
     version BIGINT DEFAULT 0 NOT NULL,
@@ -62,7 +64,8 @@ CREATE TABLE outbound_shipments (
     -- 放行後才發現貨不夠時，出貨單退回 WAITING_FOR_STOCK，重新保留後可以再放行。
     CONSTRAINT ck_outbound_shipments_status CHECK (status IN (
         'CREATED', 'WAITING_FOR_STOCK', 'RELEASED', 'PICKING', 'PICKED', 'PACKING', 'PACKED',
-        'READY_FOR_DISPATCH', 'HANDED_OVER_TO_CARRIER', 'CANCELLING', 'CANCELLED')),
+        'STAGED', 'HANDED_OVER_TO_CARRIER', 'CANCELLING', 'CANCELLED')),
+    CONSTRAINT ck_outbound_shipments_staging_required CHECK ((wave_id IS NULL) = (staging_required IS NULL)),
     CONSTRAINT outbound_shipments_pkey PRIMARY KEY (id),
     CONSTRAINT uq_outbound_shipments_stock_operation UNIQUE (stock_operation_id)
 );
@@ -282,6 +285,69 @@ CREATE TABLE outbound_carton_records (
 CREATE INDEX idx_outbound_carton_records_carton
     ON outbound_carton_records (carton_id, id);
 
+-- 倉庫的出貨設定；沒有資料列的倉庫使用預設值。
+-- staging_required：包裝完成後要不要先把箱子集中到門口，預設要。
+CREATE TABLE outbound_facility_settings (
+    facility_id UUID NOT NULL,
+    staging_required BOOLEAN NOT NULL,
+    CONSTRAINT outbound_facility_settings_pkey PRIMARY KEY (facility_id),
+    CONSTRAINT fk_outbound_facility_settings_facility FOREIGN KEY (facility_id) REFERENCES facilities(id)
+);
+
+CREATE TABLE outbound_facility_settings_records (
+    id BIGINT GENERATED ALWAYS AS IDENTITY,
+    facility_id UUID NOT NULL,
+    staging_required_before BOOLEAN NOT NULL,
+    staging_required BOOLEAN NOT NULL,
+    reason VARCHAR(512) NOT NULL,
+    recorded_at TIMESTAMPTZ NOT NULL,
+    recorded_by UUID,
+    CONSTRAINT ck_outbound_facility_settings_records_reason CHECK (btrim(reason) <> ''),
+    CONSTRAINT outbound_facility_settings_records_pkey PRIMARY KEY (id),
+    CONSTRAINT fk_outbound_facility_settings_records_facility FOREIGN KEY (facility_id) REFERENCES facilities(id)
+);
+
+CREATE INDEX idx_outbound_facility_settings_records_facility
+    ON outbound_facility_settings_records (facility_id, id);
+
+-- 倉庫的門口：班車停靠、箱子上車前集中的地方。貼在門口的條碼就是 code。
+-- 停用之後新的班車不能再使用。
+CREATE TABLE outbound_dock_doors (
+    id UUID NOT NULL,
+    facility_id UUID NOT NULL,
+    code VARCHAR(64) NOT NULL,
+    name VARCHAR(255) NOT NULL,
+    disabled BOOLEAN NOT NULL,
+    CONSTRAINT outbound_dock_doors_pkey PRIMARY KEY (id),
+    CONSTRAINT uq_outbound_dock_doors_facility_code UNIQUE (facility_id, code),
+    CONSTRAINT fk_outbound_dock_doors_facility FOREIGN KEY (facility_id) REFERENCES facilities(id)
+);
+
+-- 門口的操作紀錄，做法與倉庫、儲位的相同。
+CREATE TABLE outbound_dock_door_records (
+    id BIGINT GENERATED ALWAYS AS IDENTITY,
+    dock_door_id UUID NOT NULL,
+    code_before VARCHAR(64),
+    name_before VARCHAR(255),
+    disabled_before BOOLEAN,
+    code VARCHAR(64) NOT NULL,
+    name VARCHAR(255) NOT NULL,
+    disabled BOOLEAN NOT NULL,
+    reason VARCHAR(512),
+    recorded_at TIMESTAMPTZ NOT NULL,
+    recorded_by UUID,
+    CONSTRAINT ck_outbound_dock_door_records_before CHECK (
+        (code_before IS NULL) = (name_before IS NULL)
+        AND (code_before IS NULL) = (disabled_before IS NULL)),
+    CONSTRAINT ck_outbound_dock_door_records_update_reason CHECK (
+        code_before IS NULL OR COALESCE(btrim(reason), '') <> ''),
+    CONSTRAINT outbound_dock_door_records_pkey PRIMARY KEY (id),
+    CONSTRAINT fk_outbound_dock_door_records_dock_door FOREIGN KEY (dock_door_id) REFERENCES outbound_dock_doors(id)
+);
+
+CREATE INDEX idx_outbound_dock_door_records_dock_door
+    ON outbound_dock_door_records (dock_door_id, id);
+
 CREATE TABLE outbound_dispatches (
     id UUID NOT NULL,
     shipment_id UUID NOT NULL,
@@ -335,6 +401,14 @@ CREATE TRIGGER trg_outbound_shipment_records_append_only
 
 CREATE TRIGGER trg_outbound_carton_records_append_only
     BEFORE DELETE OR UPDATE ON outbound_carton_records
+    FOR EACH ROW EXECUTE FUNCTION reject_record_change();
+
+CREATE TRIGGER trg_outbound_facility_settings_records_append_only
+    BEFORE DELETE OR UPDATE ON outbound_facility_settings_records
+    FOR EACH ROW EXECUTE FUNCTION reject_record_change();
+
+CREATE TRIGGER trg_outbound_dock_door_records_append_only
+    BEFORE DELETE OR UPDATE ON outbound_dock_door_records
     FOR EACH ROW EXECUTE FUNCTION reject_record_change();
 
 CREATE TRIGGER trg_outbound_waves_append_only

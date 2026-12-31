@@ -37,6 +37,7 @@ public class Shipment {
     private final int releasePriority;
     private ShipmentStatus status;
     private UUID waveId;
+    private Boolean stagingRequired;
     private Instant expeditedAt;
     private ShipmentCancellationState cancellationState;
     private UUID cancellationRequestId;
@@ -147,6 +148,7 @@ public class Shipment {
             Instant createdAt,
             ShipmentStatus status,
             UUID waveId,
+            Boolean stagingRequired,
             Instant expeditedAt,
             ShipmentCancellationState cancellationState,
             UUID cancellationRequestId,
@@ -177,8 +179,12 @@ public class Shipment {
                 cancellationRequestedAt,
                 cancellationReason,
                 cancelledAt);
+        if ((waveId == null) != (stagingRequired == null)) {
+            throw new IllegalArgumentException("A released Shipment keeps the staging setting it was released with");
+        }
         shipment.status = status;
         shipment.waveId = waveId;
+        shipment.stagingRequired = stagingRequired;
         shipment.expeditedAt = expeditedAt;
         shipment.cancellationState = cancellationState;
         shipment.cancellationRequestId = cancellationRequestId;
@@ -191,9 +197,10 @@ public class Shipment {
     /**
      * 由一個波次放行到現場。
      *
+     * @param stagingRequired 放行當下倉庫的集貨設定；之後修改設定不影響這張單
      * @return 是否由這次呼叫放行；重送時為 {@code false}
      */
-    public boolean release(UUID waveId, Instant releasedAt) {
+    public boolean release(UUID waveId, boolean stagingRequired, Instant releasedAt) {
         requireTime(releasedAt, "Release time is required");
         if (waveId == null) {
             throw new IllegalArgumentException("Release requires a Wave ID");
@@ -206,6 +213,7 @@ public class Shipment {
         }
         requireStatus(ShipmentStatus.CREATED, "Only a Shipment waiting for release can be released");
         this.waveId = waveId;
+        this.stagingRequired = stagingRequired;
         status = ShipmentStatus.RELEASED;
         return true;
     }
@@ -225,6 +233,7 @@ public class Shipment {
                     "Only a released Shipment that has not started picking can be unreleased, was " + status);
         }
         waveId = null;
+        stagingRequired = null;
         status = ShipmentStatus.CREATED;
         return true;
     }
@@ -262,6 +271,7 @@ public class Shipment {
             return false;
         }
         waveId = null;
+        stagingRequired = null;
         status = ShipmentStatus.WAITING_FOR_STOCK;
         return true;
     }
@@ -278,7 +288,7 @@ public class Shipment {
     /** Command 可能重送；已越過 release checkpoint 就視為冪等成功。 */
     private boolean hasPassedRelease() {
         return switch (status) {
-            case RELEASED, PICKING, PICKED, PACKING, PACKED, READY_FOR_DISPATCH, HANDED_OVER_TO_CARRIER -> true;
+            case RELEASED, PICKING, PICKED, PACKING, PACKED, STAGED, HANDED_OVER_TO_CARRIER -> true;
             case CREATED, WAITING_FOR_STOCK, CANCELLING, CANCELLED -> false;
         };
     }
@@ -323,11 +333,11 @@ public class Shipment {
 
     public void stage(Instant stagedAt) {
         requireTime(stagedAt, "Stage time is required");
-        if (status == ShipmentStatus.READY_FOR_DISPATCH) {
+        if (status == ShipmentStatus.STAGED) {
             return;
         }
         requireStatus(ShipmentStatus.PACKED, "Only a packed shipment can be staged");
-        status = ShipmentStatus.READY_FOR_DISPATCH;
+        status = ShipmentStatus.STAGED;
     }
 
     public boolean handOverToCarrier(Instant handedOverAt) {
@@ -335,7 +345,7 @@ public class Shipment {
         if (status == ShipmentStatus.HANDED_OVER_TO_CARRIER) {
             return false;
         }
-        requireStatus(ShipmentStatus.READY_FOR_DISPATCH, "Only a shipment ready for dispatch can be handed over");
+        requireStatus(ShipmentStatus.STAGED, "Only a staged shipment can be handed over");
         status = ShipmentStatus.HANDED_OVER_TO_CARRIER;
         return true;
     }
@@ -484,6 +494,11 @@ public class Shipment {
     /** 目前由哪一個波次放行；待放行、等待補貨或收回後是 {@code null}。 */
     public UUID waveId() {
         return waveId;
+    }
+
+    /** 放行當下倉庫的集貨設定；沒有 {@link #waveId()} 時是 {@code null}。 */
+    public Boolean stagingRequired() {
+        return stagingRequired;
     }
 
     /** 調到最前面的時間；沒有調過是 {@code null}。 */

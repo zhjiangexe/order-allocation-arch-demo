@@ -1391,6 +1391,196 @@ paths:
                   $ref: "#/components/schemas/CodeAndNameRecordResponse"
         "404":
           $ref: "#/components/responses/Problem"
+  /facilities/{facilityId}/dock-doors:
+    get:
+      operationId: listDockDoors
+      summary: 列出一座倉庫的全部門口，包含已停用的，以代碼排序
+      tags:
+        - Outbound
+      parameters:
+        - name: facilityId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: 成功。
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/DockDoorResponse"
+    post:
+      operationId: createDockDoor
+      summary: 新增門口；新增的一律是啟用的
+      tags:
+        - Outbound
+      parameters:
+        - name: facilityId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateDockDoorRequest"
+      responses:
+        "200":
+          description: 成功。
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DockDoorResponse"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+  /facilities/{facilityId}/dock-doors/{dockDoorId}:
+    put:
+      operationId: updateDockDoor
+      summary: 修改門口；停用與重新啟用也是一次修改
+      description: 每次修改留下一筆紀錄；內容沒有變時不留。
+      tags:
+        - Outbound
+      parameters:
+        - name: facilityId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: dockDoorId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateDockDoorRequest"
+      responses:
+        "200":
+          description: 成功。
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DockDoorResponse"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+  /facilities/{facilityId}/dock-doors/{dockDoorId}/records:
+    get:
+      operationId: listDockDoorRecords
+      summary: 門口異動紀錄，由新到舊
+      tags:
+        - Outbound
+      parameters:
+        - name: facilityId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: dockDoorId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: 成功。
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/DockDoorRecordResponse"
+        "404":
+          $ref: "#/components/responses/Problem"
+  /facilities/{facilityId}/outbound-settings:
+    get:
+      operationId: getOutboundSettings
+      summary: 一座倉庫的出貨設定；沒有改過的倉庫回傳預設值
+      tags:
+        - Outbound
+      parameters:
+        - name: facilityId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: 成功。
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OutboundSettingsResponse"
+    put:
+      operationId: updateOutboundSettings
+      summary: 修改倉庫的出貨設定
+      description: 每次修改留下一筆紀錄；內容沒有變時不留。只影響之後放行的出貨單，已經放行的照放行當下的設定。
+      tags:
+        - Outbound
+      parameters:
+        - name: facilityId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateOutboundSettingsRequest"
+      responses:
+        "200":
+          description: 成功。
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OutboundSettingsResponse"
+        "400":
+          $ref: "#/components/responses/Problem"
+  /facilities/{facilityId}/outbound-settings/records:
+    get:
+      operationId: listOutboundSettingsRecords
+      summary: 倉庫出貨設定的異動紀錄，由新到舊
+      tags:
+        - Outbound
+      parameters:
+        - name: facilityId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: 成功。
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/OutboundSettingsRecordResponse"
   /carriers:
     get:
       operationId: listCarriers
@@ -1630,6 +1820,170 @@ components:
             - string
             - "null"
           description: 新增時為 null。
+    CreateDockDoorRequest:
+      type: object
+      required:
+        - code
+        - name
+      properties:
+        code:
+          type: string
+          pattern: "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+          description: 同一座倉庫不可重複，否則回 409 `OUTBOUND_DOCK_DOOR_CODE_EXISTS`。
+        name:
+          type: string
+          minLength: 1
+          maxLength: 255
+          pattern: \S
+    UpdateDockDoorRequest:
+      type: object
+      required:
+        - code
+        - name
+        - disabled
+        - reason
+      properties:
+        code:
+          type: string
+          pattern: "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+          description: 同一座倉庫不可重複，否則回 409 `OUTBOUND_DOCK_DOOR_CODE_EXISTS`。
+        name:
+          type: string
+          minLength: 1
+          maxLength: 255
+          pattern: \S
+        disabled:
+          type: boolean
+          description: 停用後新的班車不能再使用。
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 512
+          pattern: \S
+    DockDoorDetails:
+      type: object
+      required:
+        - code
+        - name
+        - disabled
+      properties:
+        code:
+          type: string
+        name:
+          type: string
+        disabled:
+          type: boolean
+    DockDoorResponse:
+      type: object
+      required:
+        - dockDoorId
+        - facilityId
+        - code
+        - name
+        - disabled
+      properties:
+        dockDoorId:
+          type: string
+          format: uuid
+        facilityId:
+          type: string
+          format: uuid
+        code:
+          type: string
+          description: 貼在門口的條碼就是這個代碼。
+        name:
+          type: string
+        disabled:
+          type: boolean
+          description: 停用後新的班車不能再使用。
+    DockDoorRecordResponse:
+      type: object
+      required:
+        - at
+        - userId
+        - before
+        - after
+        - reason
+      properties:
+        at:
+          type: string
+          format: date-time
+        userId:
+          type:
+            - string
+            - "null"
+          format: uuid
+          description: 沒有登入功能的部署為 null。
+        before:
+          description: 新增時為 null。
+          anyOf:
+            - $ref: "#/components/schemas/DockDoorDetails"
+            - type: "null"
+        after:
+          $ref: "#/components/schemas/DockDoorDetails"
+        reason:
+          type:
+            - string
+            - "null"
+          description: 新增時為 null。
+    OutboundSettings:
+      type: object
+      required:
+        - stagingRequired
+      properties:
+        stagingRequired:
+          type: boolean
+          description: 包裝完成後要先把箱子集中到門口，預設為 true；false 時包裝完成就直接算已集貨。
+    OutboundSettingsResponse:
+      type: object
+      required:
+        - facilityId
+        - stagingRequired
+      properties:
+        facilityId:
+          type: string
+          format: uuid
+        stagingRequired:
+          type: boolean
+          description: 包裝完成後要先把箱子集中到門口，預設為 true；false 時包裝完成就直接算已集貨。
+    UpdateOutboundSettingsRequest:
+      type: object
+      required:
+        - stagingRequired
+        - reason
+      properties:
+        stagingRequired:
+          type: boolean
+          description: 包裝完成後要先把箱子集中到門口，預設為 true；false 時包裝完成就直接算已集貨。
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 512
+          pattern: \S
+    OutboundSettingsRecordResponse:
+      type: object
+      required:
+        - at
+        - userId
+        - before
+        - after
+        - reason
+      properties:
+        at:
+          type: string
+          format: date-time
+        userId:
+          type:
+            - string
+            - "null"
+          format: uuid
+          description: 沒有登入功能的部署為 null。
+        before:
+          $ref: "#/components/schemas/OutboundSettings"
+        after:
+          $ref: "#/components/schemas/OutboundSettings"
+        reason:
+          type: string
     CreateCarrierRequest:
       type: object
       required:

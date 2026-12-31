@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 
-import type { CarrierView, CodeAndName, FacilityView, OwnerView, StockLocationView } from '../api/types';
+import type { CarrierView, CodeAndName, DockDoorView, FacilityView, OutboundSettings, OwnerView, StockLocationView } from '../api/types';
 import {
-  createCarrier, createFacility, createOwner, createStockLocation, updateCarrier, updateFacility, updateOwner, updateStockLocation,
+  createCarrier, createDockDoor, createFacility, createOwner, createStockLocation, updateCarrier, updateDockDoor, updateFacility,
+  updateOutboundSettings, updateOwner, updateStockLocation,
 } from '../api/warehouseSetup';
 import type { Warehouse } from '../hooks/useWarehouses';
 import { ReasonField, TextField } from './Field';
@@ -22,6 +23,39 @@ export function LocationDialog({ facility, location, ...props }: DialogProps & {
     save={(fields, reason) => (location
       ? updateStockLocation(facility.facilityId, location.locationId, { ...fields, reason })
       : createStockLocation(facility.facilityId, fields))} />;
+}
+
+/** 停用只出現在修改：新增的門口一律是啟用的。 */
+export function DockDoorDialog({ facility, dockDoor, ...props }: DialogProps & { facility: FacilityView; dockDoor?: DockDoorView }) {
+  const [disabled, setDisabled] = useState(dockDoor?.disabled ?? false);
+
+  return <CodeAndNameDialog {...props} noun="門口" current={dockDoor}
+    save={(fields, reason) => (dockDoor
+      ? updateDockDoor(facility.facilityId, dockDoor.dockDoorId, { ...fields, disabled, reason })
+      : createDockDoor(facility.facilityId, fields))}>
+    {dockDoor ? <fieldset className={styles.warehouses}>
+      <legend>狀態</legend>
+      <label>
+        <input type="checkbox" checked={disabled} onChange={event => setDisabled(event.target.checked)} />
+        停用：新的班車不能再使用這個門口
+      </label>
+    </fieldset> : null}
+  </CodeAndNameDialog>;
+}
+
+/** 開或關集貨。只影響之後放行的單，因此送出前先說清楚。 */
+export function StagingDialog({ facility, settings, ...props }: DialogProps & { facility: FacilityView; settings: OutboundSettings }) {
+  const [reason, setReason] = useState('');
+  const stagingRequired = !settings.stagingRequired;
+
+  return <SaveDialog title={stagingRequired ? '開啟集貨' : '關閉集貨'} {...props}
+    save={() => updateOutboundSettings(facility.facilityId, { stagingRequired, reason: reason.trim() })}>
+    <p>{stagingRequired
+      ? '開啟後，包裝完成的箱子要先集中到門口，整張單都到了才算已集貨。'
+      : '關閉後，包裝完成就直接算已集貨，不用再把箱子掃到門口。'}</p>
+    <p>只影響之後放行的出貨單，已經放行的照原本的做法。</p>
+    <ReasonField label="修改原因" value={reason} onChange={setReason} />
+  </SaveDialog>;
 }
 
 /** 還沒有儲位的倉庫不能收貨與出貨，因此不能勾選。 */

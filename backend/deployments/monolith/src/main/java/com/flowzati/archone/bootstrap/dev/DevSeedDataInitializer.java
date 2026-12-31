@@ -39,6 +39,9 @@ import com.flowzati.archone.ordering.domain.entity.OrderLine;
 import com.flowzati.archone.ordering.domain.enums.DeliveryMethod;
 import com.flowzati.archone.ordering.domain.enums.OrderStatus;
 import com.flowzati.archone.ordering.domain.valueobject.DeliveryTerms;
+import com.flowzati.archone.outbound.loading.application.store.DockDoorStore;
+import com.flowzati.archone.outbound.loading.domain.aggregate.DockDoor;
+import com.flowzati.archone.outbound.loading.domain.valueobject.DockDoorDetails;
 import jakarta.transaction.Transactional;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -120,6 +123,13 @@ public class DevSeedDataInitializer implements ApplicationRunner {
     /** 已停用，下單畫面不會列出。 */
     public static final UUID DISABLED_CARRIER_ID = UUID.fromString("00000000-0000-0000-0000-000000000053");
 
+    /** 示範倉庫的門口：北部倉兩個，其他倉庫各一個。 */
+    public static final UUID NORTH_FIRST_DOCK_DOOR_ID = UUID.fromString("00000000-0000-0000-0000-000000000061");
+
+    public static final UUID NORTH_SECOND_DOCK_DOOR_ID = UUID.fromString("00000000-0000-0000-0000-000000000062");
+    public static final UUID CENTRAL_DOCK_DOOR_ID = UUID.fromString("00000000-0000-0000-0000-000000000063");
+    public static final UUID SOUTH_DOCK_DOOR_ID = UUID.fromString("00000000-0000-0000-0000-000000000064");
+
     /** 每個倉一個出庫作業類型。入庫與內部調撥還沒有產生者，因此不建。 */
     public static final UUID NORTH_OUTBOUND_TYPE_ID = UUID.fromString("00000000-0000-0000-0000-000000000031");
 
@@ -196,6 +206,7 @@ public class DevSeedDataInitializer implements ApplicationRunner {
     private final FacilityStore facilityStore;
     private final CarrierStore carrierStore;
     private final StockLocationStore stockLocationStore;
+    private final DockDoorStore dockDoorStore;
     private final StockQuantStore stockQuantStore;
     private final OrderStore orderStore;
     private final StockOperationStore stockOperationStore;
@@ -213,6 +224,7 @@ public class DevSeedDataInitializer implements ApplicationRunner {
             FacilityStore facilityStore,
             CarrierStore carrierStore,
             StockLocationStore stockLocationStore,
+            DockDoorStore dockDoorStore,
             StockQuantStore stockQuantStore,
             OrderStore orderStore,
             StockOperationStore stockOperationStore,
@@ -228,6 +240,7 @@ public class DevSeedDataInitializer implements ApplicationRunner {
         this.facilityStore = facilityStore;
         this.carrierStore = carrierStore;
         this.stockLocationStore = stockLocationStore;
+        this.dockDoorStore = dockDoorStore;
         this.stockQuantStore = stockQuantStore;
         this.orderStore = orderStore;
         this.stockOperationStore = stockOperationStore;
@@ -319,12 +332,20 @@ public class DevSeedDataInitializer implements ApplicationRunner {
 
         seedLocations();
         seedStockOperationTypes();
+        dockDoor(NORTH_FIRST_DOCK_DOOR_ID, NORTH_FACILITY_ID, "DOOR-1", "一號門");
+        dockDoor(NORTH_SECOND_DOCK_DOOR_ID, NORTH_FACILITY_ID, "DOOR-2", "二號門");
+        dockDoor(CENTRAL_DOCK_DOOR_ID, CENTRAL_FACILITY_ID, "DOOR-1", "一號門");
+        dockDoor(SOUTH_DOCK_DOOR_ID, SOUTH_FACILITY_ID, "DOOR-1", "一號門");
 
         // 倉庫有儲位之後才能分配給貨主。
         facilityStore.assign(FIRST_OWNER_ID, NORTH_FACILITY_ID);
         facilityStore.assign(FIRST_OWNER_ID, CENTRAL_FACILITY_ID);
         facilityStore.assign(SECOND_OWNER_ID, CENTRAL_FACILITY_ID);
         facilityStore.assign(SECOND_OWNER_ID, SOUTH_FACILITY_ID);
+    }
+
+    private void dockDoor(UUID id, UUID facilityId, String code, String name) {
+        dockDoorStore.save(new DockDoor(id, facilityId, new DockDoorDetails(code, name, false)));
     }
 
     /**

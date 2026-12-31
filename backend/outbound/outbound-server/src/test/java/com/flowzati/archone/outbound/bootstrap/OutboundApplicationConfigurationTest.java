@@ -11,6 +11,9 @@ import com.flowzati.archone.outbound.dispatch.application.usecase.HandOverShipme
 import com.flowzati.archone.outbound.dispatch.application.usecase.StageShipmentUsecase;
 import com.flowzati.archone.outbound.dispatch.infrastructure.persistence.jpa.repository.JpaShipmentDispatchRepository;
 import com.flowzati.archone.outbound.infrastructure.configuration.OutboundApplicationConfiguration;
+import com.flowzati.archone.outbound.loading.application.usecase.CreateDockDoorUsecase;
+import com.flowzati.archone.outbound.loading.application.usecase.UpdateDockDoorUsecase;
+import com.flowzati.archone.outbound.loading.infrastructure.persistence.jpa.repository.JpaDockDoorRepository;
 import com.flowzati.archone.outbound.packing.infrastructure.persistence.jpa.repository.JpaCartonRepository;
 import com.flowzati.archone.outbound.packing.infrastructure.persistence.jpa.repository.JpaPackingWorkRepository;
 import com.flowzati.archone.outbound.picking.application.usecase.ConfirmPickUsecase;
@@ -27,6 +30,7 @@ import com.flowzati.archone.outbound.process.application.usecase.SimulatePicking
 import com.flowzati.archone.outbound.process.application.usecase.SimulateWaveReleaseUsecase;
 import com.flowzati.archone.outbound.process.application.usecase.StartPackingUsecase;
 import com.flowzati.archone.outbound.process.application.usecase.UnreleaseShipmentUsecase;
+import com.flowzati.archone.outbound.settings.application.usecase.UpdateOutboundSettingsUsecase;
 import com.flowzati.archone.outbound.shipment.application.usecase.CancelShipmentUsecase;
 import com.flowzati.archone.outbound.shipment.application.usecase.CompleteShipmentCancellationUsecase;
 import com.flowzati.archone.outbound.shipment.application.usecase.CreateShipmentUsecase;
@@ -53,6 +57,7 @@ class OutboundApplicationConfigurationTest {
             .withBean(JpaShipmentDispatchRepository.class, () -> mock(JpaShipmentDispatchRepository.class))
             .withBean(JpaPackingWorkRepository.class, () -> mock(JpaPackingWorkRepository.class))
             .withBean(JpaCartonRepository.class, () -> mock(JpaCartonRepository.class))
+            .withBean(JpaDockDoorRepository.class, () -> mock(JpaDockDoorRepository.class))
             .withBean(IntegrationEventPublisher.class, () -> mock(IntegrationEventPublisher.class))
             .withBean(IntegrationEventDispatcherFactory.class, () -> mock(IntegrationEventDispatcherFactory.class))
             .withBean(BusinessClock.class, () -> mock(BusinessClock.class))
@@ -77,6 +82,9 @@ class OutboundApplicationConfigurationTest {
             assertThat(context).hasSingleBean(CompletePackingUsecase.class);
             assertThat(context).hasSingleBean(StageShipmentUsecase.class);
             assertThat(context).hasSingleBean(HandOverShipmentUsecase.class);
+            assertThat(context).hasSingleBean(CreateDockDoorUsecase.class);
+            assertThat(context).hasSingleBean(UpdateDockDoorUsecase.class);
+            assertThat(context).hasSingleBean(UpdateOutboundSettingsUsecase.class);
             assertThat(context).hasSingleBean(HoldShipmentForStockUsecase.class);
             assertThat(context).hasSingleBean(CreatePickingWorkUsecase.class);
             assertThat(context).hasSingleBean(SimulateWaveReleaseUsecase.class);

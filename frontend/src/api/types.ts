@@ -72,7 +72,31 @@ export interface CarrierView extends CarrierDetails {
   carrierId: string;
 }
 
-/** 倉庫、儲位、貨主或物流商的一筆新增或修改紀錄；新增時 `before` 是 `null`。 */
+export interface DockDoorDetails extends CodeAndName {
+  /** 停用後新的班車不能再使用。 */
+  disabled: boolean;
+}
+
+export interface DockDoorView extends DockDoorDetails {
+  dockDoorId: string;
+  facilityId: string;
+}
+
+/** 一座倉庫的出貨設定；修改只影響之後放行的出貨單。 */
+export interface OutboundSettings {
+  /** 包裝完成後要先把箱子集中到門口；關閉時包裝完成就直接算已集貨。 */
+  stagingRequired: boolean;
+}
+
+export interface OutboundSettingsRecordView {
+  at: string;
+  userId: string | null;
+  before: OutboundSettings;
+  after: OutboundSettings;
+  reason: string;
+}
+
+/** 倉庫、儲位、門口、貨主或物流商的一筆新增或修改紀錄；新增時 `before` 是 `null`。 */
 export interface SetupRecordView<T extends CodeAndName = CodeAndName> {
   at: string;
   userId: string | null;

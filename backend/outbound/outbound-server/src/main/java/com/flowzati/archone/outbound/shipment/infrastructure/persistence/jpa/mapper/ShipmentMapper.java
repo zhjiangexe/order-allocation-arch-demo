@@ -30,6 +30,7 @@ public final class ShipmentMapper {
                 entity.getCreatedAt(),
                 entity.getStatus(),
                 entity.getWaveId(),
+                entity.getStagingRequired(),
                 entity.getExpeditedAt(),
                 entity.getCancellationState(),
                 entity.getCancellationRequestId(),
@@ -66,6 +67,7 @@ public final class ShipmentMapper {
         entity.setReleasePriority(shipment.releasePriority());
         entity.setStatus(shipment.status());
         entity.setWaveId(shipment.waveId());
+        entity.setStagingRequired(shipment.stagingRequired());
         entity.setExpeditedAt(shipment.expeditedAt());
         entity.setCancellationState(shipment.cancellationStateValue().orElse(null));
         entity.setCancellationRequestId(shipment.cancellationRequestId());

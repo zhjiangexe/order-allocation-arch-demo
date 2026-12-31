@@ -8,6 +8,8 @@
 | `wave` | 一次放行的紀錄：誰、何時、選了什麼條件、放行哪些出貨單；`Wave` |
 | `picking` | 現場揀貨與短揀：由誰揀、每一筆的掃描確認；`PickingWork`、`PickTask` |
 | `packing` | 包裝：要裝的內容、箱子、箱子的紀錄；`PackingWork`、`Carton` |
+| `loading` | 倉庫的門口與它的異動紀錄；`DockDoor` |
+| `settings` | 一座倉庫的出貨設定與異動紀錄，目前有「要不要集貨」；`OutboundSettings` |
 | `dispatch` | 集貨、承運商交接；`ShipmentDispatch`（包裝完成時建立） |
 | `process` | 跨 aggregate 的 application orchestration、排程與 Temporal adapter；不是 domain |
 
@@ -25,7 +27,7 @@ inventory.allocation-events
   → ReleaseWaveUsecase：寫入一個 Wave
       └─ WaveReleased（同步 Application Event）
           └─ WarehouseProcessEventListener → ReleaseShipmentsUsecase
-              └─ Shipment 改為 RELEASED 並發布 ShipmentReleased（integration event / outbox）
+              └─ Shipment 改為 RELEASED，記下倉庫當下的集貨設定，並發布 ShipmentReleased（integration event / outbox）
   → Inventory 指定儲位後回覆（events：inventory.allocation-events；temporal：createPickingWork activity）
   → CreatePickingWorkUsecase：建立 PickingWork / PickTask；出貨單已不屬於這次放行的波次時略過
   → 領單：人員在「揀貨」頁按開始（POST /picking-works/start → StartNextPickingWorkUsecase），或模擬程式以系統身分開始
@@ -43,7 +45,7 @@ inventory.allocation-events
          同一個 requestId 重送不會再建一次。裝箱數量不能超過揀到的數量
       └─ 修改物流單號與重量 PUT …/cartons/{cartonId}/shipping-details、移除 POST …/packing/carton-removals（要寫原因，箱子留著）
       └─ 完成 POST …/packing/complete → CompletePackingUsecase：數量相符、物流商要求的重量都填了、不允許共用的物流單號沒有重複才能完成；
-         Shipment 改為 PACKED，並建立 ShipmentDispatch
+         Shipment 改為 PACKED，並建立 ShipmentDispatch；放行時倉庫關閉集貨的單，在同一個 transaction 接著改為 STAGED
       （同一張出貨單的包裝動作都先鎖住 PackingWork 那一列，所以兩個人同時包同一張單不會多裝；
         同一家物流商的物流單號先以 advisory lock 排隊再檢查，資料庫的 exclusion constraint 是最後一道）
   → Stage / HandOver use cases
@@ -68,7 +70,7 @@ inventory.allocation-events
 Scheduler 不在 JVM 記憶體保存 10 秒 timer，而是使用 `Shipment.createdAt` 與持久化狀態找回到期工作；服務重啟不會遺失。
 模擬分兩次執行：先替到期的 CREATED Shipment 放行（每次放行一個 Wave，沒有操作的人）；Inventory 指定儲位、揀貨工作建立後，
 再於單一 transaction 內完成 Pick、Pack、Stage 與 carrier handover，並由 optimistic version 防止多個 instance 重複提交。
-關閉模擬（`archone.outbound.simulation.enabled=false`）後，Shipment 停在待放行，由人員放行、領單、揀貨、包裝；包裝完成後停在已包裝，直到集貨與交運的畫面完成。模擬時每張出貨單裝成一箱。
+關閉模擬（`archone.outbound.simulation.enabled=false`）後，Shipment 停在待放行，由人員放行、領單、揀貨、包裝；包裝完成後停在已包裝（關閉集貨的倉庫停在已集貨），直到集貨與交運的畫面完成。模擬時每張出貨單裝成一箱。
 
 設定預設值：
 

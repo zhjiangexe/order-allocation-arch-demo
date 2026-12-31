@@ -69,3 +69,9 @@ Feature 檔案保留業務描述與案例識別碼，供需求討論與驗收閱
 [下載 Feature](biz-bdd/staff-packing.feature)
 
 <!-- feature: staff-packing.feature -->
+
+## 12 兩種模式的門口建檔與集貨開關
+
+[下載 Feature](biz-bdd/staging-setup.feature)
+
+<!-- feature: staging-setup.feature -->

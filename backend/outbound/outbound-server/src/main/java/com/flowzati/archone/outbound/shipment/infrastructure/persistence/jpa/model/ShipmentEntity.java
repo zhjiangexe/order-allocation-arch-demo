@@ -73,6 +73,9 @@ public class ShipmentEntity {
     @Column(name = "wave_id")
     private UUID waveId;
 
+    @Column(name = "staging_required")
+    private Boolean stagingRequired;
+
     @Column(name = "expedited_at")
     private Instant expeditedAt;
 
@@ -221,6 +224,14 @@ public class ShipmentEntity {
 
     public void setWaveId(UUID waveId) {
         this.waveId = waveId;
+    }
+
+    public Boolean getStagingRequired() {
+        return stagingRequired;
+    }
+
+    public void setStagingRequired(Boolean stagingRequired) {
+        this.stagingRequired = stagingRequired;
     }
 
     public Instant getExpeditedAt() {

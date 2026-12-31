@@ -99,6 +99,7 @@ erDiagram
     outbound_cartons ||--|{ outbound_carton_lines : contents
     outbound_cartons ||--o{ outbound_carton_records : records
     outbound_shipments ||--o| outbound_dispatches : dispatch
+    outbound_dock_doors ||--o{ outbound_dock_door_records : records
     inbound_orders ||--|{ inbound_order_lines : expected
     inbound_orders ||--o{ inbound_arrivals : arrives
     inbound_arrivals ||--o{ inbound_arrival_lines : inspected
@@ -135,6 +136,7 @@ erDiagram
 | --- | --- |
 | 實體外鍵 | wave shipments、works、tasks、dispatches 有 Outbound 內部 FK；`outbound_shipments.wave_id` 本身未定義 FK |
 | 波次 | `outbound_waves` 與 `outbound_wave_shipments` 只能新增；出貨單收回後 `wave_id` 清空，曾經屬於哪一波留在 `outbound_wave_shipments` |
+| 門口與出貨設定 | `outbound_dock_doors`、`outbound_facility_settings` 以 FK 指向 `facilities`，每次修改都留在只能新增的 `*_records`；集貨設定在放行時記到出貨單上，之後修改不影響已經放行的單 |
 | Outbound 與 Inventory | Shipment 保存 move／order line correlation，實際庫存餘額由 Inventory 管理 |
 | Inbound 模型 | `inbound_*` 由 `inbound` 模組負責，記錄到倉、驗收與上架；上架後由 Inventory 增加庫存；`POST /stock-receipts` 仍是直接增加庫存的收貨流程 |
 

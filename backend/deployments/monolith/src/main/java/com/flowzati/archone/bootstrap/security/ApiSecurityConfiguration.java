@@ -46,6 +46,7 @@ public class ApiSecurityConfiguration {
                                 "/owners",
                                 "/facilities",
                                 "/facilities/*/locations",
+                                "/facilities/*/dock-doors",
                                 "/carriers",
                                 "/waves",
                                 "/shipments/*/unrelease",
@@ -66,6 +67,8 @@ public class ApiSecurityConfiguration {
                                 "/owners/*",
                                 "/facilities/*",
                                 "/facilities/*/locations/*",
+                                "/facilities/*/dock-doors/*",
+                                "/facilities/*/outbound-settings",
                                 "/carriers/*",
                                 "/shipments/*/packing/cartons/*/shipping-details")
                         .hasRole(Role.WAREHOUSE_STAFF.name())
@@ -85,6 +88,8 @@ public class ApiSecurityConfiguration {
                                 "/facilities",
                                 "/facilities/*/records",
                                 "/facilities/*/locations/*/records",
+                                "/facilities/*/dock-doors/**",
+                                "/facilities/*/outbound-settings/**",
                                 "/carriers/*/records",
                                 "/cartons/*/records")
                         .hasAnyRole(Role.WAREHOUSE_STAFF.name(), Role.SYSTEM_SUPPORT.name())

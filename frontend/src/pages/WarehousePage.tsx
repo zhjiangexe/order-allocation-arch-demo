@@ -5,12 +5,13 @@ import type { StockLocationView } from '../api/types';
 import { listFacilityRecords, listStockLocationRecords } from '../api/warehouseSetup';
 import { usePermissions } from '../auth/AuthGate';
 import { DataTable } from '../components/DataTable';
+import { OutboundSetup } from '../components/OutboundSetup';
 import { FacilityDialog, LocationDialog } from '../components/SetupDialogs';
 import { SetupRecords } from '../components/SetupRecords';
 import { useWarehouses, type Warehouse } from '../hooks/useWarehouses';
 import styles from '../inbound/Inbound.module.css';
 
-/** 一座倉庫與它的儲位。 */
+/** 一座倉庫與它的儲位、門口和出貨設定。 */
 export function WarehousePage() {
   const { facilityId } = useParams();
   const { warehouses, error, reload } = useWarehouses();
@@ -73,6 +74,7 @@ function WarehouseDetail({ warehouse, reload }: { warehouse: Warehouse; reload: 
       <h3>{shownLocation.name}（{shownLocation.code}）的異動紀錄</h3>
       <LocationRecords key={`${shownLocation.locationId}:${savedCount}`} location={shownLocation} />
     </section> : null}
+    <OutboundSetup facility={warehouse} />
     {dialog === null ? null : dialog === 'edit-facility' ? <FacilityDialog {...props} facility={warehouse} />
       : dialog === 'add-location' ? <LocationDialog {...props} facility={warehouse} />
         : <LocationDialog {...props} facility={warehouse} location={dialog} />}

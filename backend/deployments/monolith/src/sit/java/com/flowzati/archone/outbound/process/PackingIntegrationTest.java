@@ -39,6 +39,9 @@ import com.flowzati.archone.outbound.process.application.usecase.ListCartonRecor
 import com.flowzati.archone.outbound.process.application.usecase.PackCartonsUsecase;
 import com.flowzati.archone.outbound.process.application.usecase.RemoveCartonsUsecase;
 import com.flowzati.archone.outbound.process.application.usecase.StartPackingUsecase;
+import com.flowzati.archone.outbound.settings.application.invocation.UpdateOutboundSettingsCommand;
+import com.flowzati.archone.outbound.settings.application.usecase.UpdateOutboundSettingsUsecase;
+import com.flowzati.archone.outbound.settings.domain.valueobject.OutboundSettings;
 import com.flowzati.archone.outbound.shipment.application.invocation.CancelShipmentCommand;
 import com.flowzati.archone.outbound.shipment.application.invocation.CompleteShipmentCancellationCommand;
 import com.flowzati.archone.outbound.shipment.application.invocation.CreateShipmentCommand;
@@ -151,6 +154,9 @@ class PackingIntegrationTest {
     private CompleteShipmentCancellationUsecase completeShipmentCancellationUsecase;
 
     @Autowired
+    private UpdateOutboundSettingsUsecase updateOutboundSettingsUsecase;
+
+    @Autowired
     private JdbcTemplate jdbcTemplate;
 
     /** 這裡的出貨單沒有對應的訂單；怎麼送由每個測試指定。 */
@@ -186,6 +192,9 @@ class PackingIntegrationTest {
         jdbcTemplate.execute("TRUNCATE outbound_shipment_records");
         jdbcTemplate.update("DELETE FROM outbound_shipments");
         jdbcTemplate.update("DELETE FROM carriers");
+        jdbcTemplate.execute("TRUNCATE outbound_facility_settings_records");
+        jdbcTemplate.update("DELETE FROM outbound_facility_settings");
+        jdbcTemplate.update("DELETE FROM facilities WHERE id = ?", FACILITY_ID);
     }
 
     @Test
@@ -470,6 +479,35 @@ class PackingIntegrationTest {
                 .extracting(CartonRecordView::type, CartonRecordView::userId)
                 .containsExactly(tuple(CartonRecordType.PACKED, STAFF_ID), tuple(CartonRecordType.CANCELLED, null));
         assertThat(queueEntries()).as("取消的出貨單不在出貨頁上").isEmpty();
+    }
+
+    @Test
+    @DisplayName("關閉集貨後放行的單，包裝完成就是已集貨並留下紀錄；關閉之前放行的單仍然停在已包裝")
+    void stagesAtOnceWhenTheFacilityDoesNotStage() {
+        jdbcTemplate.update("INSERT INTO facilities (id, code, name) VALUES (?, 'WH-PACK', '包裝測試倉')", FACILITY_ID);
+        Picked releasedBefore = startedShipment(null, 12);
+        updateOutboundSettingsUsecase.update(
+                new UpdateOutboundSettingsCommand(FACILITY_ID, STAFF_ID, new OutboundSettings(false), "包裝台就在門口"));
+        Picked releasedAfter = startedShipment(null, 12);
+        for (Picked picked : List.of(releasedBefore, releasedAfter)) {
+            packCartonsUsecase.handle(pack(picked, 1, 12, null, null));
+            assertThat(complete(picked).status()).isEqualTo("COMPLETED");
+        }
+
+        assertThat(shipmentStatus(releasedBefore)).isEqualTo("PACKED");
+        assertThat(shipmentStatus(releasedAfter)).isEqualTo("STAGED");
+        assertThat(count("outbound_dispatches WHERE status = 'STAGED' AND staged_at IS NOT NULL"))
+                .isEqualTo(1);
+        assertThat(jdbcTemplate.queryForList(
+                        "SELECT type FROM outbound_shipment_records WHERE shipment_id = ? ORDER BY id DESC LIMIT 2",
+                        String.class,
+                        releasedAfter.shipmentId()))
+                .containsExactly("STAGED", "PACKED");
+    }
+
+    private String shipmentStatus(Picked picked) {
+        return jdbcTemplate.queryForObject(
+                "SELECT status FROM outbound_shipments WHERE id = ?", String.class, picked.shipmentId());
     }
 
     private static List<String> rejectionCodes(List<Future<PackingView>> attempts) throws Exception {

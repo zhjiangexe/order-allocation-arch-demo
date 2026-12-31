@@ -12,6 +12,7 @@ import com.flowzati.archone.outbound.process.application.usecase.RecordDispatchP
 import com.flowzati.archone.outbound.process.application.usecase.RecordPickingProgressUsecase;
 import com.flowzati.archone.outbound.process.application.usecase.ReleaseShipmentsUsecase;
 import com.flowzati.archone.outbound.process.entrypoint.event.WarehouseProcessEventListener;
+import com.flowzati.archone.outbound.settings.application.store.OutboundSettingsStore;
 import com.flowzati.archone.outbound.shipment.application.event.ShipmentCancellationCompleted;
 import com.flowzati.archone.outbound.shipment.application.port.ShipmentCancellationCompletedPublisher;
 import com.flowzati.archone.outbound.shipment.application.port.ShipmentReleasedPublisher;
@@ -30,6 +31,7 @@ public class SynchronousOutboundDomainEvents
 
     public SynchronousOutboundDomainEvents(
             ShipmentStore shipmentStore,
+            OutboundSettingsStore outboundSettingsStore,
             ShipmentRecordStore shipmentRecordStore,
             PickingWorkStore pickingWorkStore,
             ShipmentDispatchStore shipmentDispatchStore,
@@ -37,7 +39,8 @@ public class SynchronousOutboundDomainEvents
             ShipmentReleasedPublisher shipmentReleasedPublisher,
             ShipmentHandedOverPublisher shipmentHandedOverPublisher) {
         handlers = new WarehouseProcessEventListener(
-                new ReleaseShipmentsUsecase(shipmentStore, shipmentRecordStore, shipmentReleasedPublisher),
+                new ReleaseShipmentsUsecase(
+                        shipmentStore, outboundSettingsStore, shipmentRecordStore, shipmentReleasedPublisher),
                 new RecordPickingProgressUsecase(shipmentStore, shipmentRecordStore),
                 new CloseCancelledShipmentWorkUsecase(
                         pickingWorkStore,

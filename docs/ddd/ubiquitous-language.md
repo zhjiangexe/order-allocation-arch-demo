@@ -46,6 +46,8 @@ aggregate 或 persistence model。
 | Carton／箱子 | Outbound | 包裝產生的一箱：箱號、內容、重量、物流單號。內容建好就不改，裝錯了移除再重新建；移除的箱子與原因都留著 | 揀貨時裝貨的容器、棧板 |
 | Carton No／箱號 | Outbound | 系統給每一個箱子的編號，整個系統不重複，移除後也不重複使用；印在箱號標籤上 | Tracking No |
 | Tracking No／物流單號 | Outbound | 物流商給的託運編號，是箱子的一項資料，可以之後再填。同一家物流商的同一個單號只能用在一張出貨單；同一張單的多個箱子能不能共用，看物流商的設定 | Carton No、External Order No |
+| Dock Door／門口 | Outbound | 倉庫裡班車停靠、箱子上車前集中的地方；貼在門口的條碼就是門口代碼。停用後新的班車不能再使用 | Stock Location（門口不放庫存） |
+| Staging／集貨 | Outbound | 包裝完成後，把一張出貨單的箱子集中到門口等著上車；整張單都到了，出貨單變成已集貨（`STAGED`）。每座倉庫可以關閉，關閉時包裝完成就直接算已集貨；以放行當下的設定為準 | Handover（交給物流商） |
 | Handover | Outbound | 貨物已由倉庫交付承運商的 terminal fact | Delivered |
 | Fulfilled | Ordering | Ordering 已記錄 Order 履約責任完成 | Outbound Handover 狀態 |
 | Cancellation Request | Fulfillment | 具 immutable identity、時間與原因的跨 context 協調請求 | 已取消 |

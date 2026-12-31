@@ -17,7 +17,7 @@ flowchart TD
 | [Logistics Data｜主檔](#logistics-data) | [owners](#owners)、[products](#products)、[skus](#skus)、[product_records](#product_records)、[product_record_changes](#product_record_changes)、[facilities](#facilities)、[owner_facilities](#owner_facilities)、[facility_records](#facility_records)、[owner_records](#owner_records)、[carriers](#carriers)、[carrier_records](#carrier_records) |
 | [Ordering｜訂單](#ordering) | [orders](#orders)、[order_lines](#order_lines)、[order_records](#order_records) |
 | [Inventory｜庫位、庫存與移動](#inventory) | [stock_locations](#stock_locations)、[stock_quants](#stock_quants)、[owner_allocation_policies](#owner_allocation_policies)、[stock_operation_types](#stock_operation_types)、[stock_operations](#stock_operations)、[stock_moves](#stock_moves)、[stock_move_lines](#stock_move_lines)、[stock_operation_cancellations](#stock_operation_cancellations)、[stock_receipt_requests](#stock_receipt_requests)、[stock_records](#stock_records)、[stock_record_changes](#stock_record_changes)、[stock_location_records](#stock_location_records)、[stock_operation_records](#stock_operation_records)、[stock_operation_record_lines](#stock_operation_record_lines) |
-| [Outbound｜倉內作業](#outbound) | [outbound_shipments](#outbound_shipments)、[outbound_shipment_lines](#outbound_shipment_lines)、[outbound_waves](#outbound_waves)、[outbound_wave_shipments](#outbound_wave_shipments)、[outbound_picking_works](#outbound_picking_works)、[outbound_pick_tasks](#outbound_pick_tasks)、[outbound_packing_works](#outbound_packing_works)、[outbound_packing_lines](#outbound_packing_lines)、[outbound_cartons](#outbound_cartons)、[outbound_carton_lines](#outbound_carton_lines)、[outbound_carton_records](#outbound_carton_records)、[outbound_dispatches](#outbound_dispatches)、[outbound_shipment_records](#outbound_shipment_records) |
+| [Outbound｜倉內作業](#outbound) | [outbound_shipments](#outbound_shipments)、[outbound_shipment_lines](#outbound_shipment_lines)、[outbound_waves](#outbound_waves)、[outbound_wave_shipments](#outbound_wave_shipments)、[outbound_picking_works](#outbound_picking_works)、[outbound_pick_tasks](#outbound_pick_tasks)、[outbound_packing_works](#outbound_packing_works)、[outbound_packing_lines](#outbound_packing_lines)、[outbound_cartons](#outbound_cartons)、[outbound_carton_lines](#outbound_carton_lines)、[outbound_carton_records](#outbound_carton_records)、[outbound_dispatches](#outbound_dispatches)、[outbound_shipment_records](#outbound_shipment_records)、[outbound_facility_settings](#outbound_facility_settings)、[outbound_facility_settings_records](#outbound_facility_settings_records)、[outbound_dock_doors](#outbound_dock_doors)、[outbound_dock_door_records](#outbound_dock_door_records) |
 | [Inbound｜入庫](#inbound) | [inbound_orders](#inbound_orders)、[inbound_order_lines](#inbound_order_lines)、[inbound_arrivals](#inbound_arrivals)、[inbound_arrival_lines](#inbound_arrival_lines)、[inbound_putaways](#inbound_putaways)、[inbound_quantity_adjustments](#inbound_quantity_adjustments)、[inbound_order_records](#inbound_order_records)、[inbound_order_record_changes](#inbound_order_record_changes) |
 | [Fulfillment｜取消協調](#fulfillment) | [cancellation_processes](#cancellation_processes)、[order_cancellation_records](#order_cancellation_records) |
 | [Messaging｜事件基礎設施](#messaging) | [event_inbox](#event_inbox)、[event_outbox](#event_outbox) |
@@ -714,7 +714,8 @@ flowchart TD
 | `release_priority` | 出貨優先級，範圍 0–100；數值越高越優先。 | `INTEGER` | — | 否 | `無` | `ck_outbound_shipments_release_priority` |
 | `expedited_at` | 調到最前面的時間；沒有調過為空。排隊時先看這一欄。 | `TIMESTAMPTZ` | — | 是 | `無` | — |
 | `status` | 出貨作業狀態，從建立、揀貨、包裝至交運或取消。 | `VARCHAR(32)` | — | 否 | `無` | `ck_outbound_shipments_cancellation_matches_status`<br>`ck_outbound_shipments_status` |
-| `wave_id` | 目前由哪一個波次放行；還沒放行或已收回為空。 | `UUID` | — | 是 | `無` | — |
+| `wave_id` | 目前由哪一個波次放行；還沒放行或已收回為空。 | `UUID` | — | 是 | `無` | `ck_outbound_shipments_staging_required` |
+| `staging_required` | 放行當下倉庫的集貨設定，之後修改設定不影響這張單；還沒放行或已收回為空。 | `BOOLEAN` | — | 是 | `無` | `ck_outbound_shipments_staging_required` |
 | `cancellation_state` | 出貨單的取消處理狀態，與正常出庫狀態分開記錄。 | `VARCHAR(32)` | — | 是 | `無` | `ck_outbound_shipments_cancellation_matches_status`<br>`ck_outbound_shipments_cancellation_metadata`<br>`ck_outbound_shipments_cancellation_state` |
 | `cancellation_request_id` | 取消請求識別碼，關聯不可變的取消內容。 | `UUID` | — | 是 | `無` | `ck_outbound_shipments_cancellation_metadata` |
 | `version` | 樂觀鎖版本號，用於偵測並行更新衝突。 | `BIGINT` | — | 否 | `0` | — |
@@ -732,7 +733,8 @@ flowchart TD
 | `ck_outbound_shipments_delivery_method` | `CHECK (delivery_method IN ('CARRIER', 'OWN_FLEET', 'OWNER_PICKUP'))` |
 | `ck_outbound_shipments_external_order_no` | `CHECK (btrim(external_order_no) <> '')` |
 | `ck_outbound_shipments_release_priority` | `CHECK (release_priority BETWEEN 0 AND 100)` |
-| `ck_outbound_shipments_status` | `CHECK (status IN ( 'CREATED', 'WAITING_FOR_STOCK', 'RELEASED', 'PICKING', 'PICKED', 'PACKING', 'PACKED', 'READY_FOR_DISPATCH', 'HANDED_OVER_TO_CARRIER', 'CANCELLING', 'CANCELLED'))` |
+| `ck_outbound_shipments_status` | `CHECK (status IN ( 'CREATED', 'WAITING_FOR_STOCK', 'RELEASED', 'PICKING', 'PICKED', 'PACKING', 'PACKED', 'STAGED', 'HANDED_OVER_TO_CARRIER', 'CANCELLING', 'CANCELLED'))` |
+| `ck_outbound_shipments_staging_required` | `CHECK ((wave_id IS NULL) = (staging_required IS NULL))` |
 | `uq_outbound_shipments_stock_operation` | `UNIQUE (stock_operation_id)` |
 | `outbound_shipments_pkey` | `PRIMARY KEY (id)` |
 
@@ -1164,6 +1166,91 @@ View 篩選條件、用途與跨表一致性規則見 [資料模型與儲存](03
 | carrier_id | 物流商識別碼 | UUID | carriers.id |
 | weight_required | 每一箱都要填重量 | BOOLEAN | carriers.weight_required |
 | shared_tracking_no_allowed | 同一張出貨單的多個箱子可以共用一個物流單號 | BOOLEAN | carriers.shared_tracking_no_allowed |
+
+<a id="outbound_facility_settings"></a>
+
+### 4-14 倉庫的出貨設定 `outbound_facility_settings`
+
+沒有資料列的倉庫使用預設值：要集貨。修改只影響之後放行的出貨單，放行當下的值記在 `outbound_shipments.staging_required`。
+
+| 欄位 | 中文說明 | PostgreSQL 型別 | PK／FK | 允許 NULL | DEFAULT | Unique／Check／FK 約束 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `facility_id` | 所屬倉庫，一座倉庫一列。 | `UUID` | PK、FK | 否 | `無` | `outbound_facility_settings_pkey`<br>`fk_outbound_facility_settings_facility` |
+| `staging_required` | 包裝完成後要不要先把箱子集中到門口；不要時，包裝完成就直接算已集貨。 | `BOOLEAN` | — | 否 | `無` | — |
+
+| 約束 | 精確定義 |
+| --- | --- |
+| `outbound_facility_settings_pkey` | `PRIMARY KEY (facility_id)` |
+| `fk_outbound_facility_settings_facility` | `FOREIGN KEY (facility_id) REFERENCES facilities(id)` |
+
+<a id="outbound_facility_settings_records"></a>
+
+### 4-15 倉庫出貨設定的異動紀錄 `outbound_facility_settings_records`
+
+只能新增；`trg_outbound_facility_settings_records_append_only` 會擋下修改與刪除。
+
+| 欄位 | 中文說明 | PostgreSQL 型別 | PK／FK | 允許 NULL | DEFAULT | Unique／Check／FK 約束 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `id` | 遞增編號，也是顯示順序。 | `BIGINT` | PK | 否 | `GENERATED ALWAYS AS IDENTITY` | `outbound_facility_settings_records_pkey` |
+| `facility_id` | 所屬倉庫。 | `UUID` | FK | 否 | `無` | `fk_outbound_facility_settings_records_facility` |
+| `staging_required_before` | 改前是否要集貨；第一次修改時是預設值。 | `BOOLEAN` | — | 否 | `無` | — |
+| `staging_required` | 改後是否要集貨。 | `BOOLEAN` | — | 否 | `無` | — |
+| `reason` | 修改原因。 | `VARCHAR(512)` | — | 否 | `無` | `ck_outbound_facility_settings_records_reason` |
+| `recorded_at` | 發生時間。 | `TIMESTAMPTZ` | — | 否 | `無` | — |
+| `recorded_by` | 操作的使用者；沒有登入功能的部署為空。 | `UUID` | — | 是 | `無` | — |
+
+| 約束 | 精確定義 |
+| --- | --- |
+| `outbound_facility_settings_records_pkey` | `PRIMARY KEY (id)` |
+| `ck_outbound_facility_settings_records_reason` | `CHECK (btrim(reason) <> '')` |
+| `fk_outbound_facility_settings_records_facility` | `FOREIGN KEY (facility_id) REFERENCES facilities(id)` |
+| `idx_outbound_facility_settings_records_facility` | `INDEX (facility_id, id)` |
+
+<a id="outbound_dock_doors"></a>
+
+### 4-16 門口 `outbound_dock_doors`
+
+| 欄位 | 中文說明 | PostgreSQL 型別 | PK／FK | 允許 NULL | DEFAULT | Unique／Check／FK 約束 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `id` | 門口的唯一識別碼。 | `UUID` | PK | 否 | `無` | `outbound_dock_doors_pkey` |
+| `facility_id` | 所屬倉庫。 | `UUID` | FK | 否 | `無` | `uq_outbound_dock_doors_facility_code`<br>`fk_outbound_dock_doors_facility` |
+| `code` | 門口代碼，也是貼在門口的條碼；同一座倉庫不能重複。 | `VARCHAR(64)` | — | 否 | `無` | `uq_outbound_dock_doors_facility_code` |
+| `name` | 門口名稱。 | `VARCHAR(255)` | — | 否 | `無` | — |
+| `disabled` | 是否停用；停用後新的班車不能再使用。 | `BOOLEAN` | — | 否 | `無` | — |
+
+| 約束 | 精確定義 |
+| --- | --- |
+| `outbound_dock_doors_pkey` | `PRIMARY KEY (id)` |
+| `uq_outbound_dock_doors_facility_code` | `UNIQUE (facility_id, code)` |
+| `fk_outbound_dock_doors_facility` | `FOREIGN KEY (facility_id) REFERENCES facilities(id)` |
+
+<a id="outbound_dock_door_records"></a>
+
+### 4-17 門口異動紀錄 `outbound_dock_door_records`
+
+只能新增；`trg_outbound_dock_door_records_append_only` 會擋下修改與刪除。
+
+| 欄位 | 中文說明 | PostgreSQL 型別 | PK／FK | 允許 NULL | DEFAULT | Unique／Check／FK 約束 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `id` | 遞增編號，也是顯示順序。 | `BIGINT` | PK | 否 | `GENERATED ALWAYS AS IDENTITY` | `outbound_dock_door_records_pkey` |
+| `dock_door_id` | 所屬門口。 | `UUID` | FK | 否 | `無` | `fk_outbound_dock_door_records_dock_door` |
+| `code_before` | 改前的代碼；新增時為空。 | `VARCHAR(64)` | — | 是 | `無` | `ck_outbound_dock_door_records_before`<br>`ck_outbound_dock_door_records_update_reason` |
+| `name_before` | 改前的名稱；新增時為空。 | `VARCHAR(255)` | — | 是 | `無` | `ck_outbound_dock_door_records_before` |
+| `disabled_before` | 改前是否停用；新增時為空。 | `BOOLEAN` | — | 是 | `無` | `ck_outbound_dock_door_records_before` |
+| `code` | 改後的代碼。 | `VARCHAR(64)` | — | 否 | `無` | — |
+| `name` | 改後的名稱。 | `VARCHAR(255)` | — | 否 | `無` | — |
+| `disabled` | 改後是否停用。 | `BOOLEAN` | — | 否 | `無` | — |
+| `reason` | 修改原因；新增時為空。 | `VARCHAR(512)` | — | 是 | `無` | `ck_outbound_dock_door_records_update_reason` |
+| `recorded_at` | 發生時間。 | `TIMESTAMPTZ` | — | 否 | `無` | — |
+| `recorded_by` | 操作的使用者；沒有登入功能的部署為空。 | `UUID` | — | 是 | `無` | — |
+
+| 約束 | 精確定義 |
+| --- | --- |
+| `outbound_dock_door_records_pkey` | `PRIMARY KEY (id)` |
+| `ck_outbound_dock_door_records_before` | `CHECK ((code_before IS NULL) = (name_before IS NULL) AND (code_before IS NULL) = (disabled_before IS NULL))` |
+| `ck_outbound_dock_door_records_update_reason` | `CHECK (code_before IS NULL OR COALESCE(btrim(reason), '') <> '')` |
+| `fk_outbound_dock_door_records_dock_door` | `FOREIGN KEY (dock_door_id) REFERENCES outbound_dock_doors(id)` |
+| `idx_outbound_dock_door_records_dock_door` | `INDEX (dock_door_id, id)` |
 
 <a id="inbound"></a>
 

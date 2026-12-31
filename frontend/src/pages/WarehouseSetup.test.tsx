@@ -18,6 +18,7 @@ import { WarehousesPage } from './WarehousesPage';
 const NORTH = { facilityId: 'north', code: 'WH-NORTH', name: '北部倉' };
 const EMPTY = { facilityId: 'empty', code: 'WH-EMPTY', name: '新倉庫' };
 const LOCATION = { locationId: 'a-01', facilityId: 'north', code: 'A-01', name: '靠門口' };
+const DOOR = { dockDoorId: 'door-1', facilityId: 'north', code: 'DOOR-1', name: '一號門', disabled: false };
 const OWNER = { ownerId: 'owner-a', code: 'OWNER-A', name: '甲貨主' };
 const retry = vi.fn();
 
@@ -44,6 +45,8 @@ describe('倉庫、儲位與貨主建檔', () => {
     retry.mockClear();
     vi.spyOn(setup, 'listAllFacilities').mockResolvedValue([EMPTY, NORTH]);
     vi.spyOn(client, 'listStockLocations').mockImplementation(async facilityId => (facilityId === 'north' ? [LOCATION] : []));
+    vi.spyOn(setup, 'listDockDoors').mockImplementation(async facilityId => (facilityId === 'north' ? [DOOR] : []));
+    vi.spyOn(setup, 'getOutboundSettings').mockResolvedValue({ stagingRequired: true });
     vi.spyOn(client, 'listOwners').mockResolvedValue([OWNER]);
     vi.spyOn(client, 'listFacilities').mockResolvedValue([NORTH]);
     vi.spyOn(inbound, 'listUserNames').mockResolvedValue([{ userId: 'user', displayName: '倉庫人員' }]);
@@ -147,9 +150,69 @@ describe('倉庫、儲位與貨主建檔', () => {
     expect(records).toHaveTextContent('不再使用倉庫：新倉庫');
   });
 
+  it('新增門口；代碼重複時以中文說明', async () => {
+    const create = vi.spyOn(setup, 'createDockDoor')
+      .mockRejectedValueOnce(new client.ApiError(409, '{"code":"OUTBOUND_DOCK_DOOR_CODE_EXISTS"}')).mockResolvedValue(DOOR);
+    const user = mount('/warehouses/empty');
+    await user.click(await screen.findByRole('button', { name: '新增門口' }));
+    const dialog = screen.getByRole('dialog', { name: '新增門口' });
+    expect(within(dialog).queryByRole('checkbox')).not.toBeInTheDocument();
+    await user.type(within(dialog).getByLabelText(/門口代碼/), 'DOOR-1');
+    await user.type(within(dialog).getByLabelText('門口名稱'), '一號門');
+    await user.click(within(dialog).getByRole('button', { name: '送出' }));
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('已經有相同代碼的門口');
+    await user.click(within(dialog).getByRole('button', { name: '送出' }));
+
+    expect(create).toHaveBeenLastCalledWith('empty', { code: 'DOOR-1', name: '一號門' });
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(setup.listDockDoors).toHaveBeenCalledTimes(2);
+  });
+
+  it('停用門口要填原因；紀錄寫出狀態的改變', async () => {
+    const update = vi.spyOn(setup, 'updateDockDoor').mockResolvedValue({ ...DOOR, disabled: true });
+    vi.spyOn(setup, 'listDockDoorRecords').mockResolvedValue([{
+      at: '2026-12-31T02:00:00Z', userId: 'user', reason: '鐵捲門故障',
+      before: { code: 'DOOR-1', name: '一號門', disabled: false }, after: { code: 'DOOR-1', name: '一號門', disabled: true },
+    }]);
+    const user = mount('/warehouses/north');
+    await user.click(await screen.findByRole('button', { name: '修改門口 DOOR-1' }));
+    const dialog = screen.getByRole('dialog', { name: '修改門口 DOOR-1' });
+    await user.click(within(dialog).getByRole('checkbox', { name: /停用/ }));
+    await user.type(within(dialog).getByLabelText('修改原因'), '鐵捲門故障');
+    await user.click(within(dialog).getByRole('button', { name: '送出' }));
+    expect(update).toHaveBeenCalledWith('north', 'door-1', { code: 'DOOR-1', name: '一號門', disabled: true, reason: '鐵捲門故障' });
+
+    await user.click(await screen.findByRole('button', { name: 'DOOR-1 的異動紀錄' }));
+    expect(await screen.findByRole('list', { name: '異動紀錄' })).toHaveTextContent('狀態：啟用 → 停用');
+  });
+
+  it('關閉集貨要填原因，並說明只影響之後放行的單', async () => {
+    const update = vi.spyOn(setup, 'updateOutboundSettings').mockResolvedValue({ stagingRequired: false });
+    vi.spyOn(setup, 'listOutboundSettingsRecords').mockResolvedValue([{
+      at: '2026-12-31T02:00:00Z', userId: 'user', reason: '包裝台就在門口',
+      before: { stagingRequired: true }, after: { stagingRequired: false },
+    }]);
+    const user = mount('/warehouses/north');
+    expect(await screen.findByText('集貨：開啟')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '關閉集貨' }));
+    const dialog = screen.getByRole('dialog', { name: '關閉集貨' });
+    expect(dialog).toHaveTextContent('只影響之後放行的出貨單');
+    await user.click(within(dialog).getByRole('button', { name: '送出' }));
+    expect(update).not.toHaveBeenCalled();
+    await user.type(within(dialog).getByLabelText('修改原因'), '包裝台就在門口');
+    vi.mocked(setup.getOutboundSettings).mockResolvedValue({ stagingRequired: false });
+    await user.click(within(dialog).getByRole('button', { name: '送出' }));
+    expect(update).toHaveBeenCalledWith('north', { stagingRequired: false, reason: '包裝台就在門口' });
+    expect(await screen.findByText('集貨：關閉')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: '出貨設定 的異動紀錄' }));
+    expect(await screen.findByRole('list', { name: '異動紀錄' })).toHaveTextContent('集貨：開啟 → 關閉');
+  });
+
   it('系統維運人員只能查看', async () => {
     mount('/warehouses/north', AsSupport);
     expect(await screen.findByRole('button', { name: 'A-01 的異動紀錄' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /新增|修改/ })).not.toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'DOOR-1 的異動紀錄' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /新增|修改|關閉集貨/ })).not.toBeInTheDocument();
   });
 });

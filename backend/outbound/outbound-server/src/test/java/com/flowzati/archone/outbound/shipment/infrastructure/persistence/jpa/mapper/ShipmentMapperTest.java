@@ -35,7 +35,7 @@ class ShipmentMapperTest {
                 80,
                 CREATED_AT);
         shipment.expedite(CREATED_AT.plusSeconds(1));
-        shipment.release(waveId, CREATED_AT.plusSeconds(2));
+        shipment.release(waveId, false, CREATED_AT.plusSeconds(2));
         shipment.recordPickingStarted(CREATED_AT.plusSeconds(3));
         shipment.cancel(id(12), CREATED_AT.plusSeconds(4), "customer request", CREATED_AT.plusSeconds(5));
         shipment.completeCancellation(CREATED_AT.plusSeconds(6));

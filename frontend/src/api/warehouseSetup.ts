@@ -1,6 +1,7 @@
 import { request } from './client';
 import type {
-  CarrierDetails, CarrierView, CodeAndName, FacilityView, OwnerDetails, OwnerView, SetupRecordView, StockLocationView,
+  CarrierDetails, CarrierView, CodeAndName, DockDoorDetails, DockDoorView, FacilityView, OutboundSettings, OutboundSettingsRecordView,
+  OwnerDetails, OwnerView, SetupRecordView, StockLocationView,
 } from './types';
 
 type WithReason<T> = T & { reason: string };
@@ -33,6 +34,36 @@ export function updateStockLocation(facilityId: string, locationId: string, loca
 
 export function listStockLocationRecords(facilityId: string, locationId: string, signal?: AbortSignal): Promise<SetupRecordView[]> {
   return request(`${locationPath(facilityId, locationId)}/records`, signal ? { signal } : {});
+}
+
+/** 倉庫的全部門口，包含已停用的。 */
+export function listDockDoors(facilityId: string, signal?: AbortSignal): Promise<DockDoorView[]> {
+  return request(`${facilityPath(facilityId)}/dock-doors`, signal ? { signal } : {});
+}
+
+/** 新增的門口一律是啟用的；停用用修改。 */
+export function createDockDoor(facilityId: string, dockDoor: CodeAndName): Promise<DockDoorView> {
+  return send(`${facilityPath(facilityId)}/dock-doors`, 'POST', dockDoor);
+}
+
+export function updateDockDoor(facilityId: string, dockDoorId: string, dockDoor: WithReason<DockDoorDetails>): Promise<DockDoorView> {
+  return send(dockDoorPath(facilityId, dockDoorId), 'PUT', dockDoor);
+}
+
+export function listDockDoorRecords(facilityId: string, dockDoorId: string, signal?: AbortSignal): Promise<Array<SetupRecordView<DockDoorDetails>>> {
+  return request(`${dockDoorPath(facilityId, dockDoorId)}/records`, signal ? { signal } : {});
+}
+
+export function getOutboundSettings(facilityId: string, signal?: AbortSignal): Promise<OutboundSettings> {
+  return request(`${facilityPath(facilityId)}/outbound-settings`, signal ? { signal } : {});
+}
+
+export function updateOutboundSettings(facilityId: string, settings: WithReason<OutboundSettings>): Promise<OutboundSettings> {
+  return send(`${facilityPath(facilityId)}/outbound-settings`, 'PUT', settings);
+}
+
+export function listOutboundSettingsRecords(facilityId: string, signal?: AbortSignal): Promise<OutboundSettingsRecordView[]> {
+  return request(`${facilityPath(facilityId)}/outbound-settings/records`, signal ? { signal } : {});
 }
 
 export function createOwner(owner: OwnerDetails): Promise<OwnerView> {
@@ -75,4 +106,8 @@ function facilityPath(facilityId: string) {
 
 function locationPath(facilityId: string, locationId: string) {
   return `${facilityPath(facilityId)}/locations/${encodeURIComponent(locationId)}`;
+}
+
+function dockDoorPath(facilityId: string, dockDoorId: string) {
+  return `${facilityPath(facilityId)}/dock-doors/${encodeURIComponent(dockDoorId)}`;
 }

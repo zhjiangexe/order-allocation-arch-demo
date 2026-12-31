@@ -12,7 +12,8 @@ public enum ShipmentStatus {
     PICKED,
     PACKING,
     PACKED,
-    READY_FOR_DISPATCH,
+    /** 整張單的箱子都到門口，等著上車。 */
+    STAGED,
     HANDED_OVER_TO_CARRIER,
     CANCELLING,
     CANCELLED

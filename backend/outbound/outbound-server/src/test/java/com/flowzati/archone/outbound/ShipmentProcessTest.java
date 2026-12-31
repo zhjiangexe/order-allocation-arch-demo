@@ -66,6 +66,9 @@ import com.flowzati.archone.outbound.process.application.usecase.StartNextPickin
 import com.flowzati.archone.outbound.process.application.usecase.StartPackingUsecase;
 import com.flowzati.archone.outbound.process.application.usecase.TakeOverPickingWorkUsecase;
 import com.flowzati.archone.outbound.process.application.usecase.UnreleaseShipmentUsecase;
+import com.flowzati.archone.outbound.settings.application.invocation.UpdateOutboundSettingsCommand;
+import com.flowzati.archone.outbound.settings.application.usecase.UpdateOutboundSettingsUsecase;
+import com.flowzati.archone.outbound.settings.domain.valueobject.OutboundSettings;
 import com.flowzati.archone.outbound.shipment.application.event.ShipmentReleased;
 import com.flowzati.archone.outbound.shipment.application.event.ShipmentUnreleased;
 import com.flowzati.archone.outbound.shipment.application.invocation.CancelShipmentCommand;
@@ -92,6 +95,7 @@ import com.flowzati.archone.outbound.shipment.domain.enums.ShipmentStatus;
 import com.flowzati.archone.outbound.shipment.domain.valueobject.ShipmentLine;
 import com.flowzati.archone.outbound.shipment.domain.valueobject.ShipmentRecord;
 import com.flowzati.archone.outbound.shipment.infrastructure.messaging.ShipmentCancelledIntegrationEventAdapter;
+import com.flowzati.archone.outbound.testsupport.InMemoryOutboundSettingsStore;
 import com.flowzati.archone.outbound.testsupport.InMemoryPackingStores;
 import com.flowzati.archone.outbound.testsupport.InMemoryPickingWorkStore;
 import com.flowzati.archone.outbound.testsupport.InMemoryShipmentDispatchStore;
@@ -117,6 +121,7 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 class ShipmentProcessTest {
@@ -135,6 +140,7 @@ class ShipmentProcessTest {
     private final InMemoryWaveStore waveRepository = new InMemoryWaveStore();
     private final InMemoryPickingWorkStore pickingWorkStore = new InMemoryPickingWorkStore();
     private final InMemoryShipmentDispatchStore shipmentDispatchStore = new InMemoryShipmentDispatchStore();
+    private final InMemoryOutboundSettingsStore outboundSettingsStore = new InMemoryOutboundSettingsStore();
     private final InMemoryPackingStores packingStores = new InMemoryPackingStores();
     private final Map<UUID, CarrierRequirements> carrierRequirements = new HashMap<>();
     /** 下一張建立的出貨單交給哪一家物流商；{@code null} 表示用自己的車。 */
@@ -184,6 +190,7 @@ class ShipmentProcessTest {
         var shipmentCancelledPublisher = new ShipmentCancelledIntegrationEventAdapter(publications::add);
         var domainEvents = new SynchronousOutboundDomainEvents(
                 shipmentRepository,
+                outboundSettingsStore,
                 records,
                 pickingWorkStore,
                 shipmentDispatchStore,
@@ -215,14 +222,15 @@ class ShipmentProcessTest {
         changeCartonShippingDetails = new ChangeCartonShippingDetailsUsecase(
                 packingService, packingStores.cartons(), packingStores.records());
         removeCartons = new RemoveCartonsUsecase(packingService, packingStores.cartons(), packingStores.records());
+        stageShipment = new StageShipmentUsecase(shipmentDispatchStore, domainEvents);
         completePacking = new CompletePackingUsecase(
                 packingService,
                 packingStores.works(),
                 packingStores.cartons(),
                 shipmentRepository,
                 records,
-                shipmentDispatchStore);
-        stageShipment = new StageShipmentUsecase(shipmentDispatchStore, domainEvents);
+                shipmentDispatchStore,
+                stageShipment);
         handOverShipment = new HandOverShipmentUsecase(shipmentDispatchStore, domainEvents);
         cancelShipment = new CancelShipmentUsecase(
                 shipmentRepository, records, shipmentCancelledPublisher, domainEvents, fixedClock());
@@ -696,6 +704,45 @@ class ShipmentProcessTest {
     }
 
     @Test
+    @DisplayName("關閉集貨的倉庫，包裝完成就直接算已集貨，並由系統留下紀錄")
+    void stagesTheShipmentWhenPackingIsCompletedInAFacilityWithoutStaging() {
+        Shipment shipment = createTwoLineShipment(70, T0.plusSeconds(3_600));
+        requireStaging(shipment, false);
+        releaseWithLocations(shipment);
+
+        confirmAllPickTasks(shipment);
+        packInOneCarton(shipment, T0.plusSeconds(40));
+
+        assertThat(shipment.status()).isEqualTo(ShipmentStatus.STAGED);
+        assertThat(records.typesOf(shipment.id())).endsWith(ShipmentRecordType.PACKED, ShipmentRecordType.STAGED);
+        handOverShipment.handle(new HandOverShipmentCommand(shipment.id(), T0.plusSeconds(60)));
+        assertThat(shipment.status()).isEqualTo(ShipmentStatus.HANDED_OVER_TO_CARRIER);
+    }
+
+    @Test
+    @DisplayName("集貨設定在放行時記下：之後修改只影響新放行的單，收回後重新放行用新的設定")
+    void keepsTheStagingSettingFromTheTimeOfRelease() {
+        Shipment shipment = createTwoLineShipment(70, T0.plusSeconds(3_600));
+        assertThat(shipment.stagingRequired()).isNull();
+        releaseWave.handle(releaseCommand(nextId(), shipment));
+        assertThat(shipment.stagingRequired()).isTrue();
+
+        requireStaging(shipment, false);
+        assertThat(shipment.stagingRequired()).isTrue();
+
+        shipment.unrelease();
+        assertThat(shipment.stagingRequired()).isNull();
+        releaseWave.handle(releaseCommand(nextId(), shipment));
+        assertThat(shipment.stagingRequired()).isFalse();
+    }
+
+    private void requireStaging(Shipment shipment, boolean stagingRequired) {
+        new UpdateOutboundSettingsUsecase(outboundSettingsStore, fixedClock())
+                .update(new UpdateOutboundSettingsCommand(
+                        shipment.facilityId(), null, new OutboundSettings(stagingRequired), "測試"));
+    }
+
+    @Test
     void completesPickingAndTheRemainingShipmentDispatchFlow() {
         Shipment shipment = createTwoLineShipment(70, T0.plusSeconds(3_600));
         releaseWithLocations(shipment);
@@ -703,7 +750,7 @@ class ShipmentProcessTest {
         confirmAllPickTasks(shipment);
         packInOneCarton(shipment, T0.plusSeconds(40));
         stageShipment.handle(new StageShipmentCommand(shipment.id(), T0.plusSeconds(50)));
-        assertThat(shipment.status()).isEqualTo(ShipmentStatus.READY_FOR_DISPATCH);
+        assertThat(shipment.status()).isEqualTo(ShipmentStatus.STAGED);
         handOverShipment.handle(new HandOverShipmentCommand(shipment.id(), T0.plusSeconds(60)));
 
         assertThat(shipment.status()).isEqualTo(ShipmentStatus.HANDED_OVER_TO_CARRIER);
