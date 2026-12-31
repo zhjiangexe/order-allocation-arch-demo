@@ -19,11 +19,11 @@ public class CartonRecordStoreAdapter implements CartonRecordStore {
     private static final String INSERT = """
       INSERT INTO outbound_carton_records
              (carton_id, type, tracking_no_before, weight_grams_before, tracking_no, weight_grams,
-              dock_door_id_before, dock_door_id, recorded_by, reason)
+              dock_door_id_before, dock_door_id, load_id, recorded_by, reason)
       VALUES (:cartonId, :type, CAST(:trackingNoBefore AS VARCHAR), CAST(:weightGramsBefore AS INTEGER),
               CAST(:trackingNo AS VARCHAR), CAST(:weightGrams AS INTEGER),
-              CAST(:dockDoorIdBefore AS UUID), CAST(:dockDoorId AS UUID), CAST(:recordedBy AS UUID),
-              CAST(:reason AS VARCHAR))
+              CAST(:dockDoorIdBefore AS UUID), CAST(:dockDoorId AS UUID), CAST(:loadId AS UUID),
+              CAST(:recordedBy AS UUID), CAST(:reason AS VARCHAR))
       """;
 
     private static final String BY_CARTON = """
@@ -57,6 +57,7 @@ public class CartonRecordStoreAdapter implements CartonRecordStore {
                     .param("weightGrams", record.weightGrams())
                     .param("dockDoorIdBefore", record.dockDoorIdBefore())
                     .param("dockDoorId", record.dockDoorId())
+                    .param("loadId", record.loadId())
                     .param("recordedBy", record.userId())
                     .param("reason", record.reason())
                     .update();

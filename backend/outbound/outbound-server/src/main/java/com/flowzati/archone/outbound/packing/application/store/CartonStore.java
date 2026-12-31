@@ -30,5 +30,8 @@ public interface CartonStore {
      */
     boolean claimTrackingNo(UUID carrierId, String trackingNo, UUID shipmentId);
 
+    /** 這張出貨單還在的箱子用到的物流單號裡，另一張出貨單也用了哪些。 */
+    List<String> findTrackingNosUsedByOtherShipments(UUID shipmentId);
+
     void saveAll(List<Carton> cartons);
 }

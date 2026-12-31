@@ -47,9 +47,11 @@ aggregate 或 persistence model。
 | Carton No／箱號 | Outbound | 系統給每一個箱子的編號，整個系統不重複，移除後也不重複使用；印在箱號標籤上 | Tracking No |
 | Tracking No／物流單號 | Outbound | 物流商給的託運編號，是箱子的一項資料，可以之後再填。同一家物流商的同一個單號只能用在一張出貨單；同一張單的多個箱子能不能共用，看物流商的設定 | Carton No、External Order No |
 | Dock Door／門口 | Outbound | 倉庫裡班車停靠、箱子上車前集中的地方；貼在門口的條碼就是門口代碼。停用後新的班車不能再使用 | Stock Location（門口不放庫存） |
-| Outbound Load／班車 | Outbound | 一次載走的一批出貨單：同一種送法、同一家物流商，停在一個門口，有預計離開時間。一張出貨單同時只在一班車上，箱子不拆到兩班；換門口、改時間與移出都要寫原因 | Wave（一起放行去揀的單）、實際的車輛或司機 |
+| Outbound Load／班車 | Outbound | 一次載走的一批出貨單：同一種送法、同一家物流商，停在一個門口，有預計離開時間。一張出貨單同時只在一班車上，箱子不拆到兩班；換門口、改時間與移出都要寫原因。先開放加單與上車，停止加箱（`LOADING_CLOSED`）後等交接，確認交接（`HANDED_OVER`）後結束；沒有用到的可以取消 | Wave（一起放行去揀的單）、實際的車輛或司機 |
 | Staging／集貨 | Outbound | 包裝完成後，把一張出貨單的箱子集中到班車的門口等著上車，掃箱號與門口確認；整張單都到了，出貨單變成已集貨（`STAGED`）。每座倉庫可以關閉，關閉時包裝完成就直接算已集貨；以放行當下的設定為準 | Handover（交給物流商） |
-| Handover | Outbound | 貨物已由倉庫交付承運商的 terminal fact | Delivered |
+| Loading／上車 | Outbound | 把箱子從門口搬上班車，搬之前掃箱號。整張單到齊、沒取消、數量相符、沒過期、物流單號沒重複才能上車，這些檢查不能關閉；箱子不能只上一部分就出發 | Staging（放到門口）、Release（放行去揀） |
+| Handover Manifest／交接清單 | Outbound | 一班車載走的每一張單與每一箱，停止加箱後印出來給司機或取貨人簽名 | 箱號標籤 |
+| Handover／交接 | Outbound | 整班車的貨交給物流商、自己的司機或來取貨的貨主，之後不能取消。由人員確認，並記下簽收的人；確認後才扣庫存、訂單履約完成 | Delivered（收件人收到貨） |
 | Fulfilled | Ordering | Ordering 已記錄 Order 履約責任完成 | Outbound Handover 狀態 |
 | Cancellation Request | Fulfillment | 具 immutable identity、時間與原因的跨 context 協調請求 | 已取消 |
 | Cancellation Process | Fulfillment／Events | 持久化的跨 context 取消協調狀態 | Order／Shipment 狀態 |

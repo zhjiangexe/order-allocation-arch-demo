@@ -2,9 +2,13 @@ package com.flowzati.archone.outbound.loading.infrastructure.persistence.jdbc.st
 
 import com.flowzati.archone.outbound.loading.application.store.OutboundLoadStore;
 import com.flowzati.archone.outbound.loading.domain.aggregate.OutboundLoad;
+import com.flowzati.archone.outbound.loading.domain.enums.OutboundLoadStatus;
 import com.flowzati.archone.outbound.loading.domain.valueobject.OutboundLoadDetails;
 import com.flowzati.archone.outbound.shipment.domain.enums.DeliveryMethod;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.sql.Timestamp;
+import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
@@ -20,17 +24,23 @@ public class OutboundLoadStoreAdapter implements OutboundLoadStore {
 
     private static final String INSERT = """
       INSERT INTO outbound_loads
-          (id, facility_id, delivery_method, carrier_id, dock_door_id, planned_departure_at, opened_at, opened_by)
+          (id, facility_id, delivery_method, carrier_id, dock_door_id, planned_departure_at, opened_at, opened_by,
+           status)
       VALUES (:id, :facilityId, :deliveryMethod, CAST(:carrierId AS UUID), :dockDoorId, :plannedDepartureAt,
-              :openedAt, CAST(:openedBy AS UUID))
+              :openedAt, CAST(:openedBy AS UUID), :status)
       """;
 
     private static final String UPDATE = """
-      UPDATE outbound_loads SET dock_door_id = :dockDoorId, planned_departure_at = :plannedDepartureAt WHERE id = :id
+      UPDATE outbound_loads
+         SET dock_door_id = :dockDoorId, planned_departure_at = :plannedDepartureAt, status = :status,
+             loading_closed_at = CAST(:loadingClosedAt AS TIMESTAMPTZ),
+             handed_over_at = CAST(:handedOverAt AS TIMESTAMPTZ), receiver_name = CAST(:receiverName AS VARCHAR)
+       WHERE id = :id
       """;
 
     private static final String BY_ID = """
-      SELECT facility_id, delivery_method, carrier_id, dock_door_id, planned_departure_at, opened_at, opened_by
+      SELECT facility_id, delivery_method, carrier_id, dock_door_id, planned_departure_at, opened_at, opened_by,
+             status, loading_closed_at, handed_over_at, receiver_name
         FROM outbound_loads
        WHERE id = :id
       """;
@@ -70,6 +80,7 @@ public class OutboundLoadStoreAdapter implements OutboundLoadStore {
                 .param("plannedDepartureAt", Timestamp.from(load.details().plannedDepartureAt()))
                 .param("openedAt", Timestamp.from(load.openedAt()))
                 .param("openedBy", load.openedBy())
+                .param("status", load.status().name())
                 .update();
         saveShipments(load);
     }
@@ -82,6 +93,10 @@ public class OutboundLoadStoreAdapter implements OutboundLoadStore {
                 .param("id", load.id())
                 .param("dockDoorId", load.details().dockDoorId())
                 .param("plannedDepartureAt", Timestamp.from(load.details().plannedDepartureAt()))
+                .param("status", load.status().name())
+                .param("loadingClosedAt", toTimestamp(load.loadingClosedAt()))
+                .param("handedOverAt", toTimestamp(load.handedOverAt()))
+                .param("receiverName", load.receiverName())
                 .update();
         saveShipments(load);
     }
@@ -146,22 +161,34 @@ public class OutboundLoadStoreAdapter implements OutboundLoadStore {
         return jdbcClient
                 .sql(BY_ID + lock)
                 .param("id", loadId)
-                .query((row, ignored) -> new OutboundLoad(
-                        loadId,
-                        row.getObject("facility_id", UUID.class),
-                        DeliveryMethod.valueOf(row.getString("delivery_method")),
-                        row.getObject("carrier_id", UUID.class),
-                        new OutboundLoadDetails(
-                                row.getObject("dock_door_id", UUID.class),
-                                row.getTimestamp("planned_departure_at").toInstant()),
-                        List.of(),
-                        row.getTimestamp("opened_at").toInstant(),
-                        row.getObject("opened_by", UUID.class)))
-                .optional()
-                .map(load -> {
-                    shipmentIds(loadId).forEach(load::addShipment);
-                    return load;
-                });
+                .query((row, ignored) -> toLoad(loadId, row, shipmentIds(loadId)))
+                .optional();
+    }
+
+    private static OutboundLoad toLoad(UUID loadId, ResultSet row, List<UUID> shipmentIds) throws SQLException {
+        return OutboundLoad.rehydrate(
+                loadId,
+                row.getObject("facility_id", UUID.class),
+                DeliveryMethod.valueOf(row.getString("delivery_method")),
+                row.getObject("carrier_id", UUID.class),
+                new OutboundLoadDetails(
+                        row.getObject("dock_door_id", UUID.class),
+                        row.getTimestamp("planned_departure_at").toInstant()),
+                shipmentIds,
+                row.getTimestamp("opened_at").toInstant(),
+                row.getObject("opened_by", UUID.class),
+                OutboundLoadStatus.valueOf(row.getString("status")),
+                toInstant(row.getTimestamp("loading_closed_at")),
+                toInstant(row.getTimestamp("handed_over_at")),
+                row.getString("receiver_name"));
+    }
+
+    private static Timestamp toTimestamp(Instant instant) {
+        return instant == null ? null : Timestamp.from(instant);
+    }
+
+    private static Instant toInstant(Timestamp timestamp) {
+        return timestamp == null ? null : timestamp.toInstant();
     }
 
     private List<UUID> shipmentIds(UUID loadId) {

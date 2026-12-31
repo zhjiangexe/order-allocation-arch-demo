@@ -7,10 +7,10 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
 import com.flowzati.archone.ArchoneApplication;
+import com.flowzati.archone.contracts.outbound.v1.ShipmentHandedOverIntegrationEvent;
 import com.flowzati.archone.foundation.access.AccessibleOwners;
 import com.flowzati.archone.foundation.error.BusinessException;
 import com.flowzati.archone.foundation.identity.IdGenerator;
-import com.flowzati.archone.outbound.loading.application.enums.OutboundLoadErrorCode;
 import com.flowzati.archone.outbound.loading.application.invocation.ChangeOutboundLoadCommand;
 import com.flowzati.archone.outbound.loading.application.invocation.CreateDockDoorCommand;
 import com.flowzati.archone.outbound.loading.application.invocation.OpenOutboundLoadCommand;
@@ -21,6 +21,7 @@ import com.flowzati.archone.outbound.loading.application.usecase.CreateDockDoorU
 import com.flowzati.archone.outbound.loading.application.usecase.ListOutboundLoadRecordsUsecase;
 import com.flowzati.archone.outbound.loading.application.usecase.OpenOutboundLoadUsecase;
 import com.flowzati.archone.outbound.loading.application.usecase.UpdateDockDoorUsecase;
+import com.flowzati.archone.outbound.loading.domain.enums.OutboundLoadErrorCode;
 import com.flowzati.archone.outbound.loading.domain.enums.OutboundLoadRecordType;
 import com.flowzati.archone.outbound.loading.domain.valueobject.DockDoorDetails;
 import com.flowzati.archone.outbound.loading.domain.valueobject.OutboundLoadDetails;
@@ -35,10 +36,16 @@ import com.flowzati.archone.outbound.picking.domain.aggregate.PickingWork;
 import com.flowzati.archone.outbound.process.application.enums.CartonStagingErrorCode;
 import com.flowzati.archone.outbound.process.application.enums.LoadShipmentErrorCode;
 import com.flowzati.archone.outbound.process.application.enums.LoadShipmentProgress;
+import com.flowzati.archone.outbound.process.application.enums.LoadingErrorCode;
+import com.flowzati.archone.outbound.process.application.enums.LoadingProblemType;
 import com.flowzati.archone.outbound.process.application.invocation.AddShipmentsToLoadCommand;
+import com.flowzati.archone.outbound.process.application.invocation.CancelLoadCommand;
+import com.flowzati.archone.outbound.process.application.invocation.CloseLoadingCommand;
 import com.flowzati.archone.outbound.process.application.invocation.CompletePackingCommand;
 import com.flowzati.archone.outbound.process.application.invocation.CreatePickingWorkCommand;
 import com.flowzati.archone.outbound.process.application.invocation.GetCartonStagingQuery;
+import com.flowzati.archone.outbound.process.application.invocation.HandOverLoadCommand;
+import com.flowzati.archone.outbound.process.application.invocation.LoadCartonCommand;
 import com.flowzati.archone.outbound.process.application.invocation.PackCartonsCommand;
 import com.flowzati.archone.outbound.process.application.invocation.RemoveCartonsCommand;
 import com.flowzati.archone.outbound.process.application.invocation.RemoveShipmentFromLoadCommand;
@@ -46,14 +53,24 @@ import com.flowzati.archone.outbound.process.application.invocation.StageCartonC
 import com.flowzati.archone.outbound.process.application.invocation.StartPackingCommand;
 import com.flowzati.archone.outbound.process.application.result.AddShipmentsToLoadResult;
 import com.flowzati.archone.outbound.process.application.result.CartonStagingView;
+import com.flowzati.archone.outbound.process.application.result.HandoverManifestView;
+import com.flowzati.archone.outbound.process.application.result.LoadCartonResult;
+import com.flowzati.archone.outbound.process.application.result.LoadDepartureResult;
+import com.flowzati.archone.outbound.process.application.result.LoadingProblem;
 import com.flowzati.archone.outbound.process.application.result.OutboundLoadView;
 import com.flowzati.archone.outbound.process.application.result.PackingView;
+import com.flowzati.archone.outbound.process.application.result.ShipmentLoadingProblems;
 import com.flowzati.archone.outbound.process.application.usecase.AddShipmentsToLoadUsecase;
+import com.flowzati.archone.outbound.process.application.usecase.CancelLoadUsecase;
+import com.flowzati.archone.outbound.process.application.usecase.CloseLoadingUsecase;
 import com.flowzati.archone.outbound.process.application.usecase.CompletePackingUsecase;
 import com.flowzati.archone.outbound.process.application.usecase.CreatePickingWorkUsecase;
 import com.flowzati.archone.outbound.process.application.usecase.GetCartonStagingUsecase;
+import com.flowzati.archone.outbound.process.application.usecase.GetHandoverManifestUsecase;
+import com.flowzati.archone.outbound.process.application.usecase.HandOverLoadUsecase;
 import com.flowzati.archone.outbound.process.application.usecase.ListCartonRecordsUsecase;
 import com.flowzati.archone.outbound.process.application.usecase.ListOutboundLoadsUsecase;
+import com.flowzati.archone.outbound.process.application.usecase.LoadCartonUsecase;
 import com.flowzati.archone.outbound.process.application.usecase.PackCartonsUsecase;
 import com.flowzati.archone.outbound.process.application.usecase.RemoveCartonsUsecase;
 import com.flowzati.archone.outbound.process.application.usecase.RemoveShipmentFromLoadUsecase;
@@ -68,11 +85,13 @@ import com.flowzati.archone.outbound.shipment.application.invocation.CreateShipm
 import com.flowzati.archone.outbound.shipment.application.invocation.ListReleaseQueueQuery;
 import com.flowzati.archone.outbound.shipment.application.invocation.MovementLine;
 import com.flowzati.archone.outbound.shipment.application.result.ReleaseQueueEntry;
+import com.flowzati.archone.outbound.shipment.application.result.ShipmentLoadView;
 import com.flowzati.archone.outbound.shipment.application.result.ShipmentOrderSource;
 import com.flowzati.archone.outbound.shipment.application.store.ShipmentOrderSourceStore;
 import com.flowzati.archone.outbound.shipment.application.usecase.CancelShipmentUsecase;
 import com.flowzati.archone.outbound.shipment.application.usecase.CompleteShipmentCancellationUsecase;
 import com.flowzati.archone.outbound.shipment.application.usecase.CreateShipmentUsecase;
+import com.flowzati.archone.outbound.shipment.application.usecase.GetOrderShipmentsUsecase;
 import com.flowzati.archone.outbound.shipment.application.usecase.ListReleaseQueueUsecase;
 import com.flowzati.archone.outbound.shipment.domain.enums.DeliveryMethod;
 import com.flowzati.archone.outbound.wave.application.invocation.ReleaseWaveCommand;
@@ -88,6 +107,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -100,7 +120,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
-/** 班車與集貨在真的資料庫上：排單、掃門口、換門口、同時掃最後兩箱、取消後門口還有箱子。 */
+/** 班車、集貨與交運在真的資料庫上：排單、掃門口、換門口、上車、停止加箱、交接，以及同時操作與取消。 */
 @SpringBootTest(
         classes = ArchoneApplication.class,
         properties = "spring.kafka.listener.auto-startup=false",
@@ -117,6 +137,24 @@ class OutboundLoadIntegrationTest {
     private static final UUID SUPERVISOR_ID = IdGenerator.nextId();
     private static final UUID LOCATION_ID = IdGenerator.nextId();
     private static final String SKU = "SKU-1";
+
+    @Autowired
+    private LoadCartonUsecase loadCartonUsecase;
+
+    @Autowired
+    private CloseLoadingUsecase closeLoadingUsecase;
+
+    @Autowired
+    private HandOverLoadUsecase handOverLoadUsecase;
+
+    @Autowired
+    private CancelLoadUsecase cancelLoadUsecase;
+
+    @Autowired
+    private GetHandoverManifestUsecase getHandoverManifestUsecase;
+
+    @Autowired
+    private GetOrderShipmentsUsecase getOrderShipmentsUsecase;
 
     @Autowired
     private ChangeOutboundLoadUsecase changeOutboundLoadUsecase;
@@ -390,7 +428,7 @@ class OutboundLoadIntegrationTest {
     }
 
     @Test
-    @DisplayName("有箱子到門口的單不能移出；訂單取消後，門口還有箱子的單留在班車上提醒，拿走後才移出；沒有箱子的直接不列")
+    @DisplayName("訂單取消後，門口還有箱子的單留在班車上提醒，拿走後才移出；沒有箱子的直接不列")
     void cancelledShipmentsStayVisibleWhileTheirCartonsAreAtTheDoor() {
         UUID loadId = openLoad(null, door1);
         Picked staged = createdShipment();
@@ -399,7 +437,6 @@ class OutboundLoadIntegrationTest {
         releaseAndPick(staged);
         List<String> cartonNos = pack(staged);
         stage(cartonNos.getFirst(), door1);
-        assertRejected(() -> remove(loadId, staged, "改班次"), LoadShipmentErrorCode.SHIPMENT_HAS_STAGED_CARTONS.value());
 
         for (Picked picked : List.of(staged, untouched)) {
             cancelShipmentUsecase.handle(
@@ -480,6 +517,252 @@ class OutboundLoadIntegrationTest {
 
         assertThat(shipmentStatus(picked)).isEqualTo("STAGED");
         assertThat(progress(picked)).isEqualTo(LoadShipmentProgress.AT_DOOR);
+    }
+
+    @Test
+    @DisplayName("逐箱上車、停止加箱、交接：每張單只交接一次，車上的箱子都在交接清單上，訂單查得到班車與簽收人")
+    void handsOverAFullLoadExactlyOnce() {
+        UUID loadId = openLoad(null, door1);
+        Picked first = stagedShipment(loadId);
+        Picked second = stagedShipment(loadId);
+        String firstCarton = cartonNos(first).getFirst();
+        assertThat(load(loadId, firstCarton))
+                .extracting(LoadCartonResult::loaded, LoadCartonResult::cartonsLoaded, LoadCartonResult::cartonCount)
+                .containsExactly(true, 1, 2);
+        assertThat(load(loadId, firstCarton).cartonsLoaded()).as("再掃一次結果相同").isEqualTo(1);
+        assertThat(cartonRecords(firstCarton))
+                .extracting(CartonRecordView::type, CartonRecordView::userId)
+                .containsExactly(
+                        tuple(CartonRecordType.PACKED, STAFF_ID),
+                        tuple(CartonRecordType.STAGED, STAFF_ID),
+                        tuple(CartonRecordType.LOADED, STAFF_ID));
+        assertRejected(() -> stage(firstCarton, door1), CartonStagingErrorCode.ALREADY_LOADED.value());
+        assertRejected(() -> handOver(loadId, "王司機"), OutboundLoadErrorCode.LOADING_NOT_CLOSED.value());
+        assertRejected(() -> manifest(loadId), LoadingErrorCode.MANIFEST_NOT_READY.value());
+
+        load(loadId, cartonNos(first).getLast());
+        assertThat(progress(first)).isEqualTo(LoadShipmentProgress.LOADED);
+        cartonNos(second).forEach(cartonNo -> load(loadId, cartonNo));
+        assertThat(close(loadId).completed()).isTrue();
+        assertThat(close(loadId).completed()).as("重送").isTrue();
+        assertRejected(() -> load(loadId, firstCarton), OutboundLoadErrorCode.LOADING_CLOSED.value());
+        assertRejected(() -> add(loadId, createdShipment()), OutboundLoadErrorCode.LOADING_CLOSED.value());
+        assertRejected(() -> change(loadId, door2, DEPARTURE, "換門"), OutboundLoadErrorCode.LOADING_CLOSED.value());
+
+        assertThat(manifest(loadId).shipments().stream()
+                        .flatMap(shipment -> shipment.cartons().stream())
+                        .map(HandoverManifestView.ManifestCarton::cartonNo))
+                .containsExactlyInAnyOrderElementsOf(Stream.of(first, second)
+                        .flatMap(picked -> cartonNos(picked).stream())
+                        .toList());
+        assertThat(handedOverEvents(first)).as("確認交接前還沒通知庫存").isZero();
+        assertRejected(() -> handOver(loadId, " "), OutboundLoadErrorCode.RECEIVER_REQUIRED.value());
+
+        assertThat(handOver(loadId, "王司機").completed()).isTrue();
+        assertThat(handOver(loadId, "別人").completed()).as("重送").isTrue();
+        for (Picked picked : List.of(first, second)) {
+            assertThat(shipmentStatus(picked)).isEqualTo("HANDED_OVER_TO_CARRIER");
+            assertThat(handedOverEvents(picked)).as("只通知庫存一次").isOne();
+        }
+        assertThat(loads()).as("交接完不再列出").isEmpty();
+        assertThat(getOrderShipmentsUsecase.query(first.orderId()).getFirst().load())
+                .extracting(ShipmentLoadView::loadId, ShipmentLoadView::handedOverAt, ShipmentLoadView::receiverName)
+                .containsExactly(loadId, NOW, "王司機");
+        assertThat(records(loadId).subList(0, 2))
+                .extracting(
+                        OutboundLoadRecordView::type,
+                        OutboundLoadRecordView::receiverName,
+                        OutboundLoadRecordView::userId)
+                .containsExactly(
+                        tuple(OutboundLoadRecordType.HANDED_OVER, "王司機", SUPERVISOR_ID),
+                        tuple(OutboundLoadRecordType.LOADING_CLOSED, null, SUPERVISOR_ID));
+        assertRejected(() -> remove(loadId, first, "太晚了"), OutboundLoadErrorCode.FINISHED.value());
+    }
+
+    @Test
+    @DisplayName("少一箱的單第一箱就上不了車，並一次列出所有原因；整張移到下一班，另一張正常交接")
+    void aShipmentMissingACartonWaitsForTheNextLoad() {
+        UUID loadId = openLoad(null, door1);
+        UUID nextLoad = openLoad(null, door2);
+        Picked complete = stagedShipment(loadId);
+        Picked incomplete = createdShipment();
+        add(loadId, incomplete);
+        releaseAndPick(incomplete);
+        String arrived = pack(incomplete).getFirst();
+        stage(arrived, door1);
+        jdbcTemplate.update(
+                "UPDATE outbound_pick_tasks SET expiry_date = ? WHERE work_id ="
+                        + " (SELECT id FROM outbound_picking_works WHERE shipment_id = ?)",
+                java.sql.Date.valueOf("2000-01-01"),
+                incomplete.shipmentId());
+
+        LoadCartonResult refused = load(loadId, arrived);
+        assertThat(refused.loaded()).isFalse();
+        assertThat(refused.problems())
+                .extracting(LoadingProblem::type)
+                .containsExactly(LoadingProblemType.EXPIRED, LoadingProblemType.CARTONS_NOT_AT_DOOR);
+        assertThat(count("outbound_cartons WHERE load_id IS NOT NULL")).isZero();
+        assertRejected(() -> load(nextLoad, arrived), LoadingErrorCode.CARTON_NOT_ON_LOAD.value());
+
+        cartonNos(complete).forEach(cartonNo -> load(loadId, cartonNo));
+        LoadDepartureResult blocked = close(loadId);
+        assertThat(blocked.completed()).isFalse();
+        assertThat(blocked.shipments())
+                .extracting(ShipmentLoadingProblems::shipmentId)
+                .containsExactly(incomplete.shipmentId());
+
+        remove(loadId, incomplete, "少一箱");
+        assertThat(add(nextLoad, incomplete).addedShipmentIds()).containsExactly(incomplete.shipmentId());
+        assertThat(close(loadId).completed()).isTrue();
+        assertThat(handOver(loadId, "王司機").completed()).isTrue();
+        assertThat(shipmentStatus(complete)).isEqualTo("HANDED_OVER_TO_CARRIER");
+        assertThat(shipmentStatus(incomplete)).isEqualTo("PACKED");
+        assertThat(onLoad(incomplete).occupiedDockDoorCodes()).containsExactly("DOOR-1");
+    }
+
+    @Test
+    @DisplayName("停止加箱後才取消的單，確認交接時整班車擋下；移出後箱子回到門口並留下紀錄，其他單照常交接")
+    void aShipmentCancelledAfterLoadingBlocksTheHandover() {
+        UUID loadId = openLoad(null, door1);
+        Picked kept = stagedShipment(loadId);
+        Picked cancelled = stagedShipment(loadId);
+        Stream.of(kept, cancelled).flatMap(picked -> cartonNos(picked).stream()).forEach(no -> load(loadId, no));
+        close(loadId);
+        cancelShipmentUsecase.handle(
+                new CancelShipmentCommand(IdGenerator.nextId(), cancelled.shipmentId(), NOW, "客戶取消"));
+
+        LoadDepartureResult blocked = handOver(loadId, "王司機");
+        assertThat(blocked.completed()).isFalse();
+        assertThat(blocked.shipments()).singleElement().satisfies(shipment -> {
+            assertThat(shipment.shipmentId()).isEqualTo(cancelled.shipmentId());
+            assertThat(shipment.problems())
+                    .extracting(LoadingProblem::type)
+                    .containsExactly(LoadingProblemType.CANCELLED);
+        });
+        assertThat(shipmentStatus(kept)).as("整班車都還沒交接").isEqualTo("STAGED");
+        assertThat(handedOverEvents(kept)).isZero();
+
+        completeShipmentCancellationUsecase.execute(
+                new CompleteShipmentCancellationCommand(cancelled.shipmentId(), NOW));
+        assertThat(progress(cancelled)).as("箱子還在車上，要拿下來").isEqualTo(LoadShipmentProgress.CANCELLED);
+        assertThat(handOver(loadId, "王司機").completed()).isFalse();
+        remove(loadId, cancelled, "訂單取消，箱子已搬下車");
+        assertThat(cartonRecords(cartonNos(cancelled).getFirst()).getLast())
+                .extracting(CartonRecordView::type, CartonRecordView::dockDoorCode, CartonRecordView::reason)
+                .containsExactly(CartonRecordType.UNLOADED, "DOOR-1", "訂單取消，箱子已搬下車");
+        assertThat(manifest(loadId).shipments())
+                .extracting(HandoverManifestView.ManifestShipment::shipmentId)
+                .containsExactly(kept.shipmentId());
+        assertThat(handOver(loadId, "王司機").completed()).isTrue();
+        assertThat(handedOverEvents(cancelled)).isZero();
+        assertThat(handedOverEvents(kept)).isOne();
+    }
+
+    @Test
+    @DisplayName("沒有用到的班車可以取消，排好的單一起移出；車上有箱子時不能取消，空車也不能停止加箱")
+    void cancelsAnUnusedLoad() {
+        UUID loadId = openLoad(null, door1);
+        assertRejected(() -> close(loadId), LoadingErrorCode.NOTHING_LOADED.value());
+        Picked planned = stagedShipment(loadId);
+        load(loadId, cartonNos(planned).getFirst());
+        assertRejected(() -> cancelLoad(loadId, "車壞了"), LoadingErrorCode.CARTONS_ON_LOAD.value());
+
+        remove(loadId, planned, "車壞了");
+        add(loadId, planned);
+        assertThat(cancelLoad(loadId, "車壞了")).isTrue();
+        assertThat(cancelLoad(loadId, "車壞了")).as("重送").isFalse();
+        assertThat(loads()).isEmpty();
+        assertThat(records(loadId).subList(0, 2))
+                .extracting(OutboundLoadRecordView::type, OutboundLoadRecordView::reason)
+                .containsExactly(
+                        tuple(OutboundLoadRecordType.CANCELLED, "車壞了"),
+                        tuple(OutboundLoadRecordType.SHIPMENT_REMOVED, "車壞了"));
+        assertThat(queue())
+                .as("回到還沒排班車")
+                .extracting(ReleaseQueueEntry::shipmentId, ReleaseQueueEntry::loadId)
+                .containsExactly(tuple(planned.shipmentId(), null));
+        assertRejected(() -> add(loadId, planned), OutboundLoadErrorCode.FINISHED.value());
+    }
+
+    @Test
+    @DisplayName("兩個人同時掃不同箱上車、同時按確認交接，箱數不會少算，也只交接一次；重複多輪結果都一樣")
+    void concurrentLoadingAndHandoverStayConsistent() throws Exception {
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        try {
+            for (int round = 0; round < 8; round++) {
+                UUID loadId = openLoad(null, door1);
+                Picked picked = stagedShipment(loadId);
+                List<String> cartonNos = cartonNos(picked);
+                together(executor, () -> load(loadId, cartonNos.getFirst()), () -> load(loadId, cartonNos.getLast()));
+                assertThat(progress(picked)).as("第 %d 輪", round + 1).isEqualTo(LoadShipmentProgress.LOADED);
+                close(loadId);
+                together(executor, () -> handOver(loadId, "王司機"), () -> handOver(loadId, "王司機"));
+                assertThat(handedOverEvents(picked)).as("第 %d 輪", round + 1).isOne();
+            }
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    private static void together(ExecutorService executor, Runnable first, Runnable second) throws Exception {
+        CyclicBarrier barrier = new CyclicBarrier(2);
+        List<Future<Object>> running = Stream.of(first, second)
+                .map(action -> executor.submit(() -> {
+                    barrier.await(10, TimeUnit.SECONDS);
+                    action.run();
+                    return (Object) null;
+                }))
+                .toList();
+        for (Future<Object> each : running) {
+            each.get(30, TimeUnit.SECONDS);
+        }
+    }
+
+    /** 兩箱都到了這班車門口的出貨單。 */
+    private Picked stagedShipment(UUID loadId) {
+        Picked picked = createdShipment();
+        add(loadId, picked);
+        releaseAndPick(picked);
+        pack(picked).forEach(cartonNo -> stage(cartonNo, door1));
+        return picked;
+    }
+
+    private List<String> cartonNos(Picked picked) {
+        return jdbcTemplate.queryForList(
+                "SELECT carton_no FROM outbound_cartons WHERE shipment_id = ? ORDER BY carton_no",
+                String.class,
+                picked.shipmentId());
+    }
+
+    private LoadCartonResult load(UUID loadId, String cartonNo) {
+        return loadCartonUsecase.handle(
+                new LoadCartonCommand(FACILITY_ID, loadId, cartonNo, AccessibleOwners.all(), STAFF_ID));
+    }
+
+    private LoadDepartureResult close(UUID loadId) {
+        return closeLoadingUsecase.handle(
+                new CloseLoadingCommand(FACILITY_ID, loadId, AccessibleOwners.all(), SUPERVISOR_ID, NOW));
+    }
+
+    private LoadDepartureResult handOver(UUID loadId, String receiverName) {
+        return handOverLoadUsecase.handle(
+                new HandOverLoadCommand(FACILITY_ID, loadId, receiverName, AccessibleOwners.all(), SUPERVISOR_ID, NOW));
+    }
+
+    private boolean cancelLoad(UUID loadId, String reason) {
+        return cancelLoadUsecase.handle(new CancelLoadCommand(FACILITY_ID, loadId, reason, SUPERVISOR_ID, NOW));
+    }
+
+    private HandoverManifestView manifest(UUID loadId) {
+        return getHandoverManifestUsecase.get(FACILITY_ID, loadId, AccessibleOwners.all());
+    }
+
+    private int handedOverEvents(Picked picked) {
+        return jdbcTemplate.queryForObject(
+                "SELECT count(*) FROM event_outbox WHERE aggregateid = ? AND type = ?",
+                Integer.class,
+                picked.shipmentId().toString(),
+                ShipmentHandedOverIntegrationEvent.EVENT_TYPE);
     }
 
     private UUID dockDoor(String code) {

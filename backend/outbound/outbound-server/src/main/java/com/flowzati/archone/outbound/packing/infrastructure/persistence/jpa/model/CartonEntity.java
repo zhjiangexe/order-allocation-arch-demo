@@ -48,6 +48,9 @@ public class CartonEntity {
     @Column(name = "dock_door_id")
     private UUID dockDoorId;
 
+    @Column(name = "load_id")
+    private UUID loadId;
+
     @Column(name = "pack_request_id", nullable = false)
     private UUID packRequestId;
 
@@ -133,6 +136,14 @@ public class CartonEntity {
 
     public void setDockDoorId(UUID dockDoorId) {
         this.dockDoorId = dockDoorId;
+    }
+
+    public UUID getLoadId() {
+        return loadId;
+    }
+
+    public void setLoadId(UUID loadId) {
+        this.loadId = loadId;
     }
 
     public UUID getPackRequestId() {

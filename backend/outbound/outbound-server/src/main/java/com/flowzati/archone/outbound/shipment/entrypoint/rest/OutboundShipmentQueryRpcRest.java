@@ -4,9 +4,11 @@ import com.flowzati.archone.outbound.api.shipment.OutboundCartonLineView;
 import com.flowzati.archone.outbound.api.shipment.OutboundCartonView;
 import com.flowzati.archone.outbound.api.shipment.OutboundPickTaskView;
 import com.flowzati.archone.outbound.api.shipment.OutboundShipmentLineView;
+import com.flowzati.archone.outbound.api.shipment.OutboundShipmentLoadView;
 import com.flowzati.archone.outbound.api.shipment.OutboundShipmentQueryApi;
 import com.flowzati.archone.outbound.api.shipment.OutboundShipmentRecordView;
 import com.flowzati.archone.outbound.api.shipment.OutboundShipmentView;
+import com.flowzati.archone.outbound.shipment.application.result.ShipmentLoadView;
 import com.flowzati.archone.outbound.shipment.application.result.ShipmentView;
 import com.flowzati.archone.outbound.shipment.application.usecase.GetOrderShipmentsUsecase;
 import com.flowzati.archone.outbound.shipment.application.usecase.ListOrderShipmentRecordsUsecase;
@@ -85,6 +87,17 @@ public class OutboundShipmentQueryRpcRest implements OutboundShipmentQueryApi {
                                 carton.lines().stream()
                                         .map(line -> new OutboundCartonLineView(line.skuCode(), line.quantity()))
                                         .toList()))
-                        .toList());
+                        .toList(),
+                shipment.load() == null ? null : toApiView(shipment.load()));
+    }
+
+    private static OutboundShipmentLoadView toApiView(ShipmentLoadView load) {
+        return new OutboundShipmentLoadView(
+                load.loadId(),
+                load.status(),
+                load.dockDoorCode(),
+                load.plannedDepartureAt(),
+                load.handedOverAt(),
+                load.receiverName());
     }
 }

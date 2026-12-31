@@ -105,7 +105,7 @@ public class SimulatePickingToHandoverUsecase {
         completePackingUsecase.handle(
                 new CompletePackingCommand(shipmentId, AccessibleOwners.all(), null, command.processedAt()));
         stageShipmentUsecase.handle(new StageShipmentCommand(shipmentId, command.processedAt(), null));
-        handOverShipmentUsecase.handle(new HandOverShipmentCommand(shipmentId, command.processedAt()));
+        handOverShipmentUsecase.handle(new HandOverShipmentCommand(shipmentId, command.processedAt(), null));
         log.info("Outbound simulated warehouse operation completed: shipmentId={}", shipmentId);
         return true;
     }

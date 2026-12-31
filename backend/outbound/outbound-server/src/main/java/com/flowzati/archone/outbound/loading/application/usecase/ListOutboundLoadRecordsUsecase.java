@@ -1,10 +1,10 @@
 package com.flowzati.archone.outbound.loading.application.usecase;
 
 import com.flowzati.archone.foundation.error.NotFoundException;
-import com.flowzati.archone.outbound.loading.application.enums.OutboundLoadErrorCode;
 import com.flowzati.archone.outbound.loading.application.result.OutboundLoadRecordView;
 import com.flowzati.archone.outbound.loading.application.store.OutboundLoadRecordStore;
 import com.flowzati.archone.outbound.loading.application.store.OutboundLoadStore;
+import com.flowzati.archone.outbound.loading.domain.enums.OutboundLoadErrorCode;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.stereotype.Service;

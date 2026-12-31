@@ -299,6 +299,7 @@ function CartonRecords({ cartonId }: { cartonId: string }) {
 
 function recordChanges(entry: CartonRecord): string[] {
   if (entry.type === 'STAGED') return [`門口：${entry.dockDoorCodeBefore ? `${entry.dockDoorCodeBefore} → ` : ''}${entry.dockDoorCode}`];
+  if (entry.type === 'LOADED' || entry.type === 'UNLOADED') return entry.dockDoorCode ? [`門口：${entry.dockDoorCode}`] : [];
   if (entry.type !== 'SHIPPING_DETAILS_CHANGED') {
     return [`物流單號：${entry.trackingNo ?? '未填'}`, `重量：${weightLabel(entry.weightGrams)}`];
   }

@@ -7,6 +7,8 @@ public enum LoadShipmentProgress {
     NOT_AT_DOOR,
     /** 整張單的箱子都到門口；不用集貨的單包好就算。 */
     AT_DOOR,
-    /** 訂單取消了，但是有箱子已經放在門口，要拿走。 */
+    /** 整張單的箱子都在車上。 */
+    LOADED,
+    /** 訂單取消了，但是有箱子在門口或車上，要拿走。 */
     CANCELLED
 }

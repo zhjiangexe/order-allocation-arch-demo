@@ -215,7 +215,7 @@ export interface PackCartonsRequest {
 }
 
 export interface CartonRecord {
-  type: 'PACKED' | 'SHIPPING_DETAILS_CHANGED' | 'STAGED' | 'REMOVED' | 'CANCELLED';
+  type: 'PACKED' | 'SHIPPING_DETAILS_CHANGED' | 'STAGED' | 'LOADED' | 'UNLOADED' | 'REMOVED' | 'CANCELLED';
   at: string;
   trackingNoBefore: string | null;
   weightGramsBefore: number | null;
@@ -272,15 +272,17 @@ export interface LoadShipment {
   externalOrderNo: string;
   ownerId: string;
   status: string;
-  /** 還沒包、還沒到門口、已到門口，或已取消但是門口還有箱子。 */
-  progress: 'NOT_PACKED' | 'NOT_AT_DOOR' | 'AT_DOOR' | 'CANCELLED';
+  /** 還沒包、還沒到門口、已到門口、已上車，或已取消但是門口或車上還有箱子。 */
+  progress: 'NOT_PACKED' | 'NOT_AT_DOOR' | 'AT_DOOR' | 'LOADED' | 'CANCELLED';
   dispatchBy: string;
   /** 這張單要不要集貨；放行時才決定，還沒放行是 null。 */
   stagingRequired: boolean | null;
   cartonCount: number;
-  /** 幾箱在這班車現在的門口。 */
+  /** 幾箱在這班車現在的門口，還沒上車。 */
   cartonsAtDoor: number;
-  /** 箱子目前放在哪些門口，包含換門前的舊門口。 */
+  /** 幾箱在車上；取消的單也算，因為要搬下來。 */
+  cartonsLoaded: number;
+  /** 還沒上車的箱子目前放在哪些門口，包含換門前的舊門口。 */
   occupiedDockDoorCodes: string[];
 }
 
@@ -294,6 +296,9 @@ export interface OutboundLoad {
   plannedDepartureAt: string;
   openedAt: string;
   openedBy: string | null;
+  /** 停止加箱後不能再掃箱上車，可以列印交接清單。交接或取消的班車不會列出。 */
+  status: 'OPEN' | 'LOADING_CLOSED';
+  loadingClosedAt: string | null;
   shipments: LoadShipment[];
 }
 
@@ -318,13 +323,15 @@ export interface AddShipmentsResult {
 }
 
 export interface LoadRecord {
-  type: 'OPENED' | 'CHANGED' | 'SHIPMENT_ADDED' | 'SHIPMENT_REMOVED';
+  type: 'OPENED' | 'CHANGED' | 'SHIPMENT_ADDED' | 'SHIPMENT_REMOVED' | 'LOADING_CLOSED' | 'HANDED_OVER' | 'CANCELLED';
   at: string;
   dockDoorCodeBefore: string | null;
   plannedDepartureAtBefore: string | null;
   dockDoorCode: string;
   plannedDepartureAt: string;
   externalOrderNo: string | null;
+  /** 簽收的司機或取貨人；只有確認交接的紀錄可能有。 */
+  receiverName: string | null;
   userId: string | null;
   reason: string | null;
 }
@@ -388,4 +395,81 @@ export function getCartonStaging(facilityId: string, cartonNo: string): Promise<
 
 export function stageCarton(facilityId: string, cartonNo: string, scannedDockDoorId: string): Promise<CartonStaging> {
   return request(stagingPath(facilityId, cartonNo), { method: 'POST', body: JSON.stringify({ scannedDockDoorId }) });
+}
+
+/** 一張單不能上車或交接的原因。 */
+export interface LoadingProblem {
+  type: 'CANCELLED' | 'NOT_PACKED' | 'QUANTITY_MISMATCH' | 'EXPIRED' | 'TRACKING_NO_DUPLICATED' | 'CARTONS_NOT_AT_DOOR' | 'CARTONS_NOT_LOADED';
+  skuCode: string | null;
+  /** 應該有幾件或幾箱；只有數量與箱數的問題有值。 */
+  expected: number | null;
+  actual: number | null;
+  expiryDate: string | null;
+  trackingNo: string | null;
+}
+
+export interface LoadedCarton {
+  cartonNo: string;
+  /** 這一箱在車上；false 代表這張單有問題，不能搬上車。 */
+  loaded: boolean;
+  shipmentId: string;
+  externalOrderNo: string;
+  sequenceNo: number;
+  cartonCount: number;
+  cartonsLoaded: number;
+  problems: LoadingProblem[];
+}
+
+export interface BlockedShipment {
+  shipmentId: string;
+  externalOrderNo: string;
+  problems: LoadingProblem[];
+}
+
+/** 停止加箱或確認交接的結果；有問題時沒有完成，列出每張有問題的單。 */
+export interface LoadDepartureResult {
+  completed: boolean;
+  shipments: BlockedShipment[];
+}
+
+export interface HandoverManifest {
+  loadId: string;
+  facilityId: string;
+  deliveryMethod: string;
+  carrierId: string | null;
+  dockDoorCode: string;
+  plannedDepartureAt: string;
+  loadingClosedAt: string;
+  handedOverAt: string | null;
+  receiverName: string | null;
+  cartonCount: number;
+  shipments: Array<{
+    shipmentId: string;
+    externalOrderNo: string;
+    ownerId: string;
+    shipToZone: string;
+    shipToAddress: string;
+    cartons: Array<{ cartonNo: string; trackingNo: string | null; weightGrams: number | null }>;
+  }>;
+}
+
+export function loadCarton(facilityId: string, loadId: string, cartonNo: string): Promise<LoadedCarton> {
+  return request(`${loadPath(facilityId, loadId)}/loaded-cartons`, { method: 'POST', body: JSON.stringify({ cartonNo }) });
+}
+
+export function closeLoading(facilityId: string, loadId: string): Promise<LoadDepartureResult> {
+  return request(`${loadPath(facilityId, loadId)}/close`, { method: 'POST' });
+}
+
+/** 停止加箱之後才有；交接完還可以再印。 */
+export function getHandoverManifest(facilityId: string, loadId: string, signal?: AbortSignal): Promise<HandoverManifest> {
+  return request(`${loadPath(facilityId, loadId)}/handover-manifest`, signal ? { signal } : {});
+}
+
+export function handOverLoad(facilityId: string, loadId: string, receiverName: string | null): Promise<LoadDepartureResult> {
+  return request(`${loadPath(facilityId, loadId)}/handover`, { method: 'POST', body: JSON.stringify({ receiverName }) });
+}
+
+export function cancelLoad(facilityId: string, loadId: string, reason: string): Promise<LoadActionResult> {
+  return request(`${loadPath(facilityId, loadId)}/cancellation`, { method: 'POST', body: JSON.stringify({ reason }) });
 }

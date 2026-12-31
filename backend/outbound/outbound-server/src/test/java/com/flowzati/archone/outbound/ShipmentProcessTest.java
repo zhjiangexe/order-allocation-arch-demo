@@ -699,7 +699,7 @@ class ShipmentProcessTest {
 
         assertThat(shipment.status()).isEqualTo(ShipmentStatus.STAGED);
         assertThat(records.typesOf(shipment.id())).endsWith(ShipmentRecordType.PACKED, ShipmentRecordType.STAGED);
-        handOverShipment.handle(new HandOverShipmentCommand(shipment.id(), T0.plusSeconds(60)));
+        handOverShipment.handle(new HandOverShipmentCommand(shipment.id(), T0.plusSeconds(60), null));
         assertThat(shipment.status()).isEqualTo(ShipmentStatus.HANDED_OVER_TO_CARRIER);
     }
 
@@ -735,7 +735,7 @@ class ShipmentProcessTest {
         packInOneCarton(shipment, T0.plusSeconds(40));
         stageShipment.handle(new StageShipmentCommand(shipment.id(), T0.plusSeconds(50), null));
         assertThat(shipment.status()).isEqualTo(ShipmentStatus.STAGED);
-        handOverShipment.handle(new HandOverShipmentCommand(shipment.id(), T0.plusSeconds(60)));
+        handOverShipment.handle(new HandOverShipmentCommand(shipment.id(), T0.plusSeconds(60), null));
 
         assertThat(shipment.status()).isEqualTo(ShipmentStatus.HANDED_OVER_TO_CARRIER);
         assertThat(pickingWork(shipment).pickTasks()).allMatch(task -> task.status() == PickTaskStatus.PICKED);
@@ -1309,7 +1309,7 @@ class ShipmentProcessTest {
         stageShipment.handle(stage);
         stageShipment.handle(stage);
 
-        HandOverShipmentCommand handover = new HandOverShipmentCommand(shipment.id(), T0.plusSeconds(60));
+        HandOverShipmentCommand handover = new HandOverShipmentCommand(shipment.id(), T0.plusSeconds(60), null);
         handOverShipment.handle(handover);
         int afterHandover = publications.size();
         handOverShipment.handle(handover);
@@ -1334,7 +1334,7 @@ class ShipmentProcessTest {
         confirmAllPickTasks(shipment);
         packInOneCarton(shipment, T0.plusSeconds(40));
         stageShipment.handle(new StageShipmentCommand(shipment.id(), T0.plusSeconds(50), null));
-        handOverShipment.handle(new HandOverShipmentCommand(shipment.id(), T0.plusSeconds(60)));
+        handOverShipment.handle(new HandOverShipmentCommand(shipment.id(), T0.plusSeconds(60), null));
 
         CancelShipmentCommand cancel =
                 new CancelShipmentCommand(nextId(), shipment.id(), T0.plusSeconds(70), "customer request");

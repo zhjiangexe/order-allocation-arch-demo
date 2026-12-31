@@ -353,6 +353,15 @@ export interface ShipmentView {
     weightGrams: number | null;
     lines: Array<{ skuCode: string; quantity: number }>;
   }>;
+  /** 排在哪班車上；還沒排，或訂單取消了，是 null。 */
+  load: {
+    loadId: string;
+    status: string;
+    dockDoorCode: string;
+    plannedDepartureAt: string;
+    handedOverAt: string | null;
+    receiverName: string | null;
+  } | null;
 }
 
 export interface TemporalWorkflowSnapshot {

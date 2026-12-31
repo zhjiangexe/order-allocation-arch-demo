@@ -30,8 +30,10 @@ public class OutboundLoadRecordStoreAdapter implements OutboundLoadRecordStore {
     private static final String BY_LOAD = """
       SELECT record.type, record.recorded_at, door_before.code AS dock_door_code_before,
              record.planned_departure_at_before, door.code AS dock_door_code, record.planned_departure_at,
-             shipment.external_order_no, record.recorded_by, record.reason
+             shipment.external_order_no, record.recorded_by, record.reason,
+             CASE WHEN record.type = 'HANDED_OVER' THEN load.receiver_name END AS receiver_name
         FROM outbound_load_records record
+        JOIN outbound_loads load ON load.id = record.load_id
         JOIN outbound_dock_doors door ON door.id = record.dock_door_id
         LEFT JOIN outbound_dock_doors door_before ON door_before.id = record.dock_door_id_before
         LEFT JOIN outbound_shipments shipment ON shipment.id = record.shipment_id
@@ -84,6 +86,7 @@ public class OutboundLoadRecordStoreAdapter implements OutboundLoadRecordStore {
                 row.getTimestamp("planned_departure_at").toInstant(),
                 row.getString("external_order_no"),
                 row.getObject("recorded_by", UUID.class),
-                row.getString("reason"));
+                row.getString("reason"),
+                row.getString("receiver_name"));
     }
 }

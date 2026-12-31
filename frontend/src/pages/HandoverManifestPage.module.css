@@ -1,0 +1,9 @@
+.summary { display: flex; flex-wrap: wrap; gap: 0.5rem 2rem; margin: 0; }
+.summary div { display: flex; gap: 0.5rem; }
+.summary dt { color: var(--muted); }
+.summary dd { margin: 0; font-weight: 600; }
+.cartons { width: 100%; border-collapse: collapse; }
+.cartons th, .cartons td { padding: 0.4rem 0.6rem; text-align: left; vertical-align: top; border: 1px solid var(--border); }
+.cartons tr { break-inside: avoid; }
+.signatures { display: flex; flex-wrap: wrap; gap: 2rem; }
+.signatures p { flex: 1 1 16rem; margin: 2rem 0 0; padding-bottom: 0.4rem; border-bottom: 1px solid currentcolor; }

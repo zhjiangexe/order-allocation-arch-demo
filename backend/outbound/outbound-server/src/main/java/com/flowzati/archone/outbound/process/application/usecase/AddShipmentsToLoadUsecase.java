@@ -2,10 +2,10 @@ package com.flowzati.archone.outbound.process.application.usecase;
 
 import com.flowzati.archone.foundation.error.ApplicationConflictException;
 import com.flowzati.archone.foundation.error.NotFoundException;
-import com.flowzati.archone.outbound.loading.application.enums.OutboundLoadErrorCode;
 import com.flowzati.archone.outbound.loading.application.store.OutboundLoadRecordStore;
 import com.flowzati.archone.outbound.loading.application.store.OutboundLoadStore;
 import com.flowzati.archone.outbound.loading.domain.aggregate.OutboundLoad;
+import com.flowzati.archone.outbound.loading.domain.enums.OutboundLoadErrorCode;
 import com.flowzati.archone.outbound.process.application.enums.LoadShipmentErrorCode;
 import com.flowzati.archone.outbound.process.application.invocation.AddShipmentsToLoadCommand;
 import com.flowzati.archone.outbound.process.application.result.AddShipmentsToLoadResult;

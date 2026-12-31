@@ -1,7 +1,8 @@
 import { useCallback, useState } from 'react';
+import type { ReactNode } from 'react';
 
 import {
-  addShipmentsToLoad, changeLoad, listLoadRecords, openLoad, removeShipmentFromLoad,
+  addShipmentsToLoad, changeLoad, listLoadRecords, openLoad,
   type AddShipmentsResult, type LoadRecord, type LoadShipment, type OutboundLoad, type ReleaseQueueEntry,
 } from '../api/outbound';
 import type { CarrierView, DockDoorView } from '../api/types';
@@ -12,8 +13,10 @@ import { deliveryMethodLabel, loadRecordTypeLabel, shipmentStatusLabel } from '.
 import styles from '../inbound/Inbound.module.css';
 import { DataTable } from './DataTable';
 import { Field, ReasonField } from './Field';
+import { LoadHandoverActions } from './LoadHandoverActions';
 import { RecordList } from './RecordList';
 import { RecordsDialog } from './RecordsDialog';
+import { RemoveShipmentDialog } from './RemoveShipmentDialog';
 import { SaveDialog } from './SaveDialog';
 import { Select, SelectOption } from './Select';
 
@@ -36,10 +39,10 @@ export function OutboundLoads({ facilityId, entries, carriers, ownerName, onChan
   const { loads, dockDoors, error, reload } = useLoads(facilityId);
   const [shownId, setShownId] = useState<string | null>(null);
   const [dialog, setDialog] = useState<Dialog | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<ReactNode>(null);
 
   // 關閉視窗也重新讀取：別人可能剛處理過同一班車。
-  function finish(message: string | null) {
+  function finish(message: ReactNode) {
     setDialog(null);
     setNotice(message);
     reload();
@@ -65,21 +68,24 @@ export function OutboundLoads({ facilityId, entries, carriers, ownerName, onChan
       <p className={styles.muted}>先把出貨單排進班車，倉庫人員才知道箱子要放到哪個門口。還沒包好的也可以先排。</p>
       {packedWithoutLoad > 0 ? <p className={styles.warn}>有 {packedWithoutLoad} 張單包好了，但還沒排進班車。</p> : null}
       {notice ? <p role="status" className={styles.note}>{notice}</p> : null}
-      <DataTable label="班車" empty="還沒有班車。" headers={['預計離開', '怎麼送', '門口', '還沒包', '還沒到門口', '已到門口', '操作']}
+      <DataTable label="班車" empty="還沒有班車。" headers={['預計離開', '怎麼送', '門口', '還沒包', '還沒到門口', '已到門口', '已上車', '操作']}
         rows={loads.map(load => ({
           key: load.loadId,
           cells: [
             formatTime(load.plannedDepartureAt), deliveryLabel(load, carriers), load.dockDoorCode,
             `${inProgress(load, 'NOT_PACKED').length} 張`, `${inProgress(load, 'NOT_AT_DOOR').length} 張`, `${inProgress(load, 'AT_DOOR').length} 張`,
+            `${inProgress(load, 'LOADED').length} 張`,
             <span className={styles.rowActions}>
               <button type="button" aria-expanded={load.loadId === shownId} aria-label={`查看 ${loadName(load, carriers)}`}
                 onClick={() => setShownId(load.loadId === shownId ? null : load.loadId)}>{load.loadId === shownId ? '收起' : '查看'}</button>
               {inProgress(load, 'CANCELLED').length > 0 ? <span className={styles.bad}>有取消的單</span> : null}
+              {load.status === 'LOADING_CLOSED' ? <span className={styles.ok}>已停止加箱</span> : null}
             </span>,
           ],
         }))} />
     </section>
-    {shown ? <LoadDetail load={shown} carriers={carriers} ownerName={ownerName} planLoads={planLoads} onDialog={setDialog} /> : null}
+    {shown ? <LoadDetail facilityId={facilityId} load={shown} carriers={carriers} ownerName={ownerName} planLoads={planLoads}
+      onDialog={setDialog} onChanged={finish} /> : null}
     {dialog?.kind === 'open' ? <OpenLoadDialog facilityId={facilityId} carriers={carriers} dockDoors={usableDoors}
       onOpened={loadId => { setShownId(loadId); finish('已開班車，接著把出貨單加進來。'); }} onClose={close} /> : null}
     {dialog?.kind === 'change' ? <ChangeLoadDialog facilityId={facilityId} load={dialog.load} dockDoors={dockDoors}
@@ -96,9 +102,9 @@ export function OutboundLoads({ facilityId, entries, carriers, ownerName, onChan
   </>;
 }
 
-function LoadDetail({ load, carriers, ownerName, planLoads, onDialog }: {
-  load: OutboundLoad; carriers: readonly CarrierView[] | null; ownerName: (ownerId: string) => string; planLoads: boolean;
-  onDialog: (dialog: Dialog) => void;
+function LoadDetail({ facilityId, load, carriers, ownerName, planLoads, onDialog, onChanged }: {
+  facilityId: string; load: OutboundLoad; carriers: readonly CarrierView[] | null; ownerName: (ownerId: string) => string; planLoads: boolean;
+  onDialog: (dialog: Dialog) => void; onChanged: (message: ReactNode) => void;
 }) {
   const cancelled = inProgress(load, 'CANCELLED');
   const table = (title: string, shipments: LoadShipment[], detail: (shipment: LoadShipment) => string) => <>
@@ -111,9 +117,9 @@ function LoadDetail({ load, carriers, ownerName, planLoads, onDialog }: {
           shipment.externalOrderNo, ownerName(shipment.ownerId),
           <>{formatTime(shipment.dispatchBy)}{shipment.progress !== 'CANCELLED' && isLate(shipment, load) ? <span className={styles.bad}>　班車晚於期限</span> : null}</>,
           shipmentStatusLabel(shipment.status), detail(shipment),
-          ...(planLoads ? [removable(shipment)
-            ? <button type="button" aria-label={`移出 ${shipment.externalOrderNo}`} onClick={() => onDialog({ kind: 'remove', load, shipment })}>移出</button>
-            : <span className={styles.muted}>已有箱子到門口</span>] : []),
+          ...(planLoads ? [
+            <button type="button" aria-label={`移出 ${shipment.externalOrderNo}`} onClick={() => onDialog({ kind: 'remove', load, shipment })}>移出</button>,
+          ] : []),
         ],
       }))} />}
   </>;
@@ -123,20 +129,21 @@ function LoadDetail({ load, carriers, ownerName, planLoads, onDialog }: {
       <span className={styles.status}>門口 {load.dockDoorCode}</span>
       <span className={styles.push}>
         <button type="button" onClick={() => onDialog({ kind: 'records', load })}>班車紀錄</button>
-        {planLoads ? <>
+        {planLoads && load.status === 'OPEN' ? <>
           <button type="button" onClick={() => onDialog({ kind: 'change', load })}>換門口或改時間</button>
           <button type="button" className={styles.main} onClick={() => onDialog({ kind: 'add', load })}>加入出貨單</button>
         </> : null}
+        <LoadHandoverActions facilityId={facilityId} load={load} onChanged={onChanged} />
       </span>
     </div>
     {cancelled.length > 0 ? <>
-      <p role="alert" className={styles.bad}>這些訂單已經取消，但是箱子還在門口。請把箱子拿走，再按「移出」。</p>
-      {table('已取消', cancelled, shipment => `在 ${shipment.occupiedDockDoorCodes.join('、')}`)}
+      <p role="alert" className={styles.bad}>這些訂單已經取消，但是箱子還在門口或車上。請把箱子拿走，再按「移出」。</p>
+      {table('已取消', cancelled, shipment => `在 ${[...shipment.occupiedDockDoorCodes, ...(shipment.cartonsLoaded > 0 ? [`車上 ${shipment.cartonsLoaded} 箱`] : [])].join('、')}`)}
     </> : null}
     {table('還沒包', inProgress(load, 'NOT_PACKED'), shipment => (shipment.cartonCount === 0 ? '還沒有箱子' : `已建 ${shipment.cartonCount} 箱`))}
     {table('還沒到門口', inProgress(load, 'NOT_AT_DOOR'), shipment => notAtDoorLabel(shipment, load))}
-    {table('已到門口', inProgress(load, 'AT_DOOR'), shipment =>
-      `${shipment.cartonCount} 箱${shipment.stagingRequired === false && shipment.cartonsAtDoor < shipment.cartonCount ? '（不用集貨）' : '都到了'}`)}
+    {table('已到門口', inProgress(load, 'AT_DOOR'), atDoorLabel)}
+    {table('已上車', inProgress(load, 'LOADED'), shipment => `${shipment.cartonCount} 箱都上車了`)}
   </section>;
 }
 
@@ -221,19 +228,6 @@ function AddShipmentsDialog({ facilityId, load, carriers, candidates, ownerName,
   </SaveDialog>;
 }
 
-function RemoveShipmentDialog({ facilityId, load, shipment, onSaved, onClose }: {
-  facilityId: string; load: OutboundLoad; shipment: LoadShipment; onSaved: () => void; onClose: () => void;
-}) {
-  const [reason, setReason] = useState('');
-  return <SaveDialog title="移出班車" submitLabel="移出" onSaved={onSaved} onClose={onClose}
-    save={() => removeShipmentFromLoad(facilityId, load.loadId, shipment.shipmentId, reason.trim())}>
-    <p className={styles.big}>{shipment.externalOrderNo}</p>
-    <p className={styles.full}>{shipment.progress === 'CANCELLED'
-      ? '請先確認箱子已經從門口拿走。' : '移出後可以再排到別班車。'}</p>
-    <ReasonField value={reason} onChange={setReason} />
-  </SaveDialog>;
-}
-
 function DoorField({ dockDoors, value, onChange }: { dockDoors: readonly DockDoorView[]; value: string; onChange: (dockDoorId: string) => void }) {
   return <Field label="門口">
     <Select aria-label="門口" value={value} onValueChange={onChange}>
@@ -268,6 +262,11 @@ function recordChanges(entry: LoadRecord): string[] {
     case 'SHIPMENT_ADDED':
     case 'SHIPMENT_REMOVED':
       return [`訂單：${entry.externalOrderNo}`];
+    case 'HANDED_OVER':
+      return entry.receiverName ? [`司機或取貨人：${entry.receiverName}`] : [];
+    case 'LOADING_CLOSED':
+    case 'CANCELLED':
+      return [];
   }
 }
 
@@ -276,15 +275,17 @@ const inProgress = (load: OutboundLoad, progress: LoadShipment['progress']) => l
 const loadName = (load: OutboundLoad, carriers: readonly CarrierView[] | null) =>
   `${formatTime(load.plannedDepartureAt)} ${deliveryLabel(load, carriers)}`;
 
-/** 已經有箱子到門口的單不能直接移出；取消的單例外，移出代表箱子已經拿走。 */
-const removable = (shipment: LoadShipment) => shipment.progress === 'CANCELLED' || shipment.occupiedDockDoorCodes.length === 0;
-
 const isLate = (shipment: { dispatchBy: string }, load: OutboundLoad) => new Date(load.plannedDepartureAt) > new Date(shipment.dispatchBy);
 
 function notAtDoorLabel(shipment: LoadShipment, load: OutboundLoad) {
   const elsewhere = shipment.occupiedDockDoorCodes.filter(code => code !== load.dockDoorCode);
-  return `已到 ${shipment.cartonsAtDoor}／${shipment.cartonCount} 箱`
+  return `已到 ${shipment.cartonsAtDoor + shipment.cartonsLoaded}／${shipment.cartonCount} 箱`
     + (elsewhere.length > 0 ? `，有箱子在 ${elsewhere.join('、')}，要搬過來` : '');
+}
+
+function atDoorLabel(shipment: LoadShipment) {
+  const arrived = shipment.cartonsAtDoor + shipment.cartonsLoaded === shipment.cartonCount ? '都到了' : '（不用集貨）';
+  return `${shipment.cartonCount} 箱${arrived}` + (shipment.cartonsLoaded > 0 ? `，${shipment.cartonsLoaded} 箱已上車` : '');
 }
 
 function addedSummary({ addedShipmentIds, skippedShipmentIds }: AddShipmentsResult) {

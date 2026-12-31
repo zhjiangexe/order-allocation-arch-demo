@@ -9,7 +9,7 @@ public interface OutboundLoadStore {
     /** 新開的一班車；同一個 ID 已經存在時失敗。 */
     void create(OutboundLoad load);
 
-    /** 更新門口、時間與載走的出貨單；要先鎖住這班車。 */
+    /** 更新門口、時間、狀態與載走的出貨單；要先鎖住這班車。 */
     void save(OutboundLoad load);
 
     /** 不屬於這座倉庫的班車視為不存在。 */

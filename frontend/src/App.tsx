@@ -6,11 +6,13 @@ import { OwnerSessionProvider, useOwnerSession } from './owner/OwnerSession';
 import { AppHeader } from './components/AppHeader';
 import { AllocationsPage } from './pages/AllocationsPage';
 import { CarriersPage } from './pages/CarriersPage';
+import { HandoverManifestPage } from './pages/HandoverManifestPage';
 import { InboundOrderPage } from './pages/InboundOrderPage';
 import { InboundPage } from './pages/InboundPage';
 import { OrdersPage } from './pages/OrdersPage';
 import { OwnersPage } from './pages/OwnersPage';
 import { CartonLabelsPage } from './pages/CartonLabelsPage';
+import { LoadCartonsPage } from './pages/LoadCartonsPage';
 import { PackingPage } from './pages/PackingPage';
 import { PackingWorkPage } from './pages/PackingWorkPage';
 import { PickingPage } from './pages/PickingPage';
@@ -27,14 +29,17 @@ export function App() {
 }
 
 function Workspace() {
-  const { viewDeadLetters, viewWarehouseSetup, viewShipments, pickShipments, packShipments, stageCartons } = usePermissions();
+  const { viewDeadLetters, viewWarehouseSetup, viewShipments, pickShipments, packShipments, stageCartons, loadCartons } = usePermissions();
   return (
     <>
       <AppHeader />
       <main>
         <Routes>
           {viewDeadLetters ? <Route path="/dead-letters" element={<DeadLettersPage />} /> : null}
-          {viewShipments ? <Route path="/shipments" element={<ShipmentsPage />} /> : null}
+          {viewShipments ? <>
+            <Route path="/shipments" element={<ShipmentsPage />} />
+            <Route path="/load-cartons/:facilityId/:loadId/manifest" element={<HandoverManifestPage />} />
+          </> : null}
           {pickShipments ? <Route path="/picking" element={<PickingPage />} /> : null}
           {packShipments ? <>
             <Route path="/packing" element={<PackingPage />} />
@@ -42,6 +47,7 @@ function Workspace() {
             <Route path="/packing/:shipmentId/labels" element={<CartonLabelsPage />} />
           </> : null}
           {stageCartons ? <Route path="/staging" element={<StagingPage />} /> : null}
+          {loadCartons ? <Route path="/load-cartons" element={<LoadCartonsPage />} /> : null}
           {viewWarehouseSetup ? <>
             <Route path="/warehouses" element={<WarehousesPage />} />
             <Route path="/warehouses/:facilityId" element={<WarehousePage />} />

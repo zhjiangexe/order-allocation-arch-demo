@@ -4,7 +4,11 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
-/** Public read model for shipments belonging to an order. */
+/**
+ * Public read model for shipments belonging to an order.
+ *
+ * @param load 排在哪班車上；還沒排，或訂單取消了，為 {@code null}
+ */
 public record OutboundShipmentView(
         UUID shipmentId,
         UUID stockOperationId,
@@ -23,7 +27,8 @@ public record OutboundShipmentView(
         String cancellationState,
         List<OutboundShipmentLineView> lines,
         List<OutboundPickTaskView> pickTasks,
-        List<OutboundCartonView> cartons) {
+        List<OutboundCartonView> cartons,
+        OutboundShipmentLoadView load) {
 
     public OutboundShipmentView {
         lines = List.copyOf(lines);

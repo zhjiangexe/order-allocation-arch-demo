@@ -3,6 +3,7 @@ package com.flowzati.archone.outbound.shipment.application.usecase;
 import com.flowzati.archone.outbound.packing.application.store.CartonStore;
 import com.flowzati.archone.outbound.picking.application.store.PickingWorkStore;
 import com.flowzati.archone.outbound.shipment.application.result.ShipmentView;
+import com.flowzati.archone.outbound.shipment.application.store.ShipmentLoadViewStore;
 import com.flowzati.archone.outbound.shipment.application.store.ShipmentStore;
 import java.util.List;
 import java.util.UUID;
@@ -16,12 +17,17 @@ public class GetOrderShipmentsUsecase {
     private final ShipmentStore shipmentStore;
     private final PickingWorkStore pickingWorkStore;
     private final CartonStore cartonStore;
+    private final ShipmentLoadViewStore shipmentLoadViewStore;
 
     public GetOrderShipmentsUsecase(
-            ShipmentStore shipmentStore, PickingWorkStore pickingWorkStore, CartonStore cartonStore) {
+            ShipmentStore shipmentStore,
+            PickingWorkStore pickingWorkStore,
+            CartonStore cartonStore,
+            ShipmentLoadViewStore shipmentLoadViewStore) {
         this.shipmentStore = shipmentStore;
         this.pickingWorkStore = pickingWorkStore;
         this.cartonStore = cartonStore;
+        this.shipmentLoadViewStore = shipmentLoadViewStore;
     }
 
     @Transactional(readOnly = true)
@@ -33,7 +39,12 @@ public class GetOrderShipmentsUsecase {
                 .map(shipment -> ShipmentView.from(
                         shipment,
                         pickingWorkStore.findByShipmentId(shipment.id()).orElse(null),
-                        cartonStore.findByShipmentId(shipment.id())))
+                        cartonStore.findByShipmentId(shipment.id()),
+                        shipment.isStoppedByCancellation()
+                                ? null
+                                : shipmentLoadViewStore
+                                        .findByShipmentId(shipment.id())
+                                        .orElse(null)))
                 .toList();
     }
 }

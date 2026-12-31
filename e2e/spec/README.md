@@ -38,8 +38,8 @@ E2E_DEPLOYMENT=microservice make e2e
 4. 執行 migration／check，載入共用主檔／SKU／庫存 fixture，建立 topics／DLT 與 Outbox connector，再啟動所有 JVM 並等待 health。測試使用 `e2e` profile 與明確的連線參數，不依賴 monolith 的 dev seed。Monolith 需要登入，執行器用 fixture 內的測試帳號取得通行證。
 5. 先以 Events mode 驗證配貨、補貨、FIFO、取消、完整履約、入庫及 Debezium pause/resume 追趕。
 6. 以 30 秒 Outbound simulation delay 重啟 Events mode，穩定驗證 Shipment 建立後、作業前的取消窗口。
-7. 關閉 Outbound simulation 重啟 Events mode，出貨單停在待放行，由情境呼叫派工的入口：放行、調到最前面、收回、再放行；接著呼叫揀貨的入口：領單、掃描確認、確認效期、無法掃描、取消後自動放回；再呼叫包裝的入口：一次建 80 箱、重送、數量不符、缺重量、物流單號的規則、移除與完成；接著新增與停用門口，並驗證關閉集貨只影響之後放行的單；最後開班車、排單、掃箱號與門口，驗證掃錯門口、換門、移出與取消。
-8. Monolith 的 all／temporal mode 另驗證成功、等待補貨與取消 workflow，並重跑同一份入庫情境；取消 Shipment 的案例同樣使用 30 秒窗口，人員派工、人員揀貨、人員包裝、集貨開關與班車集貨的情境同樣關閉 simulation 再跑一次。
+7. 關閉 Outbound simulation 重啟 Events mode，出貨單停在待放行，由情境呼叫派工的入口：放行、調到最前面、收回、再放行；接著呼叫揀貨的入口：領單、掃描確認、確認效期、無法掃描、取消後自動放回；再呼叫包裝的入口：一次建 80 箱、重送、數量不符、缺重量、物流單號的規則、移除與完成；接著新增與停用門口，並驗證關閉集貨只影響之後放行的單；再開班車、排單、掃箱號與門口，驗證掃錯門口、換門、移出與取消；最後掃箱上車、停止加箱、核對交接清單並確認交接，驗證少一箱與上車後取消的單會擋下、交接後庫存才減少、重送不會扣兩次，以及取消沒有用到的班車。
+8. Monolith 的 all／temporal mode 另驗證成功、等待補貨與取消 workflow，並重跑同一份入庫情境；取消 Shipment 的案例同樣使用 30 秒窗口，人員派工、人員揀貨、人員包裝、集貨開關、班車集貨與上車交接的情境同樣關閉 simulation 再跑一次。
 9. 測試成功或失敗後關閉本次所有 JVM，移除這次 E2E 的 containers 與 volumes。任何 feature 失敗都回傳非零 exit code。
 
 HTML／JUnit 報告輸出在 `e2e/spec/build/<deployment>/reports/`，各 JVM 的 log 在同層 build 目錄。

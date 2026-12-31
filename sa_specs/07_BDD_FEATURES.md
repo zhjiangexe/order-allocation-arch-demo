@@ -81,3 +81,9 @@ Feature 檔案保留業務描述與案例識別碼，供需求討論與驗收閱
 [下載 Feature](biz-bdd/load-staging.feature)
 
 <!-- feature: load-staging.feature -->
+
+## 14 兩種模式的上車與交接
+
+[下載 Feature](biz-bdd/load-handover.feature)
+
+<!-- feature: load-handover.feature -->

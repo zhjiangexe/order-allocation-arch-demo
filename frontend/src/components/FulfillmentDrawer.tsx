@@ -194,6 +194,9 @@ export function FulfillmentDetails({ data, catalog }: { data: OrderFulfillmentVi
         <p>出貨作業識別碼：{shipment.shipmentId}</p>
         <p>作業：{shipment.stockOperationId}</p>
         <p>品項 {shipment.lines.length} 行 · 揀貨 {shipment.pickTasks.filter(t => t.status === 'PICKED').length}／{shipment.pickTasks.length} 筆</p>
+        {shipment.load ? <p>班車：{time(shipment.load.plannedDepartureAt)} 離開，門口 {shipment.load.dockDoorCode}
+          {shipment.load.handedOverAt ? `，${time(shipment.load.handedOverAt)} 已交接` : ''}
+          {shipment.load.receiverName ? `給 ${shipment.load.receiverName}` : ''}</p> : null}
         {shipment.cartons.length === 0 ? null : <>
           <p>箱子 {shipment.cartons.length} 箱</p>
           <div className={styles.scroll}><table aria-label="這張出貨單的箱子">

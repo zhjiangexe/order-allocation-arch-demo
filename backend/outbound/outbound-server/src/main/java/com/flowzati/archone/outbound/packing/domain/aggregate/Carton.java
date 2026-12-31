@@ -15,7 +15,7 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * 一個箱子：裝了什麼、物流單號、重量，以及集貨後放在哪個門口。
+ * 一個箱子：裝了什麼、物流單號、重量，以及現在在哪個門口或哪班車上。
  *
  * <p>內容建立後不能改，裝錯就移除再建一箱；移除與取消只改狀態，資料留著。
  */
@@ -35,6 +35,7 @@ public class Carton {
     private String trackingNo;
     private Integer weightGrams;
     private UUID dockDoorId;
+    private UUID loadId;
 
     private Carton(
             UUID id,
@@ -101,6 +102,7 @@ public class Carton {
             String trackingNo,
             Integer weightGrams,
             UUID dockDoorId,
+            UUID loadId,
             CartonStatus status,
             UUID packRequestId,
             UUID packedBy,
@@ -113,6 +115,7 @@ public class Carton {
         carton.trackingNo = trackingNo;
         carton.weightGrams = weightGrams;
         carton.dockDoorId = dockDoorId;
+        carton.loadId = loadId;
         return carton;
     }
 
@@ -143,11 +146,42 @@ public class Carton {
             throw new IllegalArgumentException("Dock door is required");
         }
         requirePacked();
+        if (loadId != null) {
+            throw new IllegalStateException("Carton is already on a load: " + cartonNo);
+        }
         if (dockDoorId.equals(this.dockDoorId)) {
             return false;
         }
         this.dockDoorId = dockDoorId;
         return true;
+    }
+
+    /**
+     * 把箱子搬上車。
+     *
+     * @return 是否由這次呼叫上車；已經在這班車上時為 {@code false}
+     */
+    public boolean loadOnto(UUID loadId) {
+        if (loadId == null) {
+            throw new IllegalArgumentException("Outbound load is required");
+        }
+        requirePacked();
+        if (loadId.equals(this.loadId)) {
+            return false;
+        }
+        if (this.loadId != null) {
+            throw new IllegalStateException("Carton is already on another load: " + cartonNo);
+        }
+        this.loadId = loadId;
+        return true;
+    }
+
+    /** 把箱子搬下車，放回上車前的門口；訂單取消的箱子也要搬下來。 */
+    public void unload() {
+        if (loadId == null) {
+            throw new IllegalStateException("Carton is not on a load: " + cartonNo);
+        }
+        loadId = null;
     }
 
     /** @return 是否由這次呼叫移除；已經移除時為 {@code false} */
@@ -172,7 +206,17 @@ public class Carton {
     /** 建箱的紀錄。 */
     public CartonRecord packedRecord() {
         return new CartonRecord(
-                id, CartonRecordType.PACKED, null, null, trackingNo, weightGrams, null, dockDoorId, packedBy, null);
+                id,
+                CartonRecordType.PACKED,
+                null,
+                null,
+                trackingNo,
+                weightGrams,
+                null,
+                dockDoorId,
+                null,
+                packedBy,
+                null);
     }
 
     /** 改了物流單號或重量之後的紀錄，帶著改之前的值。 */
@@ -186,6 +230,7 @@ public class Carton {
                 weightGrams,
                 null,
                 dockDoorId,
+                null,
                 userId,
                 null);
     }
@@ -201,6 +246,7 @@ public class Carton {
                 weightGrams,
                 dockDoorIdBefore,
                 dockDoorId,
+                null,
                 userId,
                 null);
     }
@@ -215,6 +261,7 @@ public class Carton {
                 weightGrams,
                 null,
                 dockDoorId,
+                null,
                 userId,
                 reason == null ? null : reason.strip());
     }
@@ -222,7 +269,48 @@ public class Carton {
     /** 訂單取消由系統完成，沒有操作的人。 */
     public CartonRecord cancelledRecord() {
         return new CartonRecord(
-                id, CartonRecordType.CANCELLED, null, null, trackingNo, weightGrams, null, dockDoorId, null, null);
+                id,
+                CartonRecordType.CANCELLED,
+                null,
+                null,
+                trackingNo,
+                weightGrams,
+                null,
+                dockDoorId,
+                null,
+                null,
+                null);
+    }
+
+    public CartonRecord loadedRecord(UUID userId) {
+        return new CartonRecord(
+                id,
+                CartonRecordType.LOADED,
+                null,
+                null,
+                trackingNo,
+                weightGrams,
+                null,
+                dockDoorId,
+                loadId,
+                userId,
+                null);
+    }
+
+    /** 搬下車之後的紀錄。 */
+    public CartonRecord unloadedRecord(UUID loadId, UUID userId, String reason) {
+        return new CartonRecord(
+                id,
+                CartonRecordType.UNLOADED,
+                null,
+                null,
+                trackingNo,
+                weightGrams,
+                null,
+                dockDoorId,
+                loadId,
+                userId,
+                reason == null ? null : reason.strip());
     }
 
     private void requirePacked() {
@@ -308,7 +396,16 @@ public class Carton {
         return weightGrams;
     }
 
-    /** 目前放在哪個門口；還沒集貨為 {@code null}。 */
+    public boolean isLoaded() {
+        return loadId != null;
+    }
+
+    /** 在哪班車上；還沒上車為 {@code null}。 */
+    public UUID loadId() {
+        return loadId;
+    }
+
+    /** 放在哪個門口；還沒集貨為 {@code null}，上車後是上車前的門口。 */
     public UUID dockDoorId() {
         return dockDoorId;
     }

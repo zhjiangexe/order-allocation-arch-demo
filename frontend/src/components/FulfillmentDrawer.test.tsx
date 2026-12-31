@@ -33,6 +33,7 @@ it.each(['events', 'temporal'] as const)('renders %s evidence without polling', 
 });
 it('lists the cartons of a packed shipment', () => {
   render(<MemoryRouter><FulfillmentDetails data={samples.events} catalog={catalog} /></MemoryRouter>, { wrapper: AsWarehouseStaff });
+  expect(screen.getByText(/^班車：/)).toHaveTextContent(/離開，門口 DOOR-1，.* 已交接給 王司機/);
   const cartons = screen.getByRole('table', { name: '這張出貨單的箱子' });
   expect(within(cartons).getByText('CTN0000000001').closest('tr')).toHaveTextContent('E2E-EVT-HAPPY 3 件未填1 公斤已裝箱');
 });

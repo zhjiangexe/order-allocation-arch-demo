@@ -134,7 +134,7 @@ Feature: 兩種模式的班車與集貨掃描
     * call read('support/cancel-order.feature') { orderId: '#(placed.orderId)' }
 
   # case-id: LOAD-002
-  Scenario: 排錯的單可以移出班車；已經有箱子到門口的不行，除非訂單取消
+  Scenario: 排錯的單可以移出班車；訂單取消後箱子還在門口的單留著提醒，拿走後才移出
     * def load = call read('support/open-load.feature')
     * def stays = call read('support/place-order-and-pick.feature') { sku: '#(sku)', quantity: 1 }
     * def misplaced = call read('support/place-order-and-pick.feature') { sku: '#(sku)', quantity: 1 }
@@ -164,12 +164,6 @@ Feature: 兩種模式的班車與集貨掃描
     Then status 200
     And match response.allAtDoor == true
     * def removal = { shipmentId: '#(stays.shipmentId)', reason: '箱子已經拿走' }
-    Given url outboundUrl
-    And path 'facilities', facilityId, 'outbound-loads', load.loadId, 'shipment-removals'
-    And request removal
-    When method post
-    Then status 409
-    And match response.code == 'OUTBOUND_LOAD_SHIPMENT_HAS_STAGED_CARTONS'
 
     # 訂單取消後，箱子還在門口的單留在班車上提醒現場，拿走後才移出。
     * call read('support/cancel-order.feature') { orderId: '#(stays.orderId)' }

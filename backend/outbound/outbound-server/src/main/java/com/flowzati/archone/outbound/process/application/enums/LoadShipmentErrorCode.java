@@ -9,9 +9,7 @@ public enum LoadShipmentErrorCode implements ErrorCode {
     /** 選到的出貨單都已經在別班車上、已取消或已交運。 */
     NO_ADDABLE_SHIPMENT("OUTBOUND_LOAD_NO_ADDABLE_SHIPMENT"),
     /** 這張出貨單不在這班車上。 */
-    SHIPMENT_NOT_ON_LOAD("OUTBOUND_LOAD_SHIPMENT_NOT_ON_LOAD"),
-    /** 已經有箱子放到門口，不能直接移出。 */
-    SHIPMENT_HAS_STAGED_CARTONS("OUTBOUND_LOAD_SHIPMENT_HAS_STAGED_CARTONS");
+    SHIPMENT_NOT_ON_LOAD("OUTBOUND_LOAD_SHIPMENT_NOT_ON_LOAD");
 
     private final String value;
 

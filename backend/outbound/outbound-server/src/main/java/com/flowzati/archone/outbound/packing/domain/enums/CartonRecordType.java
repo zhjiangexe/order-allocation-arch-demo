@@ -6,6 +6,10 @@ public enum CartonRecordType {
     SHIPPING_DETAILS_CHANGED,
     /** 放到門口，等著上車。 */
     STAGED,
+    /** 上車。 */
+    LOADED,
+    /** 從車上搬下來。 */
+    UNLOADED,
     REMOVED,
     CANCELLED
 }

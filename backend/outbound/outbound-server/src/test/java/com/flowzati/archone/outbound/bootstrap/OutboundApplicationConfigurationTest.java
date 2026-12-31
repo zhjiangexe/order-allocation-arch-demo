@@ -18,9 +18,14 @@ import com.flowzati.archone.outbound.packing.infrastructure.persistence.jpa.repo
 import com.flowzati.archone.outbound.picking.application.usecase.ConfirmPickUsecase;
 import com.flowzati.archone.outbound.picking.infrastructure.persistence.jpa.repository.JpaPickingWorkRepository;
 import com.flowzati.archone.outbound.process.application.usecase.AddShipmentsToLoadUsecase;
+import com.flowzati.archone.outbound.process.application.usecase.CancelLoadUsecase;
 import com.flowzati.archone.outbound.process.application.usecase.ChangeCartonShippingDetailsUsecase;
+import com.flowzati.archone.outbound.process.application.usecase.CloseLoadingUsecase;
 import com.flowzati.archone.outbound.process.application.usecase.CompletePackingUsecase;
 import com.flowzati.archone.outbound.process.application.usecase.CreatePickingWorkUsecase;
+import com.flowzati.archone.outbound.process.application.usecase.GetHandoverManifestUsecase;
+import com.flowzati.archone.outbound.process.application.usecase.HandOverLoadUsecase;
+import com.flowzati.archone.outbound.process.application.usecase.LoadCartonUsecase;
 import com.flowzati.archone.outbound.process.application.usecase.PackCartonsUsecase;
 import com.flowzati.archone.outbound.process.application.usecase.ProcessCancellingShipmentsInteractor;
 import com.flowzati.archone.outbound.process.application.usecase.ProcessDueShipmentsInteractor;
@@ -93,6 +98,11 @@ class OutboundApplicationConfigurationTest {
             assertThat(context).hasSingleBean(AddShipmentsToLoadUsecase.class);
             assertThat(context).hasSingleBean(RemoveShipmentFromLoadUsecase.class);
             assertThat(context).hasSingleBean(StageCartonUsecase.class);
+            assertThat(context).hasSingleBean(LoadCartonUsecase.class);
+            assertThat(context).hasSingleBean(CloseLoadingUsecase.class);
+            assertThat(context).hasSingleBean(HandOverLoadUsecase.class);
+            assertThat(context).hasSingleBean(CancelLoadUsecase.class);
+            assertThat(context).hasSingleBean(GetHandoverManifestUsecase.class);
             assertThat(context).hasSingleBean(HoldShipmentForStockUsecase.class);
             assertThat(context).hasSingleBean(CreatePickingWorkUsecase.class);
             assertThat(context).hasSingleBean(SimulateWaveReleaseUsecase.class);

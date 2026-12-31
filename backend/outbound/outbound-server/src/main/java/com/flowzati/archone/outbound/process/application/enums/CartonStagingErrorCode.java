@@ -16,6 +16,8 @@ public enum CartonStagingErrorCode implements ErrorCode {
     CLOSED("OUTBOUND_STAGING_CLOSED"),
     /** 這張出貨單還沒排進班車，不知道要放哪個門口。 */
     SHIPMENT_NOT_ON_LOAD("OUTBOUND_STAGING_SHIPMENT_NOT_ON_LOAD"),
+    /** 箱子已經上車了。 */
+    ALREADY_LOADED("OUTBOUND_STAGING_ALREADY_LOADED"),
     /** 掃到的不是這班車的門口。 */
     WRONG_DOCK_DOOR("OUTBOUND_STAGING_WRONG_DOCK_DOOR");
 

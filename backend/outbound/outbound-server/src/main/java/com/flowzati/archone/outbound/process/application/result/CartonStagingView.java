@@ -15,7 +15,7 @@ import java.util.UUID;
  * @param cartonCount 這張單共幾箱
  * @param dockDoorId 這班車的門口，箱子要放到這裡
  * @param currentDockDoorId 箱子目前在哪個門口；還沒集貨為 {@code null}
- * @param cartonsAtDoor 整張單已經有幾箱在這班車的門口
+ * @param cartonsAtDoor 整張單已經有幾箱在這班車的門口，上車的也算
  */
 public record CartonStagingView(
         String cartonNo,
@@ -50,7 +50,7 @@ public record CartonStagingView(
                 dockDoorId,
                 carton.dockDoorId(),
                 (int) packedCartons.stream()
-                        .filter(candidate -> dockDoorId.equals(candidate.dockDoorId()))
+                        .filter(candidate -> candidate.isLoaded() || dockDoorId.equals(candidate.dockDoorId()))
                         .count());
     }
 

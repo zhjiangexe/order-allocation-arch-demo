@@ -77,6 +77,12 @@ public class CartonStoreAdapter implements CartonStore {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public List<String> findTrackingNosUsedByOtherShipments(UUID shipmentId) {
+        return repository.findTrackingNosUsedByOtherShipments(shipmentId, CartonStatus.PACKED);
+    }
+
+    @Override
     @Transactional
     public void saveAll(List<Carton> cartons) {
         Map<UUID, CartonEntity> existing = repository

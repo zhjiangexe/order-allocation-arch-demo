@@ -28,12 +28,13 @@ function entry(overrides: Partial<ReleaseQueueEntry> = {}): ReleaseQueueEntry {
 
 function onLoad(overrides: Partial<LoadShipment> = {}): LoadShipment {
   return { shipmentId: 'shipment-4', orderId: 'order-4', externalOrderNo: 'SO-4', ownerId: OWNER.ownerId, status: 'RELEASED', progress: 'NOT_PACKED',
-    dispatchBy: '2099-01-02T08:00:00Z', stagingRequired: true, cartonCount: 0, cartonsAtDoor: 0, occupiedDockDoorCodes: [], ...overrides };
+    dispatchBy: '2099-01-02T08:00:00Z', stagingRequired: true, cartonCount: 0, cartonsAtDoor: 0, cartonsLoaded: 0, occupiedDockDoorCodes: [], ...overrides };
 }
 
 function load(overrides: Partial<OutboundLoad> = {}): OutboundLoad {
   return { loadId: 'load-1', deliveryMethod: 'OWN_FLEET', carrierId: null, dockDoorId: 'door-1', dockDoorCode: 'DOOR-1',
-    plannedDepartureAt: '2099-01-02T06:00:00Z', openedAt: '2026-12-31T01:00:00Z', openedBy: 'user', shipments: [], ...overrides };
+    plannedDepartureAt: '2099-01-02T06:00:00Z', openedAt: '2026-12-31T01:00:00Z', openedBy: 'user',
+    status: 'OPEN', loadingClosedAt: null, shipments: [], ...overrides };
 }
 
 const QUEUE = [
@@ -206,22 +207,23 @@ describe('ShipmentsPage', () => {
       onLoad({ shipmentId: 'shipment-5', externalOrderNo: 'SO-5', status: 'PACKED', progress: 'NOT_AT_DOOR', cartonCount: 3, cartonsAtDoor: 1, occupiedDockDoorCodes: ['DOOR-1', 'DOOR-2'] }),
       onLoad({ shipmentId: 'shipment-6', externalOrderNo: 'SO-6', status: 'STAGED', progress: 'AT_DOOR', cartonCount: 2, cartonsAtDoor: 2, occupiedDockDoorCodes: ['DOOR-1'] }),
       onLoad({ shipmentId: 'shipment-7', externalOrderNo: 'SO-7', status: 'CANCELLED', progress: 'CANCELLED', occupiedDockDoorCodes: ['DOOR-1'] }),
+      onLoad({ shipmentId: 'shipment-8', externalOrderNo: 'SO-8', status: 'STAGED', progress: 'LOADED', cartonCount: 2, cartonsLoaded: 2 }),
     ] });
 
-    it('每班車分成還沒包、還沒到門口、已到門口；箱子還在舊門口和取消的單都會提醒', async () => {
+    it('每班車分成還沒包、還沒到門口、已到門口、已上車；箱子還在舊門口和取消的單都會提醒', async () => {
       const user = userEvent.setup();
       vi.spyOn(outbound, 'listLoads').mockResolvedValue([PROGRESS]);
       open();
       const loads = await table('班車');
-      expect(within(loads).getAllByRole('cell').slice(1, 6).map(cell => cell.textContent)).toEqual(['自己的車', 'DOOR-1', '1 張', '1 張', '1 張']);
+      expect(within(loads).getAllByRole('cell').slice(1, 7).map(cell => cell.textContent)).toEqual(['自己的車', 'DOOR-1', '1 張', '1 張', '1 張', '1 張']);
       expect(loads).toHaveTextContent('有取消的單');
       await user.click(within(loads).getByRole('button', { name: /^查看/ }));
       expect(rowOf(await table('這班車還沒包的出貨單'), 'SO-4')).toHaveTextContent('還沒有箱子');
       const notAtDoor = rowOf(await table('這班車還沒到門口的出貨單'), 'SO-5');
       expect(notAtDoor).toHaveTextContent('已到 1／3 箱，有箱子在 DOOR-2，要搬過來');
-      expect(within(notAtDoor).queryByRole('button', { name: /移出/ })).not.toBeInTheDocument();
       expect(rowOf(await table('這班車已到門口的出貨單'), 'SO-6')).toHaveTextContent('2 箱都到了');
-      expect(screen.getByRole('alert')).toHaveTextContent('訂單已經取消，但是箱子還在門口');
+      expect(rowOf(await table('這班車已上車的出貨單'), 'SO-8')).toHaveTextContent('2 箱都上車了');
+      expect(screen.getByRole('alert')).toHaveTextContent('訂單已經取消，但是箱子還在門口或車上');
       expect(within(rowOf(await table('這班車已取消的出貨單'), 'SO-7')).getByRole('button', { name: '移出 SO-7' })).toBeInTheDocument();
     });
 
@@ -286,10 +288,33 @@ describe('ShipmentsPage', () => {
       expect(remove).toHaveBeenCalledWith('facility-1', 'load-1', 'shipment-4', '排錯車');
     });
 
+    it('沒有用到的班車可以取消，要填原因；停止加箱後不能再加單或換門口，只能印清單和確認交接', async () => {
+      const user = userEvent.setup();
+      const list = vi.spyOn(outbound, 'listLoads').mockResolvedValue([load({ shipments: [onLoad()] })]);
+      const cancel = vi.spyOn(outbound, 'cancelLoad').mockImplementation(() => {
+        list.mockResolvedValue([load({ status: 'LOADING_CLOSED', loadingClosedAt: '2099-01-02T05:00:00Z', shipments: PROGRESS.shipments.slice(-1) })]);
+        return Promise.resolve({ loadId: 'load-1', changed: true });
+      });
+      open();
+      await user.click(await screen.findByRole('button', { name: /^查看/ }));
+      expect(screen.getByRole('button', { name: '停止加箱' })).toBeDisabled();
+      await user.click(screen.getByRole('button', { name: '取消班車' }));
+      expect(screen.getByRole('dialog')).toHaveTextContent('上面的 1 張出貨單會一起移出');
+      await user.type(within(screen.getByRole('dialog')).getByLabelText('原因'), '司機沒來');
+      await user.click(screen.getByRole('button', { name: '取消這班車' }));
+      expect(await screen.findByText('已取消班車。')).toBeInTheDocument();
+      expect(cancel).toHaveBeenCalledWith('facility-1', 'load-1', '司機沒來');
+
+      const detail = within(screen.getByRole('region', { name: '班車內容' }));
+      expect(await detail.findByRole('link', { name: '交接清單' })).toHaveAttribute('href', '/load-cartons/facility-1/load-1/manifest');
+      expect(detail.getByRole('button', { name: '確認交接' })).toBeInTheDocument();
+      expect(detail.queryByRole('button', { name: /加入出貨單|換門口|停止加箱|取消班車/ })).not.toBeInTheDocument();
+    });
+
     it('班車紀錄列出改前改後與原因；系統維運人員看得到但不能操作', async () => {
       const user = userEvent.setup();
       vi.spyOn(outbound, 'listLoads').mockResolvedValue([PROGRESS]);
-      const time = { plannedDepartureAtBefore: null, plannedDepartureAt: PROGRESS.plannedDepartureAt, userId: 'user' };
+      const time = { plannedDepartureAtBefore: null, plannedDepartureAt: PROGRESS.plannedDepartureAt, userId: 'user', receiverName: null };
       vi.spyOn(outbound, 'listLoadRecords').mockResolvedValue([
         { ...time, type: 'CHANGED', at: '2026-12-31T03:00:00Z', dockDoorCodeBefore: 'DOOR-2', dockDoorCode: 'DOOR-1',
           plannedDepartureAtBefore: PROGRESS.plannedDepartureAt, externalOrderNo: null, reason: '二號門故障' },
@@ -298,7 +323,7 @@ describe('ShipmentsPage', () => {
       ]);
       open(page => <CurrentUserContext.Provider value={{ userId: 'support', displayName: '維運', role: 'SYSTEM_SUPPORT' }}>{page}</CurrentUserContext.Provider>);
       await user.click(await screen.findByRole('button', { name: /^查看/ }));
-      expect(screen.queryByRole('button', { name: /開班車|加入出貨單|換門口|移出/ })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /開班車|加入出貨單|換門口|移出|停止加箱|取消班車/ })).not.toBeInTheDocument();
       await user.click(screen.getByRole('button', { name: '班車紀錄' }));
       const [changed, added] = await within(await screen.findByRole('list', { name: '班車紀錄' })).findAllByText(/修改班車|加入出貨單/);
       expect(changed!.closest('li')).toHaveTextContent('門口：DOOR-2 → DOOR-1');

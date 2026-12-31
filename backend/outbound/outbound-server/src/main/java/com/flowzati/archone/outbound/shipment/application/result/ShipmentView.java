@@ -30,7 +30,8 @@ public record ShipmentView(
         String cancellationState,
         List<ShipmentLineView> lines,
         List<PickTaskView> pickTasks,
-        List<CartonView> cartons) {
+        List<CartonView> cartons,
+        ShipmentLoadView load) {
 
     public ShipmentView {
         lines = List.copyOf(lines);
@@ -38,8 +39,12 @@ public record ShipmentView(
         cartons = List.copyOf(cartons);
     }
 
-    /** @param cartons 這張出貨單的箱子；包裝時移除的不列出 */
-    public static ShipmentView from(Shipment shipment, PickingWork pickingWork, List<Carton> cartons) {
+    /**
+     * @param cartons 這張出貨單的箱子；包裝時移除的不列出
+     * @param load 排在哪班車上；還沒排，或訂單取消了，為 {@code null}
+     */
+    public static ShipmentView from(
+            Shipment shipment, PickingWork pickingWork, List<Carton> cartons, ShipmentLoadView load) {
         List<PickTask> pickTasks = pickingWork == null ? List.of() : pickingWork.pickTasks();
         return new ShipmentView(
                 shipment.id(),
@@ -70,7 +75,8 @@ public record ShipmentView(
                                 carton.trackingNo(),
                                 carton.weightGrams(),
                                 carton.lines()))
-                        .toList());
+                        .toList(),
+                load);
     }
 
     /** 一個箱子：箱號、物流單號、重量與內容。 */

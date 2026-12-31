@@ -1717,7 +1717,7 @@ paths:
     post:
       operationId: removeShipmentFromLoad
       summary: 把一張出貨單移出班車
-      description: 已經有箱子到門口的單回 409 `OUTBOUND_LOAD_SHIPMENT_HAS_STAGED_CARTONS`；訂單已取消的不受這個限制。
+      description: 交接之前都可以移出，停止加箱之後也可以。已經上車的箱子一起搬下車，每一箱留下 `UNLOADED` 紀錄。已經交接或取消的班車回 409 `OUTBOUND_LOAD_FINISHED`。
       tags:
         - Outbound
       parameters:
@@ -1782,11 +1782,190 @@ paths:
                   $ref: "#/components/schemas/OutboundLoadRecordResponse"
         "404":
           $ref: "#/components/responses/Problem"
+  /facilities/{facilityId}/outbound-loads/{loadId}/loaded-cartons:
+    post:
+      operationId: loadCarton
+      summary: 掃一箱上車
+      description: 這張單有問題時不上車，`loaded` 為 false，`problems` 一次列出所有原因。已經在車上的箱子重送結果相同。不是這班車的箱子回 409 `OUTBOUND_LOADING_CARTON_NOT_ON_LOAD`；停止加箱後回 409 `OUTBOUND_LOAD_LOADING_CLOSED`。
+      tags:
+        - Outbound
+      parameters:
+        - name: facilityId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: loadId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoadCartonRequest"
+      responses:
+        "200":
+          description: 成功。
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LoadCartonResponse"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+  /facilities/{facilityId}/outbound-loads/{loadId}/close:
+    post:
+      operationId: closeLoading
+      summary: 停止加箱
+      description: 每張單都要整張在車上、沒有問題才會停止；否則 `completed` 為 false，並列出每張有問題的單。車上一箱都沒有時回 409 `OUTBOUND_LOADING_NOTHING_LOADED`。重送結果相同。
+      tags:
+        - Outbound
+      parameters:
+        - name: facilityId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: loadId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: 成功。
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LoadDepartureResponse"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+  /facilities/{facilityId}/outbound-loads/{loadId}/handover-manifest:
+    get:
+      operationId: getHandoverManifest
+      summary: 交接清單
+      description: 列出這班車的每一張單與每一箱。停止加箱之前回 409 `OUTBOUND_LOADING_MANIFEST_NOT_READY`；交接之後還可以再查。
+      tags:
+        - Outbound
+      parameters:
+        - name: facilityId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: loadId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: 成功。
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HandoverManifestResponse"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+  /facilities/{facilityId}/outbound-loads/{loadId}/handover:
+    post:
+      operationId: handOverLoad
+      summary: 確認交接
+      description: 同一組檢查再跑一次；有問題時整班車都不交接，`completed` 為 false。完成後才通知庫存扣減，重送不會再扣一次。還沒停止加箱回 409 `OUTBOUND_LOAD_LOADING_NOT_CLOSED`。
+      tags:
+        - Outbound
+      parameters:
+        - name: facilityId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: loadId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/HandOverLoadRequest"
+      responses:
+        "200":
+          description: 成功。
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LoadDepartureResponse"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+  /facilities/{facilityId}/outbound-loads/{loadId}/cancellation:
+    post:
+      operationId: cancelOutboundLoad
+      summary: 取消沒有用到的班車
+      description: 排好的出貨單一起移出。車上還有箱子時回 409 `OUTBOUND_LOADING_CARTONS_ON_LOAD`。
+      tags:
+        - Outbound
+      parameters:
+        - name: facilityId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: loadId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CancelLoadRequest"
+      responses:
+        "200":
+          description: 成功。
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OutboundLoadActionResponse"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
   /facilities/{facilityId}/cartons/{cartonNo}/staging:
     get:
       operationId: getCartonStaging
       summary: 掃箱號後查這一箱要放到哪個門口
-      description: 不能集貨時回 409，`code` 說明原因：還沒排班車、還沒包裝完成、訂單已取消、箱子已移除或已交運。
+      description: 不能集貨時回 409，`code` 說明原因：還沒排班車、還沒包裝完成、訂單已取消、箱子已移除、已經上車或已交運。
       tags:
         - Outbound
       parameters:
@@ -2351,6 +2530,8 @@ components:
         - plannedDepartureAt
         - openedAt
         - openedBy
+        - status
+        - loadingClosedAt
         - shipments
       properties:
         loadId:
@@ -2386,6 +2567,18 @@ components:
             - "null"
           format: uuid
           description: 沒有登入功能的部署為 null。
+        status:
+          type: string
+          enum:
+            - OPEN
+            - LOADING_CLOSED
+          description: 交接或取消的班車不列出。
+        loadingClosedAt:
+          type:
+            - string
+            - "null"
+          format: date-time
+          description: 停止加箱的時間；還沒停止為 null。
         shipments:
           type: array
           items:
@@ -2403,6 +2596,7 @@ components:
         - stagingRequired
         - cartonCount
         - cartonsAtDoor
+        - cartonsLoaded
         - occupiedDockDoorCodes
       properties:
         shipmentId:
@@ -2436,8 +2630,9 @@ components:
             - NOT_PACKED
             - NOT_AT_DOOR
             - AT_DOOR
+            - LOADED
             - CANCELLED
-          description: 還沒包、還沒到門口、已到門口；`CANCELLED` 是訂單已取消但門口還有箱子。關閉集貨後放行的單，包裝完成就算已到門口。
+          description: 還沒包、還沒到門口、已到門口、整張都上車了；`CANCELLED` 是訂單已取消但門口或車上還有箱子。關閉集貨後放行的單，包裝完成就算已到門口。
         dispatchBy:
           type: string
           format: date-time
@@ -2452,12 +2647,16 @@ components:
         cartonsAtDoor:
           type: integer
           format: int32
-          description: 幾箱在這班車現在的門口。
+          description: 幾箱在這班車現在的門口，還沒上車。
+        cartonsLoaded:
+          type: integer
+          format: int32
+          description: 幾箱在車上；取消的單也算，因為要搬下來。
         occupiedDockDoorCodes:
           type: array
           items:
             type: string
-          description: 箱子目前放在哪些門口，包含換門前的舊門口。
+          description: 還沒上車的箱子目前放在哪些門口，包含換門前的舊門口。
     OutboundLoadRecordResponse:
       type: object
       required:
@@ -2468,6 +2667,7 @@ components:
         - dockDoorCode
         - plannedDepartureAt
         - externalOrderNo
+        - receiverName
         - userId
         - reason
       properties:
@@ -2478,6 +2678,9 @@ components:
             - CHANGED
             - SHIPMENT_ADDED
             - SHIPMENT_REMOVED
+            - LOADING_CLOSED
+            - HANDED_OVER
+            - CANCELLED
         at:
           type: string
           format: date-time
@@ -2502,6 +2705,11 @@ components:
             - string
             - "null"
           description: 加入或移出的是哪一張單；其他類型為 null。
+        receiverName:
+          type:
+            - string
+            - "null"
+          description: 簽收的司機或取貨人；只有 HANDED_OVER 可能有。
         userId:
           type:
             - string
@@ -2512,7 +2720,258 @@ components:
           type:
             - string
             - "null"
-          description: 換門口、改時間與移出才有。
+          description: 換門口、改時間、移出與取消才有。
+    LoadCartonRequest:
+      type: object
+      required:
+        - cartonNo
+      properties:
+        cartonNo:
+          type: string
+          minLength: 1
+          maxLength: 32
+          pattern: \S
+          description: 掃到的箱號。
+    HandOverLoadRequest:
+      type: object
+      properties:
+        receiverName:
+          type:
+            - string
+            - "null"
+          maxLength: 64
+          description: 簽收的司機或取貨人；自己的車與貨主自取一定要填，否則回 400 `OUTBOUND_LOAD_RECEIVER_REQUIRED`。
+    CancelLoadRequest:
+      type: object
+      required:
+        - reason
+      properties:
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 512
+          pattern: \S
+    LoadingProblemResponse:
+      type: object
+      required:
+        - type
+        - skuCode
+        - expected
+        - actual
+        - expiryDate
+        - trackingNo
+      properties:
+        type:
+          type: string
+          enum:
+            - CANCELLED
+            - NOT_PACKED
+            - QUANTITY_MISMATCH
+            - EXPIRED
+            - TRACKING_NO_DUPLICATED
+            - CARTONS_NOT_AT_DOOR
+            - CARTONS_NOT_LOADED
+        skuCode:
+          type:
+            - string
+            - "null"
+          description: 數量不符或過期的商品。
+        expected:
+          type:
+            - integer
+            - "null"
+          format: int32
+          description: 應該有幾件或幾箱；只有數量與箱數的問題有值。
+        actual:
+          type:
+            - integer
+            - "null"
+          format: int32
+          description: 實際有幾件或幾箱；只有數量與箱數的問題有值。
+        expiryDate:
+          type:
+            - string
+            - "null"
+          format: date
+          description: 過期商品的效期。
+        trackingNo:
+          type:
+            - string
+            - "null"
+          description: 重複的物流單號。
+    LoadCartonResponse:
+      type: object
+      required:
+        - cartonNo
+        - loaded
+        - shipmentId
+        - externalOrderNo
+        - sequenceNo
+        - cartonCount
+        - cartonsLoaded
+        - problems
+      properties:
+        cartonNo:
+          type: string
+        loaded:
+          type: boolean
+          description: 這一箱在車上；false 代表這張單有問題，不能上車。
+        shipmentId:
+          type: string
+          format: uuid
+        externalOrderNo:
+          type: string
+        sequenceNo:
+          type: integer
+          format: int32
+          description: 第幾箱。
+        cartonCount:
+          type: integer
+          format: int32
+          description: 這張單共幾箱。
+        cartonsLoaded:
+          type: integer
+          format: int32
+          description: 這張單已經有幾箱在車上。
+        problems:
+          type: array
+          items:
+            $ref: "#/components/schemas/LoadingProblemResponse"
+    LoadDepartureResponse:
+      type: object
+      required:
+        - completed
+        - shipments
+      properties:
+        completed:
+          type: boolean
+          description: 完成了；false 代表有問題，班車維持原樣。
+        shipments:
+          type: array
+          items:
+            $ref: "#/components/schemas/BlockedShipmentResponse"
+          description: 有問題的出貨單，全部列出。
+    BlockedShipmentResponse:
+      type: object
+      required:
+        - shipmentId
+        - externalOrderNo
+        - problems
+      properties:
+        shipmentId:
+          type: string
+          format: uuid
+        externalOrderNo:
+          type: string
+        problems:
+          type: array
+          items:
+            $ref: "#/components/schemas/LoadingProblemResponse"
+    HandoverManifestResponse:
+      type: object
+      required:
+        - loadId
+        - facilityId
+        - deliveryMethod
+        - carrierId
+        - dockDoorCode
+        - plannedDepartureAt
+        - loadingClosedAt
+        - handedOverAt
+        - receiverName
+        - cartonCount
+        - shipments
+      properties:
+        loadId:
+          type: string
+          format: uuid
+        facilityId:
+          type: string
+          format: uuid
+        deliveryMethod:
+          type: string
+          enum:
+            - CARRIER
+            - OWN_FLEET
+            - OWNER_PICKUP
+        carrierId:
+          type:
+            - string
+            - "null"
+          format: uuid
+          description: 自己的車與貨主自取為 null。
+        dockDoorCode:
+          type: string
+        plannedDepartureAt:
+          type: string
+          format: date-time
+        loadingClosedAt:
+          type: string
+          format: date-time
+        handedOverAt:
+          type:
+            - string
+            - "null"
+          format: date-time
+          description: 還沒確認交接為 null。
+        receiverName:
+          type:
+            - string
+            - "null"
+          description: 還沒確認交接，或物流商的車沒有填，為 null。
+        cartonCount:
+          type: integer
+          format: int32
+          description: 這班車共幾箱。
+        shipments:
+          type: array
+          items:
+            $ref: "#/components/schemas/ManifestShipmentResponse"
+    ManifestShipmentResponse:
+      type: object
+      required:
+        - shipmentId
+        - externalOrderNo
+        - ownerId
+        - shipToZone
+        - shipToAddress
+        - cartons
+      properties:
+        shipmentId:
+          type: string
+          format: uuid
+        externalOrderNo:
+          type: string
+        ownerId:
+          type: string
+          format: uuid
+        shipToZone:
+          type: string
+        shipToAddress:
+          type: string
+        cartons:
+          type: array
+          items:
+            $ref: "#/components/schemas/ManifestCartonResponse"
+    ManifestCartonResponse:
+      type: object
+      required:
+        - cartonNo
+        - trackingNo
+        - weightGrams
+      properties:
+        cartonNo:
+          type: string
+        trackingNo:
+          type:
+            - string
+            - "null"
+        weightGrams:
+          type:
+            - integer
+            - "null"
+          format: int32
+          description: 重量，單位是公克。
     CartonStagingResponse:
       type: object
       required:
@@ -4264,6 +4723,8 @@ components:
             - PACKED
             - SHIPPING_DETAILS_CHANGED
             - STAGED
+            - LOADED
+            - UNLOADED
             - REMOVED
             - CANCELLED
         at:
@@ -4308,7 +4769,7 @@ components:
             - "null"
           format: uuid
         reason:
-          description: 移除的原因；其他類型為 null。
+          description: 移除與搬下車的原因；其他類型為 null。
           type:
             - string
             - "null"

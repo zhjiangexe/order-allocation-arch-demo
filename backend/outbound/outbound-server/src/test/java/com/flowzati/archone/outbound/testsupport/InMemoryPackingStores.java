@@ -90,6 +90,11 @@ public class InMemoryPackingStores {
             }
 
             @Override
+            public List<String> findTrackingNosUsedByOtherShipments(UUID shipmentId) {
+                return List.of();
+            }
+
+            @Override
             public void saveAll(List<Carton> saved) {
                 saved.forEach(carton -> cartons.put(carton.id(), carton));
             }

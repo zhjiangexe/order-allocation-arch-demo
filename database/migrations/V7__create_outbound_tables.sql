@@ -230,6 +230,46 @@ CREATE TABLE outbound_dock_doors (
     CONSTRAINT fk_outbound_dock_doors_facility FOREIGN KEY (facility_id) REFERENCES facilities(id)
 );
 
+-- 班車：一輛車載走哪些出貨單、停哪個門口、預計幾點離開，以及最後交給誰。
+-- OPEN 可以加單與上車；LOADING_CLOSED 停止加箱，等交接；HANDED_OVER 已交接；CANCELLED 沒有用到。
+CREATE TABLE outbound_loads (
+    id UUID NOT NULL,
+    facility_id UUID NOT NULL,
+    delivery_method VARCHAR(32) NOT NULL,
+    -- 物流商的車才有；自己的車與貨主自取是空的。
+    carrier_id UUID,
+    dock_door_id UUID NOT NULL,
+    planned_departure_at TIMESTAMPTZ NOT NULL,
+    opened_at TIMESTAMPTZ NOT NULL,
+    opened_by UUID,
+    status VARCHAR(32) NOT NULL,
+    loading_closed_at TIMESTAMPTZ,
+    handed_over_at TIMESTAMPTZ,
+    -- 簽收的司機或取貨人；自己的車與貨主自取一定要記。
+    receiver_name VARCHAR(64),
+    CONSTRAINT ck_outbound_loads_delivery_carrier CHECK ((delivery_method = 'CARRIER') = (carrier_id IS NOT NULL)),
+    CONSTRAINT ck_outbound_loads_delivery_method CHECK (delivery_method IN ('CARRIER', 'OWN_FLEET', 'OWNER_PICKUP')),
+    CONSTRAINT ck_outbound_loads_status CHECK (status IN ('OPEN', 'LOADING_CLOSED', 'HANDED_OVER', 'CANCELLED')),
+    CONSTRAINT ck_outbound_loads_timestamps CHECK (
+           (status = 'OPEN' AND loading_closed_at IS NULL AND handed_over_at IS NULL)
+        OR (status = 'LOADING_CLOSED' AND loading_closed_at IS NOT NULL AND handed_over_at IS NULL)
+        OR (status = 'HANDED_OVER' AND loading_closed_at IS NOT NULL AND handed_over_at IS NOT NULL)
+        OR (status = 'CANCELLED' AND handed_over_at IS NULL)),
+    CONSTRAINT ck_outbound_loads_receiver CHECK (
+        CASE WHEN status = 'HANDED_OVER'
+             THEN delivery_method = 'CARRIER' OR COALESCE(btrim(receiver_name), '') <> ''
+             ELSE receiver_name IS NULL END),
+    CONSTRAINT outbound_loads_pkey PRIMARY KEY (id),
+    CONSTRAINT fk_outbound_loads_facility FOREIGN KEY (facility_id) REFERENCES facilities(id),
+    CONSTRAINT fk_outbound_loads_carrier FOREIGN KEY (carrier_id) REFERENCES carriers(id),
+    CONSTRAINT fk_outbound_loads_dock_door FOREIGN KEY (dock_door_id) REFERENCES outbound_dock_doors(id)
+);
+
+-- 還沒結束的班車，依預計離開時間列出。
+CREATE INDEX idx_outbound_loads_facility
+    ON outbound_loads (facility_id, planned_departure_at, id)
+    WHERE status IN ('OPEN', 'LOADING_CLOSED');
+
 -- 箱號由這個序號產生，整個系統不重複。
 CREATE SEQUENCE outbound_carton_no_seq;
 
@@ -243,8 +283,10 @@ CREATE TABLE outbound_cartons (
     carrier_id UUID,
     tracking_no VARCHAR(64),
     weight_grams INTEGER,
-    -- 箱子目前在哪個門口，集貨掃描時記下；還沒集貨是空的。
+    -- 箱子在哪個門口，集貨掃描時記下；還沒集貨是空的。上車後保留，搬下車就是回到這個門口。
     dock_door_id UUID,
+    -- 箱子在哪班車上；還沒上車是空的。
+    load_id UUID,
     -- 同一次「建箱」送出的箱子共用一個編號；重送時不會再建一次。
     pack_request_id UUID NOT NULL,
     packed_at TIMESTAMPTZ NOT NULL,
@@ -259,6 +301,7 @@ CREATE TABLE outbound_cartons (
     CONSTRAINT uq_outbound_cartons_carton_no UNIQUE (carton_no),
     CONSTRAINT fk_outbound_cartons_shipment FOREIGN KEY (shipment_id) REFERENCES outbound_shipments(id),
     CONSTRAINT fk_outbound_cartons_dock_door FOREIGN KEY (dock_door_id) REFERENCES outbound_dock_doors(id),
+    CONSTRAINT fk_outbound_cartons_load FOREIGN KEY (load_id) REFERENCES outbound_loads(id),
     -- 同一家物流商的同一個物流單號只能出現在一張出貨單；同一張單的箱子能不能共用由物流商決定，完成包裝時檢查。
     -- 已移除與已取消的箱子不算。
     CONSTRAINT ex_outbound_cartons_tracking_no_one_shipment EXCLUDE USING gist (
@@ -278,7 +321,8 @@ CREATE TABLE outbound_carton_lines (
     CONSTRAINT fk_outbound_carton_lines_carton FOREIGN KEY (carton_id) REFERENCES outbound_cartons(id) ON DELETE CASCADE
 );
 
--- 箱子的異動紀錄：建箱、改物流單號或重量、放到門口（都記下改前與改後）、移除（一定要有原因）、訂單取消。系統做的不填人。
+-- 箱子的異動紀錄：建箱、改物流單號或重量、放到門口（都記下改前與改後）、
+-- 上車、搬下車與移除（後兩種一定要有原因）、訂單取消。系統做的不填人。
 CREATE TABLE outbound_carton_records (
     id BIGINT GENERATED ALWAYS AS IDENTITY,
     carton_id UUID NOT NULL,
@@ -289,18 +333,22 @@ CREATE TABLE outbound_carton_records (
     weight_grams INTEGER,
     dock_door_id_before UUID,
     dock_door_id UUID,
+    -- 上了或搬下哪班車；其他動作是空的。
+    load_id UUID,
     reason VARCHAR(512),
     recorded_at TIMESTAMPTZ DEFAULT clock_timestamp() NOT NULL,
     recorded_by UUID,
     CONSTRAINT ck_outbound_carton_records_reason CHECK (
-        type <> 'REMOVED' OR (reason IS NOT NULL AND btrim(reason) <> '')),
+        type NOT IN ('REMOVED', 'UNLOADED') OR COALESCE(btrim(reason), '') <> ''),
+    CONSTRAINT ck_outbound_carton_records_load CHECK ((type IN ('LOADED', 'UNLOADED')) = (load_id IS NOT NULL)),
     CONSTRAINT ck_outbound_carton_records_type CHECK (
-        type IN ('PACKED', 'SHIPPING_DETAILS_CHANGED', 'STAGED', 'REMOVED', 'CANCELLED')),
+        type IN ('PACKED', 'SHIPPING_DETAILS_CHANGED', 'STAGED', 'LOADED', 'UNLOADED', 'REMOVED', 'CANCELLED')),
     CONSTRAINT ck_outbound_carton_records_staged_door CHECK (type <> 'STAGED' OR dock_door_id IS NOT NULL),
     CONSTRAINT outbound_carton_records_pkey PRIMARY KEY (id),
     CONSTRAINT fk_outbound_carton_records_carton FOREIGN KEY (carton_id) REFERENCES outbound_cartons(id),
     CONSTRAINT fk_outbound_carton_records_dock_door FOREIGN KEY (dock_door_id) REFERENCES outbound_dock_doors(id),
-    CONSTRAINT fk_outbound_carton_records_dock_door_before FOREIGN KEY (dock_door_id_before) REFERENCES outbound_dock_doors(id)
+    CONSTRAINT fk_outbound_carton_records_dock_door_before FOREIGN KEY (dock_door_id_before) REFERENCES outbound_dock_doors(id),
+    CONSTRAINT fk_outbound_carton_records_load FOREIGN KEY (load_id) REFERENCES outbound_loads(id)
 );
 
 CREATE INDEX idx_outbound_carton_records_carton
@@ -356,28 +404,6 @@ CREATE TABLE outbound_dock_door_records (
 CREATE INDEX idx_outbound_dock_door_records_dock_door
     ON outbound_dock_door_records (dock_door_id, id);
 
--- 班車：一輛車載走哪些出貨單、停哪個門口、預計幾點離開。
-CREATE TABLE outbound_loads (
-    id UUID NOT NULL,
-    facility_id UUID NOT NULL,
-    delivery_method VARCHAR(32) NOT NULL,
-    -- 物流商的車才有；自己的車與貨主自取是空的。
-    carrier_id UUID,
-    dock_door_id UUID NOT NULL,
-    planned_departure_at TIMESTAMPTZ NOT NULL,
-    opened_at TIMESTAMPTZ NOT NULL,
-    opened_by UUID,
-    CONSTRAINT ck_outbound_loads_delivery_carrier CHECK ((delivery_method = 'CARRIER') = (carrier_id IS NOT NULL)),
-    CONSTRAINT ck_outbound_loads_delivery_method CHECK (delivery_method IN ('CARRIER', 'OWN_FLEET', 'OWNER_PICKUP')),
-    CONSTRAINT outbound_loads_pkey PRIMARY KEY (id),
-    CONSTRAINT fk_outbound_loads_facility FOREIGN KEY (facility_id) REFERENCES facilities(id),
-    CONSTRAINT fk_outbound_loads_carrier FOREIGN KEY (carrier_id) REFERENCES carriers(id),
-    CONSTRAINT fk_outbound_loads_dock_door FOREIGN KEY (dock_door_id) REFERENCES outbound_dock_doors(id)
-);
-
-CREATE INDEX idx_outbound_loads_facility
-    ON outbound_loads (facility_id, planned_departure_at, id);
-
 -- 班車上的出貨單。一張出貨單同一時間只在一班車上，所以它的箱子不會分到兩班車。
 CREATE TABLE outbound_load_shipments (
     shipment_id UUID NOT NULL,
@@ -390,7 +416,8 @@ CREATE TABLE outbound_load_shipments (
 CREATE INDEX idx_outbound_load_shipments_load
     ON outbound_load_shipments (load_id, shipment_id);
 
--- 班車的操作紀錄：開班車、改門口或時間（記下改前與改後）、加入與移出出貨單。改班車與移出一定要有原因。
+-- 班車的操作紀錄：開班車、改門口或時間（記下改前與改後）、加入與移出出貨單、
+-- 停止加箱、交接、取消。改班車、移出與取消一定要有原因。
 CREATE TABLE outbound_load_records (
     id BIGINT GENERATED ALWAYS AS IDENTITY,
     load_id UUID NOT NULL,
@@ -407,11 +434,12 @@ CREATE TABLE outbound_load_records (
         (type = 'CHANGED') = (dock_door_id_before IS NOT NULL)
         AND (type = 'CHANGED') = (planned_departure_at_before IS NOT NULL)),
     CONSTRAINT ck_outbound_load_records_reason CHECK (
-        type NOT IN ('CHANGED', 'SHIPMENT_REMOVED') OR COALESCE(btrim(reason), '') <> ''),
+        type NOT IN ('CHANGED', 'SHIPMENT_REMOVED', 'CANCELLED') OR COALESCE(btrim(reason), '') <> ''),
     CONSTRAINT ck_outbound_load_records_shipment CHECK (
         (type IN ('SHIPMENT_ADDED', 'SHIPMENT_REMOVED')) = (shipment_id IS NOT NULL)),
     CONSTRAINT ck_outbound_load_records_type CHECK (
-        type IN ('OPENED', 'CHANGED', 'SHIPMENT_ADDED', 'SHIPMENT_REMOVED')),
+        type IN ('OPENED', 'CHANGED', 'SHIPMENT_ADDED', 'SHIPMENT_REMOVED', 'LOADING_CLOSED', 'HANDED_OVER',
+                 'CANCELLED')),
     CONSTRAINT outbound_load_records_pkey PRIMARY KEY (id),
     CONSTRAINT fk_outbound_load_records_load FOREIGN KEY (load_id) REFERENCES outbound_loads(id),
     CONSTRAINT fk_outbound_load_records_dock_door FOREIGN KEY (dock_door_id) REFERENCES outbound_dock_doors(id),

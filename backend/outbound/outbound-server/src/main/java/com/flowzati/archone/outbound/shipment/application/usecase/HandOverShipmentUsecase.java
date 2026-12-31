@@ -41,7 +41,8 @@ public class HandOverShipmentUsecase {
             return;
         }
         shipmentStore.save(shipment);
-        shipmentRecordStore.save(ShipmentRecord.of(shipment.id(), ShipmentRecordType.HANDED_OVER));
+        shipmentRecordStore.save(
+                ShipmentRecord.by(shipment.id(), ShipmentRecordType.HANDED_OVER, command.handedOverBy()));
         shipmentHandedOverPublisher.publish(ShipmentHandedOver.from(shipment, command.handedOverAt()));
         log.info("Outbound shipment handed over: shipmentId={}", shipment.id());
     }

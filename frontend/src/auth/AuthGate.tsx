@@ -29,6 +29,8 @@ export function usePermissions() {
     planLoads: role === 'WAREHOUSE_STAFF',
     /** 掃箱號與門口。 */
     stageCartons: role === 'WAREHOUSE_STAFF',
+    /** 掃箱上車、停止加箱、確認交接、取消班車。 */
+    loadCartons: role === 'WAREHOUSE_STAFF',
     /** 派工清單列出整座倉庫的出貨單。 */
     viewShipments: role === 'WAREHOUSE_STAFF' || role === 'SYSTEM_SUPPORT',
     /** 倉庫、儲位與貨主。 */

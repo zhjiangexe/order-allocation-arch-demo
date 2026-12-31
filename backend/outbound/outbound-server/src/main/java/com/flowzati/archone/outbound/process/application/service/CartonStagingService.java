@@ -52,6 +52,9 @@ public class CartonStagingService {
         if (shipment.status() != ShipmentStatus.PACKED && shipment.status() != ShipmentStatus.STAGED) {
             throw rejected(CartonStagingErrorCode.PACKING_NOT_COMPLETED, "Packing is not completed", cartonNo);
         }
+        if (carton.isLoaded()) {
+            throw rejected(CartonStagingErrorCode.ALREADY_LOADED, "Carton is already on the load", cartonNo);
+        }
         return new StageableCarton(
                 shipment, cartons.stream().filter(Carton::isPacked).toList(), carton);
     }

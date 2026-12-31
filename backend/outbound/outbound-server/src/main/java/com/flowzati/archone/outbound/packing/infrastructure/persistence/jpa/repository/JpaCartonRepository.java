@@ -29,6 +29,13 @@ public interface JpaCartonRepository extends JpaRepository<CartonEntity, UUID> {
             @Param("shipmentId") UUID shipmentId,
             @Param("status") CartonStatus status);
 
+    @Query("select distinct carton.trackingNo from CartonEntity carton join CartonEntity other "
+            + "on other.carrierId = carton.carrierId and other.trackingNo = carton.trackingNo "
+            + "and other.shipmentId <> carton.shipmentId and other.status = :status "
+            + "where carton.shipmentId = :shipmentId and carton.status = :status")
+    List<String> findTrackingNosUsedByOtherShipments(
+            @Param("shipmentId") UUID shipmentId, @Param("status") CartonStatus status);
+
     /** 鎖到交易結束；回傳值沒有意義，只是讓查詢有一個欄位可以讀。 */
     @Query(value = "select cast(pg_advisory_xact_lock(hashtextextended(:lockKey, 0)) as text)", nativeQuery = true)
     String lockUntilTransactionEnds(@Param("lockKey") String lockKey);

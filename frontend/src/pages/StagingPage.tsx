@@ -127,7 +127,7 @@ function Staging({ facilityId }: { facilityId: string }) {
           key: shipment.shipmentId,
           cells: [
             shipment.externalOrderNo, load.dockDoorCode, deliveryLabel(load, carriers), formatTime(load.plannedDepartureAt),
-            `${shipment.cartonsAtDoor}／${shipment.cartonCount} 箱`,
+            `${shipment.cartonsAtDoor + shipment.cartonsLoaded}／${shipment.cartonCount} 箱`,
           ],
         }))} />
     </section>
