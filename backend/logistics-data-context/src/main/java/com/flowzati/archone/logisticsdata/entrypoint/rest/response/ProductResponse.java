@@ -15,7 +15,8 @@ public record ProductResponse(
         String name,
         TemperatureZoneType temperatureZone,
         boolean hasExpiryDate,
-        Integer recountDifferenceLimit) {
+        Integer recountDifferenceLimit,
+        int minRemainingDays) {
 
     public static ProductResponse from(Product product) {
         return new ProductResponse(
@@ -25,6 +26,7 @@ public record ProductResponse(
                 product.getName(),
                 product.getTemperatureZone(),
                 product.hasExpiryDate(),
-                product.getRecountDifferenceLimit());
+                product.getRecountDifferenceLimit(),
+                product.getMinRemainingDays());
     }
 }

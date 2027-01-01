@@ -247,6 +247,7 @@ class StockOperationCancellationServiceTest {
                 "line-1",
                 1,
                 3,
+                null,
                 state,
                 NOW.minusSeconds(60),
                 state == MoveState.CONFIRMED || state == MoveState.RESERVED ? null : NOW.minusSeconds(30),

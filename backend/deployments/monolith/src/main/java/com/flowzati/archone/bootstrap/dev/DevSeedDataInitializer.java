@@ -20,6 +20,7 @@ import com.flowzati.archone.inventory.movement.domain.entity.StockOperationType;
 import com.flowzati.archone.inventory.movement.domain.enums.MovementAssignmentPolicy;
 import com.flowzati.archone.inventory.movement.domain.enums.StockOperationDirection;
 import com.flowzati.archone.inventory.movement.domain.enums.StockOperationState;
+import com.flowzati.archone.inventory.movement.domain.valueobject.ExpiryRequirement;
 import com.flowzati.archone.inventory.movement.domain.valueobject.StockOperationSource;
 import com.flowzati.archone.logisticsdata.application.store.CarrierStore;
 import com.flowzati.archone.logisticsdata.application.store.FacilityStore;
@@ -562,8 +563,8 @@ public class DevSeedDataInitializer implements ApplicationRunner {
                 SOUTH_FACILITY_ID,
                 "SEED-B-0002",
                 List.of(
-                        OrderLine.create(BASKET_PLENTIFUL_LINE_ID, 1, SECOND_OWNER_ID, AVAILABLE_SKU, 5),
-                        OrderLine.create(BASKET_SHORT_LINE_ID, 2, SECOND_OWNER_ID, EMPTY_SKU, 3)));
+                        OrderLine.create(BASKET_PLENTIFUL_LINE_ID, 1, SECOND_OWNER_ID, AVAILABLE_SKU, 5, 0),
+                        OrderLine.create(BASKET_SHORT_LINE_ID, 2, SECOND_OWNER_ID, EMPTY_SKU, 3, 0)));
         orderStore.save(basket);
         seedMovementGroup(
                 uuid(504), 414, basket, SOUTH_OUTBOUND_TYPE_ID, SOUTH_STOCK_LOCATION_ID, StockOperationState.CONFIRMED);
@@ -672,7 +673,7 @@ public class DevSeedDataInitializer implements ApplicationRunner {
                 ownerId,
                 externalOrderNo,
                 deliveryTerms(facilityId),
-                List.of(OrderLine.create(lineId, 1, ownerId, skuCode, quantity)),
+                List.of(OrderLine.create(lineId, 1, ownerId, skuCode, quantity, 0)),
                 status,
                 PARTIALLY_RESERVED_AT.minusSeconds(1),
                 placedAt,
@@ -683,7 +684,7 @@ public class DevSeedDataInitializer implements ApplicationRunner {
     }
 
     private void product(UUID ownerId, int idSuffix, String productCode, String name, TemperatureZoneType zone) {
-        productStore.save(new Product(uuid(idSuffix), ownerId, productCode, name, zone, true, null));
+        productStore.save(new Product(uuid(idSuffix), ownerId, productCode, name, zone, true, null, 0));
     }
 
     private void sku(
@@ -753,6 +754,9 @@ public class DevSeedDataInitializer implements ApplicationRunner {
                     line.getId().toString(),
                     lineSequence.getAndIncrement(),
                     line.getQuantity(),
+                    ExpiryRequirement.of(
+                            line.getMinRemainingDays(),
+                            appClock.dateOf(order.getDeliveryTerms().dispatchBy())),
                     order.getReceivedAt());
             if (state != StockOperationState.CONFIRMED) {
                 move.reserve();

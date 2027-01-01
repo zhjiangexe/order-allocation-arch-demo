@@ -135,6 +135,7 @@ class StockOperationAllocationWorkingModelsTest {
                 id.toString(),
                 id.equals(MOVE_A) ? 1 : 2,
                 quantity,
+                null,
                 state,
                 NOW.minusSeconds(60),
                 state == MoveState.CONFIRMED ? null : NOW,

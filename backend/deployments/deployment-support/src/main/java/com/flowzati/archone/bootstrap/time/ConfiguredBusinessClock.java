@@ -38,4 +38,9 @@ public class ConfiguredBusinessClock implements BusinessClock {
     public Instant instant() {
         return clock.instant();
     }
+
+    @Override
+    public LocalDate dateOf(Instant instant) {
+        return LocalDate.ofInstant(instant, clock.getZone());
+    }
 }

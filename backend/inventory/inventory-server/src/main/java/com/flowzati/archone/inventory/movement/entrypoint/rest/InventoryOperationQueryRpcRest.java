@@ -77,6 +77,7 @@ public class InventoryOperationQueryRpcRest implements InventoryOperationQueryAp
                 move.lineSequence(),
                 move.skuCode(),
                 move.quantity(),
+                move.minRemainingDays(),
                 move.state().name(),
                 move.createdAt(),
                 move.assignedAt(),

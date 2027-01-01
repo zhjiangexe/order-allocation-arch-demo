@@ -191,6 +191,7 @@ class UnreserveStockOperationUsecaseTest {
                 uuid(9).toString(),
                 1,
                 3,
+                null,
                 state,
                 CREATED_AT,
                 state == MoveState.CONFIRMED ? null : ASSIGNED_AT,

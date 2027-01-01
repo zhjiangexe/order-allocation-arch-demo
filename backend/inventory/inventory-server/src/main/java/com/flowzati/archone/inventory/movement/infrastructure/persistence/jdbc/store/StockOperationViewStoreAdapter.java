@@ -37,6 +37,7 @@ public class StockOperationViewStoreAdapter implements StockOperationViewStore {
              move.line_sequence,
              move.sku_code AS move_sku_code,
              move.demand_quantity,
+             move.min_remaining_days,
              move.state AS move_state,
              move.created_at,
              move.assigned_at,

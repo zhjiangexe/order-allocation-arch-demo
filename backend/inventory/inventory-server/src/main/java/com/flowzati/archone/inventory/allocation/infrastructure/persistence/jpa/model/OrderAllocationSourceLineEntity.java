@@ -54,6 +54,9 @@ public class OrderAllocationSourceLineEntity {
     @Column(name = "quantity")
     private int quantity;
 
+    @Column(name = "min_remaining_days")
+    private Integer minRemainingDays;
+
     protected OrderAllocationSourceLineEntity() {}
 
     public UUID getSourceLineReferenceId() {
@@ -102,6 +105,10 @@ public class OrderAllocationSourceLineEntity {
 
     public String getSkuCode() {
         return skuCode;
+    }
+
+    public Integer getMinRemainingDays() {
+        return minRemainingDays;
     }
 
     public int getQuantity() {

@@ -6,7 +6,10 @@ import com.flowzati.archone.inventory.allocation.application.store.StockReservat
 import com.flowzati.archone.inventory.allocation.domain.enums.AllocationSequencePolicy;
 import com.flowzati.archone.inventory.allocation.domain.valueobject.StockOperationDemand;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -24,7 +27,7 @@ public class StockReservationCandidateStoreAdapter implements StockReservationCa
     }
 
     @Override
-    public Optional<StockOperationDemand> findDemand(UUID stockOperationId) {
+    public Optional<StockOperationDemand> findDemand(UUID stockOperationId, LocalDate today) {
         if (stockOperationId == null) {
             throw new IllegalArgumentException("Pending operation ID is required");
         }
@@ -40,7 +43,8 @@ public class StockReservationCandidateStoreAdapter implements StockReservationCa
                        move.source_line_id,
                        move.line_sequence,
                        move.sku_code,
-                       move.demand_quantity
+                       move.demand_quantity,
+                       earliest_acceptable_expiry(move.min_expiry_date, move.min_remaining_days, ?) AS earliest_expiry
                   FROM stock_operations operation
                   JOIN stock_operation_types operation_type ON operation_type.id = operation.stock_operation_type_id
                   JOIN stock_moves move ON move.stock_operation_id = operation.id
@@ -51,7 +55,7 @@ public class StockReservationCandidateStoreAdapter implements StockReservationCa
                    AND move.state = 'CONFIRMED'
                  ORDER BY move.line_sequence, move.id
                 """;
-        jdbcClient.sql(sql).param(stockOperationId).query(rows::add);
+        jdbcClient.sql(sql).param(today).param(stockOperationId).query(rows::add);
         if (rows.isEmpty()) {
             return Optional.empty();
         }
@@ -59,7 +63,19 @@ public class StockReservationCandidateStoreAdapter implements StockReservationCa
     }
 
     @Override
-    public Optional<StockOperationDemand> findNext(ReservationQueueKey queueKey, AllocationSequencePolicy policy) {
+    public Optional<StockOperationDemand> findNext(
+            ReservationQueueKey queueKey, AllocationSequencePolicy policy, LocalDate today) {
+        return findNext(queueKey, policy, today, LocalDate.of(9999, 12, 31));
+    }
+
+    @Override
+    public Optional<StockOperationDemand> findNextAcceptingOlderThan(
+            ReservationQueueKey queueKey, AllocationSequencePolicy policy, LocalDate today, LocalDate expiryDate) {
+        return findNext(queueKey, policy, today, expiryDate);
+    }
+
+    private Optional<StockOperationDemand> findNext(
+            ReservationQueueKey queueKey, AllocationSequencePolicy policy, LocalDate today, LocalDate expiryDate) {
         if (queueKey == null) {
             throw new IllegalArgumentException("Pending operation queue key is required");
         }
@@ -84,6 +100,7 @@ public class StockReservationCandidateStoreAdapter implements StockReservationCa
                               WHERE move.stock_operation_id = operation.id
                                 AND move.state = 'CONFIRMED'
                                 AND move.sku_code = ?
+                                AND earliest_acceptable_expiry(move.min_expiry_date, move.min_remaining_days, ?) < ?
                            )
                      ORDER BY %s
                      LIMIT 1
@@ -97,7 +114,8 @@ public class StockReservationCandidateStoreAdapter implements StockReservationCa
                        move.source_line_id,
                        move.line_sequence,
                        move.sku_code,
-                       move.demand_quantity
+                       move.demand_quantity,
+                       earliest_acceptable_expiry(move.min_expiry_date, move.min_remaining_days, ?) AS earliest_expiry
                   FROM selected_operation selected
                   JOIN stock_operations operation ON operation.id = selected.id
                   JOIN stock_operation_types operation_type ON operation_type.id = operation.stock_operation_type_id
@@ -113,6 +131,9 @@ public class StockReservationCandidateStoreAdapter implements StockReservationCa
                 .param(queueKey.ownerId())
                 .param(queueKey.facilityId())
                 .param(queueKey.skuCode())
+                .param(today)
+                .param(expiryDate)
+                .param(today)
                 .query(rows::add);
         if (rows.isEmpty()) {
             return Optional.empty();
@@ -122,9 +143,9 @@ public class StockReservationCandidateStoreAdapter implements StockReservationCa
 
     @Override
     public Optional<StockOperationPredecessor> findPredecessor(
-            StockOperationDemand demand, AllocationSequencePolicy policy) {
+            StockOperationDemand demand, AllocationSequencePolicy policy, LocalDate today) {
         String sql = """
-                -- 同貨主、同倉庫且共享 SKU 的需求，才會互相阻擋。
+                -- 同貨主、同倉庫、共享 SKU，而且收得下同一批貨的需求，才會阻擋。
                 SELECT predecessor.id, predecessor.enqueued_at
                   FROM stock_operations predecessor
                   JOIN stock_operations candidate ON candidate.id = ?
@@ -144,6 +165,8 @@ public class StockReservationCandidateStoreAdapter implements StockReservationCa
                             AND candidate_move.sku_code = predecessor_move.sku_code
                           WHERE predecessor_move.stock_operation_id = predecessor.id
                             AND predecessor_move.state = 'CONFIRMED'
+                            AND earliest_acceptable_expiry(predecessor_move.min_expiry_date, predecessor_move.min_remaining_days, ?)
+                                <= earliest_acceptable_expiry(candidate_move.min_expiry_date, candidate_move.min_remaining_days, ?)
                        )
                  -- 不判斷前序需求是否有足夠庫存；只取順位最高的一張。
                  ORDER BY %s
@@ -158,6 +181,8 @@ public class StockReservationCandidateStoreAdapter implements StockReservationCa
                 .param(demand.ownerId())
                 .param(demand.facilityId())
                 .param(demand.stockOperationId())
+                .param(today)
+                .param(today)
                 .query((row, ignored) -> new PredecessorRow(
                         row.getObject("id", UUID.class),
                         row.getTimestamp("enqueued_at").toInstant()))
@@ -166,6 +191,40 @@ public class StockReservationCandidateStoreAdapter implements StockReservationCa
                         predecessor.id(),
                         predecessor.enqueuedAt(),
                         findSharedSkuCodes(demand.stockOperationId(), predecessor.id())));
+    }
+
+    @Override
+    public Map<String, LocalDate> findExpiryLimits(
+            StockOperationDemand demand, AllocationSequencePolicy policy, LocalDate today) {
+        String sql = """
+                SELECT predecessor_move.sku_code, MIN(%s) AS expiry_limit
+                  FROM stock_operations candidate
+                  JOIN stock_operations predecessor
+                    ON predecessor.state = 'CONFIRMED'
+                   AND predecessor.direction = 'OUTBOUND'
+                   AND predecessor.owner_id = candidate.owner_id
+                   AND predecessor.stock_operation_type_id = candidate.stock_operation_type_id
+                   AND (%s) < (%s)
+                  JOIN stock_moves predecessor_move
+                    ON predecessor_move.stock_operation_id = predecessor.id
+                   AND predecessor_move.state = 'CONFIRMED'
+                 WHERE candidate.id = ?
+                   AND EXISTS (
+                         SELECT 1
+                           FROM stock_moves candidate_move
+                          WHERE candidate_move.stock_operation_id = candidate.id
+                            AND candidate_move.sku_code = predecessor_move.sku_code
+                       )
+                 GROUP BY predecessor_move.sku_code
+                """.formatted(
+                        "earliest_acceptable_expiry(predecessor_move.min_expiry_date, predecessor_move.min_remaining_days, ?)",
+                        AllocationSequenceSql.columns(policy, "predecessor"),
+                        AllocationSequenceSql.columns(policy, "candidate"));
+        Map<String, LocalDate> limits = new HashMap<>();
+        jdbcClient.sql(sql).param(today).param(demand.stockOperationId()).query(row -> {
+            limits.put(row.getString("sku_code"), row.getObject("expiry_limit", LocalDate.class));
+        });
+        return limits;
     }
 
     private Set<String> findSharedSkuCodes(UUID candidateId, UUID predecessorId) {

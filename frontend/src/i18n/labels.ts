@@ -98,6 +98,7 @@ const recordedFieldLabels: Record<string, string> = {
   TEMPERATURE_ZONE: '溫層',
   HAS_EXPIRY_DATE: '是否有效期',
   RECOUNT_DIFFERENCE_LIMIT: '複查時可以自己確認的差額',
+  MIN_REMAINING_DAYS: '出貨時至少剩幾天',
   SPEC_NAME: '規格名稱',
   WEIGHT_GRAM: '重量',
   BARCODE: '條碼',
@@ -120,6 +121,7 @@ export function recordedValueLabel(field: string, value: string | null): string 
   if (field === 'TEMPERATURE_ZONE') return temperatureZoneLabel(value);
   if (field === 'HAS_EXPIRY_DATE') return value === 'true' ? '有' : '沒有';
   if (field === 'RECOUNT_DIFFERENCE_LIMIT') return `${value} 件`;
+  if (field === 'MIN_REMAINING_DAYS') return `${value} 天`;
   if (field === 'WEIGHT_GRAM') return `${Number(value).toLocaleString()} g`;
   return value;
 }
@@ -281,6 +283,7 @@ const errorLabels: Record<string, string> = {
   CATALOG_FACILITY_CODE_EXISTS: '這個倉庫代碼已經有人用了，請換一個。',
   CATALOG_CARRIER_CODE_EXISTS: '這個物流商代碼已經有人用了，請換一個。',
   CATALOG_CARRIER_NOT_FOUND: '找不到這家物流商，可能已經被移除。請關閉視窗後重新整理。',
+  ORDER_PRODUCT_HAS_NO_EXPIRY_DATE: '這個商品沒有效期，不能指定出貨時至少剩幾天。',
   ORDER_CARRIER_NOT_AVAILABLE: '選的物流商已經停用或不存在，請重新選擇怎麼送。',
   CATALOG_FACILITY_HAS_NO_LOCATION: '勾選的倉庫還沒有儲位，請先到「倉庫與儲位」新增儲位。',
   CATALOG_FACILITY_IN_USE: '貨主在取消勾選的倉庫已經有訂單或入庫單，不能取消使用。',
@@ -384,4 +387,9 @@ export function errorCode(message: string): string | null {
   } catch {
     return null;
   }
+}
+
+/** 訂單要求的貨要多新鮮；只要沒過期就可以時不特別說。 */
+export function remainingDaysLabel(minRemainingDays: number | null): string {
+  return minRemainingDays ? `・出貨時至少剩 ${minRemainingDays} 天` : '';
 }

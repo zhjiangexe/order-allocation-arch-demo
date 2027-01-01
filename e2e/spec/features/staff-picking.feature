@@ -12,7 +12,7 @@ Feature: 兩種模式的人員揀貨
 
   # case-id: PCK-001
   Scenario: 人員領單後掃描確認每一筆，揀完留下是誰揀的；訂單取消後不能再揀，貨全部放回
-    # 這一格同一個商品有兩種效期：2098-12-31 的 3 件與 2099-12-31 的 5 件。
+    # 這一格同一個商品有兩種效期：2099-06-30 的 3 件與 2099-12-31 的 5 件。
     * def placed = call read('support/place-order-awaiting-release.feature') [{ sku: '#(sku)', quantity: 5 }, { sku: '#(sku)', quantity: 1 }]
     * def orderIds = placed.map(x => x.orderId)
     * def shipmentIds = placed.map(x => x.shipmentId)
@@ -71,7 +71,7 @@ Feature: 兩種模式的人員揀貨
     * assert (work.pickerId != null) == signedIn
     And match work.pickTasks == '#[2]'
     And match each work.pickTasks contains { skuCode: '#(sku)', sourceLocationId: '#(locationId)', mixedExpiry: true, status: 'PENDING', pickedBy: null }
-    * def early = work.pickTasks.filter(x => x.expiryDate == '2098-12-31')[0]
+    * def early = work.pickTasks.filter(x => x.expiryDate == '2099-06-30')[0]
     * def late = work.pickTasks.filter(x => x.expiryDate == '2099-12-31')[0]
     And match early.requestedQuantity == 3
     And match late.requestedQuantity == 2
@@ -107,7 +107,7 @@ Feature: 兩種模式的人員揀貨
     And match response.code == 'OUTBOUND_SHIPMENT_NOT_AWAITING_PICKING'
 
     # 沒有掃描、掃錯儲位、掃錯商品、數量太多、少了沒說原因、沒少卻說少了、沒有確認效期或效期不對，都當場擋下。
-    * def scan = { scannedLocationId: '#(locationId)', scannedSkuCode: '#(sku)', quantity: 3, expiryConfirmed: true, confirmedExpiryDate: '2098-12-31' }
+    * def scan = { scannedLocationId: '#(locationId)', scannedSkuCode: '#(sku)', quantity: 3, expiryConfirmed: true, confirmedExpiryDate: '2099-06-30' }
     * def rejected =
       """
       [
@@ -685,3 +685,63 @@ Feature: 兩種模式的人員揀貨
     When method get
     Then status 200
     And match response.filter(x => x.type == 'UNRETURNED') == '#[2]'
+
+  # case-id: PCK-006
+  Scenario: 要求比較新鮮的訂單只拿夠新鮮的貨，不擋後面收得下舊貨的訂單；要求在收單時固定
+    # 編碼每次不同，重跑時不會和上次建立的商品重複。訂單的出貨期限是 2099-01-01。
+    * def sku = 'FRESH-' + orchestrationMode + '-' + newId().substring(0, 8)
+    * def productCode = 'P-' + sku
+    Given url logisticsDataUrl
+    And path 'owners', ownerId, 'products'
+    And request { productCode: '#(productCode)', name: '鮮奶', temperatureZone: 'AMBIENT', hasExpiryDate: true, minRemainingDays: 30, skus: [{ skuCode: '#(sku)', specName: '一瓶', weightGram: 1000 }] }
+    When method post
+    Then status 200
+    And match response contains { hasExpiryDate: true, minRemainingDays: 30 }
+
+    # 出貨那天只剩 19 天的貨 10 件。
+    * call read('support/receive-stock-expiring.feature') { expiryDate: '2099-01-20', quantity: 10 }
+
+    # 第一張照商品設定，要剩 30 天：等貨。第二張自己指定 0 天：不用等第一張。
+    * def strict = call read('support/place-order-with-remaining-days.feature') { line: { skuCode: '#(sku)', quantity: 4 }, operationState: 'CONFIRMED' }
+    And match strict.placed.lines == [{ lineNo: 1, skuCode: '#(sku)', quantity: 4, minRemainingDays: 30, status: 'PENDING' }]
+    * def loose = call read('support/place-order-with-remaining-days.feature') { line: { skuCode: '#(sku)', quantity: 3, minRemainingDays: 0 }, operationState: 'RESERVED' }
+    And match loose.placed.lines[0].minRemainingDays == 0
+
+    # 之後改商品設定，已經收下的訂單不變；修改留下紀錄。
+    Given url logisticsDataUrl
+    And path 'owners', ownerId, 'products', productCode
+    And request { name: '鮮奶', temperatureZone: 'AMBIENT', hasExpiryDate: true, minRemainingDays: 7, reason: '通路改要求' }
+    When method put
+    Then status 200
+    Given url logisticsDataUrl
+    And path 'owners', ownerId, 'products', productCode, 'records'
+    When method get
+    Then status 200
+    And match response[0] contains { reason: '通路改要求', changes: [{ field: 'MIN_REMAINING_DAYS', before: '30', after: '7' }] }
+    Given url fulfillmentUrl
+    And path 'demo', 'orders', strict.orderId, 'fulfillment'
+    When method get
+    Then status 200
+    And match response.order.lines[0].minRemainingDays == 30
+    And match response.stockOperation.operation.state == 'CONFIRMED'
+    And match response.stockOperation.moves[0].minRemainingDays == 30
+
+    # 到了夠新鮮的貨，第一張才保留；決定儲位時拿的是新鮮的那一批。
+    * call read('support/receive-stock-expiring.feature') { expiryDate: '2099-06-30', quantity: 4 }
+    Given url fulfillmentUrl
+    And path 'demo', 'orders', strict.orderId, 'fulfillment'
+    And retry until response.shipments.length == 1 && response.shipments[0].status == 'CREATED' && response.stockOperation.operation.state == 'RESERVED'
+    When method get
+    Then status 200
+    * def waveId = newId()
+    Given url outboundUrl
+    And path 'waves'
+    And request { waveId: '#(waveId)', facilityId: '#(facilityId)', shipmentIds: ['#(response.shipments[0].shipmentId)'] }
+    When method post
+    Then status 200
+    * def released = call read('support/await-shipment.feature') { orderId: '#(strict.orderId)', shipmentStatus: 'RELEASED', waveId: '#(waveId)', operationState: 'ASSIGNED' }
+    And match released.response.stockOperation.moves[0].batches == '#[1]'
+    And match released.response.stockOperation.moves[0].batches[0] contains { expiryDate: '2099-06-30', quantity: 4 }
+
+    * call read('support/cancel-order.feature') { orderId: '#(strict.orderId)' }
+    * call read('support/cancel-order.feature') { orderId: '#(loose.orderId)' }

@@ -52,6 +52,9 @@ CREATE TABLE order_lines (
     owner_id UUID NOT NULL,
     sku_code VARCHAR(64) NOT NULL,
     quantity INTEGER NOT NULL,
+    -- 出貨時至少還要剩幾天才到期；收單時固定，之後改商品設定不影響。沒有效期的商品為空。
+    min_remaining_days INTEGER,
+    CONSTRAINT ck_order_lines_min_remaining_days CHECK (min_remaining_days BETWEEN 0 AND 3650),
     CONSTRAINT ck_order_lines_quantity_positive CHECK (quantity > 0),
     CONSTRAINT order_lines_pkey PRIMARY KEY (id),
     CONSTRAINT uq_order_lines_order_line_no UNIQUE (order_id, line_no),
@@ -122,3 +125,9 @@ CREATE VIEW order_carrier_sources AS
 SELECT c.id AS carrier_id
   FROM carriers c
  WHERE NOT c.disabled;
+
+-- Logistics data → Ordering 的唯讀來源 View：收單時要固定下來的商品設定。
+CREATE VIEW order_product_sources AS
+SELECT sku.id AS sku_id, sku.owner_id, sku.sku_code, product.has_expiry_date, product.min_remaining_days
+  FROM skus sku
+  JOIN products product ON product.owner_id = sku.owner_id AND product.product_code = sku.product_code;

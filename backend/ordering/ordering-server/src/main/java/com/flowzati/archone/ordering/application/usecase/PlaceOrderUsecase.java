@@ -7,7 +7,9 @@ import com.flowzati.archone.ordering.application.enums.OrderApplicationErrorCode
 import com.flowzati.archone.ordering.application.event.OrderPlaced;
 import com.flowzati.archone.ordering.application.invocation.PlaceOrderCommand;
 import com.flowzati.archone.ordering.application.port.OrderPlacedPublisher;
+import com.flowzati.archone.ordering.application.result.OrderProductSource;
 import com.flowzati.archone.ordering.application.store.OrderCarrierSourceStore;
+import com.flowzati.archone.ordering.application.store.OrderProductSourceStore;
 import com.flowzati.archone.ordering.application.store.OrderRecordStore;
 import com.flowzati.archone.ordering.application.store.OrderStore;
 import com.flowzati.archone.ordering.domain.aggregate.Order;
@@ -17,7 +19,10 @@ import com.flowzati.archone.ordering.domain.valueobject.OrderRecord;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -27,6 +32,7 @@ public class PlaceOrderUsecase {
     private final OrderStore orderStore;
     private final OrderRecordStore orderRecordStore;
     private final OrderCarrierSourceStore orderCarrierSourceStore;
+    private final OrderProductSourceStore orderProductSourceStore;
     private final BusinessClock clock;
     private final OrderPlacedPublisher orderPlacedPublisher;
 
@@ -34,11 +40,13 @@ public class PlaceOrderUsecase {
             OrderStore orderStore,
             OrderRecordStore orderRecordStore,
             OrderCarrierSourceStore orderCarrierSourceStore,
+            OrderProductSourceStore orderProductSourceStore,
             BusinessClock clock,
             OrderPlacedPublisher orderPlacedPublisher) {
         this.orderStore = orderStore;
         this.orderRecordStore = orderRecordStore;
         this.orderCarrierSourceStore = orderCarrierSourceStore;
+        this.orderProductSourceStore = orderProductSourceStore;
         this.clock = clock;
         this.orderPlacedPublisher = orderPlacedPublisher;
     }
@@ -86,16 +94,43 @@ public class PlaceOrderUsecase {
     }
 
     /** 行號依提交順序產生，從 1 起算。 */
-    private static List<OrderLine> toLines(PlaceOrderCommand command) {
+    private List<OrderLine> toLines(PlaceOrderCommand command) {
         if (command.lines() == null) {
             throw new IllegalArgumentException("Order must contain at least one line");
         }
+        Map<String, OrderProductSource> products = orderProductSourceStore.findBySkuCode(
+                command.ownerId(),
+                command.lines().stream()
+                        .map(PlaceOrderCommand.Line::skuCode)
+                        .filter(Objects::nonNull)
+                        .collect(Collectors.toSet()));
         List<OrderLine> lines = new ArrayList<>();
         int lineNo = 1;
         for (PlaceOrderCommand.Line line : command.lines()) {
             lines.add(OrderLine.create(
-                    IdGenerator.nextId(), lineNo++, command.ownerId(), line.skuCode(), line.quantity()));
+                    IdGenerator.nextId(),
+                    lineNo++,
+                    command.ownerId(),
+                    line.skuCode(),
+                    line.quantity(),
+                    minRemainingDays(line, products.get(line.skuCode()))));
         }
         return List.copyOf(lines);
+    }
+
+    /** 這張單沒有指定就用商品現在的設定，並固定在訂單上。主檔沒有的規格由外鍵擋下。 */
+    private static Integer minRemainingDays(PlaceOrderCommand.Line line, OrderProductSource product) {
+        if (product == null) {
+            return line.minRemainingDays();
+        }
+        if (product.hasExpiryDate()) {
+            return line.minRemainingDays() == null ? product.minRemainingDays() : line.minRemainingDays();
+        }
+        if (line.minRemainingDays() != null) {
+            throw new ApplicationRuleViolationException(
+                    OrderApplicationErrorCode.PRODUCT_HAS_NO_EXPIRY_DATE,
+                    "Product has no expiry date, so remaining days cannot be required: " + line.skuCode());
+        }
+        return null;
     }
 }

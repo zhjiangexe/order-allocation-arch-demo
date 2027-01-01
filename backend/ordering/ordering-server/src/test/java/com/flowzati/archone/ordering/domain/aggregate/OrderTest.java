@@ -146,7 +146,8 @@ class OrderTest {
     @DisplayName("訂單行必須屬於該訂單的貨主")
     void shouldRejectLinesBelongingToAnotherOwner() {
         UUID otherOwnerId = UUID.fromString("00000000-0000-0000-0000-000000000002");
-        List<OrderLine> foreignLines = List.of(OrderLine.create(IdGenerator.nextId(), 1, otherOwnerId, "SKU-1", 1));
+        List<OrderLine> foreignLines =
+                List.of(OrderLine.create(IdGenerator.nextId(), 1, otherOwnerId, "SKU-1", 1, null));
 
         assertThatThrownBy(() -> Order.place(orderId, ownerId, "EXT-1", delivery(), foreignLines, receivedAt, null))
                 .isInstanceOf(IllegalArgumentException.class)
@@ -424,6 +425,6 @@ class OrderTest {
     }
 
     private OrderLine line(int lineNo, String skuCode, int quantity) {
-        return OrderLine.create(IdGenerator.nextId(), lineNo, ownerId, skuCode, quantity);
+        return OrderLine.create(IdGenerator.nextId(), lineNo, ownerId, skuCode, quantity, null);
     }
 }

@@ -17,6 +17,10 @@ public record StockQuantSupply(
         LocalDate expiryDate,
         int availableToPromise) {
 
+    public boolean isAcceptableFor(StockMoveDemand move) {
+        return expiryDate == null || !expiryDate.isBefore(move.earliestExpiry());
+    }
+
     public StockQuantSupply {
         if (stockQuantId == null
                 || ownerId == null

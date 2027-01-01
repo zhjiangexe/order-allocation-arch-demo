@@ -66,3 +66,6 @@
 
 /* 選取長文字時也維持相同欄寬；窄螢幕以可用寬度為上限。 */
 .field:has([role="combobox"]) { width: var(--select-width); max-width: 100%; }
+
+/* 一行要放得下兩個選單、數量、天數與移除：選單在這裡可以縮短。 */
+.line .field:has([role="combobox"]) { flex: 1 1 8rem; min-width: 0; max-width: var(--select-width); }

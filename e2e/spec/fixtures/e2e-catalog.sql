@@ -162,7 +162,7 @@ SELECT
     md5('karate-e2e-pick-early:' || sku_code)::uuid,
     '00000000-0000-0000-0000-000000000001',
     '00000000-0000-0000-0000-000000000021',
-    sku_code, DATE '2026-01-01', DATE '2098-12-31', 3, 0
+    sku_code, DATE '2026-01-01', DATE '2099-06-30', 3, 0
 FROM (VALUES ('E2E-EVT-PICK'), ('E2E-TMP-PICK')) AS skus(sku_code)
 ON CONFLICT (owner_id, location_id, sku_code, in_date, expiry_date) DO NOTHING;
 
@@ -179,7 +179,7 @@ FROM (VALUES ('E2E-EVT-SHORT'), ('E2E-TMP-SHORT')) AS skus(sku_code)
 ON CONFLICT (owner_id, location_id, sku_code, in_date, expiry_date) DO NOTHING;
 
 -- UI FEFO：原批 2099-12-31 有 5；較早有效批 2 + 3；過期批 7。
--- 下 4 件應取 2098-12-31 的兩批（2 + 2），不能取過期批或較晚批。
+-- 下 4 件應取 2099-06-30 的兩批（2 + 2），不能取過期批或較晚批。
 INSERT INTO stock_quants (
     id, owner_id, location_id, sku_code, in_date, expiry_date,
     on_hand_quantity, reserved_quantity)
@@ -190,8 +190,8 @@ SELECT
     sku_code, in_date, expiry_date, quantity, 0
 FROM (VALUES ('UI-EVT-FEFO'), ('UI-TMP-FEFO')) AS skus(sku_code)
 CROSS JOIN (VALUES
-    (DATE '2026-01-01', DATE '2098-12-31', 2),
-    (DATE '2026-01-02', DATE '2098-12-31', 3),
+    (DATE '2026-01-01', DATE '2099-06-30', 2),
+    (DATE '2026-01-02', DATE '2099-06-30', 3),
     (DATE '1999-01-01', DATE '2000-01-01', 7)
 ) AS batches(in_date, expiry_date, quantity)
 ON CONFLICT (owner_id, location_id, sku_code, in_date, expiry_date) DO NOTHING;

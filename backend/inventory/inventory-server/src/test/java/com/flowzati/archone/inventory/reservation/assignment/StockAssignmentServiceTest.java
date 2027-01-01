@@ -370,6 +370,7 @@ class StockAssignmentServiceTest {
                 sourceLineId.toString(),
                 sequence,
                 quantity,
+                null,
                 state,
                 ENQUEUED_AT,
                 assignedAt,

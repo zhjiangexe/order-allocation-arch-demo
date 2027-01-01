@@ -164,7 +164,7 @@ erDiagram
 | carriers、carrier_records | Logistics Data 物流商主檔與它的異動紀錄；紀錄只能新增，停用也是一次修改 | 由倉庫人員提出 |
 | stock_locations、stock_operation_types | Inventory 庫位與作業配置；倉庫的第一個庫位建立時，同時建立收貨與出貨的作業類型 | facility 身分引用主檔 |
 | stock_location_records | Inventory 庫位的異動紀錄，只能新增 | 由倉庫人員提出 |
-| orders、order_lines | Ordering | externalOrderNo、shipTo、promisedDeliveryDate、dispatchBy、releasePriority、deliveryMethod、carrierId、placedAt 由上游提供；receivedAt 由系統產生；指定的物流商由 `order_carrier_sources` view 檢查是否可用 |
+| orders、order_lines | Ordering | externalOrderNo、shipTo、promisedDeliveryDate、dispatchBy、releasePriority、deliveryMethod、carrierId、placedAt 由上游提供；receivedAt 由系統產生；指定的物流商由 `order_carrier_sources` view 檢查是否可用；每一行「出貨時至少剩幾天」收單時固定，沒指定就取 `order_product_sources` view 的商品設定 |
 | stock_quants、stock_operations、stock_moves、stock_move_lines | Inventory | 訂單需求由 `stock_order_movement_sources` view 讀取；收貨由 receipt command 提供 |
 | owner_allocation_policies | Inventory 配貨設定 | 缺省使用 `DISPATCH_DATE_FIRST` |
 | stock_records、stock_record_changes | Inventory 庫存異動紀錄，只能新增 | 收貨帶入入庫單與上架的人；更正由倉庫人員提出 |

@@ -1,6 +1,7 @@
 package com.flowzati.archone.inventory.allocation.domain.valueobject;
 
 import com.flowzati.archone.inventory.movement.domain.enums.MovementAssignmentPolicy;
+import java.time.LocalDate;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
@@ -37,6 +38,15 @@ public record StockOperationDemand(
 
     public Set<String> skuCodes() {
         return moves.stream().map(StockMoveDemand::skuCode).collect(Collectors.toUnmodifiableSet());
+    }
+
+    /** 這張單的這個商品，收得下的最早效期。 */
+    public LocalDate earliestExpiryOf(String skuCode) {
+        return moves.stream()
+                .filter(move -> move.skuCode().equals(skuCode))
+                .map(StockMoveDemand::earliestExpiry)
+                .min(Comparator.naturalOrder())
+                .orElseThrow();
     }
 
     public SkuQuantities requiredQuantities() {

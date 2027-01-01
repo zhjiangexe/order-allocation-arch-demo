@@ -44,7 +44,7 @@ describe('ProductsPage', () => {
         ownerId,
         productCode: 'P-TEA',
         name: ownerId === OWNER_A.ownerId ? '烏龍茶' : '麥茶',
-        temperatureZone: 'AMBIENT', hasExpiryDate: true, recountDifferenceLimit: null,
+        temperatureZone: 'AMBIENT', hasExpiryDate: true, recountDifferenceLimit: null, minRemainingDays: 0,
       },
     ]);
     vi.spyOn(client, 'listSkus').mockImplementation(async (ownerId) => [
@@ -104,7 +104,7 @@ describe('ProductsPage', () => {
 
   it('新增沒有效期的商品：溫層與是否有效期必須自己選，送出後重新載入', async () => {
     const create = vi.spyOn(client, 'createProduct').mockResolvedValue({
-      productId: 'p', ownerId: OWNER_A.ownerId, productCode: 'P-CUP', name: '馬克杯', temperatureZone: 'AMBIENT', hasExpiryDate: false, recountDifferenceLimit: null,
+      productId: 'p', ownerId: OWNER_A.ownerId, productCode: 'P-CUP', name: '馬克杯', temperatureZone: 'AMBIENT', hasExpiryDate: false, recountDifferenceLimit: null, minRemainingDays: 0,
     });
     render(<ProductsPage />, { wrapper: AsWarehouseStaff });
     const user = userEvent.setup();
@@ -126,11 +126,31 @@ describe('ProductsPage', () => {
     await user.click(within(dialog).getByRole('button', { name: '送出' }));
 
     expect(create).toHaveBeenCalledWith(OWNER_A.ownerId, {
-      productCode: 'P-CUP', name: '馬克杯', temperatureZone: 'AMBIENT', hasExpiryDate: false, recountDifferenceLimit: null,
+      productCode: 'P-CUP', name: '馬克杯', temperatureZone: 'AMBIENT', hasExpiryDate: false, recountDifferenceLimit: null, minRemainingDays: 0,
       skus: [{ skuCode: 'CUP-RED', specName: '紅色', weightGram: 350, barcode: null }],
     });
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     await waitFor(() => expect(vi.mocked(client.listProducts).mock.calls.length).toBeGreaterThan(loads));
+  });
+
+  it('有效期的商品可以改出貨時至少剩幾天', async () => {
+    const update = vi.spyOn(client, 'updateProduct').mockResolvedValue({
+      productId: 'p', ownerId: OWNER_A.ownerId, productCode: 'P-TEA', name: '烏龍茶', temperatureZone: 'AMBIENT', hasExpiryDate: true, recountDifferenceLimit: null, minRemainingDays: 30,
+    });
+    render(<ProductsPage />, { wrapper: AsWarehouseStaff });
+    const user = userEvent.setup();
+    await screen.findByText('TEA-500');
+
+    await user.click(screen.getAllByRole('button', { name: '修改商品 P-TEA' })[0]!);
+    const dialog = screen.getByRole('dialog');
+    const days = within(dialog).getByLabelText(/^出貨時至少剩幾天/);
+    await user.clear(days);
+    await user.type(days, '30');
+    await user.type(within(dialog).getByLabelText('修改原因'), '通路要求');
+    await user.click(within(dialog).getByRole('button', { name: '送出' }));
+
+    expect(update).toHaveBeenCalledWith(OWNER_A.ownerId, 'P-TEA',
+      expect.objectContaining({ hasExpiryDate: true, minRemainingDays: 30, reason: '通路要求' }));
   });
 
   it('修改必須填原因；被擋下時以中文說明並保留輸入', async () => {

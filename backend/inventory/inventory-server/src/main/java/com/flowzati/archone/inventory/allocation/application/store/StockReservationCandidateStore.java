@@ -4,15 +4,28 @@ import com.flowzati.archone.inventory.allocation.application.state.ReservationQu
 import com.flowzati.archone.inventory.allocation.application.state.StockOperationPredecessor;
 import com.flowzati.archone.inventory.allocation.domain.enums.AllocationSequencePolicy;
 import com.flowzati.archone.inventory.allocation.domain.valueobject.StockOperationDemand;
+import java.time.LocalDate;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
-/** Reads confirmed demand and precedence using a policy supplied by the application. */
+/** 等待配貨的佇列。能拿哪一批貨依當天的日期判斷，因此每個查詢都要帶 {@code today}。 */
 public interface StockReservationCandidateStore {
-    Optional<StockOperationDemand> findDemand(UUID stockOperationId);
 
-    Optional<StockOperationPredecessor> findPredecessor(StockOperationDemand demand, AllocationSequencePolicy policy);
+    Optional<StockOperationDemand> findDemand(UUID stockOperationId, LocalDate today);
 
-    /** 只選取隊首的完整需求；前序需求由 Coordinator 另行查詢並判斷。 */
-    Optional<StockOperationDemand> findNext(ReservationQueueKey queueKey, AllocationSequencePolicy policy);
+    Optional<StockOperationDemand> findNext(
+            ReservationQueueKey queueKey, AllocationSequencePolicy policy, LocalDate today);
+
+    /** 排最前面、而且這個商品收得下效期早於 {@code expiryDate} 的貨的那一張；前面的單不收那些貨。 */
+    Optional<StockOperationDemand> findNextAcceptingOlderThan(
+            ReservationQueueKey queueKey, AllocationSequencePolicy policy, LocalDate today, LocalDate expiryDate);
+
+    /** 排在前面、而且會和這張單搶同一批貨的單。前面的單要求比較新鮮時，這張單還可以拿它不收的貨，不算在內。 */
+    Optional<StockOperationPredecessor> findPredecessor(
+            StockOperationDemand demand, AllocationSequencePolicy policy, LocalDate today);
+
+    /** 排在前面的單要的每個共同商品，最早從哪一天的效期開始收；這張單只能拿更早到期的。 */
+    Map<String, LocalDate> findExpiryLimits(
+            StockOperationDemand demand, AllocationSequencePolicy policy, LocalDate today);
 }

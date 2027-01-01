@@ -110,7 +110,7 @@ class CatalogRestTest {
     void listsProductsWithinTheirOwner() {
         when(listProductsUsecase.listByOwner(OWNER_A))
                 .thenReturn(List.of(new Product(
-                        IdGenerator.nextId(), OWNER_A, "P-1", "冷凍水餃", TemperatureZoneType.FROZEN, true, null)));
+                        IdGenerator.nextId(), OWNER_A, "P-1", "冷凍水餃", TemperatureZoneType.FROZEN, true, null, 0)));
 
         MvcTestResultAssert response = assertThat(mvc.get().uri("/owners/{ownerId}/products", OWNER_A));
 

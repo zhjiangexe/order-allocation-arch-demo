@@ -4,6 +4,7 @@ import com.flowzati.archone.foundation.time.BusinessClock;
 import com.flowzati.archone.inventory.allocation.application.event.StockReserved;
 import com.flowzati.archone.inventory.allocation.application.port.StockReservedPublisher;
 import com.flowzati.archone.inventory.allocation.domain.valueobject.SkuQuantities;
+import com.flowzati.archone.inventory.allocation.domain.valueobject.StockMoveDemand;
 import com.flowzati.archone.inventory.allocation.domain.valueobject.StockOperationDemand;
 import com.flowzati.archone.inventory.movement.application.store.CommittableStockStore;
 import com.flowzati.archone.inventory.movement.application.store.StockMoveStore;
@@ -13,8 +14,11 @@ import com.flowzati.archone.inventory.movement.domain.aggregate.StockMove;
 import com.flowzati.archone.inventory.movement.domain.aggregate.StockOperation;
 import com.flowzati.archone.inventory.movement.domain.enums.StockOperationRecordType;
 import com.flowzati.archone.inventory.movement.domain.enums.StockOperationState;
+import com.flowzati.archone.inventory.movement.domain.valueobject.CommittableStock;
 import com.flowzati.archone.inventory.movement.domain.valueobject.StockOperationRecord;
+import java.time.LocalDate;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -46,8 +50,11 @@ public class StockReservationService {
         this.clock = clock;
     }
 
-    /** @return 還缺的數量；全部足夠並已保留時為空。這張單已不在等待時什麼都不做，也回傳空。 */
-    public SkuQuantities reserve(StockOperationDemand demand) {
+    /**
+     * @param expiryLimits 排在前面、還在等貨的單要求比較新鮮的商品：這張單只能拿效期早於這一天的貨
+     * @return 還缺的數量；全部足夠並已保留時為空。這張單已不在等待時什麼都不做，也回傳空。
+     */
+    public SkuQuantities reserve(StockOperationDemand demand, Map<String, LocalDate> expiryLimits) {
         StockOperation operation = stockOperationStore
                 .lockById(demand.stockOperationId())
                 .orElseThrow(() ->
@@ -56,7 +63,7 @@ public class StockReservationService {
             return SkuQuantities.empty();
         }
         List<StockMove> moves = stockMoveStore.lockByStockOperationIdInIdOrder(operation.id());
-        SkuQuantities missing = demand.requiredQuantities().missingFrom(committable(demand));
+        SkuQuantities missing = missing(demand, expiryLimits);
         if (!missing.isEmpty()) {
             return missing;
         }
@@ -81,11 +88,24 @@ public class StockReservationService {
         return SkuQuantities.empty();
     }
 
-    private SkuQuantities committable(StockOperationDemand demand) {
-        Map<String, Integer> quantities = new LinkedHashMap<>();
-        committableStockStore
-                .lockAndFind(demand.ownerId(), demand.facilityId(), demand.skuCodes(), clock.today())
-                .forEach((skuCode, quantity) -> quantities.put(skuCode, Math.max(0, quantity)));
-        return SkuQuantities.of(quantities);
+    /** 要求最新鮮的先算：它能拿的貨最少，其他行再從剩下的裡面拿。 */
+    private SkuQuantities missing(StockOperationDemand demand, Map<String, LocalDate> expiryLimits) {
+        Map<String, CommittableStock> stocks = new HashMap<>(committableStockStore.lockAndFind(
+                demand.ownerId(), demand.facilityId(), demand.skuCodes(), clock.today()));
+        expiryLimits.forEach(
+                (skuCode, limit) -> stocks.computeIfPresent(skuCode, (sku, stock) -> stock.olderThan(limit)));
+        Map<String, Integer> missing = new LinkedHashMap<>();
+        demand.moves().stream()
+                .sorted(Comparator.comparing(StockMoveDemand::earliestExpiry).reversed())
+                .forEach(move -> {
+                    CommittableStock stock = stocks.get(move.skuCode());
+                    int shortage =
+                            move.quantity() - Math.clamp(stock.quantityFor(move.earliestExpiry()), 0, move.quantity());
+                    if (shortage > 0) {
+                        missing.merge(move.skuCode(), shortage, Math::addExact);
+                    }
+                    stocks.put(move.skuCode(), stock.withPromised(move.earliestExpiry(), move.quantity() - shortage));
+                });
+        return SkuQuantities.of(missing);
     }
 }

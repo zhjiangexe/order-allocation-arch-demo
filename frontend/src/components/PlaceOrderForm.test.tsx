@@ -48,14 +48,14 @@ function catalogOf(...owners: OwnerView[]) {
             ownerId: owner.ownerId,
             productCode: 'P-TEA',
             name: isOwnerA ? '烏龍茶' : '麥茶',
-            temperatureZone: 'AMBIENT' as const, hasExpiryDate: true, recountDifferenceLimit: null,
+            temperatureZone: 'AMBIENT' as const, hasExpiryDate: true, recountDifferenceLimit: null, minRemainingDays: 0,
           },
           {
             productId: `product-coffee-${owner.ownerId}`,
             ownerId: owner.ownerId,
             productCode: 'P-COFFEE',
             name: isOwnerA ? '黑咖啡' : '拿鐵',
-            temperatureZone: 'CHILLED' as const, hasExpiryDate: true, recountDifferenceLimit: null,
+            temperatureZone: 'CHILLED' as const, hasExpiryDate: true, recountDifferenceLimit: null, minRemainingDays: 0,
           },
         ],
         skus: [
@@ -242,6 +242,29 @@ describe('PlaceOrderForm', () => {
         expect.objectContaining({
           lines: [
             { skuCode: 'SKU-AVAILABLE', quantity: 10 },
+            { skuCode: 'SKU-SECOND', quantity: 5 },
+          ],
+        }),
+      );
+    });
+
+    it('要求比較新鮮的那一行帶上天數，沒填的用商品設定', async () => {
+      const onSubmit = vi.fn();
+      render(<PlaceOrderForm catalog={catalogOf(OWNER_A)} onSubmit={onSubmit} pending={false} />);
+      const user = userEvent.setup();
+
+      await selectDownTo(user, OWNER_A);
+      await user.clear(screen.getByLabelText('上游單號'));
+      await user.type(screen.getByLabelText('上游單號'), 'PO-8891');
+      await user.type(screen.getByLabelText('第 1 行・出貨時至少剩幾天'), '30');
+      await user.click(screen.getByRole('button', { name: '新增訂單行' }));
+      await fillLine(user, 2, 'P-COFFEE', 'SKU-SECOND', '5');
+      await user.click(screen.getByRole('button', { name: '送出' }));
+
+      expect(onSubmit).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({
+          lines: [
+            { skuCode: 'SKU-AVAILABLE', quantity: 1, minRemainingDays: 30 },
             { skuCode: 'SKU-SECOND', quantity: 5 },
           ],
         }),

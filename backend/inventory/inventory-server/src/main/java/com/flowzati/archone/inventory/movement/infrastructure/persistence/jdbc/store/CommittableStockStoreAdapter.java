@@ -2,6 +2,7 @@ package com.flowzati.archone.inventory.movement.infrastructure.persistence.jdbc.
 
 import com.flowzati.archone.inventory.movement.application.result.CommittableStockView;
 import com.flowzati.archone.inventory.movement.application.store.CommittableStockStore;
+import com.flowzati.archone.inventory.movement.domain.valueobject.CommittableStock;
 import java.time.LocalDate;
 import java.util.Collection;
 import java.util.LinkedHashMap;
@@ -39,33 +40,29 @@ public class CommittableStockStoreAdapter implements CommittableStockStore {
       """;
 
     private static final String COMMITTABLE = """
-      WITH unassigned AS (
-        SELECT sku_code, SUM(on_hand_quantity - reserved_quantity) AS quantity
-          FROM allocatable_stock_quants
-         WHERE owner_id = :ownerId
-           AND facility_id = :facilityId
-           AND (expiry_date IS NULL OR expiry_date >= :today)
-           %1$s
-         GROUP BY sku_code
-      ), reserved AS (
-        -- 揀貨時缺、在等補貨的數量也算已經答應：補到的貨先給它們，不能答應給新的訂單。
-        SELECT move.sku_code, SUM(COALESCE(shortage.quantity, move.demand_quantity)) AS quantity
-          FROM stock_moves move
-          JOIN stock_operations operation ON operation.id = move.stock_operation_id
-          JOIN stock_operation_types operation_type ON operation_type.id = operation.stock_operation_type_id
-          LEFT JOIN stock_pick_shortages shortage ON shortage.move_id = move.id AND shortage.status = 'WAITING'
-         WHERE move.owner_id = :ownerId
-           AND (move.state = 'RESERVED' OR shortage.move_id IS NOT NULL)
-           AND operation_type.facility_id = :facilityId
-           %2$s
-         GROUP BY move.sku_code
-      )
-      SELECT sku_code,
-             COALESCE(reserved.quantity, 0) AS reserved_quantity,
-             COALESCE(unassigned.quantity, 0) - COALESCE(reserved.quantity, 0) AS committable_quantity
-        FROM unassigned
-        FULL JOIN reserved USING (sku_code)
-       ORDER BY sku_code
+      SELECT sku_code, 'UNASSIGNED' AS kind, expiry_date, SUM(on_hand_quantity - reserved_quantity) AS quantity
+        FROM allocatable_stock_quants
+       WHERE owner_id = :ownerId
+         AND facility_id = :facilityId
+         AND (expiry_date IS NULL OR expiry_date >= :today)
+         %1$s
+       GROUP BY sku_code, expiry_date
+      UNION ALL
+      -- 揀貨時缺、在等補貨的數量也算已經答應：補到的貨先給它們，不能答應給新的訂單。
+      SELECT move.sku_code,
+             CASE WHEN shortage.move_id IS NULL THEN 'PROMISED' ELSE 'WAITING_SHORTAGE' END,
+             earliest_acceptable_expiry(move.min_expiry_date, move.min_remaining_days, :today),
+             SUM(COALESCE(shortage.quantity, move.demand_quantity))
+        FROM stock_moves move
+        JOIN stock_operations operation ON operation.id = move.stock_operation_id
+        JOIN stock_operation_types operation_type ON operation_type.id = operation.stock_operation_type_id
+        LEFT JOIN stock_pick_shortages shortage ON shortage.move_id = move.id AND shortage.status = 'WAITING'
+       WHERE move.owner_id = :ownerId
+         AND (move.state = 'RESERVED' OR shortage.move_id IS NOT NULL)
+         AND operation_type.facility_id = :facilityId
+         %2$s
+       GROUP BY 1, 2, 3
+       ORDER BY 1
       """;
 
     private static final String COMMITTABLE_IN_FACILITY = COMMITTABLE.formatted("", "");
@@ -79,7 +76,7 @@ public class CommittableStockStoreAdapter implements CommittableStockStore {
     }
 
     @Override
-    public Map<String, Integer> lockAndFind(
+    public Map<String, CommittableStock> lockAndFind(
             UUID ownerId, UUID facilityId, Collection<String> skuCodes, LocalDate today) {
         if (ownerId == null || facilityId == null || skuCodes == null || skuCodes.isEmpty() || today == null) {
             throw new IllegalArgumentException("Committable stock requires owner, facility, SKUs and date");
@@ -93,18 +90,9 @@ public class CommittableStockStoreAdapter implements CommittableStockStore {
                 .query(UUID.class)
                 .list();
         // 另開一個查詢：等到鎖之後，才看得到前一個交易剛保留的數量。
-        Map<String, Integer> quantities = new LinkedHashMap<>();
-        requested.forEach(skuCode -> quantities.put(skuCode, 0));
-        jdbcClient
-                .sql(COMMITTABLE_BY_SKU)
-                .param("ownerId", ownerId)
-                .param("facilityId", facilityId)
-                .param("skuCodes", requested)
-                .param("today", today)
-                .query(CommittableStockStoreAdapter::view)
-                .list()
-                .forEach(view -> quantities.put(view.skuCode(), view.committableQuantity()));
-        return quantities;
+        Map<String, CommittableStock> stocks = find(COMMITTABLE_BY_SKU, ownerId, facilityId, requested, today);
+        requested.forEach(skuCode -> stocks.putIfAbsent(skuCode, CommittableStock.none(today)));
+        return stocks;
     }
 
     @Override
@@ -118,19 +106,38 @@ public class CommittableStockStoreAdapter implements CommittableStockStore {
 
     @Override
     public List<CommittableStockView> findInFacility(UUID ownerId, UUID facilityId, LocalDate today) {
-        return List.copyOf(jdbcClient
-                .sql(COMMITTABLE_IN_FACILITY)
-                .param("ownerId", ownerId)
-                .param("facilityId", facilityId)
-                .param("today", today)
-                .query(CommittableStockStoreAdapter::view)
-                .list());
+        return find(COMMITTABLE_IN_FACILITY, ownerId, facilityId, Set.of(), today).entrySet().stream()
+                .map(stock -> new CommittableStockView(
+                        stock.getKey(),
+                        stock.getValue().promisedQuantity(),
+                        stock.getValue().quantityFor(today)))
+                .toList();
     }
 
-    private static CommittableStockView view(java.sql.ResultSet row, int rowNumber) throws java.sql.SQLException {
-        return new CommittableStockView(
-                row.getString("sku_code"),
-                Math.toIntExact(row.getLong("reserved_quantity")),
-                Math.toIntExact(row.getLong("committable_quantity")));
+    private Map<String, CommittableStock> find(
+            String sql, UUID ownerId, UUID facilityId, Set<String> skuCodes, LocalDate today) {
+        JdbcClient.StatementSpec statement = jdbcClient
+                .sql(sql)
+                .param("ownerId", ownerId)
+                .param("facilityId", facilityId)
+                .param("today", today);
+        if (!skuCodes.isEmpty()) {
+            statement = statement.param("skuCodes", skuCodes);
+        }
+        Map<String, CommittableStock> stocks = new LinkedHashMap<>();
+        statement.query(row -> {
+            LocalDate expiryDate = row.getObject("expiry_date", LocalDate.class);
+            int quantity = Math.toIntExact(row.getLong("quantity"));
+            CommittableStock stock = stocks.getOrDefault(row.getString("sku_code"), CommittableStock.none(today));
+            stocks.put(
+                    row.getString("sku_code"),
+                    switch (row.getString("kind")) {
+                        case "UNASSIGNED" -> stock.withUnassigned(expiryDate, quantity);
+                        case "PROMISED" -> stock.withPromised(expiryDate, quantity);
+                        case "WAITING_SHORTAGE" -> stock.withWaitingShortage(expiryDate, quantity);
+                        default -> throw new IllegalStateException("Unknown stock kind: " + row.getString("kind"));
+                    });
+        });
+        return stocks;
     }
 }

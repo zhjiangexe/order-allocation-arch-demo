@@ -32,6 +32,7 @@ public record InventoryOperationView(Source source, Operation operation, List<Mo
             Integer lineSequence,
             String skuCode,
             int quantity,
+            Integer minRemainingDays,
             String state,
             Instant createdAt,
             Instant assignedAt,

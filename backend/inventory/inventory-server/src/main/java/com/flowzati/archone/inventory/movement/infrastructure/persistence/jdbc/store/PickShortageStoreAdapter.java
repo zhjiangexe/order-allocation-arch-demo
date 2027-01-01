@@ -45,9 +45,6 @@ public class PickShortageStoreAdapter implements PickShortageStore {
     private static final String LONGEST_WAITING =
             SELECT + WAITING_OF_SKU + " ORDER BY shortage.reported_at, shortage.pick_task_id LIMIT 1";
 
-    private static final String SUM_WAITING =
-            "SELECT COALESCE(SUM(shortage.quantity), 0) FROM stock_pick_shortages shortage " + WAITING_OF_SKU;
-
     private final JdbcClient jdbcClient;
 
     public PickShortageStoreAdapter(JdbcClient jdbcClient) {
@@ -113,17 +110,6 @@ public class PickShortageStoreAdapter implements PickShortageStore {
                 .param("skuCode", skuCode)
                 .query(PickShortageStoreAdapter::toShortage)
                 .optional();
-    }
-
-    @Override
-    public int sumWaitingQuantity(UUID ownerId, UUID facilityId, String skuCode) {
-        return jdbcClient
-                .sql(SUM_WAITING)
-                .param("ownerId", ownerId)
-                .param("facilityId", facilityId)
-                .param("skuCode", skuCode)
-                .query(Integer.class)
-                .single();
     }
 
     private static PickShortage toShortage(ResultSet row, int rowNumber) throws SQLException {

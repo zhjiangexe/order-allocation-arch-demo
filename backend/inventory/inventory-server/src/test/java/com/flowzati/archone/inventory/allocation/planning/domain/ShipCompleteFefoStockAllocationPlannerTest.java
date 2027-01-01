@@ -4,7 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.flowzati.archone.inventory.allocation.domain.service.ShipCompleteFefoStockAllocationPlanner;
 import com.flowzati.archone.inventory.allocation.domain.service.StockAllocationPlanner;
+import com.flowzati.archone.inventory.allocation.domain.valueobject.ProposedMoveLine;
 import com.flowzati.archone.inventory.allocation.domain.valueobject.StockAllocationSupply;
+import com.flowzati.archone.inventory.allocation.domain.valueobject.StockMoveDemand;
 import com.flowzati.archone.inventory.allocation.domain.valueobject.StockOperationDemand;
 import com.flowzati.archone.inventory.allocation.domain.valueobject.StockQuantSupply;
 import com.flowzati.archone.inventory.allocation.planning.testsupport.StockOperationDemandFactory;
@@ -98,6 +100,30 @@ class ShipCompleteFefoStockAllocationPlannerTest {
         assertThat(proposal.missingQuantities().asMap()).containsExactlyEntriesOf(Map.of("SKU-A", 3));
     }
 
+    @Test
+    @DisplayName("先拿最快到期但還收得下的貨；太舊的留給要求比較鬆的那一行")
+    void takesTheEarliestAcceptableExpiry() {
+        StockOperationDemand demand = new StockOperationDemand(
+                STOCK_OPERATION_ID,
+                OWNER_ID,
+                FACILITY_ID,
+                MovementAssignmentPolicy.SHIP_COMPLETE,
+                List.of(
+                        new StockMoveDemand(MOVE_1, "LINE-1", 1, "SKU-A", 4, LocalDate.parse("2026-09-15")),
+                        new StockMoveDemand(MOVE_2, "LINE-2", 2, "SKU-A", 3, LocalDate.parse("2026-08-27"))));
+        StockQuantSupply soon = supply(QUANT_1, "SKU-A", LocalDate.parse("2026-09-01"), 2);
+        StockQuantSupply fresh = supply(QUANT_2, "SKU-A", LocalDate.parse("2026-10-01"), 5);
+
+        assertThat(planner.plan(
+                                demand,
+                                StockAllocationSupply.of(OWNER_ID, FACILITY_ID, Map.of("SKU-A", List.of(soon, fresh))))
+                        .proposedMoveLines())
+                .containsExactly(
+                        new ProposedMoveLine(MOVE_1, QUANT_2, 4),
+                        new ProposedMoveLine(MOVE_2, QUANT_1, 2),
+                        new ProposedMoveLine(MOVE_2, QUANT_2, 1));
+    }
+
     private static StockOperationDemand snapshot(List<StockMove> moves) {
         StockOperation operation = new StockOperation(
                 STOCK_OPERATION_ID,
@@ -128,6 +154,7 @@ class ShipCompleteFefoStockAllocationPlannerTest {
                 sourceLineId,
                 lineSequence,
                 quantity,
+                null,
                 MoveState.CONFIRMED,
                 CREATED_AT,
                 null,

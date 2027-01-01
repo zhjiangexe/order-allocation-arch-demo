@@ -34,14 +34,14 @@ export function ProductDialog({ target, ownerId, onSaved, onClose }: {
 }
 
 interface DialogProps { ownerId: string; onSaved: () => void; onClose: () => void }
-interface ProductFields { name: string; temperatureZone: TemperatureZone | ''; hasExpiryDate: boolean | null; recountDifferenceLimit: string }
+interface ProductFields { name: string; temperatureZone: TemperatureZone | ''; hasExpiryDate: boolean | null; recountDifferenceLimit: string; minRemainingDays: string }
 interface SkuFields { skuCode: string; specName: string; weightGram: string; barcode: string }
 
 const EMPTY_SKU: SkuFields = { skuCode: '', specName: '', weightGram: '', barcode: '' };
 
 function CreateProductDialog({ ownerId, onSaved, onClose }: DialogProps) {
   const [productCode, setProductCode] = useState('');
-  const [fields, setFields] = useState<ProductFields>({ name: '', temperatureZone: '', hasExpiryDate: null, recountDifferenceLimit: '' });
+  const [fields, setFields] = useState<ProductFields>({ name: '', temperatureZone: '', hasExpiryDate: null, recountDifferenceLimit: '', minRemainingDays: '0' });
   const [skus, setSkus] = useState<SkuFields[]>([EMPTY_SKU]);
   const details = productDetails(fields);
 
@@ -64,7 +64,7 @@ function CreateProductDialog({ ownerId, onSaved, onClose }: DialogProps) {
 }
 
 function EditProductDialog({ ownerId, product, onSaved, onClose }: DialogProps & { product: ProductView }) {
-  const [fields, setFields] = useState<ProductFields>({ ...product, recountDifferenceLimit: String(product.recountDifferenceLimit ?? '') });
+  const [fields, setFields] = useState<ProductFields>({ ...product, recountDifferenceLimit: String(product.recountDifferenceLimit ?? ''), minRemainingDays: String(product.minRemainingDays) });
   const [reason, setReason] = useState('');
   const details = productDetails(fields);
 
@@ -105,6 +105,10 @@ function ProductFieldInputs({ fields, onChange }: { fields: ProductFields; onCha
         <SelectOption value="false">沒有，不用填日期</SelectOption>
       </Select>
     </Field>
+    {fields.hasExpiryDate ? <Field label="出貨時至少剩幾天" hint="填 30：出貨那天還要剩 30 天才到期的貨才會配給訂單。填 0 只要沒過期。只影響之後的新訂單">
+      <input type="number" required min={0} max={3650} step={1} value={fields.minRemainingDays}
+        onChange={event => onChange({ ...fields, minRemainingDays: event.target.value })} />
+    </Field> : null}
     <Field label="複查時可以自己確認的差額（件）" hint="可不填，用系統預設。貴重品可以填 0：差一件就要由別人確認">
       <input type="number" min={0} max={2147483647} step={1} value={fields.recountDifferenceLimit}
         onChange={event => onChange({ ...fields, recountDifferenceLimit: event.target.value })} />
@@ -129,9 +133,13 @@ function SkuFieldInputs({ fields, onChange, codeFixed = false }: {
 }
 
 /** 溫層與是否有效期還沒選時為 `null`；不替使用者預選，因為上架後就不能改。 */
-function productDetails({ name, temperatureZone, hasExpiryDate, recountDifferenceLimit }: ProductFields): ProductDetails | null {
+function productDetails({ name, temperatureZone, hasExpiryDate, recountDifferenceLimit, minRemainingDays }: ProductFields): ProductDetails | null {
   return temperatureZone === '' || hasExpiryDate === null ? null
-    : { name: name.trim(), temperatureZone, hasExpiryDate, recountDifferenceLimit: recountDifferenceLimit === '' ? null : Number(recountDifferenceLimit) };
+    : {
+      name: name.trim(), temperatureZone, hasExpiryDate,
+      recountDifferenceLimit: recountDifferenceLimit === '' ? null : Number(recountDifferenceLimit),
+      minRemainingDays: hasExpiryDate ? Number(minRemainingDays) : 0,
+    };
 }
 
 function skuDetails({ specName, weightGram, barcode }: SkuFields) {

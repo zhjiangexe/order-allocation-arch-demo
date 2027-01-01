@@ -32,9 +32,11 @@ import com.flowzati.archone.inventory.movement.domain.enums.PickShortageStatus;
 import com.flowzati.archone.inventory.movement.domain.enums.RecountCause;
 import com.flowzati.archone.inventory.movement.domain.enums.StockOperationRecordType;
 import com.flowzati.archone.inventory.movement.domain.enums.StockOperationState;
+import com.flowzati.archone.inventory.movement.domain.valueobject.CommittableStock;
 import com.flowzati.archone.inventory.movement.domain.valueobject.PickShortage;
 import com.flowzati.archone.inventory.movement.domain.valueobject.RecountReport;
 import com.flowzati.archone.inventory.movement.domain.valueobject.StockOperationRecord;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -179,13 +181,13 @@ public class PickShortageService {
 
     private boolean fill(StockOperation operation, UUID facilityId, StockMove move, PickShortage shortage) {
         String skuCode = move.getSkuCode();
-        int committable = lockStock(operation, facilityId, move);
+        LocalDate earliestExpiry = move.earliestAcceptableExpiry(clock.today());
+        // 在等補貨的數量都算已經答應；這一筆排第一，所以不用扣掉後面的。
+        int usable = lockStock(operation, facilityId, move).quantityForFirstWaitingShortage(earliestExpiry);
         boolean firstInLine = pickShortageStore
                 .findLongestWaiting(operation.ownerId(), facilityId, skuCode)
                 .filter(shortage::isSamePick)
                 .isPresent();
-        // 可答應的數量已經扣掉所有在等補貨的；這一筆排第一，所以加回來就是它能用的。
-        int usable = committable + pickShortageStore.sumWaitingQuantity(operation.ownerId(), facilityId, skuCode);
         if (!firstInLine || usable < shortage.quantity()) {
             return false;
         }
@@ -200,7 +202,8 @@ public class PickShortageService {
                                 move.getSourceLineId(),
                                 move.getLineSequence(),
                                 skuCode,
-                                shortage.quantity()))),
+                                shortage.quantity(),
+                                earliestExpiry))),
                 stockAllocationSupplyStore.findBySku(operation.ownerId(), facilityId, Set.of(skuCode), clock.today()));
         if (!proposal.isReady()) {
             return false;
@@ -316,8 +319,7 @@ public class PickShortageService {
                 StockOperationRecord.pickShortage(shortage.stockOperationId(), recordLines, shortage.reportedBy()));
     }
 
-    /** @return 可以答應給新需求的數量；可能是負的 */
-    private int lockStock(StockOperation operation, UUID facilityId, StockMove move) {
+    private CommittableStock lockStock(StockOperation operation, UUID facilityId, StockMove move) {
         return committableStockStore
                 .lockAndFind(operation.ownerId(), facilityId, Set.of(move.getSkuCode()), clock.today())
                 .get(move.getSkuCode());

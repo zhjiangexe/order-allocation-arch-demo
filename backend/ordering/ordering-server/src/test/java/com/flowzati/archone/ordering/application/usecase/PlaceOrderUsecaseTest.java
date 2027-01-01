@@ -13,17 +13,21 @@ import com.flowzati.archone.foundation.time.BusinessClock;
 import com.flowzati.archone.ordering.application.enums.OrderApplicationErrorCode;
 import com.flowzati.archone.ordering.application.event.OrderPlaced;
 import com.flowzati.archone.ordering.application.invocation.PlaceOrderCommand;
+import com.flowzati.archone.ordering.application.result.OrderProductSource;
 import com.flowzati.archone.ordering.application.store.OrderRecordStore;
 import com.flowzati.archone.ordering.application.store.OrderStore;
 import com.flowzati.archone.ordering.domain.aggregate.Order;
+import com.flowzati.archone.ordering.domain.entity.OrderLine;
 import com.flowzati.archone.ordering.domain.enums.DeliveryMethod;
 import com.flowzati.archone.ordering.domain.enums.OrderStatus;
 import com.flowzati.archone.ordering.domain.valueobject.OrderRecord;
 import com.flowzati.archone.ordering.testsupport.OrderingFixtures;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -40,8 +44,8 @@ class PlaceOrderUsecaseTest {
         OrderRecordStore records = mock(OrderRecordStore.class);
         UUID userId = IdGenerator.nextId();
         List<OrderPlaced> events = new ArrayList<>();
-        PlaceOrderUsecase usecase =
-                new PlaceOrderUsecase(repository, records, carrierId -> true, fixedClock(), events::add);
+        PlaceOrderUsecase usecase = new PlaceOrderUsecase(
+                repository, records, carrierId -> true, (ownerId, skuCodes) -> Map.of(), fixedClock(), events::add);
         ArgumentCaptor<Order> orderCaptor = ArgumentCaptor.forClass(Order.class);
 
         Order returnedOrder = usecase.placeOrder(new PlaceOrderCommand(
@@ -57,7 +61,7 @@ class PlaceOrderUsecaseTest {
                 null,
                 null,
                 userId,
-                List.of(new PlaceOrderCommand.Line("SKU-1", 3))));
+                List.of(new PlaceOrderCommand.Line("SKU-1", 3, null))));
 
         verify(repository).save(orderCaptor.capture());
         Order persistedOrder = orderCaptor.getValue();
@@ -84,7 +88,12 @@ class PlaceOrderUsecaseTest {
     void shouldPreserveUpstreamPlacedTime() {
         OrderStore repository = mock(OrderStore.class);
         PlaceOrderUsecase usecase = new PlaceOrderUsecase(
-                repository, mock(OrderRecordStore.class), carrierId -> true, fixedClock(), event -> {});
+                repository,
+                mock(OrderRecordStore.class),
+                carrierId -> true,
+                (ownerId, skuCodes) -> Map.of(),
+                fixedClock(),
+                event -> {});
         Instant upstreamPlacedAt = Instant.parse("2026-07-26T06:30:00Z");
 
         Order order = usecase.placeOrder(new PlaceOrderCommand(
@@ -100,7 +109,7 @@ class PlaceOrderUsecaseTest {
                 null,
                 upstreamPlacedAt,
                 null,
-                List.of(new PlaceOrderCommand.Line("SKU-1", 3))));
+                List.of(new PlaceOrderCommand.Line("SKU-1", 3, null))));
 
         assertThat(order.getPlacedAt()).isEqualTo(upstreamPlacedAt);
         assertThat(order.getReceivedAt()).isAfter(upstreamPlacedAt);
@@ -117,6 +126,11 @@ class PlaceOrderUsecaseTest {
             public Instant instant() {
                 return RECEIVED_AT;
             }
+
+            @Override
+            public LocalDate dateOf(Instant instant) {
+                return LocalDate.ofInstant(instant, ZoneOffset.UTC);
+            }
         };
     }
 
@@ -125,7 +139,12 @@ class PlaceOrderUsecaseTest {
     void rejectsAnUnavailableCarrier() {
         OrderStore repository = mock(OrderStore.class);
         PlaceOrderUsecase usecase = new PlaceOrderUsecase(
-                repository, mock(OrderRecordStore.class), carrierId -> false, fixedClock(), event -> {});
+                repository,
+                mock(OrderRecordStore.class),
+                carrierId -> false,
+                (ownerId, skuCodes) -> Map.of(),
+                fixedClock(),
+                event -> {});
 
         assertThatThrownBy(() -> usecase.placeOrder(new PlaceOrderCommand(
                         OrderingFixtures.OWNER_ID,
@@ -140,7 +159,7 @@ class PlaceOrderUsecaseTest {
                         IdGenerator.nextId(),
                         null,
                         null,
-                        List.of(new PlaceOrderCommand.Line("SKU-1", 3)))))
+                        List.of(new PlaceOrderCommand.Line("SKU-1", 3, null)))))
                 .isInstanceOfSatisfying(
                         ApplicationRuleViolationException.class,
                         exception -> assertThat(exception.errorCode())
@@ -153,7 +172,12 @@ class PlaceOrderUsecaseTest {
     void rejectsContradictoryDeliveryBeforeLookingUpTheCarrier() {
         OrderStore repository = mock(OrderStore.class);
         PlaceOrderUsecase usecase = new PlaceOrderUsecase(
-                repository, mock(OrderRecordStore.class), carrierId -> false, fixedClock(), event -> {});
+                repository,
+                mock(OrderRecordStore.class),
+                carrierId -> false,
+                (ownerId, skuCodes) -> Map.of(),
+                fixedClock(),
+                event -> {});
 
         assertThatThrownBy(() -> usecase.placeOrder(new PlaceOrderCommand(
                         OrderingFixtures.OWNER_ID,
@@ -168,8 +192,59 @@ class PlaceOrderUsecaseTest {
                         IdGenerator.nextId(),
                         null,
                         null,
-                        List.of(new PlaceOrderCommand.Line("SKU-1", 3)))))
+                        List.of(new PlaceOrderCommand.Line("SKU-1", 3, null)))))
                 .isInstanceOf(IllegalArgumentException.class);
         verifyNoInteractions(repository);
+    }
+
+    @Test
+    @DisplayName("沒有指定就用商品的設定，指定了用訂單的；都固定在訂單上")
+    void fixesRemainingDaysOnTheOrder() {
+        Order order = place(
+                Map.of(
+                        "SKU-1", new OrderProductSource("SKU-1", true, 30),
+                        "SKU-2", new OrderProductSource("SKU-2", false, 0)),
+                new PlaceOrderCommand.Line("SKU-1", 3, null),
+                new PlaceOrderCommand.Line("SKU-1", 3, 0),
+                new PlaceOrderCommand.Line("SKU-1", 3, 60),
+                new PlaceOrderCommand.Line("SKU-2", 3, null));
+
+        assertThat(order.getLines()).extracting(OrderLine::getMinRemainingDays).containsExactly(30, 0, 60, null);
+    }
+
+    @Test
+    @DisplayName("沒有效期的商品，不收指定了天數的訂單")
+    void rejectsRemainingDaysForProductsWithoutExpiryDate() {
+        assertThatThrownBy(() -> place(
+                        Map.of("SKU-2", new OrderProductSource("SKU-2", false, 0)),
+                        new PlaceOrderCommand.Line("SKU-2", 3, 30)))
+                .isInstanceOfSatisfying(
+                        ApplicationRuleViolationException.class,
+                        exception -> assertThat(exception.errorCode())
+                                .isEqualTo(OrderApplicationErrorCode.PRODUCT_HAS_NO_EXPIRY_DATE));
+    }
+
+    private static Order place(Map<String, OrderProductSource> products, PlaceOrderCommand.Line... lines) {
+        return new PlaceOrderUsecase(
+                        mock(OrderStore.class),
+                        mock(OrderRecordStore.class),
+                        carrierId -> true,
+                        (ownerId, skuCodes) -> products,
+                        fixedClock(),
+                        event -> {})
+                .placeOrder(new PlaceOrderCommand(
+                        OrderingFixtures.OWNER_ID,
+                        "EXT-5",
+                        "100",
+                        "台北市中正區重慶南路一段 122 號",
+                        LocalDate.of(2026, 8, 1),
+                        OrderingFixtures.DISPATCH_BY,
+                        OrderingFixtures.RELEASE_PRIORITY,
+                        OrderingFixtures.FACILITY_ID,
+                        DeliveryMethod.OWN_FLEET,
+                        null,
+                        null,
+                        null,
+                        List.of(lines)));
     }
 }

@@ -92,6 +92,7 @@ export function ProductsPage() {
                     <div className={styles.tags}>
                       <span className={styles.tag}>{temperatureLabel(product.temperatureZone)}</span>
                       <span className={styles.tag}>{expiryDateLabel(product.hasExpiryDate)}</span>
+                      {product.minRemainingDays > 0 ? <span className={styles.tag}>出貨時至少剩 {product.minRemainingDays} 天</span> : null}
                       {product.recountDifferenceLimit === null ? null
                         : <span className={styles.tag}>複查差 {product.recountDifferenceLimit} 件以內可自己確認</span>}
                     </div>

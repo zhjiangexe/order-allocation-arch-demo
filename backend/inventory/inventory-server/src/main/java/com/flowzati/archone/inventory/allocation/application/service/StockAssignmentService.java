@@ -114,7 +114,7 @@ public class StockAssignmentService {
                 MoveState.RESERVED,
                 "Reserved stock operation requires every stock move to be reserved");
         operationComposite.requireNoMoveLines("Reserved stock operation must not retain move lines");
-        StockOperationDemand demand = demandOf(operationComposite);
+        StockOperationDemand demand = demandOf(operationComposite, today);
         committableStockStore.lockAndFind(demand.ownerId(), demand.facilityId(), demand.skuCodes(), today);
         // 已鎖住這些商品的全部庫存列，計算完到寫入之間不會被別人改掉。
         StockAllocationProposal proposal = planner.plan(
@@ -182,7 +182,7 @@ public class StockAssignmentService {
         return StockLocationAssignment.without(StockAssignmentOutcome.WAITING_FOR_STOCK);
     }
 
-    private StockOperationDemand demandOf(StockOperationComposite operationComposite) {
+    private StockOperationDemand demandOf(StockOperationComposite operationComposite, LocalDate today) {
         StockOperation operation = operationComposite.operation();
         return new StockOperationDemand(
                 operation.id(),
@@ -195,7 +195,8 @@ public class StockAssignmentService {
                                 move.getSourceLineId(),
                                 move.getLineSequence(),
                                 move.getSkuCode(),
-                                move.getDemandQuantity()))
+                                move.getDemandQuantity(),
+                                move.earliestAcceptableExpiry(today)))
                         .toList());
     }
 

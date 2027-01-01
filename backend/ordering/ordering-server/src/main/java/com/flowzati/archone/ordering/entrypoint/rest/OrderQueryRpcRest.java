@@ -62,7 +62,11 @@ public class OrderQueryRpcRest implements OrderQueryApi {
                 order.getFulfilledByShipmentId(),
                 order.getLines().stream()
                         .map(line -> new OrderLineQueryView(
-                                line.getId(), line.getLineNo(), line.getSkuCode(), line.getQuantity()))
+                                line.getId(),
+                                line.getLineNo(),
+                                line.getSkuCode(),
+                                line.getQuantity(),
+                                line.getMinRemainingDays()))
                         .toList());
     }
 }

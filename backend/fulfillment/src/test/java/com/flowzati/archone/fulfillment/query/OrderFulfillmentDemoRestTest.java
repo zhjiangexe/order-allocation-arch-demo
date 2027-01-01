@@ -192,6 +192,7 @@ class OrderFulfillmentDemoRestTest {
                         1,
                         "E2E-TEA",
                         5,
+                        null,
                         "ASSIGNED",
                         enqueuedAt,
                         enqueuedAt.plusSeconds(60),

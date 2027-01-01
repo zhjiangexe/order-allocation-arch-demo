@@ -57,7 +57,8 @@ public class OrderRest {
         List<PlaceOrderCommand.Line> lines = request.lines() == null
                 ? null
                 : request.lines().stream()
-                        .map(line -> new PlaceOrderCommand.Line(line.skuCode(), line.quantity()))
+                        .map(line ->
+                                new PlaceOrderCommand.Line(line.skuCode(), line.quantity(), line.minRemainingDays()))
                         .toList();
         return new PlaceOrderCommand(
                 request.ownerId(),

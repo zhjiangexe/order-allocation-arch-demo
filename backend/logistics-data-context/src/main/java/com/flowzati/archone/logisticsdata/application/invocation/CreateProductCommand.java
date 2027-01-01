@@ -15,6 +15,7 @@ public record CreateProductCommand(
         TemperatureZoneType temperatureZone,
         boolean hasExpiryDate,
         Integer recountDifferenceLimit,
+        int minRemainingDays,
         List<NewSku> skus) {
 
     public CreateProductCommand {

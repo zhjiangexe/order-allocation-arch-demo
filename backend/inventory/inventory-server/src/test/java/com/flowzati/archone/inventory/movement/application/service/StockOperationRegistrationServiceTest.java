@@ -21,6 +21,8 @@ import com.flowzati.archone.inventory.movement.domain.enums.MovementAssignmentPo
 import com.flowzati.archone.inventory.movement.domain.enums.StockOperationDirection;
 import com.flowzati.archone.inventory.movement.domain.enums.StockOperationState;
 import com.flowzati.archone.inventory.movement.domain.valueobject.StockOperationSource;
+import com.flowzati.archone.inventory.testsupport.InventoryFixtures;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.List;
@@ -61,7 +63,11 @@ class StockOperationRegistrationServiceTest {
     @BeforeEach
     void setUp() {
         ids = new ArrayDeque<>(List.of(STOCK_OPERATION_ID, MOVE_A_ID, MOVE_B_ID, uuid(8), uuid(9)));
-        registrar = new StockOperationRegistrationService(stockOperationStore, stockMoveStore, ids::remove);
+        registrar = new StockOperationRegistrationService(
+                stockOperationStore,
+                stockMoveStore,
+                InventoryFixtures.businessClock(Clock.systemUTC(), "Asia/Taipei"),
+                ids::remove);
     }
 
     @Test
@@ -146,8 +152,8 @@ class StockOperationRegistrationServiceTest {
                         DISPATCH_BY,
                         50,
                         List.of(
-                                new MovementLine("LINE-A", "SKU-A", Integer.MAX_VALUE),
-                                new MovementLine("LINE-B", "SKU-A", 1))))
+                                new MovementLine("LINE-A", "SKU-A", Integer.MAX_VALUE, null),
+                                new MovementLine("LINE-B", "SKU-A", 1, null))))
                 .isInstanceOf(ArithmeticException.class);
 
         verifyNoInteractions(stockOperationStore, stockMoveStore);
@@ -165,7 +171,9 @@ class StockOperationRegistrationServiceTest {
                 ENQUEUED_AT,
                 DISPATCH_BY,
                 50,
-                List.of(new MovementLine("LINE-B", "SKU-B", 2), new MovementLine("LINE-A", "SKU-A", lineAQuantity)));
+                List.of(
+                        new MovementLine("LINE-B", "SKU-B", 2, null),
+                        new MovementLine("LINE-A", "SKU-A", lineAQuantity, null)));
     }
 
     private static StockOperation existingPicking(RegisterStockOperationCommand command) {
@@ -195,6 +203,7 @@ class StockOperationRegistrationServiceTest {
                         "LINE-A",
                         1,
                         lineAQuantity,
+                        null,
                         ENQUEUED_AT.truncatedTo(java.time.temporal.ChronoUnit.MICROS)),
                 StockMove.confirmedForSourceLine(
                         MOVE_B_ID,
@@ -206,6 +215,7 @@ class StockOperationRegistrationServiceTest {
                         "LINE-B",
                         2,
                         2,
+                        null,
                         ENQUEUED_AT.truncatedTo(java.time.temporal.ChronoUnit.MICROS)));
     }
 

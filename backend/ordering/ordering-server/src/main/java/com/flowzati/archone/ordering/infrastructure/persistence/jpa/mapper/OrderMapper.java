@@ -70,14 +70,24 @@ public final class OrderMapper {
     private static List<OrderLineEntity> toLineEntities(List<OrderLine> lines) {
         return lines.stream()
                 .map(line -> new OrderLineEntity(
-                        line.getId(), line.getLineNo(), line.getOwnerId(), line.getSkuCode(), line.getQuantity()))
+                        line.getId(),
+                        line.getLineNo(),
+                        line.getOwnerId(),
+                        line.getSkuCode(),
+                        line.getQuantity(),
+                        line.getMinRemainingDays()))
                 .toList();
     }
 
     private static List<OrderLine> toDomainLines(List<OrderLineEntity> lines) {
         return lines.stream()
                 .map(line -> OrderLine.create(
-                        line.getId(), line.getLineNo(), line.getOwnerId(), line.getSkuCode(), line.getQuantity()))
+                        line.getId(),
+                        line.getLineNo(),
+                        line.getOwnerId(),
+                        line.getSkuCode(),
+                        line.getQuantity(),
+                        line.getMinRemainingDays()))
                 .toList();
     }
 }

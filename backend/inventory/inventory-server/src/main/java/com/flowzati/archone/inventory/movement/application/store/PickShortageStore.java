@@ -18,7 +18,4 @@ public interface PickShortageStore {
 
     /** 同貨主、同倉庫、同商品裡，等補貨等最久的那一筆。 */
     Optional<PickShortage> findLongestWaiting(UUID ownerId, UUID facilityId, String skuCode);
-
-    /** 同貨主、同倉庫、同商品還在等補貨的總數。 */
-    int sumWaitingQuantity(UUID ownerId, UUID facilityId, String skuCode);
 }

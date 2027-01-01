@@ -19,21 +19,22 @@ class ProductRecordTest {
     private static final Instant NOW = Instant.parse("2026-12-27T00:00:00Z");
 
     private final Product cup = new Product(
-            IdGenerator.nextId(), IdGenerator.nextId(), "P-CUP", "馬克杯", TemperatureZoneType.AMBIENT, false, null);
+            IdGenerator.nextId(), IdGenerator.nextId(), "P-CUP", "馬克杯", TemperatureZoneType.AMBIENT, false, null, 0);
     private final Sku red = new Sku(IdGenerator.nextId(), cup.getOwnerId(), "CUP-RED", "P-CUP", "紅色", 350);
 
     @Test
     @DisplayName("只列出真的改變的內容")
     void listsOnlyRealChanges() {
-        assertThat(cup.withDetails("馬克杯", TemperatureZoneType.AMBIENT, false, null)
+        assertThat(cup.withDetails("馬克杯", TemperatureZoneType.AMBIENT, false, null, 0)
                         .changesFrom(cup))
                 .isEmpty();
-        assertThat(cup.withDetails("陶瓷杯", TemperatureZoneType.CHILLED, true, null)
+        assertThat(cup.withDetails("陶瓷杯", TemperatureZoneType.CHILLED, true, null, 30)
                         .changesFrom(cup))
                 .containsExactly(
                         new RecordedChange(RecordedField.NAME, "馬克杯", "陶瓷杯"),
                         new RecordedChange(RecordedField.TEMPERATURE_ZONE, "AMBIENT", "CHILLED"),
-                        new RecordedChange(RecordedField.HAS_EXPIRY_DATE, "false", "true"));
+                        new RecordedChange(RecordedField.HAS_EXPIRY_DATE, "false", "true"),
+                        new RecordedChange(RecordedField.MIN_REMAINING_DAYS, "0", "30"));
         assertThat(red.withDetails("紅色", 350, null).changesFrom(red)).isEmpty();
         assertThat(red.withDetails("深紅色", 360, null).changesFrom(red))
                 .containsExactly(

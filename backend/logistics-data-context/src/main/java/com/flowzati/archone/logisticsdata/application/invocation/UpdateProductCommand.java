@@ -11,4 +11,5 @@ public record UpdateProductCommand(
         TemperatureZoneType temperatureZone,
         boolean hasExpiryDate,
         Integer recountDifferenceLimit,
+        int minRemainingDays,
         String reason) {}

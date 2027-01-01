@@ -21,6 +21,7 @@ import java.sql.Date;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -55,6 +56,7 @@ class StockReservationCandidateStoreIntegrationTest {
     private static final Instant DISJOINT_TIME = Instant.parse("2026-08-27T00:00:00Z");
     private static final Instant PREDECESSOR_TIME = Instant.parse("2026-08-27T00:01:00Z");
     private static final Instant CANDIDATE_TIME = Instant.parse("2026-08-27T00:02:00Z");
+    private static final LocalDate TODAY = LocalDate.parse("2026-08-27");
     private static final UUID DISJOINT_ID = uuid(10);
     private static final UUID PREDECESSOR_ID = uuid(20);
     private static final UUID CANDIDATE_ID = uuid(30);
@@ -93,7 +95,8 @@ class StockReservationCandidateStoreIntegrationTest {
         var queueHead = jdbcStockReservationCandidateStoreAdapter
                 .findNext(
                         new ReservationQueueKey(OrderFixtures.OWNER_ID, OrderFixtures.FACILITY_ID, "SKU-A"),
-                        ownerAllocationPolicyStore.find(OrderFixtures.OWNER_ID))
+                        ownerAllocationPolicyStore.find(OrderFixtures.OWNER_ID),
+                        TODAY)
                 .orElseThrow();
 
         assertThat(queueHead.stockOperationId()).isEqualTo(CANDIDATE_ID);
@@ -102,10 +105,10 @@ class StockReservationCandidateStoreIntegrationTest {
                 .containsExactly("SKU-A", "SKU-B");
         assertThat(queueHead)
                 .isEqualTo(jdbcStockReservationCandidateStoreAdapter
-                        .findDemand(CANDIDATE_ID)
+                        .findDemand(CANDIDATE_ID, TODAY)
                         .orElseThrow());
         assertThat(jdbcStockReservationCandidateStoreAdapter.findPredecessor(
-                        queueHead, ownerAllocationPolicyStore.find(OrderFixtures.OWNER_ID)))
+                        queueHead, ownerAllocationPolicyStore.find(OrderFixtures.OWNER_ID), TODAY))
                 .get()
                 .satisfies(predecessor -> {
                     assertThat(predecessor.stockOperationId()).isEqualTo(PREDECESSOR_ID);
@@ -119,7 +122,8 @@ class StockReservationCandidateStoreIntegrationTest {
     void emptyQueueHasNoCandidate() {
         assertThat(jdbcStockReservationCandidateStoreAdapter.findNext(
                         new ReservationQueueKey(OrderFixtures.OWNER_ID, OrderFixtures.FACILITY_ID, "MISSING"),
-                        AllocationSequencePolicy.DISPATCH_DATE_FIRST))
+                        AllocationSequencePolicy.DISPATCH_DATE_FIRST,
+                        TODAY))
                 .isEmpty();
     }
 
@@ -169,12 +173,13 @@ class StockReservationCandidateStoreIntegrationTest {
     void cancelledCandidateIsAbsentRatherThanExceptional() {
         var key = new ReservationQueueKey(OrderFixtures.OWNER_ID, OrderFixtures.FACILITY_ID, "SKU-A");
         var id = jdbcStockReservationCandidateStoreAdapter
-                .findNext(key, ownerAllocationPolicyStore.find(OrderFixtures.OWNER_ID))
+                .findNext(key, ownerAllocationPolicyStore.find(OrderFixtures.OWNER_ID), TODAY)
                 .orElseThrow()
                 .stockOperationId();
         jdbcTemplate.update("UPDATE stock_operations SET state = 'CANCELLED' WHERE id = ?", id);
         jdbcTemplate.update("UPDATE stock_moves SET state = 'CANCELLED' WHERE stock_operation_id = ?", id);
-        assertThat(jdbcStockReservationCandidateStoreAdapter.findDemand(id)).isEmpty();
+        assertThat(jdbcStockReservationCandidateStoreAdapter.findDemand(id, TODAY))
+                .isEmpty();
     }
 
     @Test
@@ -186,24 +191,25 @@ class StockReservationCandidateStoreIntegrationTest {
                 Timestamp.from(DISJOINT_TIME),
                 CANDIDATE_ID);
         assertThat(jdbcStockReservationCandidateStoreAdapter
-                        .findNext(key, ownerAllocationPolicyStore.find(OrderFixtures.OWNER_ID))
+                        .findNext(key, ownerAllocationPolicyStore.find(OrderFixtures.OWNER_ID), TODAY)
                         .orElseThrow()
                         .stockOperationId())
                 .isEqualTo(PREDECESSOR_ID);
         ownerAllocationPolicyStore.save(OrderFixtures.OWNER_ID, AllocationSequencePolicy.DISPATCH_DATE_FIRST);
         var urgent = jdbcStockReservationCandidateStoreAdapter
-                .findNext(key, ownerAllocationPolicyStore.find(OrderFixtures.OWNER_ID))
+                .findNext(key, ownerAllocationPolicyStore.find(OrderFixtures.OWNER_ID), TODAY)
                 .orElseThrow();
         assertThat(urgent.stockOperationId()).isEqualTo(CANDIDATE_ID);
         assertThat(jdbcStockReservationCandidateStoreAdapter.findPredecessor(
-                        urgent, ownerAllocationPolicyStore.find(OrderFixtures.OWNER_ID)))
+                        urgent, ownerAllocationPolicyStore.find(OrderFixtures.OWNER_ID), TODAY))
                 .isEmpty();
         assertThat(jdbcStockReservationCandidateStoreAdapter
                         .findPredecessor(
                                 jdbcStockReservationCandidateStoreAdapter
-                                        .findDemand(PREDECESSOR_ID)
+                                        .findDemand(PREDECESSOR_ID, TODAY)
                                         .orElseThrow(),
-                                ownerAllocationPolicyStore.find(OrderFixtures.OWNER_ID))
+                                ownerAllocationPolicyStore.find(OrderFixtures.OWNER_ID),
+                                TODAY)
                         .orElseThrow()
                         .stockOperationId())
                 .isEqualTo(CANDIDATE_ID);
@@ -212,7 +218,7 @@ class StockReservationCandidateStoreIntegrationTest {
                 .isZero();
         ownerAllocationPolicyStore.save(OrderFixtures.OWNER_ID, AllocationSequencePolicy.FIFO);
         assertThat(jdbcStockReservationCandidateStoreAdapter
-                        .findNext(key, ownerAllocationPolicyStore.find(OrderFixtures.OWNER_ID))
+                        .findNext(key, ownerAllocationPolicyStore.find(OrderFixtures.OWNER_ID), TODAY)
                         .orElseThrow()
                         .stockOperationId())
                 .isEqualTo(PREDECESSOR_ID);
@@ -231,7 +237,7 @@ class StockReservationCandidateStoreIntegrationTest {
                 "UPDATE stock_operations SET dispatch_by = ?", Timestamp.from(CANDIDATE_TIME.plusSeconds(7200)));
         var key = new ReservationQueueKey(OrderFixtures.OWNER_ID, OrderFixtures.FACILITY_ID, "SKU-B");
         assertThat(jdbcStockReservationCandidateStoreAdapter
-                        .findNext(key, ownerAllocationPolicyStore.find(OrderFixtures.OWNER_ID))
+                        .findNext(key, ownerAllocationPolicyStore.find(OrderFixtures.OWNER_ID), TODAY)
                         .orElseThrow()
                         .stockOperationId())
                 .isEqualTo(PREDECESSOR_ID);
@@ -240,10 +246,56 @@ class StockReservationCandidateStoreIntegrationTest {
                 Timestamp.from(PREDECESSOR_TIME),
                 CANDIDATE_ID);
         assertThat(jdbcStockReservationCandidateStoreAdapter
-                        .findNext(key, ownerAllocationPolicyStore.find(OrderFixtures.OWNER_ID))
+                        .findNext(key, ownerAllocationPolicyStore.find(OrderFixtures.OWNER_ID), TODAY)
                         .orElseThrow()
                         .stockOperationId())
                 .isEqualTo(PREDECESSOR_ID);
+    }
+
+    @Test
+    @DisplayName("前面的單要求比較新鮮時，不擋後面收得下舊貨的單，只是不能拿它要的貨")
+    void fresherPredecessorOnlyLimitsWhichStockCanBeTaken() {
+        AllocationSequencePolicy policy = ownerAllocationPolicyStore.find(OrderFixtures.OWNER_ID);
+        var queueKey = new ReservationQueueKey(OrderFixtures.OWNER_ID, OrderFixtures.FACILITY_ID, "SKU-B");
+        requireExpiry(PREDECESSOR_ID, 30);
+        var candidate = jdbcStockReservationCandidateStoreAdapter
+                .findDemand(CANDIDATE_ID, TODAY)
+                .orElseThrow();
+
+        assertThat(jdbcStockReservationCandidateStoreAdapter.findPredecessor(candidate, policy, TODAY))
+                .isEmpty();
+        assertThat(jdbcStockReservationCandidateStoreAdapter.findExpiryLimits(candidate, policy, TODAY))
+                .isEqualTo(Map.of("SKU-B", TODAY.plusDays(30)));
+        assertThat(jdbcStockReservationCandidateStoreAdapter
+                        .findNext(queueKey, policy, TODAY)
+                        .orElseThrow()
+                        .stockOperationId())
+                .isEqualTo(PREDECESSOR_ID);
+        assertThat(jdbcStockReservationCandidateStoreAdapter
+                        .findNextAcceptingOlderThan(queueKey, policy, TODAY, TODAY.plusDays(30))
+                        .orElseThrow()
+                        .stockOperationId())
+                .isEqualTo(CANDIDATE_ID);
+        assertThat(jdbcStockReservationCandidateStoreAdapter.findNextAcceptingOlderThan(queueKey, policy, TODAY, TODAY))
+                .isEmpty();
+
+        // 後面的單要求一樣新鮮，就要排隊。
+        requireExpiry(CANDIDATE_ID, 30);
+        assertThat(jdbcStockReservationCandidateStoreAdapter.findPredecessor(
+                        jdbcStockReservationCandidateStoreAdapter
+                                .findDemand(CANDIDATE_ID, TODAY)
+                                .orElseThrow(),
+                        policy,
+                        TODAY))
+                .isPresent();
+    }
+
+    private void requireExpiry(UUID stockOperationId, int days) {
+        jdbcTemplate.update(
+                "UPDATE stock_moves SET min_remaining_days = ?, min_expiry_date = ? WHERE stock_operation_id = ?",
+                days,
+                TODAY.plusDays(days),
+                stockOperationId);
     }
 
     private void insertPicking(UUID stockOperationId, String sourceId, Instant enqueuedAt) {

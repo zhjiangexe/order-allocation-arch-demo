@@ -22,8 +22,7 @@ import {
   workflowOutcomeLabel,
   workflowPhaseLabel,
   workflowQueryStatusLabel,
-  workflowShipmentTerminalLabel,
-} from '../i18n/labels';
+  workflowShipmentTerminalLabel, remainingDaysLabel } from '../i18n/labels';
 import styles from './FulfillmentDrawer.module.css';
 
 const orderStatuses = [
@@ -188,7 +187,7 @@ export function FulfillmentDetails({ data, catalog }: { data: OrderFulfillmentVi
         <dt>訂單履約時間</dt><dd>{time(order.fulfilledAt)}</dd>
       </dl>
       <ul>{order.lines.map(line => <li key={line.orderLineId}>
-        第 {line.lineNo} 行 · {line.skuCode} × {line.quantity}{' '}
+        第 {line.lineNo} 行 · {line.skuCode} × {line.quantity}{remainingDaysLabel(line.minRemainingDays)}{' '}
         {canSupply && catalog.findSku(order.ownerId, line.skuCode) ? <NewOrderLink draft={{
           ownerId: order.ownerId, facilityId: order.facilityId, quantities: { [line.skuCode]: String(line.quantity) },
         }} /> : null}

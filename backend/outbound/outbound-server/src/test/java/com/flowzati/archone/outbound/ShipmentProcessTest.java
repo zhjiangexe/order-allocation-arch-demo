@@ -127,6 +127,7 @@ import com.flowzati.archone.outbound.wave.application.usecase.ReleaseWaveUsecase
 import com.flowzati.archone.outbound.wave.domain.aggregate.Wave;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -1785,6 +1786,11 @@ class ShipmentProcessTest {
             @Override
             public Instant instant() {
                 return T0.plusSeconds(90);
+            }
+
+            @Override
+            public LocalDate dateOf(Instant instant) {
+                return LocalDate.ofInstant(instant, ZoneOffset.UTC);
             }
         };
     }

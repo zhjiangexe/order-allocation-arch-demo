@@ -32,7 +32,7 @@ paths:
       summary: 建立整單履約需求
       tags:
         - Ordering
-      description: 同 ownerId + externalOrderNo 重送回 DATA_CONFLICT，沒有返回原單的 HTTP 冪等機制；未讀取 X-Idempotency-Key。沒有說怎麼送，或 carrierId 與 deliveryMethod 不符時回 400；指定的物流商不存在或已停用時回 422 `ORDER_CARRIER_NOT_AVAILABLE`。
+      description: 同 ownerId + externalOrderNo 重送回 DATA_CONFLICT，沒有返回原單的 HTTP 冪等機制；未讀取 X-Idempotency-Key。沒有說怎麼送，或 carrierId 與 deliveryMethod 不符時回 400；指定的物流商不存在或已停用時回 422 `ORDER_CARRIER_NOT_AVAILABLE`；沒有效期的商品指定了 minRemainingDays 時回 422 `ORDER_PRODUCT_HAS_NO_EXPIRY_DATE`。
       requestBody:
         required: true
         content:
@@ -3729,6 +3729,14 @@ components:
           type: integer
           format: int32
           minimum: 1
+        minRemainingDays:
+          type:
+            - integer
+            - "null"
+          format: int32
+          minimum: 0
+          maximum: 3650
+          description: 出貨時至少還要剩幾天才到期；不填用商品設定。沒有效期的商品不能填。
     PlaceOrderRequest:
       type: object
       required:
@@ -3807,6 +3815,7 @@ components:
         - lineNo
         - skuCode
         - quantity
+        - minRemainingDays
         - status
       properties:
         lineNo:
@@ -3819,6 +3828,14 @@ components:
           type: integer
           format: int32
           minimum: 1
+        minRemainingDays:
+          type:
+            - integer
+            - "null"
+          format: int32
+          minimum: 0
+          maximum: 3650
+          description: 收單時固定的要求，之後改商品設定不影響；沒有效期的商品是 null。
         status:
           type: string
           enum:
@@ -4399,6 +4416,7 @@ components:
         - temperatureZone
         - hasExpiryDate
         - recountDifferenceLimit
+        - minRemainingDays
       properties:
         productId:
           type: string
@@ -4426,6 +4444,12 @@ components:
           format: int32
           minimum: 0
           description: 複查時差幾件以內，數的人可以自己確認；null 表示用系統預設。
+        minRemainingDays:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 3650
+          description: 出貨時至少還要剩幾天才到期；沒有效期的商品是 0。
     CreateProductRequest:
       type: object
       required:
@@ -4459,6 +4483,14 @@ components:
           format: int32
           minimum: 0
           description: 複查時差幾件以內，數的人可以自己確認；null 表示用系統預設。
+        minRemainingDays:
+          type:
+            - integer
+            - "null"
+          format: int32
+          minimum: 0
+          maximum: 3650
+          description: 出貨時至少還要剩幾天才到期；不填是 0。沒有效期的商品只能是 0。
         skus:
           type: array
           minItems: 1
@@ -4493,6 +4525,14 @@ components:
           format: int32
           minimum: 0
           description: 複查時差幾件以內，數的人可以自己確認；null 表示用系統預設。
+        minRemainingDays:
+          type:
+            - integer
+            - "null"
+          format: int32
+          minimum: 0
+          maximum: 3650
+          description: 出貨時至少還要剩幾天才到期；不填是 0。只影響之後的新訂單。
         reason:
           type: string
           minLength: 1
@@ -5727,6 +5767,7 @@ components:
         - lineSequence
         - skuCode
         - quantity
+        - minRemainingDays
         - state
         - createdAt
         - assignedAt
@@ -5747,6 +5788,14 @@ components:
           type: integer
           format: int32
           minimum: 1
+        minRemainingDays:
+          type:
+            - integer
+            - "null"
+          format: int32
+          minimum: 0
+          maximum: 3650
+          description: 出貨時至少還要剩幾天才到期；沒有要求時是 null。
         state:
           type: string
           enum:

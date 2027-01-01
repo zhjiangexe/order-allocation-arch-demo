@@ -43,6 +43,11 @@ public final class InventoryFixtures {
             public Instant instant() {
                 return zonedClock.instant();
             }
+
+            @Override
+            public LocalDate dateOf(Instant instant) {
+                return LocalDate.ofInstant(instant, zonedClock.getZone());
+            }
         };
     }
 
@@ -94,6 +99,7 @@ public final class InventoryFixtures {
                 sourceLineId.toString(),
                 1,
                 quantity,
+                null,
                 createdAt);
     }
 

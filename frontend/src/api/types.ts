@@ -116,6 +116,8 @@ export interface ProductView {
   hasExpiryDate: boolean;
   /** 複查時差幾件以內，數的人可以自己確認；`null` 表示用系統預設。 */
   recountDifferenceLimit: number | null;
+  /** 出貨時至少還要剩幾天才到期；沒有效期的商品是 0。 */
+  minRemainingDays: number;
 }
 
 export interface SkuDetails {
@@ -134,6 +136,8 @@ export interface ProductDetails {
   temperatureZone: TemperatureZone;
   hasExpiryDate: boolean;
   recountDifferenceLimit: number | null;
+  /** 出貨時至少還要剩幾天才到期；沒有效期的商品是 0。 */
+  minRemainingDays: number;
 }
 
 export interface CreateProductRequest extends ProductDetails {
@@ -168,6 +172,8 @@ export interface OrderLineView {
   lineNo: number;
   skuCode: string;
   quantity: number;
+  /** 出貨時至少還要剩幾天才到期，收單時固定；沒有效期的商品是 `null`。 */
+  minRemainingDays: number | null;
   status: OrderStatus;
 }
 
@@ -216,7 +222,8 @@ export interface PlaceOrderCommand {
   shipToZone: string;
   shipToAddress: string;
   promisedDeliveryDate: string;
-  lines: Array<{ skuCode: string; quantity: number }>;
+  /** `minRemainingDays` 不帶就用商品的設定；沒有效期的商品不能帶。 */
+  lines: Array<{ skuCode: string; quantity: number; minRemainingDays?: number }>;
 }
 
 /**
@@ -269,7 +276,7 @@ export interface FulfillmentOrderView extends Omit<OrderView, 'lines' | 'status'
   cancellationRequestId: string | null;
   cancellationReason: string | null;
   fulfilledByShipmentId: string | null;
-  lines: Array<{ orderLineId: string; lineNo: number; skuCode: string; quantity: number }>;
+  lines: Array<{ orderLineId: string; lineNo: number; skuCode: string; quantity: number; minRemainingDays: number | null }>;
 }
 
 /** 狀態保留原始字串，以便遇到新版／未知值時安全停止追蹤。 */
@@ -294,6 +301,7 @@ export interface StockOperationView {
     lineSequence: number | null;
     skuCode: string;
     quantity: number;
+    minRemainingDays: number | null;
     state: string | null;
     createdAt: string;
     assignedAt: string | null;

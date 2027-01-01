@@ -157,6 +157,25 @@ class StockCorrectionApiIntegrationTest {
     }
 
     @Test
+    @DisplayName("效期改早時，夠新鮮的貨不能少於已答應的數量")
+    void keepsPromisedStockFreshEnough() {
+        MovementFixtures.seedReservedPicking(
+                jdbcTemplate,
+                OrderFixtures.pendingOrder(
+                        IdGenerator.nextId(), "SKU-1", 10, PostgreSQLTestConfiguration.NOW.minusSeconds(1)));
+        jdbcTemplate.update("UPDATE stock_moves SET min_remaining_days = 30, min_expiry_date = ?", EXPIRY);
+        LocalDate oneDayShort = EXPIRY.minusDays(1);
+
+        ResponseEntity<String> rejected = correctExpiry(IdGenerator.nextId(), 91, oneDayShort);
+        assertThat(status(rejected)).isEqualTo(422);
+        assertThat(field(rejected, "code")).isEqualTo("INVENTORY_STOCK_RESERVED");
+
+        assertThat(status(correctExpiry(IdGenerator.nextId(), 90, oneDayShort))).isEqualTo(200);
+        assertThat(onHand(stock)).isEqualTo(10);
+        assertConsistent();
+    }
+
+    @Test
     @DisplayName("沒有效期的商品可以更正儲位並併成一批，但沒有效期可以更正")
     void correctsStockWithoutExpiryDate() {
         jdbcTemplate.update("DELETE FROM stock_quants");
@@ -211,13 +230,16 @@ class StockCorrectionApiIntegrationTest {
     }
 
     @Test
-    @DisplayName("更正效期：可以只改一部分；原本已過期的改成未過期後，才通知等貨的訂單")
+    @DisplayName("更正效期：可以只改一部分；效期改晚了，可能有等貨的訂單收得下，所以通知它們")
     void correctsExpiry() {
         assertThat(status(correctExpiry(IdGenerator.nextId(), 25, OTHER_EXPIRY)))
                 .isEqualTo(200);
         assertThat(onHand(stock)).isEqualTo(75);
         assertThat(totalOnHand()).isEqualTo(100);
-        assertThat(availabilityEvents()).isZero();
+        assertThat(availabilityEvents()).isOne();
+        assertThat(status(correctExpiry(IdGenerator.nextId(), 5, EXPIRY.minusMonths(1))))
+                .isEqualTo(200);
+        assertThat(availabilityEvents()).isOne();
 
         UUID expired = IdGenerator.nextId();
         save(expired, OrderFixtures.OWNER_ID, SECOND_LOCATION_ID, LocalDate.of(2020, 1, 1), 5);
@@ -227,7 +249,7 @@ class StockCorrectionApiIntegrationTest {
                                 IdGenerator.nextId(), EXPIRY))))
                 .isEqualTo(200);
         assertThat(onHand(expired)).isZero();
-        assertThat(availabilityEvents()).isOne();
+        assertThat(availabilityEvents()).isEqualTo(2);
         assertConsistent();
     }
 

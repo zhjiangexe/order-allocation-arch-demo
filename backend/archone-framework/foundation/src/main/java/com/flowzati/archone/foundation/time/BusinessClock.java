@@ -9,4 +9,7 @@ public interface BusinessClock {
     LocalDate today();
 
     Instant instant();
+
+    /** 那個瞬間在營運時區是哪一天。 */
+    LocalDate dateOf(Instant instant);
 }

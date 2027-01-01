@@ -25,6 +25,7 @@ import com.flowzati.archone.inventory.movement.domain.enums.MovementAssignmentPo
 import com.flowzati.archone.inventory.movement.domain.enums.StockOperationDirection;
 import com.flowzati.archone.inventory.movement.domain.enums.StockOperationRecordType;
 import com.flowzati.archone.inventory.movement.domain.enums.StockOperationState;
+import com.flowzati.archone.inventory.movement.domain.valueobject.CommittableStock;
 import com.flowzati.archone.inventory.movement.domain.valueobject.StockOperationRecord;
 import com.flowzati.archone.inventory.movement.domain.valueobject.StockOperationSource;
 import com.flowzati.archone.inventory.testsupport.InventoryFixtures;
@@ -87,7 +88,7 @@ class StockReservationServiceTest {
     void reservesWhenEverySkuIsCovered() {
         committable(Map.of("SKU-A", 10, "SKU-B", 1));
 
-        assertThat(service.reserve(demand).isEmpty()).isTrue();
+        assertThat(service.reserve(demand, Map.of()).isEmpty()).isTrue();
 
         assertThat(operation.state()).isEqualTo(StockOperationState.RESERVED);
         assertThat(moves).allMatch(move -> move.getState() == MoveState.RESERVED);
@@ -113,7 +114,7 @@ class StockReservationServiceTest {
     void reservesNothingWhenOneSkuIsShort() {
         committable(Map.of("SKU-A", 10, "SKU-B", 0));
 
-        assertThat(service.reserve(demand).asMap()).containsExactlyEntriesOf(Map.of("SKU-B", 1));
+        assertThat(service.reserve(demand, Map.of()).asMap()).containsExactlyEntriesOf(Map.of("SKU-B", 1));
 
         assertThat(operation.state()).isEqualTo(StockOperationState.CONFIRMED);
         verify(stockMoveStore, never()).saveAll(any());
@@ -125,7 +126,7 @@ class StockReservationServiceTest {
     void treatsNegativeCommittableQuantityAsNone() {
         committable(Map.of("SKU-A", -3, "SKU-B", 1));
 
-        assertThat(service.reserve(demand).asMap()).containsExactlyEntriesOf(Map.of("SKU-A", 10));
+        assertThat(service.reserve(demand, Map.of()).asMap()).containsExactlyEntriesOf(Map.of("SKU-A", 10));
     }
 
     @Test
@@ -134,14 +135,36 @@ class StockReservationServiceTest {
         when(stockOperationStore.lockById(OPERATION_ID))
                 .thenReturn(Optional.of(operation(StockOperationState.RESERVED)));
 
-        assertThat(service.reserve(demand).isEmpty()).isTrue();
+        assertThat(service.reserve(demand, Map.of()).isEmpty()).isTrue();
 
         verifyNoInteractions(committableStockStore, publisher, records);
     }
 
-    private void committable(Map<String, Integer> quantities) {
+    @Test
+    @DisplayName("前面的單在等比較新鮮的貨時，只能拿它不收的")
+    void usesOnlyStockThePredecessorDoesNotAccept() {
         when(committableStockStore.lockAndFind(OWNER_ID, FACILITY_ID, Set.of("SKU-A", "SKU-B"), TODAY))
-                .thenReturn(quantities);
+                .thenReturn(Map.of(
+                        "SKU-A",
+                        CommittableStock.none(TODAY)
+                                .withUnassigned(TODAY.plusDays(5), 8)
+                                .withUnassigned(TODAY.plusDays(90), 100),
+                        "SKU-B",
+                        CommittableStock.none(TODAY).withUnassigned(null, 1)));
+
+        assertThat(service.reserve(demand, Map.of("SKU-A", TODAY.plusDays(60))).asMap())
+                .containsExactlyEntriesOf(Map.of("SKU-A", 2));
+    }
+
+    private void committable(Map<String, Integer> quantities) {
+        Map<String, CommittableStock> stocks = new java.util.HashMap<>();
+        quantities.forEach((skuCode, quantity) -> stocks.put(
+                skuCode,
+                quantity < 0
+                        ? CommittableStock.none(TODAY).withPromised(TODAY, -quantity)
+                        : CommittableStock.none(TODAY).withUnassigned(null, quantity)));
+        when(committableStockStore.lockAndFind(OWNER_ID, FACILITY_ID, Set.of("SKU-A", "SKU-B"), TODAY))
+                .thenReturn(stocks);
     }
 
     private static StockOperation operation(StockOperationState state) {
@@ -173,6 +196,7 @@ class StockReservationServiceTest {
                 "LINE-" + id,
                 id,
                 quantity,
+                null,
                 MoveState.CONFIRMED,
                 NOW,
                 null,

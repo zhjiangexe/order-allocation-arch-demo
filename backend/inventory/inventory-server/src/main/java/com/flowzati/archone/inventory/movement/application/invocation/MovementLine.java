@@ -1,7 +1,11 @@
 package com.flowzati.archone.inventory.movement.application.invocation;
 
-/** One source line normalized for Stock Operation registration. */
-public record MovementLine(String sourceLineId, String skuCode, int quantity) {
+/**
+ * One source line normalized for Stock Operation registration.
+ *
+ * @param minRemainingDays 出貨時至少還要剩幾天才到期；沒有效期的商品為 {@code null}
+ */
+public record MovementLine(String sourceLineId, String skuCode, int quantity, Integer minRemainingDays) {
 
     public MovementLine {
         if (sourceLineId == null || sourceLineId.isBlank()) {
@@ -12,6 +16,9 @@ public record MovementLine(String sourceLineId, String skuCode, int quantity) {
         }
         if (quantity <= 0) {
             throw new IllegalArgumentException("Movement quantity must be positive");
+        }
+        if (minRemainingDays != null && minRemainingDays < 0) {
+            throw new IllegalArgumentException("Minimum remaining days cannot be negative");
         }
     }
 }

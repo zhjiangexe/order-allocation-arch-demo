@@ -123,6 +123,10 @@ CREATE TABLE products (
     has_expiry_date BOOLEAN DEFAULT true NOT NULL,
     -- 複查時差幾件以內，數的人自己就能確認；空的表示用系統預設，貴重品可以設 0。
     recount_difference_limit INTEGER,
+    -- 出貨時至少還要剩幾天才到期；訂單可以另外指定。沒有效期的商品只能是 0。
+    min_remaining_days INTEGER DEFAULT 0 NOT NULL,
+    CONSTRAINT ck_products_min_remaining_days CHECK (min_remaining_days BETWEEN 0 AND 3650),
+    CONSTRAINT ck_products_min_remaining_days_expiry CHECK (has_expiry_date OR min_remaining_days = 0),
     CONSTRAINT ck_products_recount_difference_limit CHECK (recount_difference_limit >= 0),
     CONSTRAINT ck_products_temperature_zone CHECK (temperature_zone IN ('AMBIENT', 'CHILLED', 'FROZEN')),
     CONSTRAINT products_pkey PRIMARY KEY (id),

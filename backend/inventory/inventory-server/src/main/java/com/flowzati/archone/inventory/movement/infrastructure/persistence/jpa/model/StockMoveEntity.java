@@ -9,6 +9,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.UUID;
 
 @Entity
@@ -45,6 +46,12 @@ public class StockMoveEntity {
     @Column(name = "demand_quantity", nullable = false)
     private int demandQuantity;
 
+    @Column(name = "min_remaining_days")
+    private Integer minRemainingDays;
+
+    @Column(name = "min_expiry_date")
+    private LocalDate minExpiryDate;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 32)
     private MoveState state;
@@ -71,6 +78,8 @@ public class StockMoveEntity {
             String sourceLineId,
             Integer lineSequence,
             int demandQuantity,
+            Integer minRemainingDays,
+            LocalDate minExpiryDate,
             MoveState state,
             Instant createdAt,
             Instant assignedAt,
@@ -85,6 +94,8 @@ public class StockMoveEntity {
         this.sourceLineId = sourceLineId;
         this.lineSequence = lineSequence;
         this.demandQuantity = demandQuantity;
+        this.minRemainingDays = minRemainingDays;
+        this.minExpiryDate = minExpiryDate;
         this.state = state;
         this.createdAt = createdAt;
         this.assignedAt = assignedAt;
@@ -125,6 +136,14 @@ public class StockMoveEntity {
 
     public Integer getLineSequence() {
         return lineSequence;
+    }
+
+    public Integer getMinRemainingDays() {
+        return minRemainingDays;
+    }
+
+    public LocalDate getMinExpiryDate() {
+        return minExpiryDate;
     }
 
     public int getDemandQuantity() {

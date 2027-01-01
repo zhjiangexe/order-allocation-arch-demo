@@ -60,6 +60,7 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -497,7 +498,7 @@ class StockOperationAssignmentPersistenceIntegrationTest {
         var operation = stockOperationStore.findById(STOCK_OPERATION_ID).orElseThrow();
         var moves = stockMoveStore.findOrderedByStockOperationId(STOCK_OPERATION_ID);
         boolean reserved = stockReservationService
-                .reserve(StockOperationDemandFactory.from(OrderFixtures.FACILITY_ID, operation, moves))
+                .reserve(StockOperationDemandFactory.from(OrderFixtures.FACILITY_ID, operation, moves), Map.of())
                 .isEmpty();
         entityManager.flush();
         return reserved;
@@ -514,7 +515,8 @@ class StockOperationAssignmentPersistenceIntegrationTest {
         entityManager.flush();
         return committableStockStore
                 .lockAndFind(OrderFixtures.OWNER_ID, OrderFixtures.FACILITY_ID, Set.of("SKU-A"), TODAY)
-                .get("SKU-A");
+                .get("SKU-A")
+                .quantityFor(TODAY);
     }
 
     private String operationState() {

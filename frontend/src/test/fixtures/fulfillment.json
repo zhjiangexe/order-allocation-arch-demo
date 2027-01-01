@@ -26,7 +26,8 @@
           "orderLineId": "01a084f0-ff13-725a-8038-726312494b86",
           "lineNo": 1,
           "skuCode": "E2E-EVT-HAPPY",
-          "quantity": 3
+          "quantity": 3,
+          "minRemainingDays": 0
         }
       ]
     },
@@ -68,7 +69,8 @@
               "expiryDate": "2099-12-31",
               "quantity": 3
             }
-          ]
+          ],
+          "minRemainingDays": 0
         }
       ]
     },
@@ -166,7 +168,8 @@
           "orderLineId": "01a084f2-af2b-7a1c-a220-cc0e929559df",
           "lineNo": 1,
           "skuCode": "E2E-TMP-HAPPY",
-          "quantity": 4
+          "quantity": 4,
+          "minRemainingDays": 0
         }
       ]
     },
@@ -208,7 +211,8 @@
               "expiryDate": "2099-12-31",
               "quantity": 4
             }
-          ]
+          ],
+          "minRemainingDays": 0
         }
       ]
     },

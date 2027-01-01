@@ -2,7 +2,7 @@ import { Select, SelectOption } from './Select';
 import { useId, useState } from 'react';
 
 import type { Catalog } from '../api/catalog';
-import type { CarrierView, DeliveryMethod, PlaceOrderCommand } from '../api/types';
+import type { CarrierView, DeliveryMethod, PlaceOrderCommand, ProductView } from '../api/types';
 import { deliveryMethodLabel, temperatureZoneLabel } from '../i18n/labels';
 import styles from './PlaceOrderForm.module.css';
 
@@ -25,6 +25,8 @@ interface DraftLine {
   productCode: string;
   skuCode: string;
   quantity: string;
+  /** 空的表示用商品的設定。 */
+  minRemainingDays: string;
 }
 
 /**
@@ -133,6 +135,7 @@ export function PlaceOrderForm({ formId, ownerId: fixedOwnerId, catalog, carrier
       lines: lines.map((line) => ({
         skuCode: line.skuCode,
         quantity: Number(line.quantity),
+        ...(line.minRemainingDays.trim() === '' ? {} : { minRemainingDays: Number(line.minRemainingDays) }),
       })),
     });
   }
@@ -222,7 +225,7 @@ export function PlaceOrderForm({ formId, ownerId: fixedOwnerId, catalog, carrier
                 value={line.productCode}
                 onValueChange={value =>
                   // 換款就清掉規格：舊的規格屬於舊的款，留著會送出兩者對不上的組合。
-                  updateLine(line.key, { productCode: value, skuCode: '' })}
+                  updateLine(line.key, { productCode: value, skuCode: '', minRemainingDays: '' })}
                 disabled={selectedOwner === ''}
               >
                 <SelectOption value="">請選擇</SelectOption>
@@ -266,6 +269,14 @@ export function PlaceOrderForm({ formId, ownerId: fixedOwnerId, catalog, carrier
                 inputMode="numeric"
               />
             </div>
+
+            <RemainingDaysField
+              id={`${lineFieldId}-remaining-days-${line.key}`}
+              lineNo={index + 1}
+              product={products.find(product => product.productCode === line.productCode)}
+              value={line.minRemainingDays}
+              onChange={value => updateLine(line.key, { minRemainingDays: value })}
+            />
 
             <button
               type="button"
@@ -363,6 +374,10 @@ function validate(
     if (line.quantity.trim() === '' || !Number.isInteger(parsed) || parsed <= 0) {
       return `第 ${index + 1} 行：數量必須是正整數`;
     }
+    const days = Number(line.minRemainingDays);
+    if (!Number.isInteger(days) || days < 0 || days > 3650) {
+      return `第 ${index + 1} 行：至少剩幾天必須是 0～3650 的整數，或留空`;
+    }
   }
   return null;
 }
@@ -376,11 +391,31 @@ function parseDelivery(value: string): { deliveryMethod: DeliveryMethod; carrier
 }
 
 function emptyLine(key: number): DraftLine {
-  return { key, productCode: '', skuCode: '', quantity: '1' };
+  return { key, productCode: '', skuCode: '', quantity: '1', minRemainingDays: '' };
 }
 
 function defaultPromisedDate(): string {
   const inAWeek = new Date();
   inAWeek.setDate(inAWeek.getDate() + 7);
   return `${inAWeek.getFullYear()}-${String(inAWeek.getMonth() + 1).padStart(2, '0')}-${String(inAWeek.getDate()).padStart(2, '0')}`;
+}
+
+/** 沒有效期的商品不顯示；留空就用商品的設定，格子裡的預設就是那個天數。 */
+function RemainingDaysField({ id, lineNo, product, value, onChange }: {
+  id: string; lineNo: number; product: ProductView | undefined; value: string; onChange: (value: string) => void;
+}) {
+  if (!product?.hasExpiryDate) return null;
+  return (
+    <div className={styles.field}>
+      <label className={styles.label} htmlFor={id}>第 {lineNo} 行・出貨時至少剩幾天</label>
+      <input
+        id={id}
+        className={`${styles.input} ${styles.quantity}`}
+        value={value}
+        placeholder={`預設 ${product.minRemainingDays}`}
+        onChange={(event) => onChange(event.target.value)}
+        inputMode="numeric"
+      />
+    </div>
+  );
 }

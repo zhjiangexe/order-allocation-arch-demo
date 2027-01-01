@@ -44,5 +44,9 @@ public record PlaceOrderRequest(
         Instant placedAt,
         @NotEmpty @Valid List<Line> lines) {
 
-    public record Line(@NotBlank String skuCode, @Positive int quantity) {}
+    /** @param minRemainingDays 出貨時至少還要剩幾天才到期；不填就用商品的設定，沒有效期的商品不能填 */
+    public record Line(
+            @NotBlank String skuCode,
+            @Positive int quantity,
+            @Min(0) @Max(3650) Integer minRemainingDays) {}
 }

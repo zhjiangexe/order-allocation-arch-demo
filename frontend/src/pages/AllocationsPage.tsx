@@ -10,7 +10,7 @@ import { usePermissions } from '../auth/AuthGate';
 import { detailUrl, isUuid, parseDetail } from '../fulfillment/navigation';
 import { NewOrderLink } from '../inbound/NewOrderLink';
 import { useCatalog } from '../hooks/useCatalog';
-import { operationStateLabel, operationUnitLabel, sourceTypeLabel } from '../i18n/labels';
+import { operationStateLabel, operationUnitLabel, sourceTypeLabel, remainingDaysLabel } from '../i18n/labels';
 import styles from './AllocationsPage.module.css';
 
 const LIMIT = 200;
@@ -128,7 +128,7 @@ export function AllocationsPage() {
               </dl>
               <details><summary>SKU 需求明細（{row.moves.length} 行）</summary>
                 {row.moves.length === 0 ? <p>尚無需求明細。</p> : <ul className={styles.moves}>{row.moves.map(move => <li key={move.moveId}>
-                  <div>第 {move.lineSequence ?? '—'} 行 · <strong>{move.skuCode}</strong> × {move.quantity} · {operationStateLabel(move.state)}</div>
+                  <div>第 {move.lineSequence ?? '—'} 行 · <strong>{move.skuCode}</strong> × {move.quantity}{remainingDaysLabel(move.minRemainingDays)} · {operationStateLabel(move.state)}</div>
                   <small>庫存移動識別碼：{move.moveId}</small>
                   {createInboundOrder && resolved && operation.direction === 'OUTBOUND' && catalog.findSku(operation.ownerId, move.skuCode)
                     ? <NewOrderLink draft={{ ownerId: operation.ownerId, facilityId: resolved.facility.facilityId,

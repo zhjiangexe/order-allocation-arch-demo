@@ -130,7 +130,7 @@ class OutboxAggregateQueryIntegrationTest {
                 null,
                 null,
                 null,
-                java.util.List.of(new PlaceOrderCommand.Line(SKU, 3))));
+                java.util.List.of(new PlaceOrderCommand.Line(SKU, 3, null))));
         // 下單當下 StockQuant 的 ATP 是 0，配置決策要等這筆下單事件被 allocation 消費才發生。
         assertThat(placed.getStatus()).isEqualTo(OrderStatus.PENDING);
         return placed.getId();

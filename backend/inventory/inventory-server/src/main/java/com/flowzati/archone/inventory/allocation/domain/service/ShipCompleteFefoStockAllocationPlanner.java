@@ -8,9 +8,7 @@ import com.flowzati.archone.inventory.allocation.domain.valueobject.StockMoveDem
 import com.flowzati.archone.inventory.allocation.domain.valueobject.StockOperationDemand;
 import com.flowzati.archone.inventory.allocation.domain.valueobject.StockQuantSupply;
 import com.flowzati.archone.inventory.movement.domain.enums.MovementAssignmentPolicy;
-import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.Deque;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -27,62 +25,54 @@ public class ShipCompleteFefoStockAllocationPlanner implements StockAllocationPl
         }
         supply.requireCovers(demand.ownerId(), demand.facilityId(), demand.skuCodes());
 
-        // 先檢查整組 SKU 是否足夠，避免產生任何部分預留。
-        SkuQuantities available = availableQuantities(demand, supply);
-        SkuQuantities missing = demand.requiredQuantities().missingFrom(available);
-        if (!missing.isEmpty()) {
-            return StockAllocationProposal.insufficient(demand, missing);
-        }
-
         // 只產生不可變 Proposal；真正 reserve 必須留到 transaction 內重驗後執行。
-        return StockAllocationProposal.ready(demand, proposeInCanonicalFefoOrder(demand.moves(), supply));
-    }
-
-    private static SkuQuantities availableQuantities(StockOperationDemand demand, StockAllocationSupply supply) {
-        Map<String, Integer> available = new LinkedHashMap<>();
-        for (String skuCode : demand.skuCodes()) {
-            available.put(skuCode, supply.availableToPromiseFor(skuCode));
-        }
-        return SkuQuantities.of(available);
-    }
-
-    private static List<ProposedMoveLine> proposeInCanonicalFefoOrder(
-            List<StockMoveDemand> moves, StockAllocationSupply supply) {
         Map<String, FefoQueue> queues = new HashMap<>();
+        Map<String, Integer> missing = new LinkedHashMap<>();
         List<ProposedMoveLine> proposedMoveLines = new ArrayList<>();
         // Move 按來源行順序處理；同 SKU 共用一條 FEFO queue，避免重複取用同一份 ATP。
-        for (StockMoveDemand move : moves) {
+        for (StockMoveDemand move : demand.moves()) {
             FefoQueue queue = queues.computeIfAbsent(move.skuCode(), sku -> new FefoQueue(supply.forSku(sku)));
-            proposedMoveLines.addAll(queue.propose(move));
+            int shortage = queue.propose(move, proposedMoveLines);
+            if (shortage > 0) {
+                missing.merge(move.skuCode(), shortage, Math::addExact);
+            }
         }
-        return List.copyOf(proposedMoveLines);
+        // 任何一個商品不夠就整張不配，不產生部分預留。
+        return missing.isEmpty()
+                ? StockAllocationProposal.ready(demand, proposedMoveLines)
+                : StockAllocationProposal.insufficient(demand, SkuQuantities.of(missing));
     }
 
-    private record FefoQueue(Deque<RemainingSupply> supplies) {
+    private static final class FefoQueue {
+
+        private final List<StockQuantSupply> supplies;
+        private final int[] remaining;
 
         private FefoQueue(List<StockQuantSupply> fefoSupplies) {
-            this(new ArrayDeque<>());
-            fefoSupplies.stream()
-                    .map(supply -> new RemainingSupply(supply, supply.availableToPromise()))
-                    .forEach(supplies::addLast);
+            supplies = fefoSupplies;
+            remaining = fefoSupplies.stream()
+                    .mapToInt(StockQuantSupply::availableToPromise)
+                    .toArray();
         }
 
-        private List<ProposedMoveLine> propose(StockMoveDemand move) {
+        /**
+         * 從最快到期、但這一筆還收的貨開始拿。太舊的留給收得下的單。
+         *
+         * @return 還缺的數量
+         */
+        private int propose(StockMoveDemand move, List<ProposedMoveLine> proposedMoveLines) {
             int missing = move.quantity();
-            List<ProposedMoveLine> proposedMoveLines = new ArrayList<>();
-            while (missing > 0) {
-                RemainingSupply supply = supplies.removeFirst();
-                int quantity = Math.min(missing, supply.quantity());
-                proposedMoveLines.add(
-                        new ProposedMoveLine(move.moveId(), supply.stockQuant().stockQuantId(), quantity));
-                missing -= quantity;
-                if (supply.quantity() > quantity) {
-                    supplies.addFirst(new RemainingSupply(supply.stockQuant(), supply.quantity() - quantity));
+            for (int index = 0; index < supplies.size() && missing > 0; index++) {
+                int quantity = Math.min(missing, remaining[index]);
+                if (quantity == 0 || !supplies.get(index).isAcceptableFor(move)) {
+                    continue;
                 }
+                proposedMoveLines.add(
+                        new ProposedMoveLine(move.moveId(), supplies.get(index).stockQuantId(), quantity));
+                remaining[index] -= quantity;
+                missing -= quantity;
             }
-            return proposedMoveLines;
+            return missing;
         }
     }
-
-    private record RemainingSupply(StockQuantSupply stockQuant, int quantity) {}
 }

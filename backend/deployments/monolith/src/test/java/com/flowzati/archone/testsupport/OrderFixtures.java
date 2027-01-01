@@ -212,7 +212,7 @@ public final class OrderFixtures {
                 ownerId,
                 "EXT-" + orderId,
                 deliveryTerms(facilityId),
-                List.of(OrderLine.create(IdGenerator.nextId(), 1, ownerId, skuCode, quantity)),
+                List.of(OrderLine.create(IdGenerator.nextId(), 1, ownerId, skuCode, quantity, null)),
                 OrderStatus.PENDING,
                 receivedAt,
                 null,
@@ -239,7 +239,7 @@ public final class OrderFixtures {
     }
 
     public static OrderLine line(UUID ownerId, int lineNo, String skuCode, int quantity) {
-        return OrderLine.create(IdGenerator.nextId(), lineNo, ownerId, skuCode, quantity);
+        return OrderLine.create(IdGenerator.nextId(), lineNo, ownerId, skuCode, quantity, null);
     }
 
     /**
@@ -291,7 +291,7 @@ public final class OrderFixtures {
     public static Order pendingMultiSkuOrder(UUID orderId, Instant receivedAt, Map<String, Integer> quantitiesBySku) {
         List<OrderLine> lines = new ArrayList<>();
         quantitiesBySku.forEach((skuCode, quantity) ->
-                lines.add(OrderLine.create(IdGenerator.nextId(), lines.size() + 1, OWNER_ID, skuCode, quantity)));
+                lines.add(OrderLine.create(IdGenerator.nextId(), lines.size() + 1, OWNER_ID, skuCode, quantity, null)));
         return Order.rehydrate(
                 orderId,
                 OWNER_ID,
@@ -339,7 +339,7 @@ public final class OrderFixtures {
                 ownerId,
                 "EXT-" + orderId,
                 deliveryTerms(),
-                List.of(OrderLine.create(IdGenerator.nextId(), 1, ownerId, skuCode, quantity)),
+                List.of(OrderLine.create(IdGenerator.nextId(), 1, ownerId, skuCode, quantity, null)),
                 status,
                 receivedAt,
                 // 上游的下單時刻——fixture 一律不帶。需要它的測試自己造，因為「上游有沒有送」正是

@@ -12,6 +12,7 @@ public record StockMoveView(
         Integer lineSequence,
         String skuCode,
         int quantity,
+        Integer minRemainingDays,
         MoveState state,
         Instant createdAt,
         Instant assignedAt,

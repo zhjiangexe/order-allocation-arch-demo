@@ -214,8 +214,8 @@ public class StockCorrectionService {
         requireNotAwaitingConfirmation(source);
         requireNotAwaitingConfirmation(target);
         requireUnreserved(source, quantity);
-        if (!source.isExpired(clock.today()) && target.isExpired(clock.today())) {
-            requireCommittable(source, quantity);
+        if (expiresLater(source, target)) {
+            requireNotPromised(source, target.getExpiryDate(), quantity);
         }
 
         List<Movement> movements = movementsBetween(details, source, target, quantity, now);
@@ -225,7 +225,7 @@ public class StockCorrectionService {
                 type, details.correctionId(), source.getOwnerId(), changes, details.reason(), now, details.userId());
         save(List.of(source, target), movements, stockRecord);
         boolean moreAllocatable =
-                !source.getLocationId().equals(target.getLocationId()) || source.isExpired(clock.today());
+                !source.getLocationId().equals(target.getLocationId()) || expiresLater(target, source);
         if (moreAllocatable) {
             publishAvailable(target, quantity, now);
         }
@@ -297,6 +297,12 @@ public class StockCorrectionService {
                 now));
     }
 
+    private static boolean expiresLater(StockQuant quant, StockQuant other) {
+        return quant.getExpiryDate() != null
+                && other.getExpiryDate() != null
+                && quant.getExpiryDate().isAfter(other.getExpiryDate());
+    }
+
     private static void requireUnreserved(StockQuant quant, int quantity) {
         if (!quant.canReserve(quantity)) {
             throw new ApplicationRuleViolationException(
@@ -307,11 +313,12 @@ public class StockCorrectionService {
     }
 
     /** 這些數量可能已答應給訂單，只是還沒決定從哪個儲位拿；更正後剩下的貨必須仍夠出那些單。 */
-    private void requireCommittable(StockQuant quant, int quantity) {
+    private void requireNotPromised(StockQuant quant, LocalDate earlierExpiryDate, int quantity) {
         UUID facilityId = internalLocation(quant.getLocationId()).getFacilityId();
         int committable = committableStockStore
                 .lockAndFind(quant.getOwnerId(), facilityId, List.of(quant.getSkuCode()), clock.today())
-                .get(quant.getSkuCode());
+                .get(quant.getSkuCode())
+                .quantityMovableToEarlierExpiry(quant.getExpiryDate(), earlierExpiryDate);
         if (committable < quantity) {
             throw new ApplicationRuleViolationException(
                     StockMovementErrorCode.STOCK_RESERVED,

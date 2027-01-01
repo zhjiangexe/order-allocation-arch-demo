@@ -85,6 +85,7 @@ final class StockOperationViewRowAccumulator {
                     (Integer) row.getObject("line_sequence"),
                     row.getString("move_sku_code"),
                     row.getInt("demand_quantity"),
+                    (Integer) row.getObject("min_remaining_days"),
                     MoveState.valueOf(row.getString("move_state")),
                     instant(row, "created_at"),
                     instant(row, "assigned_at"));
@@ -124,6 +125,7 @@ final class StockOperationViewRowAccumulator {
         private final Integer lineSequence;
         private final String skuCode;
         private final int quantity;
+        private final Integer minRemainingDays;
         private final MoveState state;
         private final Instant createdAt;
         private final Instant assignedAt;
@@ -135,6 +137,7 @@ final class StockOperationViewRowAccumulator {
                 Integer lineSequence,
                 String skuCode,
                 int quantity,
+                Integer minRemainingDays,
                 MoveState state,
                 Instant createdAt,
                 Instant assignedAt) {
@@ -143,6 +146,7 @@ final class StockOperationViewRowAccumulator {
             this.lineSequence = lineSequence;
             this.skuCode = skuCode;
             this.quantity = quantity;
+            this.minRemainingDays = minRemainingDays;
             this.state = state;
             this.createdAt = createdAt;
             this.assignedAt = assignedAt;
@@ -150,7 +154,16 @@ final class StockOperationViewRowAccumulator {
 
         private StockMoveView view() {
             return new StockMoveView(
-                    id, sourceLineId, lineSequence, skuCode, quantity, state, createdAt, assignedAt, moveLines);
+                    id,
+                    sourceLineId,
+                    lineSequence,
+                    skuCode,
+                    quantity,
+                    minRemainingDays,
+                    state,
+                    createdAt,
+                    assignedAt,
+                    moveLines);
         }
     }
 

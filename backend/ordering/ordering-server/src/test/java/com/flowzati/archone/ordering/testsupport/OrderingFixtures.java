@@ -64,7 +64,7 @@ public final class OrderingFixtures {
                 ownerId,
                 "EXT-" + orderId,
                 deliveryTerms(),
-                List.of(OrderLine.create(IdGenerator.nextId(), 1, ownerId, skuCode, quantity)),
+                List.of(OrderLine.create(IdGenerator.nextId(), 1, ownerId, skuCode, quantity, null)),
                 status,
                 receivedAt,
                 null,

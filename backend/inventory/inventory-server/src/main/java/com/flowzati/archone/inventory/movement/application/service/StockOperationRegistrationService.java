@@ -2,6 +2,7 @@ package com.flowzati.archone.inventory.movement.application.service;
 
 import com.flowzati.archone.foundation.error.ApplicationConflictException;
 import com.flowzati.archone.foundation.identity.IdGenerator;
+import com.flowzati.archone.foundation.time.BusinessClock;
 import com.flowzati.archone.inventory.movement.application.enums.StockMovementErrorCode;
 import com.flowzati.archone.inventory.movement.application.invocation.RegisterStockOperationCommand;
 import com.flowzati.archone.inventory.movement.application.result.StockOperationRegistrationResult;
@@ -9,7 +10,9 @@ import com.flowzati.archone.inventory.movement.application.store.StockMoveStore;
 import com.flowzati.archone.inventory.movement.application.store.StockOperationStore;
 import com.flowzati.archone.inventory.movement.domain.aggregate.StockMove;
 import com.flowzati.archone.inventory.movement.domain.aggregate.StockOperation;
+import com.flowzati.archone.inventory.movement.domain.valueobject.ExpiryRequirement;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.UUID;
@@ -23,17 +26,23 @@ public class StockOperationRegistrationService {
 
     private final StockOperationStore stockOperationStore;
     private final StockMoveStore stockMoveStore;
+    private final BusinessClock clock;
     private final Supplier<UUID> idSupplier;
 
     @Autowired
-    public StockOperationRegistrationService(StockOperationStore stockOperationStore, StockMoveStore stockMoveStore) {
-        this(stockOperationStore, stockMoveStore, IdGenerator::nextId);
+    public StockOperationRegistrationService(
+            StockOperationStore stockOperationStore, StockMoveStore stockMoveStore, BusinessClock clock) {
+        this(stockOperationStore, stockMoveStore, clock, IdGenerator::nextId);
     }
 
     StockOperationRegistrationService(
-            StockOperationStore stockOperationStore, StockMoveStore stockMoveStore, Supplier<UUID> idSupplier) {
+            StockOperationStore stockOperationStore,
+            StockMoveStore stockMoveStore,
+            BusinessClock clock,
+            Supplier<UUID> idSupplier) {
         this.stockOperationStore = stockOperationStore;
         this.stockMoveStore = stockMoveStore;
+        this.clock = clock;
         this.idSupplier = idSupplier;
     }
 
@@ -107,6 +116,7 @@ public class StockOperationRegistrationService {
     private List<StockMove> canonicalMoves(RegisterStockOperationCommand command, UUID stockOperationId) {
         // command 已按 sourceLineId 排序；所有 Moves 共用同一建立時間並取得 1-based lineSequence。
         Instant createdAt = normalize(command.enqueuedAt());
+        LocalDate dispatchDate = clock.dateOf(command.dispatchBy());
         int[] sequence = {0};
         return command.lines().stream()
                 .map(line -> StockMove.confirmedForSourceLine(
@@ -119,6 +129,9 @@ public class StockOperationRegistrationService {
                         line.sourceLineId(),
                         ++sequence[0],
                         line.quantity(),
+                        line.minRemainingDays() == null
+                                ? null
+                                : ExpiryRequirement.of(line.minRemainingDays(), dispatchDate),
                         createdAt))
                 .toList();
     }

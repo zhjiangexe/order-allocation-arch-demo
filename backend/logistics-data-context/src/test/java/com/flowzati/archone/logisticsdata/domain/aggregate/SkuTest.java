@@ -59,7 +59,7 @@ class SkuTest {
     @DisplayName("同一款的兩個規格重量可不同，而溫層一律取自其款")
     void twoSpecificationsOfOneProductShareItsTemperatureZone() {
         Product product =
-                new Product(IdGenerator.nextId(), OWNER_ID, "P-1", "冷凍水餃", TemperatureZoneType.FROZEN, true, null);
+                new Product(IdGenerator.nextId(), OWNER_ID, "P-1", "冷凍水餃", TemperatureZoneType.FROZEN, true, null, 0);
         Sku small = new Sku(IdGenerator.nextId(), OWNER_ID, "SKU-A", "P-1", "500g", 500);
         Sku large = new Sku(IdGenerator.nextId(), OWNER_ID, "SKU-B", "P-1", "1kg", 1000);
 

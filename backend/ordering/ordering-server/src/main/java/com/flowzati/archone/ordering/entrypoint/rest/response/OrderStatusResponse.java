@@ -54,7 +54,7 @@ public record OrderStatusResponse(
         Instant fulfilledAt) {
 
     /** {@code status} 隨 header 走（ship-complete），保留是為了讓多行時的畫面不必改契約。 */
-    public record Line(int lineNo, String skuCode, int quantity, String status) {}
+    public record Line(int lineNo, String skuCode, int quantity, Integer minRemainingDays, String status) {}
 
     public static OrderStatusResponse from(Order order) {
         return new OrderStatusResponse(
@@ -88,6 +88,11 @@ public record OrderStatusResponse(
      * 地方，而不是兩個。
      */
     private static Line toLine(OrderLine line, OrderStatus orderStatus) {
-        return new Line(line.getLineNo(), line.getSkuCode(), line.getQuantity(), orderStatus.name());
+        return new Line(
+                line.getLineNo(),
+                line.getSkuCode(),
+                line.getQuantity(),
+                line.getMinRemainingDays(),
+                orderStatus.name());
     }
 }

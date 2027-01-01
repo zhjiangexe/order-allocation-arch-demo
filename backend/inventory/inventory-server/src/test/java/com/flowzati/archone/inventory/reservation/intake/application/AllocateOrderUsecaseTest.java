@@ -89,7 +89,7 @@ class AllocateOrderUsecaseTest {
                 NOW.minusSeconds(60),
                 InventoryFixtures.DISPATCH_BY,
                 InventoryFixtures.RELEASE_PRIORITY,
-                List.of(new MovementLine(uuid(11).toString(), "SKU-1", 5)));
+                List.of(new MovementLine(uuid(11).toString(), "SKU-1", 5, null)));
     }
 
     private static UUID uuid(int seed) {

@@ -1,5 +1,6 @@
 package com.flowzati.archone.inventory.allocation.application.service;
 
+import com.flowzati.archone.foundation.time.BusinessClock;
 import com.flowzati.archone.inventory.allocation.application.state.ReservationQueueKey;
 import com.flowzati.archone.inventory.allocation.application.state.StockOperationPredecessor;
 import com.flowzati.archone.inventory.allocation.application.store.OwnerAllocationPolicyStore;
@@ -7,6 +8,7 @@ import com.flowzati.archone.inventory.allocation.application.store.StockReservat
 import com.flowzati.archone.inventory.allocation.domain.enums.AllocationSequencePolicy;
 import com.flowzati.archone.inventory.allocation.domain.valueobject.SkuQuantities;
 import com.flowzati.archone.inventory.allocation.domain.valueobject.StockOperationDemand;
+import java.time.LocalDate;
 import java.util.Optional;
 import java.util.UUID;
 import org.slf4j.Logger;
@@ -24,14 +26,17 @@ public class StockReservationCoordinator {
     private final StockReservationCandidateStore reservationCandidateStore;
     private final OwnerAllocationPolicyStore ownerAllocationPolicyStore;
     private final StockReservationService stockReservationService;
+    private final BusinessClock clock;
 
     public StockReservationCoordinator(
             StockReservationCandidateStore reservationCandidateStore,
             OwnerAllocationPolicyStore ownerAllocationPolicyStore,
-            StockReservationService stockReservationService) {
+            StockReservationService stockReservationService,
+            BusinessClock clock) {
         this.reservationCandidateStore = reservationCandidateStore;
         this.ownerAllocationPolicyStore = ownerAllocationPolicyStore;
         this.stockReservationService = stockReservationService;
+        this.clock = clock;
     }
 
     /**
@@ -39,7 +44,7 @@ public class StockReservationCoordinator {
      */
     public boolean tryReserve(UUID stockOperationId) {
         // 初次配貨只選指定 Operation；補貨喚醒則走 tryReserveNext。
-        Optional<StockOperationDemand> demand = reservationCandidateStore.findDemand(stockOperationId);
+        Optional<StockOperationDemand> demand = reservationCandidateStore.findDemand(stockOperationId, clock.today());
         // 沒有可配需求就略過，包含不存在、已處理或不符合配貨條件的 Operation。
         if (demand.isEmpty()) {
             return false;
@@ -56,10 +61,17 @@ public class StockReservationCoordinator {
     public boolean tryReserveNext(ReservationQueueKey queueKey) {
         // 先選隊首，再依同一策略檢查前序需求；沒有候選時，不查前序需求。
         AllocationSequencePolicy policy = ownerAllocationPolicyStore.find(queueKey.ownerId());
-        return reservationCandidateStore
-                .findNext(queueKey, policy)
-                .map(demand -> reserveIfEligible(demand, policy))
-                .orElse(false);
+        LocalDate today = clock.today();
+        Optional<StockOperationDemand> demand = reservationCandidateStore.findNext(queueKey, policy, today);
+        while (demand.isPresent()) {
+            if (reserveIfEligible(demand.orElseThrow(), policy)) {
+                return true;
+            }
+            // 隊首可能只是要求比較新鮮；它不收的貨，讓排在後面、收得下的單試試看。每次都往更早的效期找，所以會停。
+            demand = reservationCandidateStore.findNextAcceptingOlderThan(
+                    queueKey, policy, today, demand.orElseThrow().earliestExpiryOf(queueKey.skuCode()));
+        }
+        return false;
     }
 
     /**
@@ -67,7 +79,8 @@ public class StockReservationCoordinator {
      */
     private boolean reserveIfEligible(StockOperationDemand demand, AllocationSequencePolicy policy) {
         // 先檢查順位，避免替被阻擋的需求鎖庫存。
-        Optional<StockOperationPredecessor> predecessor = reservationCandidateStore.findPredecessor(demand, policy);
+        Optional<StockOperationPredecessor> predecessor =
+                reservationCandidateStore.findPredecessor(demand, policy, clock.today());
         if (predecessor.isPresent()) {
             log.atDebug()
                     .addKeyValue("stockOperationId", demand.stockOperationId())
@@ -76,7 +89,8 @@ public class StockReservationCoordinator {
             // 優先需求即使缺貨，後單也不能因為需求量較小而先取用共享庫存。
             return false;
         }
-        SkuQuantities missing = stockReservationService.reserve(demand);
+        SkuQuantities missing = stockReservationService.reserve(
+                demand, reservationCandidateStore.findExpiryLimits(demand, policy, clock.today()));
         if (!missing.isEmpty()) {
             log.atDebug()
                     .addKeyValue("stockOperationId", demand.stockOperationId())

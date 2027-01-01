@@ -1,7 +1,9 @@
 package com.flowzati.archone.inventory.movement.domain.aggregate;
 
 import com.flowzati.archone.inventory.movement.domain.enums.MoveState;
+import com.flowzati.archone.inventory.movement.domain.valueobject.ExpiryRequirement;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -34,6 +36,9 @@ public class StockMove {
     private final String sourceLineId;
     private final Integer lineSequence;
     private final int demandQuantity;
+    /** 出貨要求的貨要多新鮮；沒有效期的商品與不是出貨的搬運為 {@code null}。 */
+    private final ExpiryRequirement expiryRequirement;
+
     private MoveState state;
     /** 這一段什麼時候被建立。「還在等貨」的價值有一半在這裡——看得出它躺了多久。 */
     private final Instant createdAt;
@@ -53,6 +58,7 @@ public class StockMove {
             String sourceLineId,
             Integer lineSequence,
             int demandQuantity,
+            ExpiryRequirement expiryRequirement,
             MoveState state,
             Instant createdAt,
             Instant assignedAt,
@@ -75,6 +81,7 @@ public class StockMove {
         this.sourceLineId = sourceLineId;
         this.lineSequence = lineSequence;
         this.demandQuantity = demandQuantity;
+        this.expiryRequirement = expiryRequirement;
         this.state = state;
         this.createdAt = createdAt;
         this.assignedAt = assignedAt;
@@ -152,6 +159,7 @@ public class StockMove {
                 null,
                 null,
                 demandQuantity,
+                null,
                 MoveState.CONFIRMED,
                 createdAt,
                 null,
@@ -168,6 +176,7 @@ public class StockMove {
             String sourceLineId,
             int lineSequence,
             int demandQuantity,
+            ExpiryRequirement expiryRequirement,
             Instant createdAt) {
         return new StockMove(
                 id,
@@ -180,6 +189,7 @@ public class StockMove {
                 sourceLineId,
                 lineSequence,
                 demandQuantity,
+                expiryRequirement,
                 MoveState.CONFIRMED,
                 createdAt,
                 null,
@@ -207,6 +217,7 @@ public class StockMove {
                 null,
                 null,
                 quantity,
+                null,
                 MoveState.DONE,
                 completedAt,
                 completedAt,
@@ -281,7 +292,8 @@ public class StockMove {
                 && toLocationId.equals(candidate.toLocationId)
                 && Objects.equals(sourceLineId, candidate.sourceLineId)
                 && Objects.equals(lineSequence, candidate.lineSequence)
-                && demandQuantity == candidate.demandQuantity;
+                && demandQuantity == candidate.demandQuantity
+                && Objects.equals(expiryRequirement, candidate.expiryRequirement);
     }
 
     /**
@@ -368,6 +380,15 @@ public class StockMove {
 
     public Integer getLineSequence() {
         return lineSequence;
+    }
+
+    public ExpiryRequirement getExpiryRequirement() {
+        return expiryRequirement;
+    }
+
+    /** 今天可以拿的最早效期；沒有另外要求時，只要還沒過期。 */
+    public LocalDate earliestAcceptableExpiry(LocalDate today) {
+        return expiryRequirement == null ? today : expiryRequirement.earliestAcceptableOn(today);
     }
 
     public int getDemandQuantity() {

@@ -43,7 +43,8 @@ public class CreateProductUsecase {
                 command.name(),
                 command.temperatureZone(),
                 command.hasExpiryDate(),
-                command.recountDifferenceLimit());
+                command.recountDifferenceLimit(),
+                command.minRemainingDays());
         if (productStore.findByCode(command.ownerId(), command.productCode()).isPresent()) {
             throw new AlreadyExistsException(
                     CatalogErrorCode.PRODUCT_CODE_EXISTS, "Product code already exists: " + command.productCode());

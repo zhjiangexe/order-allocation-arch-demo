@@ -253,6 +253,7 @@ class CompleteOutboundMovementsUsecaseTest {
                 uuid(9 + sequence).toString(),
                 sequence,
                 3,
+                null,
                 state,
                 CREATED_AT,
                 ASSIGNED_AT,

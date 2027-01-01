@@ -23,6 +23,7 @@ import com.flowzati.archone.inventory.allocation.application.usecase.ReserveNext
 import com.flowzati.archone.inventory.allocation.application.usecase.StockOperationBacklogInteractor;
 import com.flowzati.archone.inventory.allocation.entrypoint.messaging.AllocationEventSubscriptions;
 import com.flowzati.archone.inventory.balance.application.store.StockQuantStore;
+import com.flowzati.archone.inventory.balance.domain.aggregate.StockQuant;
 import com.flowzati.archone.inventory.movement.application.invocation.ConfirmStockReceiptCommand;
 import com.flowzati.archone.inventory.movement.application.invocation.CountStockCommand;
 import com.flowzati.archone.inventory.movement.application.invocation.UnreserveStockOperationCommand;
@@ -646,9 +647,9 @@ class AllocationWorkflowEndToEndIntegrationTest {
                 OrderFixtures.deliveryTerms(),
                 java.util.List.of(
                         com.flowzati.archone.ordering.domain.entity.OrderLine.create(
-                                IdGenerator.nextId(), 1, OrderFixtures.OWNER_ID, "SKU-BASKET-A", 4),
+                                IdGenerator.nextId(), 1, OrderFixtures.OWNER_ID, "SKU-BASKET-A", 4, null),
                         com.flowzati.archone.ordering.domain.entity.OrderLine.create(
-                                IdGenerator.nextId(), 2, OrderFixtures.OWNER_ID, "SKU-BASKET-A", 6)),
+                                IdGenerator.nextId(), 2, OrderFixtures.OWNER_ID, "SKU-BASKET-A", 6, null)),
                 OrderStatus.PENDING,
                 receivedAt,
                 null,
@@ -727,6 +728,51 @@ class AllocationWorkflowEndToEndIntegrationTest {
 
         assertThat(MovementFixtures.moveStatesOf(jdbcTemplate, firstOrderId)).containsExactly("CANCELLED");
         assertThat(MovementFixtures.moveStatesOf(jdbcTemplate, secondOrderId)).containsExactly("RESERVED");
+    }
+
+    @Test
+    @DisplayName("要求剩 30 天的單等新鮮的貨，不擋後面收得下舊貨的單；各拿各的")
+    void shouldGiveEachOrderOnlyStockThatIsFreshEnough() throws Exception {
+        LocalDate today = LocalDate.parse("2026-08-27");
+        UUID strictOrderId = IdGenerator.nextId();
+        UUID looseOrderId = IdGenerator.nextId();
+        Instant receivedAt = PostgreSQLTestConfiguration.NOW.minusSeconds(4);
+        StockQuant soon = StockFixtures.batchExpiringOn("SKU-FIFO", today.plusDays(29), 5, 0);
+        stockQuantStore.save(soon);
+        place(strictOrderId, 3, 30, receivedAt);
+        place(looseOrderId, 3, 0, receivedAt.plusSeconds(1));
+
+        assertThat(MovementFixtures.moveStatesOf(jdbcTemplate, strictOrderId)).containsExactly("CONFIRMED");
+        assertThat(MovementFixtures.moveStatesOf(jdbcTemplate, looseOrderId)).containsExactly("RESERVED");
+
+        StockQuant fresh = StockFixtures.batchExpiringOn("SKU-FIFO", today.plusDays(30), 3, 0);
+        stockQuantStore.save(fresh);
+        new StockOperationBacklogInteractor(reservationBacklogStore, reserveNextStockOperationUsecase, businessClock)
+                .execute();
+        assertThat(MovementFixtures.moveStatesOf(jdbcTemplate, strictOrderId)).containsExactly("RESERVED");
+
+        assignLocations(strictOrderId);
+        assignLocations(looseOrderId);
+        assertStock(soon.getId(), 5, 3);
+        assertStock(fresh.getId(), 3, 3);
+    }
+
+    private void place(UUID orderId, int quantity, int minRemainingDays, Instant receivedAt) {
+        orderStore.save(Order.rehydrate(
+                orderId,
+                OrderFixtures.OWNER_ID,
+                "EXT-" + orderId,
+                OrderFixtures.deliveryTerms(),
+                java.util.List.of(com.flowzati.archone.ordering.domain.entity.OrderLine.create(
+                        IdGenerator.nextId(), 1, OrderFixtures.OWNER_ID, "SKU-FIFO", quantity, minRemainingDays)),
+                OrderStatus.PENDING,
+                receivedAt,
+                null,
+                null,
+                null,
+                null,
+                null));
+        consumer.consume(new OrderPlacedIntegrationEvent(IdGenerator.nextId(), orderId, receivedAt));
     }
 
     /** 出貨單放行後，庫存才決定從哪些儲位拿。 */

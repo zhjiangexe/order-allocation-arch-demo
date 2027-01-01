@@ -75,8 +75,8 @@ class CatalogQueryUsecaseTest {
         @Test
         @DisplayName("應以呼叫端指定的貨主查詢，不會漏掉貨主而查到全部")
         void queriesWithTheGivenOwner() {
-            Product product =
-                    new Product(IdGenerator.nextId(), OWNER_B, "P-1", "冷凍水餃", TemperatureZoneType.FROZEN, true, null);
+            Product product = new Product(
+                    IdGenerator.nextId(), OWNER_B, "P-1", "冷凍水餃", TemperatureZoneType.FROZEN, true, null, 0);
             when(productStore.findByOwner(OWNER_B)).thenReturn(List.of(product));
 
             List<Product> products = new ListProductsUsecase(productStore).listByOwner(OWNER_B);

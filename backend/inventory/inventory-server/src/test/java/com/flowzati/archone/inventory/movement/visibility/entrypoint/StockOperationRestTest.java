@@ -123,6 +123,7 @@ class StockOperationRestTest {
                         1,
                         "SKU-1",
                         5,
+                        null,
                         MoveState.CONFIRMED,
                         now,
                         null,

@@ -6,6 +6,8 @@ import com.flowzati.archone.inventory.movement.domain.aggregate.StockMove;
 import com.flowzati.archone.inventory.movement.domain.aggregate.StockOperation;
 import com.flowzati.archone.inventory.movement.domain.enums.MoveState;
 import com.flowzati.archone.inventory.movement.domain.enums.StockOperationState;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
@@ -37,7 +39,9 @@ public final class StockOperationDemandFactory {
                 move.getSourceLineId(),
                 move.getLineSequence(),
                 move.getSkuCode(),
-                move.getDemandQuantity());
+                move.getDemandQuantity(),
+                // 測試在建立需求的那一天配貨。
+                move.earliestAcceptableExpiry(LocalDate.ofInstant(move.getCreatedAt(), ZoneOffset.UTC)));
     }
 
     private StockOperationDemandFactory() {}

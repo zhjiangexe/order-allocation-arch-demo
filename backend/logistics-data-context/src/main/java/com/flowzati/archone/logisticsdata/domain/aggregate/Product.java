@@ -28,6 +28,8 @@ public class Product {
     private final boolean hasExpiryDate;
     /** 複查時差幾件以內可以自己確認；{@code null} 表示用系統預設。 */
     private final Integer recountDifferenceLimit;
+    /** 出貨時至少還要剩幾天才到期；沒有效期的商品只能是 0。 */
+    private final int minRemainingDays;
 
     public Product(
             UUID id,
@@ -36,7 +38,8 @@ public class Product {
             String name,
             TemperatureZoneType temperatureZone,
             boolean hasExpiryDate,
-            Integer recountDifferenceLimit) {
+            Integer recountDifferenceLimit,
+            int minRemainingDays) {
         if (id == null) {
             throw new IllegalArgumentException("Product ID is required");
         }
@@ -55,6 +58,10 @@ public class Product {
         if (recountDifferenceLimit != null && recountDifferenceLimit < 0) {
             throw new IllegalArgumentException("Recount difference limit cannot be negative");
         }
+        if (minRemainingDays < 0 || (minRemainingDays > 0 && !hasExpiryDate)) {
+            throw new IllegalArgumentException(
+                    "Minimum remaining days must be non-negative and requires a product with an expiry date");
+        }
         this.id = id;
         this.ownerId = ownerId;
         this.productCode = productCode;
@@ -62,6 +69,7 @@ public class Product {
         this.temperatureZone = temperatureZone;
         this.hasExpiryDate = hasExpiryDate;
         this.recountDifferenceLimit = recountDifferenceLimit;
+        this.minRemainingDays = minRemainingDays;
     }
 
     /** 款號被庫存與訂單引用，建立後不能改。 */
@@ -69,9 +77,17 @@ public class Product {
             String newName,
             TemperatureZoneType newTemperatureZone,
             boolean newHasExpiryDate,
-            Integer newRecountDifferenceLimit) {
+            Integer newRecountDifferenceLimit,
+            int newMinRemainingDays) {
         return new Product(
-                id, ownerId, productCode, newName, newTemperatureZone, newHasExpiryDate, newRecountDifferenceLimit);
+                id,
+                ownerId,
+                productCode,
+                newName,
+                newTemperatureZone,
+                newHasExpiryDate,
+                newRecountDifferenceLimit,
+                newMinRemainingDays);
     }
 
     /** 新增時記下的全部內容。 */
@@ -83,6 +99,9 @@ public class Product {
         if (recountDifferenceLimit != null) {
             content.add(new RecordedChange(
                     RecordedField.RECOUNT_DIFFERENCE_LIMIT, null, String.valueOf(recountDifferenceLimit)));
+        }
+        if (minRemainingDays > 0) {
+            content.add(new RecordedChange(RecordedField.MIN_REMAINING_DAYS, null, String.valueOf(minRemainingDays)));
         }
         return List.copyOf(content);
     }
@@ -107,6 +126,12 @@ public class Product {
                     RecordedField.RECOUNT_DIFFERENCE_LIMIT,
                     Objects.toString(before.recountDifferenceLimit, null),
                     Objects.toString(recountDifferenceLimit, null)));
+        }
+        if (minRemainingDays != before.minRemainingDays) {
+            changes.add(new RecordedChange(
+                    RecordedField.MIN_REMAINING_DAYS,
+                    String.valueOf(before.minRemainingDays),
+                    String.valueOf(minRemainingDays)));
         }
         return changes;
     }
@@ -134,6 +159,10 @@ public class Product {
     /** 沒有效期的商品，上架時不填效期。 */
     public boolean hasExpiryDate() {
         return hasExpiryDate;
+    }
+
+    public int getMinRemainingDays() {
+        return minRemainingDays;
     }
 
     public Integer getRecountDifferenceLimit() {

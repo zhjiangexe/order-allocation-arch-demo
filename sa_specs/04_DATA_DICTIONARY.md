@@ -21,7 +21,7 @@ flowchart TD
 | [Inbound｜入庫](#inbound) | [inbound_orders](#inbound_orders)、[inbound_order_lines](#inbound_order_lines)、[inbound_arrivals](#inbound_arrivals)、[inbound_arrival_lines](#inbound_arrival_lines)、[inbound_putaways](#inbound_putaways)、[inbound_quantity_adjustments](#inbound_quantity_adjustments)、[inbound_order_records](#inbound_order_records)、[inbound_order_record_changes](#inbound_order_record_changes) |
 | [Fulfillment｜取消協調](#fulfillment) | [cancellation_processes](#cancellation_processes)、[order_cancellation_records](#order_cancellation_records) |
 | [Messaging｜事件基礎設施](#messaging) | [event_inbox](#event_inbox)、[event_outbox](#event_outbox) |
-| [需求來源 View](#source-view) | [stock_order_movement_sources](#stock_order_movement_sources)、[shipment_order_sources](#shipment_order_sources)、[order_carrier_sources](#order_carrier_sources)、[packing_carrier_sources](#packing_carrier_sources)、[putback_location_sources](#putback_location_sources)、[allocatable_stock_quants](#allocatable_stock_quants)、[recount_product_sources](#recount_product_sources)、[picked_stock_sources](#picked_stock_sources) |
+| [需求來源 View](#source-view) | [stock_order_movement_sources](#stock_order_movement_sources)、[shipment_order_sources](#shipment_order_sources)、[order_carrier_sources](#order_carrier_sources)、[packing_carrier_sources](#packing_carrier_sources)、[putback_location_sources](#putback_location_sources)、[allocatable_stock_quants](#allocatable_stock_quants)、[recount_product_sources](#recount_product_sources)、[picked_stock_sources](#picked_stock_sources)、[order_product_sources](#order_product_sources) |
 
 每一行是一個實體欄位。「無」表示資料庫未設定預設值；PK 隱含不可為空，複合 FK 須整組解讀。各表下方另列完整約束定義。
 
@@ -59,9 +59,12 @@ flowchart TD
 | `temperature_zone` | 商品溫層：常溫 AMBIENT、冷藏 CHILLED、冷凍 FROZEN。 | `VARCHAR(32)` | — | 否 | `無` | `ck_products_temperature_zone` |
 | `has_expiry_date` | 是否有效期；已有上架或庫存時，`ck_products_expiry_setting_unused` 會擋下修改。 | `BOOLEAN` | — | 否 | `TRUE` | — |
 | `recount_difference_limit` | 複查時差幾件以內，數的人可以自己確認；空的表示用系統預設。 | `INTEGER` | — | 是 | `無` | `ck_products_recount_difference_limit` |
+| `min_remaining_days` | 出貨時至少還要剩幾天才到期；訂單可以另外指定。沒有效期的商品只能是 0。 | `INTEGER` | — | 否 | `0` | `ck_products_min_remaining_days`<br>`ck_products_min_remaining_days_expiry` |
 
 | 約束 | 精確定義 |
 | --- | --- |
+| `ck_products_min_remaining_days` | `CHECK (min_remaining_days BETWEEN 0 AND 3650)` |
+| `ck_products_min_remaining_days_expiry` | `CHECK (has_expiry_date OR min_remaining_days = 0)` |
 | `ck_products_recount_difference_limit` | `CHECK (recount_difference_limit >= 0)` |
 | `ck_products_temperature_zone` | `CHECK (temperature_zone IN ('AMBIENT', 'CHILLED', 'FROZEN'))` |
 | `products_pkey` | `PRIMARY KEY (id)` |
@@ -324,9 +327,11 @@ flowchart TD
 | `owner_id` | 貨主識別碼，用於區分資料與庫存歸屬。 | `UUID` | FK（複合） | 否 | `無` | `fk_order_lines_sku` |
 | `sku_code` | 貨主範圍內的商品規格代碼，用於配貨與庫存識別。 | `VARCHAR(64)` | FK（複合） | 否 | `無` | `fk_order_lines_sku` |
 | `quantity` | 此訂單明細的需求數量。 | `INTEGER` | — | 否 | `無` | `ck_order_lines_quantity_positive` |
+| `min_remaining_days` | 出貨時至少還要剩幾天才到期；收單時固定，之後改商品設定不影響。沒有效期的商品為空。 | `INTEGER` | — | 是 | `無` | `ck_order_lines_min_remaining_days` |
 
 | 約束 | 精確定義 |
 | --- | --- |
+| `ck_order_lines_min_remaining_days` | `CHECK (min_remaining_days BETWEEN 0 AND 3650)` |
 | `ck_order_lines_quantity_positive` | `CHECK (quantity > 0)` |
 | `order_lines_pkey` | `PRIMARY KEY (id)` |
 | `uq_order_lines_order_line_no` | `UNIQUE (order_id, line_no)` |
@@ -498,6 +503,8 @@ flowchart TD
 | `from_location_id` | 庫存移動的來源庫位。 | `UUID` | FK | 否 | `無` | `fk_stock_moves_from_location` |
 | `to_location_id` | 庫存移動的目的庫位。 | `UUID` | FK | 否 | `無` | `fk_stock_moves_to_location` |
 | `demand_quantity` | 此筆庫存移動需要滿足的數量。 | `INTEGER` | — | 否 | `無` | `ck_stock_moves_demand_quantity_positive` |
+| `min_remaining_days` | 出貨時至少還要剩幾天；沒有效期的商品，以及不是出貨的搬運為空。 | `INTEGER` | — | 是 | `無` | `ck_stock_moves_expiry_requirement` |
+| `min_expiry_date` | 出貨期限那天加上 `min_remaining_days`，建立時固定。過了期限才出的單再從當天往後算，由 `earliest_acceptable_expiry` 取較晚的一天。 | `DATE` | — | 是 | `無` | `ck_stock_moves_expiry_requirement` |
 | `state` | 庫存移動狀態，須與所屬作業一致。 | `VARCHAR(32)` | — | 否 | `無` | `ck_stock_moves_assigned_at`<br>`ck_stock_moves_state` |
 | `created_at` | 資料建立時間。 | `TIMESTAMPTZ` | — | 否 | `CURRENT_TIMESTAMP` | — |
 | `assigned_at` | 指定儲位與批次的時間；只保留數量時為空。 | `TIMESTAMPTZ` | — | 是 | `無` | `ck_stock_moves_assigned_at` |
@@ -509,6 +516,7 @@ flowchart TD
 | --- | --- |
 | `ck_stock_moves_assigned_at` | `CHECK ( (state IN ('CONFIRMED', 'RESERVED') AND assigned_at IS NULL) OR (state IN ('ASSIGNED', 'DONE') AND assigned_at IS NOT NULL) OR state = 'CANCELLED' )` |
 | `ck_stock_moves_demand_quantity_positive` | `CHECK (demand_quantity > 0)` |
+| `ck_stock_moves_expiry_requirement` | `CHECK (num_nonnulls(min_remaining_days, min_expiry_date) IN (0, 2) AND min_remaining_days >= 0)` |
 | `ck_stock_moves_origin` | `CHECK (num_nonnulls(stock_operation_id, reference_id) = 1)` |
 | `ck_stock_moves_reference_done` | `CHECK (reference_id IS NULL OR state = 'DONE')` |
 | `ck_stock_moves_source_line_identity` | `CHECK ( (source_line_id IS NULL AND line_sequence IS NULL) OR (btrim(source_line_id) <> '' AND line_sequence > 0) )` |
@@ -1258,6 +1266,7 @@ flowchart TD
 | source_line_id | 字串格式的來源明細識別值 | TEXT | order_lines.id::text |
 | sku_code | 需求的商品規格代碼 | VARCHAR(64) | order_lines.sku_code |
 | quantity | 明細需求數量 | INTEGER | order_lines.quantity |
+| min_remaining_days | 出貨時至少還要剩幾天 | INTEGER，可 NULL | order_lines.min_remaining_days |
 
 View 篩選條件、用途與跨表一致性規則見 [資料模型與儲存](03_DATA_MODEL_AND_STORAGE.md)。
 
@@ -1596,6 +1605,20 @@ View 篩選條件、用途與跨表一致性規則見 [資料模型與儲存](03
 | `ck_outbound_putback_records_reason` | `CHECK (type <> 'UNRETURNED' OR COALESCE(btrim(reason), '') <> '')` |
 | `fk_outbound_putback_records_line` | `FOREIGN KEY (pick_task_id) REFERENCES outbound_putback_lines(pick_task_id)` |
 | `idx_outbound_putback_records_line` | `INDEX (pick_task_id, recorded_at)` |
+
+<a id="order_product_sources"></a>
+
+### 7-9 收單時要固定的商品設定檢視 `order_product_sources`
+
+普通 View，Ordering 收單時用它把商品的「出貨時至少剩幾天」固定到訂單明細上；不儲存獨立資料列，沒有自帶 PK、FK、DEFAULT 或索引。
+
+| View 欄位 | 中文說明 | PostgreSQL 型別 | 資料來源 |
+| --- | --- | --- | --- |
+| sku_id | 商品規格識別碼 | UUID | skus.id |
+| owner_id | 貨主識別碼 | UUID | skus.owner_id |
+| sku_code | 貨主範圍內的商品規格代碼 | VARCHAR(64) | skus.sku_code |
+| has_expiry_date | 是否有效期 | BOOLEAN | products.has_expiry_date |
+| min_remaining_days | 出貨時至少還要剩幾天 | INTEGER | products.min_remaining_days |
 
 <a id="inbound"></a>
 

@@ -28,14 +28,18 @@ public class OrderLineEntity {
     @Column(nullable = false)
     private int quantity;
 
+    @Column(name = "min_remaining_days")
+    private Integer minRemainingDays;
+
     protected OrderLineEntity() {}
 
-    public OrderLineEntity(UUID id, int lineNo, UUID ownerId, String skuCode, int quantity) {
+    public OrderLineEntity(UUID id, int lineNo, UUID ownerId, String skuCode, int quantity, Integer minRemainingDays) {
         this.id = id;
         this.lineNo = lineNo;
         this.ownerId = ownerId;
         this.skuCode = skuCode;
         this.quantity = quantity;
+        this.minRemainingDays = minRemainingDays;
     }
 
     public UUID getId() {
@@ -56,5 +60,9 @@ public class OrderLineEntity {
 
     public int getQuantity() {
         return quantity;
+    }
+
+    public Integer getMinRemainingDays() {
+        return minRemainingDays;
     }
 }

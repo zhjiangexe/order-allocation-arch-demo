@@ -90,6 +90,7 @@ class StockMoveTest {
                 "LINE-1",
                 1,
                 2,
+                null,
                 CREATED_AT);
 
         original.assign(ASSIGNED_AT);
@@ -109,6 +110,7 @@ class StockMoveTest {
                 "LINE-1",
                 1,
                 1,
+                null,
                 CREATED_AT);
     }
 }

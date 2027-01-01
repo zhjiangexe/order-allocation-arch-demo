@@ -52,7 +52,10 @@ public class OrderStockMovementStoreAdapter implements OrderStockMovementStore {
                 first.getReleasePriority(),
                 rows.stream()
                         .map(row -> new MovementLine(
-                                row.getSourceLineReferenceId().toString(), row.getSkuCode(), row.getQuantity()))
+                                row.getSourceLineReferenceId().toString(),
+                                row.getSkuCode(),
+                                row.getQuantity(),
+                                row.getMinRemainingDays()))
                         .toList()));
     }
 

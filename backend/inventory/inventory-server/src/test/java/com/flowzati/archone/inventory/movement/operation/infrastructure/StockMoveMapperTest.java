@@ -5,8 +5,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.flowzati.archone.foundation.identity.IdGenerator;
 import com.flowzati.archone.inventory.movement.domain.aggregate.StockMove;
 import com.flowzati.archone.inventory.movement.domain.enums.MoveState;
+import com.flowzati.archone.inventory.movement.domain.valueobject.ExpiryRequirement;
 import com.flowzati.archone.inventory.movement.infrastructure.persistence.jpa.mapper.StockMoveMapper;
 import java.time.Instant;
+import java.time.LocalDate;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -27,6 +29,7 @@ class StockMoveMapperTest {
                 null,
                 null,
                 7,
+                ExpiryRequirement.of(30, LocalDate.parse("2026-08-10")),
                 MoveState.CONFIRMED,
                 Instant.parse("2026-08-03T01:00:00Z"),
                 null,
@@ -41,6 +44,7 @@ class StockMoveMapperTest {
         assertThat(restored.getOwnerId()).isEqualTo(inbound.getOwnerId());
         assertThat(restored.getSkuCode()).isEqualTo("SKU-1");
         assertThat(restored.getDemandQuantity()).isEqualTo(7);
+        assertThat(restored.getExpiryRequirement()).isEqualTo(new ExpiryRequirement(30, LocalDate.parse("2026-09-09")));
         assertThat(restored.getCreatedAt()).isEqualTo(inbound.getCreatedAt());
     }
 

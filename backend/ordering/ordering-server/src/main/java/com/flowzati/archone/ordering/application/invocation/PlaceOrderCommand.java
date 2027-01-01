@@ -38,7 +38,8 @@ public record PlaceOrderCommand(
         UUID userId,
         List<Line> lines) {
 
-    public record Line(String skuCode, int quantity) {}
+    /** @param minRemainingDays 出貨時至少還要剩幾天才到期；{@code null} 表示用商品的設定 */
+    public record Line(String skuCode, int quantity, Integer minRemainingDays) {}
 
     public DeliveryTerms toDeliveryTerms() {
         return new DeliveryTerms(

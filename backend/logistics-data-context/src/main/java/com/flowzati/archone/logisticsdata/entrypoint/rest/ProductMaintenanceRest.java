@@ -67,6 +67,7 @@ public class ProductMaintenanceRest {
                 request.temperatureZone(),
                 request.hasExpiryDate(),
                 request.recountDifferenceLimit(),
+                request.minRemainingDays() == null ? 0 : request.minRemainingDays(),
                 request.skus().stream().map(NewSkuRequest::toNewSku).toList())));
     }
 
@@ -84,6 +85,7 @@ public class ProductMaintenanceRest {
                 request.temperatureZone(),
                 request.hasExpiryDate(),
                 request.recountDifferenceLimit(),
+                request.minRemainingDays() == null ? 0 : request.minRemainingDays(),
                 request.reason())));
     }
 

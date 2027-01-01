@@ -29,7 +29,7 @@ const CATALOG = new Catalog([
         ownerId: OWNER_A.ownerId,
         productCode: 'P-TEA',
         name: '烏龍茶',
-        temperatureZone: 'AMBIENT', hasExpiryDate: true, recountDifferenceLimit: null,
+        temperatureZone: 'AMBIENT', hasExpiryDate: true, recountDifferenceLimit: null, minRemainingDays: 0,
       },
     ],
     skus: [
@@ -55,7 +55,7 @@ const CATALOG = new Catalog([
         ownerId: OWNER_B.ownerId,
         productCode: 'P-TEA',
         name: '麥茶',
-        temperatureZone: 'AMBIENT', hasExpiryDate: true, recountDifferenceLimit: null,
+        temperatureZone: 'AMBIENT', hasExpiryDate: true, recountDifferenceLimit: null, minRemainingDays: 0,
       },
     ],
     skus: [
@@ -82,7 +82,7 @@ function order(overrides: Partial<OrderView> & Pick<OrderView, 'orderId' | 'owne
     shipToZone: '100',
     shipToAddress: '台北市中正區重慶南路一段 122 號',
     promisedDeliveryDate: '2026-08-03',
-    lines: [{ lineNo: 1, skuCode: 'SKU-AVAILABLE', quantity: 3, status: 'PENDING' }],
+    lines: [{ lineNo: 1, skuCode: 'SKU-AVAILABLE', quantity: 3, minRemainingDays: null, status: 'PENDING' }],
     status: 'PENDING',
     receivedAt: '2026-07-27T10:00:00Z',
     // 預設不帶上游的下單時刻——「上游沒送」是常態，讓它成為預設值，要驗有值的測試自己覆蓋。
@@ -121,8 +121,8 @@ describe('OrderTable', () => {
             orderId: 'cccccccc-0000-0000-0000-00000000000c',
             ownerId: OWNER_A.ownerId,
             lines: [
-              { lineNo: 1, skuCode: 'SKU-AVAILABLE', quantity: 3, status: 'PENDING' },
-              { lineNo: 2, skuCode: 'SKU-UNKNOWN', quantity: 5, status: 'PENDING' },
+              { lineNo: 1, skuCode: 'SKU-AVAILABLE', quantity: 3, minRemainingDays: null, status: 'PENDING' },
+              { lineNo: 2, skuCode: 'SKU-UNKNOWN', quantity: 5, minRemainingDays: null, status: 'PENDING' },
             ],
           }),
         ]}

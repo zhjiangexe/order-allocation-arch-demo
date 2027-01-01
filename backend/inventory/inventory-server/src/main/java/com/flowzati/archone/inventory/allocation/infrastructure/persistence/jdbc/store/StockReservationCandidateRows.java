@@ -5,6 +5,7 @@ import com.flowzati.archone.inventory.allocation.domain.valueobject.StockOperati
 import com.flowzati.archone.inventory.movement.domain.enums.MovementAssignmentPolicy;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.NoSuchElementException;
@@ -34,7 +35,8 @@ final class StockReservationCandidateRows {
                 row.getString("source_line_id"),
                 row.getInt("line_sequence"),
                 row.getString("sku_code"),
-                row.getInt("demand_quantity")));
+                row.getInt("demand_quantity"),
+                row.getObject("earliest_expiry", LocalDate.class)));
     }
 
     boolean isEmpty() {

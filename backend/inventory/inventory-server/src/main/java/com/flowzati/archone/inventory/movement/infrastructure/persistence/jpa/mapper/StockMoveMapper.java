@@ -1,6 +1,7 @@
 package com.flowzati.archone.inventory.movement.infrastructure.persistence.jpa.mapper;
 
 import com.flowzati.archone.inventory.movement.domain.aggregate.StockMove;
+import com.flowzati.archone.inventory.movement.domain.valueobject.ExpiryRequirement;
 import com.flowzati.archone.inventory.movement.infrastructure.persistence.jpa.model.StockMoveEntity;
 
 /** Canonical Stock Move persistence mapping. */
@@ -9,6 +10,7 @@ public final class StockMoveMapper {
     private StockMoveMapper() {}
 
     public static StockMoveEntity toEntity(StockMove move) {
+        ExpiryRequirement expiryRequirement = move.getExpiryRequirement();
         return new StockMoveEntity(
                 move.getId(),
                 move.getStockOperationId(),
@@ -20,6 +22,8 @@ public final class StockMoveMapper {
                 move.getSourceLineId(),
                 move.getLineSequence(),
                 move.getDemandQuantity(),
+                expiryRequirement == null ? null : expiryRequirement.minRemainingDays(),
+                expiryRequirement == null ? null : expiryRequirement.minExpiryDate(),
                 move.getState(),
                 move.getCreatedAt(),
                 move.getAssignedAt(),
@@ -38,6 +42,9 @@ public final class StockMoveMapper {
                 entity.getSourceLineId(),
                 entity.getLineSequence(),
                 entity.getDemandQuantity(),
+                entity.getMinExpiryDate() == null
+                        ? null
+                        : new ExpiryRequirement(entity.getMinRemainingDays(), entity.getMinExpiryDate()),
                 entity.getState(),
                 entity.getCreatedAt(),
                 entity.getAssignedAt(),

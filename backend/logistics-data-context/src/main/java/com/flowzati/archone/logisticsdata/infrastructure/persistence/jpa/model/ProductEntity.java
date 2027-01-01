@@ -41,6 +41,9 @@ public class ProductEntity {
     @Column(name = "recount_difference_limit")
     private Integer recountDifferenceLimit;
 
+    @Column(name = "min_remaining_days", nullable = false)
+    private int minRemainingDays;
+
     protected ProductEntity() {}
 
     public ProductEntity(
@@ -50,7 +53,8 @@ public class ProductEntity {
             String name,
             TemperatureZoneType temperatureZone,
             boolean hasExpiryDate,
-            Integer recountDifferenceLimit) {
+            Integer recountDifferenceLimit,
+            int minRemainingDays) {
         this.id = id;
         this.ownerId = ownerId;
         this.productCode = productCode;
@@ -58,6 +62,7 @@ public class ProductEntity {
         this.temperatureZone = temperatureZone;
         this.hasExpiryDate = hasExpiryDate;
         this.recountDifferenceLimit = recountDifferenceLimit;
+        this.minRemainingDays = minRemainingDays;
     }
 
     public UUID getId() {
@@ -82,6 +87,10 @@ public class ProductEntity {
 
     public boolean hasExpiryDate() {
         return hasExpiryDate;
+    }
+
+    public int getMinRemainingDays() {
+        return minRemainingDays;
     }
 
     public Integer getRecountDifferenceLimit() {

@@ -37,8 +37,10 @@ public class OrderLine {
     private final UUID ownerId;
     private final String skuCode;
     private final int quantity;
+    /** 出貨時至少還要剩幾天才到期，收單時固定；沒有效期的商品為 {@code null}。 */
+    private final Integer minRemainingDays;
 
-    private OrderLine(UUID id, int lineNo, UUID ownerId, String skuCode, int quantity) {
+    private OrderLine(UUID id, int lineNo, UUID ownerId, String skuCode, int quantity, Integer minRemainingDays) {
         if (id == null) {
             throw new IllegalArgumentException("Order line ID is required");
         }
@@ -54,11 +56,15 @@ public class OrderLine {
         if (quantity <= 0) {
             throw new IllegalArgumentException("Order line quantity must be positive");
         }
+        if (minRemainingDays != null && minRemainingDays < 0) {
+            throw new IllegalArgumentException("Minimum remaining days cannot be negative");
+        }
         this.id = id;
         this.lineNo = lineNo;
         this.ownerId = ownerId;
         this.skuCode = skuCode;
         this.quantity = quantity;
+        this.minRemainingDays = minRemainingDays;
     }
 
     /**
@@ -68,8 +74,9 @@ public class OrderLine {
      * 曾經兩個工廠並存，是為了讓新建強制初始狀態、還原接受儲存裡的任何狀態；狀態消失之後那個
      * 分工也跟著消失。
      */
-    public static OrderLine create(UUID id, int lineNo, UUID ownerId, String skuCode, int quantity) {
-        return new OrderLine(id, lineNo, ownerId, skuCode, quantity);
+    public static OrderLine create(
+            UUID id, int lineNo, UUID ownerId, String skuCode, int quantity, Integer minRemainingDays) {
+        return new OrderLine(id, lineNo, ownerId, skuCode, quantity, minRemainingDays);
     }
 
     public UUID getId() {
@@ -90,5 +97,9 @@ public class OrderLine {
 
     public int getQuantity() {
         return quantity;
+    }
+
+    public Integer getMinRemainingDays() {
+        return minRemainingDays;
     }
 }

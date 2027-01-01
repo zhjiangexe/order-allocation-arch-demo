@@ -133,8 +133,8 @@ class OrderMapperTest {
                 "EXT-1",
                 OrderingFixtures.deliveryTerms(),
                 List.of(
-                        OrderLine.create(IdGenerator.nextId(), 1, OWNER_ID, "SKU-1", 3),
-                        OrderLine.create(IdGenerator.nextId(), 2, OWNER_ID, "SKU-2", 7)),
+                        OrderLine.create(IdGenerator.nextId(), 1, OWNER_ID, "SKU-1", 3, null),
+                        OrderLine.create(IdGenerator.nextId(), 2, OWNER_ID, "SKU-2", 7, null)),
                 OrderStatus.PENDING,
                 RECEIVED_AT,
                 null,
@@ -162,7 +162,7 @@ class OrderMapperTest {
                 OWNER_ID,
                 "EXT-1",
                 OrderingFixtures.deliveryTerms(),
-                List.of(OrderLine.create(IdGenerator.nextId(), 1, OWNER_ID, "SKU-1", 3)),
+                List.of(OrderLine.create(IdGenerator.nextId(), 1, OWNER_ID, "SKU-1", 3, null)),
                 OrderStatus.FULFILLED,
                 RECEIVED_AT,
                 null,
@@ -183,6 +183,6 @@ class OrderMapperTest {
     }
 
     private static OrderLineEntity lineEntity(int lineNo, String skuCode, int quantity) {
-        return new OrderLineEntity(IdGenerator.nextId(), lineNo, OWNER_ID, skuCode, quantity);
+        return new OrderLineEntity(IdGenerator.nextId(), lineNo, OWNER_ID, skuCode, quantity, 30);
     }
 }

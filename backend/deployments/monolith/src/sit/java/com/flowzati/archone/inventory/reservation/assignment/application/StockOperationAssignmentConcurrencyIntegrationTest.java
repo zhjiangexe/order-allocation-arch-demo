@@ -47,6 +47,7 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CyclicBarrier;
@@ -257,7 +258,7 @@ class StockOperationAssignmentConcurrencyIntegrationTest {
             var operation = stockOperationStore.findById(stockOperationId).orElseThrow();
             var moves = stockMoveStore.findOrderedByStockOperationId(stockOperationId);
             return stockReservationService
-                    .reserve(StockOperationDemandFactory.from(OrderFixtures.FACILITY_ID, operation, moves))
+                    .reserve(StockOperationDemandFactory.from(OrderFixtures.FACILITY_ID, operation, moves), Map.of())
                     .isEmpty();
         }));
     }

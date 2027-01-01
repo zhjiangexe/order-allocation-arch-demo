@@ -276,6 +276,12 @@ CREATE TABLE stock_moves (
     line_sequence INTEGER,
     -- 更正與放回到別的儲位不屬於任何作業單，改記那次動作的編號（與 stock_records.reference_id 相同）；建立時就已完成。
     reference_id UUID,
+    -- 出貨時至少還要剩幾天，以及照出貨期限算出來的最早效期，建立時固定；逾期才出的單再從當天往後算。
+    -- 沒有效期的商品，以及不是出貨的搬運為空。
+    min_remaining_days INTEGER,
+    min_expiry_date DATE,
+    CONSTRAINT ck_stock_moves_expiry_requirement CHECK (
+        num_nonnulls(min_remaining_days, min_expiry_date) IN (0, 2) AND min_remaining_days >= 0),
     CONSTRAINT ck_stock_moves_assigned_at CHECK (
             (state IN ('CONFIRMED', 'RESERVED') AND assigned_at IS NULL)
             OR (state IN ('ASSIGNED', 'DONE') AND assigned_at IS NOT NULL)
@@ -297,6 +303,11 @@ CREATE TABLE stock_moves (
     CONSTRAINT fk_stock_moves_stock_operation FOREIGN KEY (stock_operation_id) REFERENCES stock_operations(id),
     CONSTRAINT fk_stock_moves_to_location FOREIGN KEY (to_location_id) REFERENCES stock_locations(id)
 );
+
+-- 這一筆現在可以拿的最早效期。沒有另外要求時，只要還沒過期。
+CREATE FUNCTION earliest_acceptable_expiry(min_expiry_date date, min_remaining_days integer, today date)
+RETURNS date LANGUAGE sql IMMUTABLE
+RETURN GREATEST(min_expiry_date, today + COALESCE(min_remaining_days, 0));
 
 CREATE INDEX idx_stock_moves_confirmed_operation_sku
     ON stock_moves (stock_operation_id, sku_code)
@@ -780,7 +791,8 @@ CREATE VIEW stock_order_movement_sources AS
     ol.id AS source_line_reference_id,
     ol.id::text AS source_line_id,
     ol.sku_code,
-    ol.quantity
+    ol.quantity,
+    ol.min_remaining_days
    FROM orders o
      JOIN order_lines ol ON ol.order_id = o.id
      LEFT JOIN stock_operation_types operation_type ON operation_type.facility_id = o.facility_id AND operation_type.code::text = 'OUTBOUND'::text
