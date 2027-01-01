@@ -11,6 +11,8 @@ import com.flowzati.archone.contracts.ordering.v1.OrderCancelledIntegrationEvent
 import com.flowzati.archone.contracts.ordering.v1.OrderPlacedIntegrationEvent;
 import com.flowzati.archone.contracts.outbound.v1.PutbackConfirmedIntegrationEvent;
 import com.flowzati.archone.contracts.outbound.v1.ShipmentCancelledIntegrationEvent;
+import com.flowzati.archone.contracts.outbound.v1.UnreturnedGoodsReportedIntegrationEvent;
+import com.flowzati.archone.foundation.access.AccessibleOwners;
 import com.flowzati.archone.foundation.identity.IdGenerator;
 import com.flowzati.archone.foundation.time.BusinessClock;
 import com.flowzati.archone.inventory.allocation.application.enums.StockAssignmentOutcome;
@@ -22,9 +24,15 @@ import com.flowzati.archone.inventory.allocation.application.usecase.StockOperat
 import com.flowzati.archone.inventory.allocation.entrypoint.messaging.AllocationEventSubscriptions;
 import com.flowzati.archone.inventory.balance.application.store.StockQuantStore;
 import com.flowzati.archone.inventory.movement.application.invocation.ConfirmStockReceiptCommand;
+import com.flowzati.archone.inventory.movement.application.invocation.CountStockCommand;
 import com.flowzati.archone.inventory.movement.application.invocation.UnreserveStockOperationCommand;
+import com.flowzati.archone.inventory.movement.application.store.StockOperationReconciliationStore;
+import com.flowzati.archone.inventory.movement.application.store.StockRecountStore;
 import com.flowzati.archone.inventory.movement.application.usecase.ConfirmStockReceiptUsecase;
+import com.flowzati.archone.inventory.movement.application.usecase.CountStockUsecase;
 import com.flowzati.archone.inventory.movement.application.usecase.UnreserveStockOperationUsecase;
+import com.flowzati.archone.inventory.movement.domain.enums.StockCountStatus;
+import com.flowzati.archone.inventory.movement.domain.valueobject.StockCount;
 import com.flowzati.archone.inventory.movement.entrypoint.messaging.MovementEventSubscriptions;
 import com.flowzati.archone.inventory.position.onhand.testsupport.StockFixtures;
 import com.flowzati.archone.ordering.application.store.OrderStore;
@@ -36,6 +44,7 @@ import com.flowzati.archone.testsupport.OrderFixtures;
 import com.flowzati.archone.testsupport.PostgreSQLTestConfiguration;
 import com.flowzati.archone.testsupport.SitDatabase;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -86,6 +95,15 @@ class AllocationWorkflowEndToEndIntegrationTest {
 
     @Autowired
     private ReserveNextStockOperationUsecase reserveNextStockOperationUsecase;
+
+    @Autowired
+    private CountStockUsecase countStockUsecase;
+
+    @Autowired
+    private StockRecountStore stockRecountStore;
+
+    @Autowired
+    private StockOperationReconciliationStore stockOperationReconciliationStore;
 
     @Autowired
     private BusinessClock businessClock;
@@ -275,6 +293,112 @@ class AllocationWorkflowEndToEndIntegrationTest {
                         staffId))
                 .as("只有放到別的儲位才改變每一格的現有數量")
                 .isOne();
+    }
+
+    @Test
+    @DisplayName("取消後找不到或放不回去：不再占住但停用那一格，等確認的結果要重數，數過才更正庫存")
+    void shouldRecountPickedStockThatWasNotReturned() {
+        UUID orderId = IdGenerator.nextId();
+        UUID stockQuantId = IdGenerator.nextId();
+        Instant reservedAt = PostgreSQLTestConfiguration.NOW.minusSeconds(1);
+        Order order = OrderFixtures.allocatedOrder(
+                orderId, "SKU-PARTIALLY-RESERVED", 3, reservedAt.minusSeconds(1), reservedAt);
+        orderStore.save(order);
+        stockQuantStore.save(StockFixtures.unexpiredBatch(stockQuantId, "SKU-PARTIALLY-RESERVED", 10, 0));
+        LocalDate expiryDate =
+                stockQuantStore.findById(stockQuantId).orElseThrow().getExpiryDate();
+        UUID adjustmentLocationId = IdGenerator.nextId();
+        jdbcTemplate.update(
+                "INSERT INTO stock_locations (id, facility_id, code, name, usage) VALUES (?, NULL, 'FIXTURE/Inventory', '盤點調整', 'INVENTORY')",
+                adjustmentLocationId);
+        var scenario = MovementFixtures.seedAssignedPicking(jdbcTemplate, order, stockQuantId, 3);
+        UUID shipmentId = IdGenerator.nextId();
+        UUID pickTaskId = IdGenerator.nextId();
+        UUID staffId = IdGenerator.nextId();
+        consumer.consume(new ShipmentCancelledIntegrationEvent(
+                IdGenerator.nextId(),
+                shipmentId,
+                scenario.stockOperationId(),
+                orderId,
+                IdGenerator.nextId(),
+                PostgreSQLTestConfiguration.NOW,
+                "客戶取消",
+                PostgreSQLTestConfiguration.NOW,
+                List.of(new ShipmentCancelledIntegrationEvent.PickedGoods(
+                        pickTaskId, scenario.movementId(), OrderFixtures.LOCATION_ID, expiryDate, 3))));
+
+        UnreturnedGoodsReportedIntegrationEvent missing =
+                unreturned(shipmentId, scenario.stockOperationId(), orderId, pickTaskId, "找不到", staffId);
+        consumer.consume(missing);
+        consumer.consume(missing);
+
+        assertStock(stockQuantId, 10, 2);
+        assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM allocatable_stock_quants", Integer.class))
+                .as("停用後那一格都不能賣，帳上也還沒扣")
+                .isZero();
+        UUID recountId = jdbcTemplate.queryForObject("SELECT id FROM stock_recounts", UUID.class);
+        UUID firstCountId = IdGenerator.nextId();
+        // 架上應該有 8 件：另外 2 件還等著放回。
+        assertThat(count(recountId, firstCountId, expiryDate, 1).status())
+                .isEqualTo(StockCountStatus.AWAITING_CONFIRMATION);
+
+        consumer.consume(unreturned(shipmentId, scenario.stockOperationId(), orderId, pickTaskId, "罐子凹了", staffId));
+        consumer.consume(putback(
+                shipmentId, scenario.stockOperationId(), orderId, pickTaskId, OrderFixtures.LOCATION_ID, 1, staffId));
+
+        assertStock(stockQuantId, 10, 0);
+        assertThat(stockRecountStore.findCount(firstCountId)).hasValueSatisfying(count -> {
+            assertThat(count.status()).isEqualTo(StockCountStatus.REJECTED);
+            assertThat(count.decidedBy()).as("系統退回的，沒有操作的人").isNull();
+        });
+        assertThat(jdbcTemplate.queryForList(
+                        "SELECT cause || ':' || quantity || ':' || reason FROM stock_recount_reports WHERE reported_by = ? ORDER BY id",
+                        String.class,
+                        staffId))
+                .containsExactly("UNRETURNED:1:找不到", "UNRETURNED:1:罐子凹了");
+        assertThat(jdbcTemplate.queryForList(
+                        "SELECT type FROM stock_operation_records WHERE stock_operation_id = ? ORDER BY id",
+                        String.class,
+                        scenario.stockOperationId()))
+                .containsExactly("HELD_FOR_PUTBACK", "UNRETURNED", "UNRETURNED", "PUT_BACK");
+
+        assertThat(count(recountId, IdGenerator.nextId(), expiryDate, 8).status())
+                .as("只少了沒放回的 2 件")
+                .isEqualTo(StockCountStatus.APPLIED);
+        assertStock(stockQuantId, 8, 0);
+        assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM allocatable_stock_quants", Integer.class))
+                .isOne();
+        assertThat(stockOperationReconciliationStore.inspect(1).healthy()).isTrue();
+    }
+
+    private StockCount count(UUID recountId, UUID countId, LocalDate expiryDate, int goodQuantity) {
+        String shelfVersion = stockRecountStore
+                .findShelfStock(OrderFixtures.OWNER_ID, OrderFixtures.LOCATION_ID, "SKU-PARTIALLY-RESERVED")
+                .version();
+        return countStockUsecase.count(new CountStockCommand(
+                countId,
+                recountId,
+                AccessibleOwners.all(),
+                null,
+                shelfVersion,
+                List.of(new CountStockCommand.Counted(expiryDate, goodQuantity, 0)),
+                null,
+                PostgreSQLTestConfiguration.NOW));
+    }
+
+    private static UnreturnedGoodsReportedIntegrationEvent unreturned(
+            UUID shipmentId, UUID stockOperationId, UUID orderId, UUID pickTaskId, String reason, UUID staffId) {
+        return new UnreturnedGoodsReportedIntegrationEvent(
+                IdGenerator.nextId(),
+                IdGenerator.nextId(),
+                shipmentId,
+                stockOperationId,
+                orderId,
+                pickTaskId,
+                1,
+                reason,
+                PostgreSQLTestConfiguration.NOW,
+                staffId);
     }
 
     private void assertStock(UUID stockQuantId, int onHand, int reserved) {

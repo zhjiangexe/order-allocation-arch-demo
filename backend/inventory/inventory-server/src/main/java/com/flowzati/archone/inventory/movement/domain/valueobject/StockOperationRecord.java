@@ -41,4 +41,8 @@ public record StockOperationRecord(
     public static StockOperationRecord putBack(UUID stockOperationId, List<Line> lines, UUID userId) {
         return new StockOperationRecord(stockOperationId, StockOperationRecordType.PUT_BACK, lines, userId);
     }
+
+    public static StockOperationRecord unreturned(UUID stockOperationId, List<Line> lines, UUID userId) {
+        return new StockOperationRecord(stockOperationId, StockOperationRecordType.UNRETURNED, lines, userId);
+    }
 }

@@ -88,19 +88,20 @@ CREATE UNIQUE INDEX ux_stock_recounts_open ON stock_recounts (owner_id, location
 
 -- 為什麼要複查；同一格還沒複查完之前，可能有好幾個人回報。
 CREATE TABLE stock_recount_reports (
-    -- 揀貨時的回報用那一筆揀貨任務的編號，其他由畫面產生；重送時認得出是同一筆。
+    -- 揀貨時的回報用那一筆揀貨任務的編號，取消後沒放回的用倉庫那一筆回報的編號，其他由畫面產生；重送時認得出是同一筆。
     id UUID NOT NULL,
     recount_id UUID NOT NULL,
     cause VARCHAR(32) NOT NULL,
-    -- 揀貨時缺幾件；只是說數量不對時是空的。
+    -- 揀貨時缺幾件，或取消後幾件沒放回；只是說數量不對時是空的。
     quantity INTEGER,
     reason VARCHAR(512),
     reported_at TIMESTAMPTZ NOT NULL,
     reported_by UUID,
-    CONSTRAINT ck_stock_recount_reports_cause CHECK (cause IN ('NOT_FOUND', 'DAMAGED', 'REQUESTED')),
+    CONSTRAINT ck_stock_recount_reports_cause CHECK (cause IN ('NOT_FOUND', 'DAMAGED', 'UNRETURNED', 'REQUESTED')),
     CONSTRAINT ck_stock_recount_reports_quantity CHECK (
         CASE WHEN cause = 'REQUESTED' THEN quantity IS NULL ELSE COALESCE(quantity, 0) > 0 END),
-    CONSTRAINT ck_stock_recount_reports_reason CHECK (cause <> 'REQUESTED' OR COALESCE(btrim(reason), '') <> ''),
+    CONSTRAINT ck_stock_recount_reports_reason CHECK (
+        cause NOT IN ('UNRETURNED', 'REQUESTED') OR COALESCE(btrim(reason), '') <> ''),
     CONSTRAINT stock_recount_reports_pkey PRIMARY KEY (id),
     CONSTRAINT fk_stock_recount_reports_recount FOREIGN KEY (recount_id) REFERENCES stock_recounts(id)
 );
@@ -336,16 +337,19 @@ CREATE TABLE stock_move_lines (
 CREATE INDEX idx_stock_move_lines_stock_quant
     ON stock_move_lines (stock_quant_id);
 
--- 訂單取消時已經揀走的貨：放回儲位之前繼續占住，不能賣。一筆揀貨任務可能橫跨同效期、不同入庫日的庫存列，因此每列一筆。
+-- 訂單取消時已經揀走的貨：放回儲位之前繼續占住，不能賣；找不到或放不回去的不再占住，改由複查處理。
+-- 一筆揀貨任務可能橫跨同效期、不同入庫日的庫存列，因此每列一筆。
 CREATE TABLE stock_putback_holds (
     pick_task_id UUID NOT NULL,
     stock_quant_id UUID NOT NULL,
     stock_operation_id UUID NOT NULL,
     held_quantity INTEGER NOT NULL,
     put_back_quantity INTEGER DEFAULT 0 NOT NULL,
+    unreturned_quantity INTEGER DEFAULT 0 NOT NULL,
     held_at TIMESTAMPTZ NOT NULL,
     CONSTRAINT ck_stock_putback_holds_quantities CHECK (
-        held_quantity > 0 AND put_back_quantity BETWEEN 0 AND held_quantity),
+        held_quantity > 0 AND put_back_quantity >= 0 AND unreturned_quantity >= 0
+        AND put_back_quantity + unreturned_quantity <= held_quantity),
     CONSTRAINT stock_putback_holds_pkey PRIMARY KEY (pick_task_id, stock_quant_id),
     CONSTRAINT fk_stock_putback_holds_operation FOREIGN KEY (stock_operation_id) REFERENCES stock_operations(id),
     CONSTRAINT fk_stock_putback_holds_quant FOREIGN KEY (stock_quant_id) REFERENCES stock_quants(id)
@@ -405,14 +409,15 @@ CREATE TABLE stock_operation_records (
     stock_operation_id UUID NOT NULL,
     type VARCHAR(32) NOT NULL,
     recorded_at TIMESTAMPTZ DEFAULT clock_timestamp() NOT NULL,
-    -- 只有回報缺貨與放回儲位是人做的；其他動作由系統執行，沒有操作的人。
+    -- 只有回報缺貨、放回儲位與回報沒放回是人做的；其他動作由系統執行，沒有操作的人。
     recorded_by UUID,
     -- 出貨單被收回時只拿掉儲位（LOCATIONS_UNASSIGNED），數量仍然保留。
-    -- 訂單取消時，沒揀的放掉（UNRESERVED），已揀的等待放回（HELD_FOR_PUTBACK），放回後才空出來（PUT_BACK）。
+    -- 訂單取消時，沒揀的放掉（UNRESERVED），已揀的等待放回（HELD_FOR_PUTBACK），放回後才空出來（PUT_BACK）；
+    -- 找不到或放不回去的也不再占住（UNRETURNED），由複查處理。
     -- 揀貨時缺了幾件（PICK_SHORTAGE），找到別格的貨就改派（LOCATIONS_REASSIGNED）。
     CONSTRAINT ck_stock_operation_records_type CHECK (
         type IN ('RESERVED', 'LOCATIONS_ASSIGNED', 'LOCATIONS_UNASSIGNED', 'RESERVATION_LOST', 'UNRESERVED',
-                 'HELD_FOR_PUTBACK', 'PUT_BACK', 'PICK_SHORTAGE', 'LOCATIONS_REASSIGNED')),
+                 'HELD_FOR_PUTBACK', 'PUT_BACK', 'UNRETURNED', 'PICK_SHORTAGE', 'LOCATIONS_REASSIGNED')),
     CONSTRAINT stock_operation_records_pkey PRIMARY KEY (id),
     CONSTRAINT fk_stock_operation_records_operation FOREIGN KEY (stock_operation_id) REFERENCES stock_operations(id) DEFERRABLE INITIALLY DEFERRED
 );
@@ -632,7 +637,7 @@ BEGIN
      WHERE move_line.stock_quant_id = target_stock_quant_id
        AND move.state = 'ASSIGNED';
 
-    SELECT derived_quantity + COALESCE(SUM(held_quantity - put_back_quantity), 0)
+    SELECT derived_quantity + COALESCE(SUM(held_quantity - put_back_quantity - unreturned_quantity), 0)
       INTO derived_quantity
       FROM stock_putback_holds
      WHERE stock_quant_id = target_stock_quant_id;

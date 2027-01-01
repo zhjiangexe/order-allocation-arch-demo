@@ -92,7 +92,7 @@ public class PutBackStockUsecase {
             if (quantity == 0) {
                 continue;
             }
-            putbackHoldStore.updatePutBackQuantity(hold.putBack(quantity));
+            putbackHoldStore.updateProgress(hold.putBack(quantity));
             StockQuant source = stockQuantStore.lockByIds(List.of(hold.stockQuantId())).stream()
                     .findFirst()
                     .orElseThrow(

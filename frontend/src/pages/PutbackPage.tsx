@@ -52,7 +52,7 @@ function Putback({ warehouse }: { warehouse: Warehouse }) {
       onChanged={changed => { setCurrent(changed); reload(); }} /> : null}
     {selected?.status === 'COMPLETED' ? <p role="status" className={styles.note}>{selected.externalOrderNo} 的貨都處理好了。
       {selected.lines.some(line => line.unreturnedQuantity > 0 || line.foundQuantity! < line.pickedQuantity)
-        ? '沒找到或放不回去的數量先不賣，等複查。' : ''}</p> : null}
+        ? '沒找到或放不回去的已經列入「複查」，原來的儲位要重新數過才更正庫存。' : ''}</p> : null}
     <section className={styles.box}>
       {error ? <p role="alert">取消的訂單載入失敗：{error} <button type="button" onClick={reload}>重試</button></p> : null}
       <div className={styles.row}>
@@ -163,7 +163,7 @@ function FoundForm({ work, lines, productName, userName, onConfirmed }: {
       {lines.filter(isFewer).map(line => <ReasonField key={line.pickTaskId} label={`${productName(line.skuCode)} 比揀走的少，原因`}
         value={reasons[line.pickTaskId] ?? ''} onChange={value => setReasons(previous => ({ ...previous, [line.pickTaskId]: value }))} />)}
       <button type="submit" className={styles.main}>確認找到貨</button>
-      <p className={styles.muted}>確認後訂單就取消完成；貨放回儲位以前還不能賣。</p>
+      <p className={styles.muted}>確認後訂單就取消完成；貨放回儲位以前還不能賣。{lines.some(isFewer) ? '沒找到的會列入「複查」。' : ''}</p>
       {state.status === 'failure' ? <p role="alert" className={`${styles.full} ${styles.bad}`}>{errorLabel(state.message)}</p> : null}
     </fieldset>
   </form>;
@@ -245,7 +245,7 @@ function UnreturnedDialog({ work, line, productName, onReported, onClose }: {
   return <SaveDialog title="放不回去" submitLabel="送出" onSaved={onReported} onClose={onClose}
     save={() => reportUnreturnedGoods(work.putbackWorkId, { reportId, pickTaskId: line.pickTaskId, quantity: Number(quantity), reason: reason.trim() })}>
     <p className={styles.big}>{productName}</p>
-    <p className={styles.full}>例如搬回來才發現壞了。這幾件先不賣，等複查。</p>
+    <p className={styles.full}>例如搬回來才發現壞了。原來儲位的這個商品會先停用，到「複查」頁重新數過，庫存才會更正。</p>
     <Field label="數量">
       <input type="number" required min={1} max={remaining(line)} className={styles.quantity} value={quantity}
         onChange={event => setQuantity(event.target.value)} />

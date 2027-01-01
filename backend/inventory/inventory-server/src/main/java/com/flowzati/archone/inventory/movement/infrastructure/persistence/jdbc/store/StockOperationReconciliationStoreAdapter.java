@@ -76,7 +76,7 @@ public class StockOperationReconciliationStoreAdapter implements StockOperationR
                           AND move.state = 'ASSIGNED'
                    ), 0)
                    + COALESCE((
-                       SELECT SUM(hold.held_quantity - hold.put_back_quantity)
+                       SELECT SUM(hold.held_quantity - hold.put_back_quantity - hold.unreturned_quantity)
                          FROM stock_putback_holds hold
                         WHERE hold.stock_quant_id = stock_quant.id
                    ), 0)

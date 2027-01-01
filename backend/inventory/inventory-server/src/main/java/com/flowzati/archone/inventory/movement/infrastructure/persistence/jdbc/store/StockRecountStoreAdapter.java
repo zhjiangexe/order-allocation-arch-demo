@@ -127,7 +127,7 @@ public class StockRecountStoreAdapter implements StockRecountStore {
            AND move.sku_code = :skuCode
            AND move.state = 'ASSIGNED'
          UNION ALL
-        SELECT quant.expiry_date, hold.put_back_quantity - hold.held_quantity
+        SELECT quant.expiry_date, hold.put_back_quantity + hold.unreturned_quantity - hold.held_quantity
           FROM stock_putback_holds hold
           JOIN quant ON quant.id = hold.stock_quant_id
       )
@@ -259,6 +259,15 @@ public class StockRecountStoreAdapter implements StockRecountStore {
         return jdbcClient
                 .sql(SELECT_COUNT + " WHERE id = :id")
                 .param("id", countId)
+                .query((row, rowNumber) -> toCount(row))
+                .optional();
+    }
+
+    @Override
+    public Optional<StockCount> findAwaiting(UUID recountId) {
+        return jdbcClient
+                .sql(SELECT_COUNT + " WHERE recount_id = :recountId AND status = 'AWAITING_CONFIRMATION'")
+                .param("recountId", recountId)
                 .query((row, rowNumber) -> toCount(row))
                 .optional();
     }

@@ -14,13 +14,15 @@ public class PutbackHoldStoreAdapter implements PutbackHoldStore {
 
     private static final String INSERT = """
       INSERT INTO stock_putback_holds
-             (pick_task_id, stock_quant_id, stock_operation_id, held_quantity, put_back_quantity, held_at)
-      VALUES (:pickTaskId, :stockQuantId, :stockOperationId, :heldQuantity, :putBackQuantity, CURRENT_TIMESTAMP)
+             (pick_task_id, stock_quant_id, stock_operation_id, held_quantity, put_back_quantity,
+              unreturned_quantity, held_at)
+      VALUES (:pickTaskId, :stockQuantId, :stockOperationId, :heldQuantity, :putBackQuantity,
+              :unreturnedQuantity, CURRENT_TIMESTAMP)
       """;
 
     private static final String LOCK_BY_PICK_TASK = """
       SELECT hold.pick_task_id, hold.stock_quant_id, hold.stock_operation_id, hold.held_quantity,
-             hold.put_back_quantity
+             hold.put_back_quantity, hold.unreturned_quantity
         FROM stock_putback_holds hold
         JOIN stock_quants quant ON quant.id = hold.stock_quant_id
        WHERE hold.pick_task_id = :pickTaskId
@@ -30,7 +32,8 @@ public class PutbackHoldStoreAdapter implements PutbackHoldStore {
 
     private static final String UPDATE = """
       UPDATE stock_putback_holds
-         SET put_back_quantity = :putBackQuantity
+         SET put_back_quantity = :putBackQuantity,
+             unreturned_quantity = :unreturnedQuantity
        WHERE pick_task_id = :pickTaskId
          AND stock_quant_id = :stockQuantId
       """;
@@ -52,6 +55,7 @@ public class PutbackHoldStoreAdapter implements PutbackHoldStore {
                     .param("stockOperationId", hold.stockOperationId())
                     .param("heldQuantity", hold.heldQuantity())
                     .param("putBackQuantity", hold.putBackQuantity())
+                    .param("unreturnedQuantity", hold.unreturnedQuantity())
                     .update();
         }
     }
@@ -67,18 +71,20 @@ public class PutbackHoldStoreAdapter implements PutbackHoldStore {
                         row.getObject("stock_quant_id", UUID.class),
                         row.getObject("stock_operation_id", UUID.class),
                         row.getInt("held_quantity"),
-                        row.getInt("put_back_quantity")))
+                        row.getInt("put_back_quantity"),
+                        row.getInt("unreturned_quantity")))
                 .list();
     }
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public void updatePutBackQuantity(PutbackHold hold) {
+    public void updateProgress(PutbackHold hold) {
         jdbcClient
                 .sql(UPDATE)
                 .param("pickTaskId", hold.pickTaskId())
                 .param("stockQuantId", hold.stockQuantId())
                 .param("putBackQuantity", hold.putBackQuantity())
+                .param("unreturnedQuantity", hold.unreturnedQuantity())
                 .update();
     }
 }

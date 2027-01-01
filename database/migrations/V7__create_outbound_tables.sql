@@ -482,7 +482,7 @@ CREATE INDEX idx_outbound_putback_works_unfinished
     ON outbound_putback_works (created_at, id)
     WHERE status <> 'COMPLETED';
 
--- 一筆揀貨任務一行。找到的比揀走的少、或有貨放不回去時，差額繼續占住庫存，等複查。
+-- 一筆揀貨任務一行。找到的比揀走的少、或有貨放不回去時，差額交給庫存複查。
 CREATE TABLE outbound_putback_lines (
     pick_task_id UUID NOT NULL,
     work_id UUID NOT NULL,

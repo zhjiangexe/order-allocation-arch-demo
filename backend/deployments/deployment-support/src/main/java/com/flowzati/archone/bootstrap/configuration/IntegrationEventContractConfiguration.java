@@ -22,6 +22,7 @@ import com.flowzati.archone.contracts.outbound.v1.ShipmentCancelledIntegrationEv
 import com.flowzati.archone.contracts.outbound.v1.ShipmentHandedOverIntegrationEvent;
 import com.flowzati.archone.contracts.outbound.v1.ShipmentReleasedIntegrationEvent;
 import com.flowzati.archone.contracts.outbound.v1.ShipmentUnreleasedIntegrationEvent;
+import com.flowzati.archone.contracts.outbound.v1.UnreturnedGoodsReportedIntegrationEvent;
 import com.flowzati.archone.messaging.events.IntegrationEventNameMapping;
 import com.flowzati.archone.messaging.events.MapBasedIntegrationEventNameMapping;
 import org.springframework.context.annotation.Bean;
@@ -110,6 +111,10 @@ public class IntegrationEventContractConfiguration {
                         PutbackConfirmedIntegrationEvent.class,
                         PutbackConfirmedIntegrationEvent.EVENT_TYPE,
                         PutbackConfirmedIntegrationEvent.CONTRACT_VERSION)
+                .map(
+                        UnreturnedGoodsReportedIntegrationEvent.class,
+                        UnreturnedGoodsReportedIntegrationEvent.EVENT_TYPE,
+                        UnreturnedGoodsReportedIntegrationEvent.CONTRACT_VERSION)
                 .map(
                         PickShortageReportedIntegrationEvent.class,
                         PickShortageReportedIntegrationEvent.EVENT_TYPE,

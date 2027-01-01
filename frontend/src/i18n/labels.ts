@@ -191,6 +191,7 @@ const stockRecordTypeLabels: Record<string, string> = {
 const recountCauseLabels: Record<string, string> = {
   NOT_FOUND: '揀貨時找不到',
   DAMAGED: '揀貨時發現壞了',
+  UNRETURNED: '取消的訂單沒放回',
   REQUESTED: '回報數量不對',
 };
 
@@ -210,6 +211,7 @@ const orderRecordLabels: Record<string, string> = {
   'STOCK/RESERVATION_LOST': '貨不夠，退回等待',
   'STOCK/UNRESERVED': '釋放庫存',
   'STOCK/HELD_FOR_PUTBACK': '已拿走的貨先不賣，等放回儲位',
+  'STOCK/UNRETURNED': '有貨沒放回，原來的儲位列入複查',
   'STOCK/PICK_SHORTAGE': '揀貨時貨少了，那一格先停用',
   'STOCK/LOCATIONS_REASSIGNED': '缺的改從別的儲位拿',
   'STOCK/PUT_BACK': '放回儲位，可以再賣',

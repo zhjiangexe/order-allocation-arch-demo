@@ -25,6 +25,7 @@ import com.flowzati.archone.contracts.outbound.v1.ShipmentCancelledIntegrationEv
 import com.flowzati.archone.contracts.outbound.v1.ShipmentHandedOverIntegrationEvent;
 import com.flowzati.archone.contracts.outbound.v1.ShipmentReleasedIntegrationEvent;
 import com.flowzati.archone.contracts.outbound.v1.ShipmentUnreleasedIntegrationEvent;
+import com.flowzati.archone.contracts.outbound.v1.UnreturnedGoodsReportedIntegrationEvent;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
@@ -194,6 +195,7 @@ class IntegrationEventContractTest {
                 StockReceiptConfirmedIntegrationEvent.EVENT_TYPE,
                 StockOperationLifecycleIntegrationEvent.EVENT_TYPE,
                 PutbackConfirmedIntegrationEvent.EVENT_TYPE,
+                UnreturnedGoodsReportedIntegrationEvent.EVENT_TYPE,
                 ShipmentCancelledIntegrationEvent.EVENT_TYPE,
                 OutboundCancellationRequestedIntegrationEvent.EVENT_TYPE,
                 OutboundCancellationRequestResolvedIntegrationEvent.EVENT_TYPE,
@@ -219,6 +221,7 @@ class IntegrationEventContractTest {
                         "StockReceiptConfirmedIntegrationEvent",
                         "StockOperationLifecycleIntegrationEvent",
                         "PutbackConfirmedIntegrationEvent",
+                        "UnreturnedGoodsReportedIntegrationEvent",
                         "ShipmentCancelledIntegrationEvent",
                         "OutboundCancellationRequestedIntegrationEvent",
                         "OutboundCancellationRequestResolvedIntegrationEvent",
@@ -243,6 +246,7 @@ class IntegrationEventContractTest {
                         StockReceiptConfirmedIntegrationEvent.CONTRACT_VERSION,
                         StockOperationLifecycleIntegrationEvent.CONTRACT_VERSION,
                         PutbackConfirmedIntegrationEvent.CONTRACT_VERSION,
+                        UnreturnedGoodsReportedIntegrationEvent.CONTRACT_VERSION,
                         ShipmentCancelledIntegrationEvent.CONTRACT_VERSION,
                         OutboundCancellationRequestedIntegrationEvent.CONTRACT_VERSION,
                         OutboundCancellationRequestResolvedIntegrationEvent.CONTRACT_VERSION,

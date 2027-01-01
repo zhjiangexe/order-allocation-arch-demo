@@ -7,6 +7,7 @@ import static org.assertj.core.api.Assertions.tuple;
 import com.flowzati.archone.contracts.outbound.v1.PutbackConfirmedIntegrationEvent;
 import com.flowzati.archone.contracts.outbound.v1.ShipmentCancelledIntegrationEvent;
 import com.flowzati.archone.contracts.outbound.v1.ShipmentHandedOverIntegrationEvent;
+import com.flowzati.archone.contracts.outbound.v1.UnreturnedGoodsReportedIntegrationEvent;
 import com.flowzati.archone.foundation.access.AccessibleOwners;
 import com.flowzati.archone.foundation.error.ApplicationConflictException;
 import com.flowzati.archone.foundation.error.ApplicationRuleViolationException;
@@ -78,6 +79,7 @@ import com.flowzati.archone.outbound.putback.domain.enums.PutbackRecordType;
 import com.flowzati.archone.outbound.putback.domain.valueobject.FoundGoods;
 import com.flowzati.archone.outbound.putback.domain.valueobject.PutbackRecord;
 import com.flowzati.archone.outbound.putback.infrastructure.messaging.PutbackConfirmedIntegrationEventAdapter;
+import com.flowzati.archone.outbound.putback.infrastructure.messaging.UnreturnedGoodsReportedIntegrationEventAdapter;
 import com.flowzati.archone.outbound.settings.application.invocation.UpdateOutboundSettingsCommand;
 import com.flowzati.archone.outbound.settings.application.usecase.UpdateOutboundSettingsUsecase;
 import com.flowzati.archone.outbound.settings.domain.valueobject.OutboundSettings;
@@ -262,13 +264,17 @@ class ShipmentProcessTest {
                 records,
                 new CompleteShipmentCancellationUsecase(
                         shipmentRepository, records, shipmentCancelledPublisher, domainEvents),
+                new UnreturnedGoodsReportedIntegrationEventAdapter(publications::add),
                 putbackStores.views());
         putBackGoods = new PutBackGoodsUsecase(
                 putbackService,
                 (facilityId, locationId) -> FACILITY_ID.equals(facilityId) && storageLocations.contains(locationId),
                 new PutbackConfirmedIntegrationEventAdapter(publications::add),
                 putbackStores.views());
-        reportUnreturnedGoods = new ReportUnreturnedGoodsUsecase(putbackService, putbackStores.views());
+        reportUnreturnedGoods = new ReportUnreturnedGoodsUsecase(
+                putbackService,
+                new UnreturnedGoodsReportedIntegrationEventAdapter(publications::add),
+                putbackStores.views());
     }
 
     @Test
@@ -1140,8 +1146,24 @@ class ShipmentProcessTest {
                         tuple(PutbackRecordType.FOUND, 2, "少一件"),
                         tuple(PutbackRecordType.PUT_BACK, 1, null),
                         tuple(PutbackRecordType.UNRETURNED, 1, "外盒破了"));
-        // 沒找到與放不回去的都不通知庫存放開，繼續占住等複查。
-        assertThat(publications).hasSize(2);
+        // 先通知取消，庫存才知道沒找到的是哪一格；放不回去的也各通知一次。
+        assertThat(publications)
+                .extracting(publication -> publication.event().eventType())
+                .containsExactly(
+                        ShipmentCancelledIntegrationEvent.EVENT_TYPE,
+                        UnreturnedGoodsReportedIntegrationEvent.EVENT_TYPE,
+                        PutbackConfirmedIntegrationEvent.EVENT_TYPE,
+                        UnreturnedGoodsReportedIntegrationEvent.EVENT_TYPE);
+        assertThat(publications)
+                .extracting(publication -> publication.event())
+                .filteredOn(UnreturnedGoodsReportedIntegrationEvent.class::isInstance)
+                .extracting(UnreturnedGoodsReportedIntegrationEvent.class::cast)
+                .extracting(
+                        UnreturnedGoodsReportedIntegrationEvent::getPickTaskId,
+                        UnreturnedGoodsReportedIntegrationEvent::getQuantity,
+                        UnreturnedGoodsReportedIntegrationEvent::getReason,
+                        UnreturnedGoodsReportedIntegrationEvent::getReportedBy)
+                .containsExactly(tuple(firstTask.id(), 1, "少一件", STAFF_ID), tuple(firstTask.id(), 1, "外盒破了", STAFF_ID));
     }
 
     @Test

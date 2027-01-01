@@ -78,6 +78,16 @@ describe('RecountsPage', () => {
     expect(stock.listRecounts).toHaveBeenCalledTimes(2);
   });
 
+  it('取消後沒放回的寫明原因；系統退回的那一次也看得到為什麼', async () => {
+    open([recount({
+      reports: [{ cause: 'UNRETURNED', quantity: 1, reason: '罐子凹了', reportedAt: '2026-12-31T03:00:00Z', reportedBy: 'user' }],
+      counts: [count({ status: 'REJECTED', decidedAt: '2026-12-31T05:00:00Z', decidedBy: null, rejectionReason: '要重新數' })],
+    })]);
+    await handle();
+    expect(screen.getByRole('table', { name: '等複查的儲位' })).toHaveTextContent('取消的訂單沒放回 1 件：罐子凹了');
+    expect(screen.getByText(/系統 退回：要重新數/)).toBeInTheDocument();
+  });
+
   it('自己數的不能自己確認，只能退回重數', async () => {
     open([recount({ counts: [count()] })]);
     await handle();

@@ -67,7 +67,7 @@ inventory.allocation-events
   （取消時已經拿了貨：ShipmentCancellationStarted → StopCancellingShipmentUsecase 停掉揀貨並建立 PutbackWork，Shipment 停在 CANCELLING；
     1. 找到貨 POST /putback-works/{id}/found → ConfirmGoodsFoundUsecase：完成取消，ShipmentCancelled 帶上已揀的貨，Inventory 繼續占住
     2. 放回 POST /putback-works/{id}/putbacks → PutBackGoodsUsecase：掃儲位與商品，發布 PutbackConfirmed，Inventory 才空出來；可以分幾次、放別的儲位
-       放不回去 POST /putback-works/{id}/unreturned-goods → ReportUnreturnedGoodsUsecase：寫原因，這些數量繼續占住
+       放不回去 POST /putback-works/{id}/unreturned-goods → ReportUnreturnedGoodsUsecase：寫原因，發布 UnreturnedGoodsReported，Inventory 把原來的儲位列入複查；找到貨時少了也一樣
     重送時同一個編號不會再算一次；一件都還沒拿的單直接取消，不會有 PutbackWork）
 ```
 

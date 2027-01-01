@@ -7,6 +7,7 @@ import com.flowzati.archone.contracts.ordering.v1.OrderingEventDestinations;
 import com.flowzati.archone.contracts.outbound.v1.OutboundEventDestinations;
 import com.flowzati.archone.contracts.outbound.v1.PutbackConfirmedIntegrationEvent;
 import com.flowzati.archone.contracts.outbound.v1.ShipmentCancelledIntegrationEvent;
+import com.flowzati.archone.contracts.outbound.v1.UnreturnedGoodsReportedIntegrationEvent;
 import com.flowzati.archone.inventory.allocation.entrypoint.messaging.AllocationEventSubscriptions;
 import com.flowzati.archone.inventory.movement.entrypoint.messaging.MovementEventSubscriptions;
 import com.flowzati.archone.messaging.api.ChannelMapping;
@@ -79,6 +80,15 @@ public class AllocationOrderLifecycleEventDriver {
                 OutboundEventDestinations.SHIPMENT_EVENTS,
                 event.getOrderId(),
                 event.getPutBackAt());
+    }
+
+    public void consume(UnreturnedGoodsReportedIntegrationEvent event) {
+        emit(
+                event,
+                MovementEventSubscriptions.SHIPMENT_CANCELLATIONS,
+                OutboundEventDestinations.SHIPMENT_EVENTS,
+                event.getOrderId(),
+                event.getReportedAt());
     }
 
     private void emit(

@@ -170,7 +170,7 @@ erDiagram
 | stock_records、stock_record_changes | Inventory 庫存異動紀錄，只能新增 | 收貨帶入入庫單與上架的人；更正由倉庫人員提出 |
 | order_records、stock_operation_records、stock_operation_record_lines、outbound_shipment_records、order_cancellation_records | 訂單從建立到交運的操作紀錄，只能新增；Ordering、Inventory、Outbound、Fulfillment 各記自己的事，查詢時由 Fulfillment 合併 | 建立訂單與申請取消的人來自登入身分；事件觸發的動作沒有操作的人 |
 | stock_receipt_requests | Inventory 收貨冪等紀錄 | receiptId 由呼叫端或流程傳入 |
-| stock_putback_holds | Inventory 訂單取消後還沒放回儲位的貨，繼續占住不能賣 | 揀走的數量由 Outbound 的取消事件帶來；放回後由放回事件扣掉 |
+| stock_putback_holds | Inventory 訂單取消後還沒放回儲位的貨，繼續占住不能賣 | 揀走的數量由 Outbound 的取消事件帶來；放回後由放回事件扣掉；找不到或放不回去的由回報事件扣掉，並把原來的儲位列入複查 |
 | stock_recounts、stock_pick_shortages | Inventory 揀貨時貨少了的儲位與數量：那一格停用等複查，缺的改從別格拿或等補貨 | 缺幾件、原因與回報的人由 Outbound 的回報事件帶來；配貨改讀 `allocatable_stock_quants` view，等複查的儲位不在內 |
 | stock_recount_reports、stock_counts、stock_count_lines | Inventory 為什麼要複查，以及每一次數到的結果；回報與數到的內容只能新增 | 商品另設的門檻讀 `recount_product_sources` view；已揀走、還沒出貨的數量讀 `picked_stock_sources` view，比較前先扣掉 |
 | outbound_* | Outbound 倉內執行 | 已保留事實建立 Shipment，已指定儲位後建立揀貨工作，揀完後由人員包裝、集貨、上車並確認交接 |

@@ -596,3 +596,92 @@ Feature: 兩種模式的人員揀貨
     And match corrected[*].type == ['RECOUNTED']
     And match corrected[0] contains { referenceId: '#(countId)', reason: '翻遍整格只有 4 件' }
     And match corrected[0].changes[0] contains { onHandBefore: 12, onHandAfter: 5 }
+
+  # case-id: PCK-005
+  Scenario: 取消的訂單有貨找不到或放不回去時，原來的儲位列入複查並寫明原因，數過才更正庫存
+    # 帳上 10 件；已經揀走 4 件才取消。
+    * def sku = orchestrationMode == 'temporal' ? 'E2E-TMP-UNRETURNED' : 'E2E-EVT-UNRETURNED'
+    * def placed = call read('support/place-order-awaiting-release.feature') { sku: '#(sku)', quantity: 4 }
+    * def started = call read('support/start-picking.feature') { shipmentId: '#(placed.shipmentId)' }
+    * def task = started.work.pickTasks[0]
+    * def all = { scannedLocationId: '#(locationId)', scannedSkuCode: '#(sku)', quantity: 4 }
+    * call read('support/confirm-pick.feature') { pickTaskId: '#(task.pickTaskId)', body: '#(all)' }
+    Given url fulfillmentUrl
+    And path 'orders', placed.orderId, 'cancellation-requests'
+    And request { requestId: '#(newId())', requestedAt: '#(now())', reason: '客戶不要了' }
+    When method post
+    Then status 202
+
+    # 只找到 3 件，寫明原因。
+    Given url outboundUrl
+    And path 'facilities', facilityId, 'putback-works'
+    And retry until response.some(x => x.orderId == placed.orderId)
+    When method get
+    Then status 200
+    * def putbackWork = response.filter(x => x.orderId == placed.orderId)[0]
+    Given url outboundUrl
+    And path 'putback-works', putbackWork.putbackWorkId, 'found'
+    And request { lines: [{ pickTaskId: '#(task.pickTaskId)', quantity: 3, reason: '找遍了少一件' }] }
+    When method post
+    Then status 200
+
+    # 原來的儲位停用等複查；少的那 1 件不再占住，帳上也還沒扣。
+    * def found = call read('support/find-open-recount.feature') { sku: '#(sku)' }
+    And match found.recount.locationId == locationId
+    And match found.recount.reports == '#[1]'
+    And match found.recount.reports[0] contains { cause: 'UNRETURNED', quantity: 1, reason: '找遍了少一件' }
+    Given url inventoryUrl
+    And path 'stock-quants'
+    And param ownerId = ownerId
+    And param locationId = locationId
+    When method get
+    Then status 200
+    And match response.skus.filter(x => x.sku == sku)[0].batches[0] contains { onHandQuantity: 10, reservedQuantity: 3, awaitingRecount: true }
+
+    # 放回 2 件，最後 1 件壞了放不回去；重送只算一次，加在同一筆複查。
+    Given url outboundUrl
+    And path 'putback-works', putbackWork.putbackWorkId, 'putbacks'
+    And request { putbackId: '#(newId())', pickTaskId: '#(task.pickTaskId)', locationId: '#(locationId)', scannedSkuCode: '#(sku)', quantity: 2 }
+    When method post
+    Then status 200
+    * def damaged = { reportId: '#(newId())', pickTaskId: '#(task.pickTaskId)', quantity: 1, reason: '外盒破了' }
+    Given url outboundUrl
+    And path 'putback-works', putbackWork.putbackWorkId, 'unreturned-goods'
+    And request damaged
+    When method post
+    Then status 200
+    And match response.status == 'COMPLETED'
+    Given url outboundUrl
+    And path 'putback-works', putbackWork.putbackWorkId, 'unreturned-goods'
+    And request damaged
+    When method post
+    Then status 200
+    Given url inventoryUrl
+    And path 'recounts'
+    And param facilityId = facilityId
+    And retry until response.some(x => x.recountId == found.recount.recountId && x.reports.length == 2)
+    When method get
+    Then status 200
+    * def recount = response.filter(x => x.recountId == found.recount.recountId)[0]
+    And match recount.reports[*].reason contains only ['找遍了少一件', '外盒破了']
+
+    # 架上數到 8 件：只差沒放回的 2 件，數的人自己確認，庫存才更正。
+    Given url inventoryUrl
+    And path 'recounts', recount.recountId, 'counts'
+    And request { countId: '#(newId())', shelfVersion: '#(recount.shelfVersion)', lines: [{ expiryDate: '2099-12-31', goodQuantity: 8, damagedQuantity: 0 }] }
+    When method post
+    Then status 200
+    And match response.status == 'APPLIED'
+    And match response.lines[0] contains { shelfQuantity: 10, difference: -2 }
+    Given url inventoryUrl
+    And path 'stock-quants'
+    And param ownerId = ownerId
+    And param locationId = locationId
+    When method get
+    Then status 200
+    And match response.skus.filter(x => x.sku == sku)[0].batches[0] contains { onHandQuantity: 8, reservedQuantity: 0, awaitingRecount: false }
+    Given url fulfillmentUrl
+    And path 'orders', placed.orderId, 'records'
+    When method get
+    Then status 200
+    And match response.filter(x => x.type == 'UNRETURNED') == '#[2]'

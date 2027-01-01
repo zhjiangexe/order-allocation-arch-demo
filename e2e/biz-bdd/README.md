@@ -5,7 +5,7 @@
 
 這些檔案對應 [`../spec/features/`](../spec/features/) 的 Karate 案例，保留相同檔名、Feature 名稱、
 Scenario 名稱、順序與 tags。每個檔案頂端註明對照檔案；以兩邊共用的 `case-id` 定位案例。
-目前共 14 個 feature、42 個 scenario。
+目前共 14 個 feature、43 個 scenario。
 
 | 業務規格 | Karate 實作 | 案例數 |
 | --- | --- | ---: |
@@ -16,7 +16,7 @@ Scenario 名稱、順序與 tags。每個檔案頂端註明對照檔案；以兩
 | [事件傳遞恢復](features/connector-catch-up.feature) | [connector-catch-up.feature](../spec/features/connector-catch-up.feature) | 1 |
 | [入庫（兩種模式）](features/inbound.feature) | [inbound.feature](../spec/features/inbound.feature) | 7 |
 | [人員放行（兩種模式）](features/staff-release.feature) | [staff-release.feature](../spec/features/staff-release.feature) | 1 |
-| [人員揀貨（兩種模式）](features/staff-picking.feature) | [staff-picking.feature](../spec/features/staff-picking.feature) | 4 |
+| [人員揀貨（兩種模式）](features/staff-picking.feature) | [staff-picking.feature](../spec/features/staff-picking.feature) | 5 |
 | [人員包裝（兩種模式）](features/staff-packing.feature) | [staff-packing.feature](../spec/features/staff-packing.feature) | 1 |
 | [門口建檔與集貨開關（兩種模式）](features/staging-setup.feature) | [staging-setup.feature](../spec/features/staging-setup.feature) | 2 |
 | [班車與集貨掃描（兩種模式）](features/load-staging.feature) | [load-staging.feature](../spec/features/load-staging.feature) | 2 |

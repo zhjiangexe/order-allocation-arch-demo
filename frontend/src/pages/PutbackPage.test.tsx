@@ -133,7 +133,7 @@ describe('PutbackPage', () => {
     expect(await screen.findByText('把 烏龍茶 罐裝（TEA-01） 3 件放回 A-01')).toBeInTheDocument();
   });
 
-  it('放不回去的填數量和原因，處理完說明等複查', async () => {
+  it('放不回去的填數量和原因，處理完說明已列入複查', async () => {
     const report = vi.spyOn(outbound, 'reportUnreturnedGoods')
       .mockResolvedValue(work({ status: 'COMPLETED', lines: [line({ foundQuantity: 5, putBackQuantity: 4, unreturnedQuantity: 1 })] }));
     await open([found({ putBackQuantity: 4 })]);
@@ -145,6 +145,6 @@ describe('PutbackPage', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: '送出' }));
 
     expect(report).toHaveBeenCalledWith('putback-1', expect.objectContaining({ pickTaskId: 'task-1', quantity: 1, reason: '罐子凹了' }));
-    expect(await screen.findByText(/先不賣，等複查。/)).toBeInTheDocument();
+    expect(await screen.findByText(/已經列入「複查」/)).toBeInTheDocument();
   });
 });

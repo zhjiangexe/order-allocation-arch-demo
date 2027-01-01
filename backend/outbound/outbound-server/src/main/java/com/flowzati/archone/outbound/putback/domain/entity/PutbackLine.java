@@ -83,6 +83,11 @@ public class PutbackLine {
         }
     }
 
+    /** 揀走了但沒找到的數量；還沒回報找到貨時是 0。 */
+    public int missingQuantity() {
+        return foundQuantity == null ? 0 : pickedQuantity - foundQuantity;
+    }
+
     /** 找到了、還沒放回也還沒回報放不回去的數量。 */
     public int remainingQuantity() {
         return foundQuantity == null ? 0 : foundQuantity - putBackQuantity - unreturnedQuantity;

@@ -27,6 +27,9 @@ public interface StockRecountStore {
     /** 這一格的這個商品是否已經數完、正在等別人確認。 */
     boolean isAwaitingConfirmation(UUID ownerId, UUID locationId, String skuCode);
 
+    /** 這一次複查已經數完、正在等別人確認的結果。 */
+    Optional<StockCount> findAwaiting(UUID recountId);
+
     void close(UUID recountId, Instant closedAt);
 
     Optional<StockCount> findCount(UUID countId);

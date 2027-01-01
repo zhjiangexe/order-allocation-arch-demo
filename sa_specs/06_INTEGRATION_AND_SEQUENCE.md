@@ -98,6 +98,8 @@ sequenceDiagram
             opt 有已揀的貨
                 W->>K: 倉庫人員放回儲位後 PutbackConfirmedIntegrationEvent
                 K->>I: 空出放回的數量，可以再賣
+                W->>K: 找不到或放不回去時 UnreturnedGoodsReportedIntegrationEvent
+                K->>I: 原來的儲位停用，列入複查
             end
         end
     end
@@ -196,6 +198,6 @@ flowchart LR
 | `outbound.handover-events` | `ShipmentHandedOverIntegrationEvent` |
 | `inventory.outbound-movement-events` | `OutboundMovementsCompletedIntegrationEvent` |
 | `fulfillment.cancellation-requests` | `OutboundCancellationRequestedIntegrationEvent` |
-| `outbound.shipment-events` | `ShipmentReleasedIntegrationEvent`、`ShipmentUnreleasedIntegrationEvent`、`ShipmentCancelledIntegrationEvent`、`PutbackConfirmedIntegrationEvent`、`PickShortageReportedIntegrationEvent`、`OutboundCancellationRequestResolvedIntegrationEvent` |
+| `outbound.shipment-events` | `ShipmentReleasedIntegrationEvent`、`ShipmentUnreleasedIntegrationEvent`、`ShipmentCancelledIntegrationEvent`、`PutbackConfirmedIntegrationEvent`、`UnreturnedGoodsReportedIntegrationEvent`、`PickShortageReportedIntegrationEvent`、`OutboundCancellationRequestResolvedIntegrationEvent` |
 | `fulfillment.ordering-cancellation-requests` | `OrderingCancellationRequestedIntegrationEvent` |
 | `ordering.cancellation-results` | `OrderingCancellationRequestResolvedIntegrationEvent` |

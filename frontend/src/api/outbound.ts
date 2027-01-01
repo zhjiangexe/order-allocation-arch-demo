@@ -505,7 +505,7 @@ export interface PutbackLine {
   /** 還沒回報找到貨時是 null。 */
   foundQuantity: number | null;
   putBackQuantity: number;
-  /** 放不回儲位的數量，等複查。 */
+  /** 放不回儲位的數量，已列入複查。 */
   unreturnedQuantity: number;
   /** 系統模擬揀的是 null。 */
   pickedBy: string | null;

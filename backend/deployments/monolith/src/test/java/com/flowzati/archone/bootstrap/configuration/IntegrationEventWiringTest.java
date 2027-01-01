@@ -25,6 +25,7 @@ import com.flowzati.archone.contracts.outbound.v1.ShipmentCancelledIntegrationEv
 import com.flowzati.archone.contracts.outbound.v1.ShipmentHandedOverIntegrationEvent;
 import com.flowzati.archone.contracts.outbound.v1.ShipmentReleasedIntegrationEvent;
 import com.flowzati.archone.contracts.outbound.v1.ShipmentUnreleasedIntegrationEvent;
+import com.flowzati.archone.contracts.outbound.v1.UnreturnedGoodsReportedIntegrationEvent;
 import com.flowzati.archone.inventory.allocation.application.usecase.AllocateOrderUsecase;
 import com.flowzati.archone.inventory.allocation.application.usecase.AssignStockLocationsUsecase;
 import com.flowzati.archone.inventory.allocation.application.usecase.ReserveNextStockOperationUsecase;
@@ -37,6 +38,7 @@ import com.flowzati.archone.inventory.movement.application.usecase.CancelSourceS
 import com.flowzati.archone.inventory.movement.application.usecase.CancelStockOperationUsecase;
 import com.flowzati.archone.inventory.movement.application.usecase.CompleteOutboundMovementsUsecase;
 import com.flowzati.archone.inventory.movement.application.usecase.PutBackStockUsecase;
+import com.flowzati.archone.inventory.movement.application.usecase.RecountUnreturnedStockUsecase;
 import com.flowzati.archone.inventory.movement.entrypoint.messaging.AllocationOrderCancellationEventConsumer;
 import com.flowzati.archone.inventory.movement.entrypoint.messaging.MovementEventSubscriptions;
 import com.flowzati.archone.inventory.movement.entrypoint.messaging.ShipmentCancellationEventConsumer;
@@ -145,6 +147,7 @@ class IntegrationEventWiringTest {
                 .withBean(CancelSourceStockMovementsUsecase.class, () -> mock(CancelSourceStockMovementsUsecase.class))
                 .withBean(CancelStockOperationUsecase.class, () -> mock(CancelStockOperationUsecase.class))
                 .withBean(PutBackStockUsecase.class, () -> mock(PutBackStockUsecase.class))
+                .withBean(RecountUnreturnedStockUsecase.class, () -> mock(RecountUnreturnedStockUsecase.class))
                 .withBean(ReserveNextStockOperationUsecase.class, () -> mock(ReserveNextStockOperationUsecase.class))
                 .withBean(AssignStockLocationsUsecase.class, () -> mock(AssignStockLocationsUsecase.class))
                 .withBean(UnassignStockLocationsUsecase.class, () -> mock(UnassignStockLocationsUsecase.class))
@@ -208,7 +211,9 @@ class IntegrationEventWiringTest {
                 ArgumentCaptor.forClass(IntegrationEventHandlers.class);
         verify(factory).make(eq(MovementEventSubscriptions.SHIPMENT_CANCELLATIONS), stoppedShipmentHandlers.capture());
         for (String eventType : java.util.List.of(
-                ShipmentCancelledIntegrationEvent.EVENT_TYPE, PutbackConfirmedIntegrationEvent.EVENT_TYPE)) {
+                ShipmentCancelledIntegrationEvent.EVENT_TYPE,
+                PutbackConfirmedIntegrationEvent.EVENT_TYPE,
+                UnreturnedGoodsReportedIntegrationEvent.EVENT_TYPE)) {
             assertThat(new IntegrationEventDispatcher(
                             deserializer, stoppedShipmentHandlers.getValue(), mapping, event -> {}))
                     .matches(dispatcher -> dispatcher.supports(

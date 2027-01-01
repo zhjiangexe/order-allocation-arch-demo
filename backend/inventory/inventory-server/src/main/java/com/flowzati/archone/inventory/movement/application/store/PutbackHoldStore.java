@@ -11,5 +11,6 @@ public interface PutbackHoldStore {
     /** 鎖住這一筆揀貨占住的庫存，入庫日早的在前面；同一筆揀貨一次只處理一個放回。 */
     List<PutbackHold> lockByPickTaskId(UUID pickTaskId);
 
-    void updatePutBackQuantity(PutbackHold hold);
+    /** 存下已放回與沒放回的數量。 */
+    void updateProgress(PutbackHold hold);
 }

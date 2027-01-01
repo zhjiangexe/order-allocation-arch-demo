@@ -87,7 +87,7 @@ class PutBackStockUsecaseTest {
 
         assertThat(quant.getOnHandQuantity()).isEqualTo(10);
         assertThat(quant.getReservedQuantity()).isEqualTo(1);
-        verify(holds).updatePutBackQuantity(new PutbackHold(PICK_TASK_ID, QUANT_ID, OPERATION_ID, 3, 2));
+        verify(holds).updateProgress(new PutbackHold(PICK_TASK_ID, QUANT_ID, OPERATION_ID, 3, 2, 0));
         verify(operationRecords)
                 .save(StockOperationRecord.putBack(
                         OPERATION_ID, List.of(new StockOperationRecord.Line(QUANT_ID, 2)), USER_ID));

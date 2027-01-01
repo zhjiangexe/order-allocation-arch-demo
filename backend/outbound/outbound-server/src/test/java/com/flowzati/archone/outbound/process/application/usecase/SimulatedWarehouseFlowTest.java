@@ -20,6 +20,7 @@ import com.flowzati.archone.outbound.process.application.invocation.SimulateWave
 import com.flowzati.archone.outbound.process.application.service.PackingService;
 import com.flowzati.archone.outbound.process.application.service.PutbackService;
 import com.flowzati.archone.outbound.putback.infrastructure.messaging.PutbackConfirmedIntegrationEventAdapter;
+import com.flowzati.archone.outbound.putback.infrastructure.messaging.UnreturnedGoodsReportedIntegrationEventAdapter;
 import com.flowzati.archone.outbound.shipment.application.event.ShipmentCancellationStarted;
 import com.flowzati.archone.outbound.shipment.application.event.ShipmentReleased;
 import com.flowzati.archone.outbound.shipment.application.store.ShipmentStore;
@@ -117,6 +118,7 @@ class SimulatedWarehouseFlowTest {
                             records,
                             new ShipmentCancelledIntegrationEventAdapter(publications::add),
                             domainEvents),
+                    new UnreturnedGoodsReportedIntegrationEventAdapter(publications::add),
                     putbackStores.views()),
             new PutBackGoodsUsecase(
                     putbackService,

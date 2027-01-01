@@ -25,6 +25,7 @@ import com.flowzati.archone.contracts.outbound.v1.ShipmentCancelledIntegrationEv
 import com.flowzati.archone.contracts.outbound.v1.ShipmentHandedOverIntegrationEvent;
 import com.flowzati.archone.contracts.outbound.v1.ShipmentReleasedIntegrationEvent;
 import com.flowzati.archone.contracts.outbound.v1.ShipmentUnreleasedIntegrationEvent;
+import com.flowzati.archone.contracts.outbound.v1.UnreturnedGoodsReportedIntegrationEvent;
 import com.flowzati.archone.messaging.events.IntegrationEvent;
 import java.io.InputStream;
 import java.time.Instant;
@@ -263,6 +264,20 @@ class IntegrationEventJsonContractTest {
                                 OCCURRED_AT,
                                 PUT_BACK_BY),
                         PutbackConfirmedIntegrationEvent.class),
+                Arguments.of(
+                        "unreturned-goods-reported-v1.json",
+                        new UnreturnedGoodsReportedIntegrationEvent(
+                                EVENT_ID,
+                                PUTBACK_ID,
+                                SHIPMENT_ID,
+                                ALLOCATION_ID,
+                                ORDER_ID,
+                                PICK_TASK_ID,
+                                2,
+                                "broken on the way back",
+                                OCCURRED_AT,
+                                PUT_BACK_BY),
+                        UnreturnedGoodsReportedIntegrationEvent.class),
                 Arguments.of(
                         "pick-shortage-reported-v1.json",
                         new PickShortageReportedIntegrationEvent(

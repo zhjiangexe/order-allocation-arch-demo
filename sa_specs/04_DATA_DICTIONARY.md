@@ -542,7 +542,7 @@ flowchart TD
 
 ### 3-8 等待放回的庫存 `stock_putback_holds`
 
-訂單取消時已經揀走的貨。放回儲位之前繼續占住，不能賣；`held_quantity - put_back_quantity` 計入該列庫存的 `reserved_quantity`。一筆揀貨任務可能橫跨同效期、不同入庫日的庫存列，因此每一列庫存一筆。放不回去的差額留在這裡，等複查處理。
+訂單取消時已經揀走的貨。放回儲位之前繼續占住，不能賣；`held_quantity - put_back_quantity - unreturned_quantity` 計入該列庫存的 `reserved_quantity`。一筆揀貨任務可能橫跨同效期、不同入庫日的庫存列，因此每一列庫存一筆。找不到或放不回去的不再占住，原來的儲位列入 [stock_recounts](#stock_recounts)。
 
 | 欄位 | 中文說明 | PostgreSQL 型別 | PK／FK | 允許 NULL | DEFAULT | Unique／Check／FK 約束 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -551,11 +551,12 @@ flowchart TD
 | `stock_operation_id` | 被取消的庫存作業。 | `UUID` | FK | 否 | `無` | `fk_stock_putback_holds_operation` |
 | `held_quantity` | 取消時占住的數量。 | `INTEGER` | — | 否 | `無` | `ck_stock_putback_holds_quantities` |
 | `put_back_quantity` | 已經放回儲位的數量。 | `INTEGER` | — | 否 | `0` | `ck_stock_putback_holds_quantities` |
+| `unreturned_quantity` | 找不到或放不回去的數量。 | `INTEGER` | — | 否 | `0` | `ck_stock_putback_holds_quantities` |
 | `held_at` | 開始占住的時間。 | `TIMESTAMPTZ` | — | 否 | `無` | — |
 
 | 約束 | 精確定義 |
 | --- | --- |
-| `ck_stock_putback_holds_quantities` | `CHECK (held_quantity > 0 AND put_back_quantity BETWEEN 0 AND held_quantity)` |
+| `ck_stock_putback_holds_quantities` | `CHECK (held_quantity > 0 AND put_back_quantity >= 0 AND unreturned_quantity >= 0 AND put_back_quantity + unreturned_quantity <= held_quantity)` |
 | `stock_putback_holds_pkey` | `PRIMARY KEY (pick_task_id, stock_quant_id)` |
 | `fk_stock_putback_holds_operation` | `FOREIGN KEY (stock_operation_id) REFERENCES stock_operations(id)` |
 | `fk_stock_putback_holds_quant` | `FOREIGN KEY (stock_quant_id) REFERENCES stock_quants(id)` |
@@ -666,14 +667,14 @@ flowchart TD
 | --- | --- | --- | --- | --- | --- | --- |
 | `id` | 遞增編號，同一時間的多筆仍分得出先後。 | `BIGINT` | PK | 否 | `GENERATED ALWAYS AS IDENTITY` | `stock_operation_records_pkey` |
 | `stock_operation_id` | 庫存作業識別碼；交易結束時才檢查。 | `UUID` | FK | 否 | `無` | `fk_stock_operation_records_operation` |
-| `type` | 保留庫存 RESERVED、指定儲位 LOCATIONS_ASSIGNED、出貨單收回後拿掉儲位 LOCATIONS_UNASSIGNED、貨不夠退回等待 RESERVATION_LOST、訂單取消時釋放沒揀的 UNRESERVED、占住已揀的 HELD_FOR_PUTBACK、放回後空出來 PUT_BACK、揀貨時貨少了 PICK_SHORTAGE、缺的改從別格拿 LOCATIONS_REASSIGNED。 | `VARCHAR(32)` | — | 否 | `無` | `ck_stock_operation_records_type` |
+| `type` | 保留庫存 RESERVED、指定儲位 LOCATIONS_ASSIGNED、出貨單收回後拿掉儲位 LOCATIONS_UNASSIGNED、貨不夠退回等待 RESERVATION_LOST、訂單取消時釋放沒揀的 UNRESERVED、占住已揀的 HELD_FOR_PUTBACK、放回後空出來 PUT_BACK、找不到或放不回去 UNRETURNED、揀貨時貨少了 PICK_SHORTAGE、缺的改從別格拿 LOCATIONS_REASSIGNED。 | `VARCHAR(32)` | — | 否 | `無` | `ck_stock_operation_records_type` |
 | `recorded_at` | 寫入紀錄的時間，由資料庫填入；各模組的紀錄靠它合併出先後。 | `TIMESTAMPTZ` | — | 否 | `clock_timestamp()` | — |
 | `recorded_by` | 放回儲位或回報缺貨的使用者；其他動作由系統執行，為空。 | `UUID` | — | 是 | `無` | — |
 
 | 約束 | 精確定義 |
 | --- | --- |
 | `stock_operation_records_pkey` | `PRIMARY KEY (id)` |
-| `ck_stock_operation_records_type` | `CHECK (type IN ('RESERVED', 'LOCATIONS_ASSIGNED', 'LOCATIONS_UNASSIGNED', 'RESERVATION_LOST', 'UNRESERVED', 'HELD_FOR_PUTBACK', 'PUT_BACK', 'PICK_SHORTAGE', 'LOCATIONS_REASSIGNED'))` |
+| `ck_stock_operation_records_type` | `CHECK (type IN ('RESERVED', 'LOCATIONS_ASSIGNED', 'LOCATIONS_UNASSIGNED', 'RESERVATION_LOST', 'UNRESERVED', 'HELD_FOR_PUTBACK', 'PUT_BACK', 'UNRETURNED', 'PICK_SHORTAGE', 'LOCATIONS_REASSIGNED'))` |
 | `fk_stock_operation_records_operation` | `FOREIGN KEY (stock_operation_id) REFERENCES stock_operations(id) DEFERRABLE INITIALLY DEFERRED` |
 
 <a id="stock_operation_record_lines"></a>
@@ -701,7 +702,7 @@ flowchart TD
 
 ### 3-15 等複查的儲位 `stock_recounts`
 
-揀貨時找不到貨、發現貨壞了，或有人回報數量不對，那一格的那個商品就不再配給別張單，複查完才解開。一格一個商品同時只有一筆還沒複查的。
+揀貨時找不到貨、發現貨壞了、取消的訂單沒放回，或有人回報數量不對，那一格的那個商品就不再配給別張單，複查完才解開。一格一個商品同時只有一筆還沒複查的。
 
 | 欄位 | 中文說明 | PostgreSQL 型別 | PK／FK | 允許 NULL | DEFAULT | Unique／Check／FK 約束 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -758,20 +759,20 @@ flowchart TD
 
 | 欄位 | 中文說明 | PostgreSQL 型別 | PK／FK | 允許 NULL | DEFAULT | Unique／Check／FK 約束 |
 | --- | --- | --- | --- | --- | --- | --- |
-| `id` | 揀貨時的回報用那一筆揀貨任務的編號，其他由畫面產生；重送時認得出是同一筆。 | `UUID` | PK | 否 | `無` | `stock_recount_reports_pkey` |
+| `id` | 揀貨時的回報用那一筆揀貨任務的編號，取消後沒放回的用倉庫那一筆回報的編號，其他由畫面產生；重送時認得出是同一筆。 | `UUID` | PK | 否 | `無` | `stock_recount_reports_pkey` |
 | `recount_id` | 所屬的複查。 | `UUID` | FK | 否 | `無` | `fk_stock_recount_reports_recount` |
-| `cause` | 揀貨時找不到 NOT_FOUND、揀貨時發現壞了 DAMAGED、回報數量不對 REQUESTED。 | `VARCHAR(32)` | — | 否 | `無` | `ck_stock_recount_reports_cause`<br>`ck_stock_recount_reports_quantity`<br>`ck_stock_recount_reports_reason` |
-| `quantity` | 揀貨時缺幾件；只是說數量不對時為空。 | `INTEGER` | — | 是 | `無` | `ck_stock_recount_reports_quantity` |
-| `reason` | 回報數量不對時寫的原因。 | `VARCHAR(512)` | — | 是 | `無` | `ck_stock_recount_reports_reason` |
+| `cause` | 揀貨時找不到 NOT_FOUND、揀貨時發現壞了 DAMAGED、取消的訂單沒放回 UNRETURNED、回報數量不對 REQUESTED。 | `VARCHAR(32)` | — | 否 | `無` | `ck_stock_recount_reports_cause`<br>`ck_stock_recount_reports_quantity`<br>`ck_stock_recount_reports_reason` |
+| `quantity` | 揀貨時缺幾件，或取消後幾件沒放回；只是說數量不對時為空。 | `INTEGER` | — | 是 | `無` | `ck_stock_recount_reports_quantity` |
+| `reason` | 為什麼數量不對，或為什麼沒放回；揀貨時的回報為空。 | `VARCHAR(512)` | — | 是 | `無` | `ck_stock_recount_reports_reason` |
 | `reported_at` | 回報的時間。 | `TIMESTAMPTZ` | — | 否 | `無` | — |
 | `reported_by` | 回報的人；沒有登入功能的部署為空。 | `UUID` | — | 是 | `無` | — |
 
 | 約束 | 精確定義 |
 | --- | --- |
 | `stock_recount_reports_pkey` | `PRIMARY KEY (id)` |
-| `ck_stock_recount_reports_cause` | `CHECK (cause IN ('NOT_FOUND', 'DAMAGED', 'REQUESTED'))` |
+| `ck_stock_recount_reports_cause` | `CHECK (cause IN ('NOT_FOUND', 'DAMAGED', 'UNRETURNED', 'REQUESTED'))` |
 | `ck_stock_recount_reports_quantity` | `CHECK (CASE WHEN cause = 'REQUESTED' THEN quantity IS NULL ELSE COALESCE(quantity, 0) > 0 END)` |
-| `ck_stock_recount_reports_reason` | `CHECK (cause <> 'REQUESTED' OR COALESCE(btrim(reason), '') <> '')` |
+| `ck_stock_recount_reports_reason` | `CHECK (cause NOT IN ('UNRETURNED', 'REQUESTED') OR COALESCE(btrim(reason), '') <> '')` |
 | `fk_stock_recount_reports_recount` | `FOREIGN KEY (recount_id) REFERENCES stock_recounts(id)` |
 
 <a id="stock_counts"></a>
@@ -1547,7 +1548,7 @@ View 篩選條件、用途與跨表一致性規則見 [資料模型與儲存](03
 
 ### 4-21 要放回的貨 `outbound_putback_lines`
 
-一筆揀貨任務一行。找到的比揀走的少、或有貨放不回去時，差額繼續占住庫存，等複查。
+一筆揀貨任務一行。找到的比揀走的少、或有貨放不回去時，差額交給庫存複查。
 
 | 欄位 | 中文說明 | PostgreSQL 型別 | PK／FK | 允許 NULL | DEFAULT | Unique／Check／FK 約束 |
 | --- | --- | --- | --- | --- | --- | --- |
