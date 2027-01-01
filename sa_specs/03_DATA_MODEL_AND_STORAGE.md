@@ -22,6 +22,8 @@ erDiagram
     stock_quants ||--o{ stock_move_lines : references
     stock_operations ||--o{ stock_putback_holds : waiting_putback
     stock_quants ||--o{ stock_putback_holds : held_from
+    stock_operations ||--o{ stock_pick_shortages : short_when_picked
+    stock_recounts ||--o{ stock_pick_shortages : opened_by
     stock_records ||--|{ stock_record_changes : changed
     orders ||--o{ order_records : recorded
     stock_operations ||--o{ stock_operation_records : recorded
@@ -135,6 +137,8 @@ erDiagram
         boolean mixed_expiry
         integer requested_quantity
         integer picked_quantity
+        string shortage_reason
+        string shortage_status
     }
 ```
 
@@ -164,6 +168,7 @@ erDiagram
 | order_records、stock_operation_records、stock_operation_record_lines、outbound_shipment_records、order_cancellation_records | 訂單從建立到交運的操作紀錄，只能新增；Ordering、Inventory、Outbound、Fulfillment 各記自己的事，查詢時由 Fulfillment 合併 | 建立訂單與申請取消的人來自登入身分；事件觸發的動作沒有操作的人 |
 | stock_receipt_requests | Inventory 收貨冪等紀錄 | receiptId 由呼叫端或流程傳入 |
 | stock_putback_holds | Inventory 訂單取消後還沒放回儲位的貨，繼續占住不能賣 | 揀走的數量由 Outbound 的取消事件帶來；放回後由放回事件扣掉 |
+| stock_recounts、stock_pick_shortages | Inventory 揀貨時貨少了的儲位與數量：那一格停用等複查，缺的改從別格拿或等補貨 | 缺幾件、原因與回報的人由 Outbound 的回報事件帶來；配貨改讀 `allocatable_stock_quants` view，等複查的儲位不在內 |
 | outbound_* | Outbound 倉內執行 | 已保留事實建立 Shipment，已指定儲位後建立揀貨工作，揀完後由人員包裝、集貨、上車並確認交接 |
 | outbound_carton_records | Outbound 箱子的紀錄，只能新增 | 建箱、修改物流單號或重量、放到門口、上車、搬下車、移除的人來自登入身分；訂單取消後的作廢沒有操作的人 |
 | outbound_load_records | Outbound 班車的紀錄，只能新增 | 開班車、換門口或改時間、加入與移出出貨單、停止加箱、確認交接與取消的人來自登入身分 |
@@ -192,7 +197,7 @@ View 的逐欄型別與來源見 [資料字典：stock_order_movement_sources](0
 | 防呆條件 | 實作位置 | 失敗處置 |
 | --- | --- | --- |
 | operation 至少一個 move，所有 move state 與 operation 一致 | 作業一致性延遲約束 | deferred constraint trigger 在交易結束時拋 `check_violation` |
-| CONFIRMED／RESERVED／CANCELLED 不可有 move lines；ASSIGNED／DONE 的 line 總量等於 demand | 同上 | 整筆交易回滾 |
+| CONFIRMED／RESERVED／CANCELLED 不可有 move lines；ASSIGNED／DONE 的 line 總量加上等補貨的 `stock_pick_shortages` 數量等於 demand | 同上 | 整筆交易回滾 |
 | pool.reserved = 引用該批的 ASSIGNED move lines 數量加總，加上還沒放回的 `stock_putback_holds` 數量 | 預留守恆延遲約束 | 整筆回滾，不能只改 pool 數字 |
 | reserved 介於 0 與 on-hand | 庫存批次 CHECK 與餘額規則 | DB CHECK 或領域檢核拒絕 |
 | 取消／履約時間與 correlation 合法 | 訂單狀態規則與部分資料庫關聯 CHECK | Domain 拒絕；不可假設 DB 已限制 orders.status 全部列舉 |
@@ -223,6 +228,8 @@ View 的逐欄型別與來源見 [資料字典：stock_order_movement_sources](0
 | `CREATE INDEX idx_stock_moves_reference ON stock_moves (reference_id) WHERE reference_id IS NOT NULL;` | `stock_moves` |
 | `CREATE INDEX idx_stock_putback_holds_operation ON stock_putback_holds (stock_operation_id);` | `stock_putback_holds` |
 | `CREATE INDEX idx_stock_putback_holds_quant ON stock_putback_holds (stock_quant_id);` | `stock_putback_holds` |
+| `CREATE INDEX idx_stock_pick_shortages_waiting ON stock_pick_shortages (reported_at, pick_task_id) WHERE status = 'WAITING';` | `stock_pick_shortages` |
+| `CREATE INDEX idx_stock_pick_shortages_operation ON stock_pick_shortages (stock_operation_id);` | `stock_pick_shortages` |
 | `CREATE INDEX idx_stock_records_facility ON stock_records (facility_id, id);` | `stock_records` |
 | `CREATE INDEX idx_stock_record_changes_record ON stock_record_changes (record_id, id);` | `stock_record_changes` |
 | `CREATE INDEX idx_stock_record_changes_quant ON stock_record_changes (stock_quant_id);` | `stock_record_changes` |
@@ -237,7 +244,7 @@ View 的逐欄型別與來源見 [資料字典：stock_order_movement_sources](0
 | `CREATE INDEX idx_outbound_putback_works_unfinished ON outbound_putback_works (created_at, id) WHERE status <> 'COMPLETED';` | `outbound_putback_works` |
 | `CREATE INDEX idx_outbound_putback_lines_work ON outbound_putback_lines (work_id);` | `outbound_putback_lines` |
 | `CREATE INDEX idx_outbound_putback_records_line ON outbound_putback_records (pick_task_id, recorded_at);` | `outbound_putback_records` |
-| `CREATE INDEX idx_outbound_picking_works_open ON outbound_picking_works (id) WHERE status = 'OPEN';` | `outbound_picking_works` |
+| `CREATE INDEX idx_outbound_picking_works_open ON outbound_picking_works (id) WHERE status IN ('OPEN', 'PAUSED');` | `outbound_picking_works` |
 | `CREATE INDEX idx_outbound_pick_tasks_work ON outbound_pick_tasks (work_id, id);` | `outbound_pick_tasks` |
 | `CREATE INDEX idx_inbound_orders_recent ON inbound_orders (created_at DESC, id DESC);` | `inbound_orders` |
 | `CREATE INDEX idx_inbound_orders_external_order_no ON inbound_orders (owner_id, external_order_no);` | `inbound_orders` |

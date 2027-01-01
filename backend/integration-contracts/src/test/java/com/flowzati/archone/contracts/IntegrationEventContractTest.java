@@ -10,6 +10,8 @@ import com.flowzati.archone.contracts.inventory.v1.OrderAllocationCommittedInteg
 import com.flowzati.archone.contracts.inventory.v1.OrderStockReservationLostIntegrationEvent;
 import com.flowzati.archone.contracts.inventory.v1.OrderStockReservedIntegrationEvent;
 import com.flowzati.archone.contracts.inventory.v1.OutboundMovementsCompletedIntegrationEvent;
+import com.flowzati.archone.contracts.inventory.v1.PickShortageReassignedIntegrationEvent;
+import com.flowzati.archone.contracts.inventory.v1.PickShortageWaitingIntegrationEvent;
 import com.flowzati.archone.contracts.inventory.v1.StockAvailabilityIncreasedIntegrationEvent;
 import com.flowzati.archone.contracts.inventory.v1.StockOperationLifecycleIntegrationEvent;
 import com.flowzati.archone.contracts.inventory.v1.StockReceiptConfirmedIntegrationEvent;
@@ -17,6 +19,7 @@ import com.flowzati.archone.contracts.ordering.v1.OrderCancelledIntegrationEvent
 import com.flowzati.archone.contracts.ordering.v1.OrderPlacedIntegrationEvent;
 import com.flowzati.archone.contracts.ordering.v1.OrderingCancellationRequestResolvedIntegrationEvent;
 import com.flowzati.archone.contracts.outbound.v1.OutboundCancellationRequestResolvedIntegrationEvent;
+import com.flowzati.archone.contracts.outbound.v1.PickShortageReportedIntegrationEvent;
 import com.flowzati.archone.contracts.outbound.v1.PutbackConfirmedIntegrationEvent;
 import com.flowzati.archone.contracts.outbound.v1.ShipmentCancelledIntegrationEvent;
 import com.flowzati.archone.contracts.outbound.v1.ShipmentHandedOverIntegrationEvent;
@@ -202,7 +205,10 @@ class IntegrationEventContractTest {
                 OrderStockReservedIntegrationEvent.EVENT_TYPE,
                 OrderStockReservationLostIntegrationEvent.EVENT_TYPE,
                 ShipmentReleasedIntegrationEvent.EVENT_TYPE,
-                ShipmentUnreleasedIntegrationEvent.EVENT_TYPE);
+                ShipmentUnreleasedIntegrationEvent.EVENT_TYPE,
+                PickShortageReportedIntegrationEvent.EVENT_TYPE,
+                PickShortageWaitingIntegrationEvent.EVENT_TYPE,
+                PickShortageReassignedIntegrationEvent.EVENT_TYPE);
 
         assertThat(eventTypes)
                 .containsExactly(
@@ -224,7 +230,10 @@ class IntegrationEventContractTest {
                         "OrderStockReservedIntegrationEvent",
                         "OrderStockReservationLostIntegrationEvent",
                         "ShipmentReleasedIntegrationEvent",
-                        "ShipmentUnreleasedIntegrationEvent");
+                        "ShipmentUnreleasedIntegrationEvent",
+                        "PickShortageReportedIntegrationEvent",
+                        "PickShortageWaitingIntegrationEvent",
+                        "PickShortageReassignedIntegrationEvent");
         assertThat(eventTypes).doesNotHaveDuplicates();
         assertThat(List.of(
                         OrderPlacedIntegrationEvent.CONTRACT_VERSION,
@@ -245,7 +254,10 @@ class IntegrationEventContractTest {
                         OrderStockReservedIntegrationEvent.CONTRACT_VERSION,
                         OrderStockReservationLostIntegrationEvent.CONTRACT_VERSION,
                         ShipmentReleasedIntegrationEvent.CONTRACT_VERSION,
-                        ShipmentUnreleasedIntegrationEvent.CONTRACT_VERSION))
+                        ShipmentUnreleasedIntegrationEvent.CONTRACT_VERSION,
+                        PickShortageReportedIntegrationEvent.CONTRACT_VERSION,
+                        PickShortageWaitingIntegrationEvent.CONTRACT_VERSION,
+                        PickShortageReassignedIntegrationEvent.CONTRACT_VERSION))
                 .containsOnly(1);
     }
 }

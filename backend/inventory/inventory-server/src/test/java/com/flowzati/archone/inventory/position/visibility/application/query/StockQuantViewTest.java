@@ -38,8 +38,8 @@ class StockQuantViewTest {
     @Test
     @DisplayName("rejects invalid projected identities and quantity invariants")
     void validatesProjectedRows() {
-        assertThatThrownBy(() ->
-                        new StockQuantView(null, new UUID(0, 9), "SKU-1", EXPIRY_DATE.minusDays(1), EXPIRY_DATE, 10, 0))
+        assertThatThrownBy(() -> new StockQuantView(
+                        null, new UUID(0, 9), "SKU-1", EXPIRY_DATE.minusDays(1), EXPIRY_DATE, 10, 0, false))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("ID");
         assertThatThrownBy(() -> view(3, 4))
@@ -55,6 +55,7 @@ class StockQuantViewTest {
                 EXPIRY_DATE.minusMonths(1),
                 EXPIRY_DATE,
                 onHandQuantity,
-                reservedQuantity);
+                reservedQuantity,
+                false);
     }
 }

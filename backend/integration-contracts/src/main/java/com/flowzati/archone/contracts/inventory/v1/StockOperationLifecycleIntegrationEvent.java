@@ -140,8 +140,8 @@ public final class StockOperationLifecycleIntegrationEvent extends IntegrationEv
             } catch (ArithmeticException overflow) {
                 throw new IllegalArgumentException("Lifecycle batch quantity exceeds integer range", overflow);
             }
-            if (covered != 0 && covered != quantity) {
-                throw new IllegalArgumentException("Lifecycle batches must be empty or exactly cover the move");
+            if (covered > quantity) {
+                throw new IllegalArgumentException("Lifecycle batches must not exceed the move");
             }
             this.moveId = moveId;
             this.sourceLineId = sourceLineId;

@@ -1,5 +1,7 @@
 package com.flowzati.archone.outbound.picking.infrastructure.persistence.jpa.model;
 
+import com.flowzati.archone.outbound.picking.domain.enums.PickShortageReason;
+import com.flowzati.archone.outbound.picking.domain.enums.PickShortageStatus;
 import com.flowzati.archone.outbound.picking.domain.enums.PickTaskStatus;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -55,6 +57,14 @@ public class PickTaskEntity {
     @Column(name = "unscannable_reason")
     private String unscannableReason;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "shortage_reason")
+    private PickShortageReason shortageReason;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "shortage_status")
+    private PickShortageStatus shortageStatus;
+
     protected PickTaskEntity() {}
 
     public PickTaskEntity(
@@ -70,7 +80,9 @@ public class PickTaskEntity {
             PickTaskStatus status,
             Instant confirmedAt,
             UUID pickedBy,
-            String unscannableReason) {
+            String unscannableReason,
+            PickShortageReason shortageReason,
+            PickShortageStatus shortageStatus) {
         this.id = id;
         this.orderLineId = orderLineId;
         this.moveId = moveId;
@@ -84,6 +96,8 @@ public class PickTaskEntity {
         this.confirmedAt = confirmedAt;
         this.pickedBy = pickedBy;
         this.unscannableReason = unscannableReason;
+        this.shortageReason = shortageReason;
+        this.shortageStatus = shortageStatus;
     }
 
     public UUID getId() {
@@ -136,5 +150,13 @@ public class PickTaskEntity {
 
     public String getUnscannableReason() {
         return unscannableReason;
+    }
+
+    public PickShortageReason getShortageReason() {
+        return shortageReason;
+    }
+
+    public PickShortageStatus getShortageStatus() {
+        return shortageStatus;
     }
 }

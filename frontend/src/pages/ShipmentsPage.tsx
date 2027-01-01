@@ -154,19 +154,20 @@ function Queue({ facilityId, ownerId, until, owners }: {
     </section>
     <section className={styles.box}>
       <h3>揀貨中 {picking.length} 張</h3>
-      <p className={styles.muted}>一張單由一個人揀到完。原本的人不能繼續時，由另一個人接手，已經揀好的部分照算。</p>
+      <p className={styles.muted}>一張單由一個人揀到完。原本的人不能繼續時，由另一個人接手，已經揀好的部分照算。缺貨停下來的單，補貨上架後會自動回到待揀清單。</p>
       <DataTable label="揀貨中的出貨單" empty="沒有正在揀的出貨單。"
         headers={pickShipments ? ['訂單', '貨主', '怎麼送', '出貨期限', '數量', '揀貨人', '進度', '操作'] : ['訂單', '貨主', '怎麼送', '出貨期限', '數量', '揀貨人', '進度']}
         rows={picking.map(entry => {
-          const progress = `已揀 ${entry.confirmedPickTaskCount}／${entry.pickTaskCount} 筆`;
+          const progress = pickingProgress(entry);
+          const picker = entry.waitingForStock ? '沒有人' : userName(entry.pickerId);
           const mine = entry.pickerId === currentUserId;
           return {
             key: entry.shipmentId,
             cells: pickShipments ? [
-              ...cells(entry), userName(entry.pickerId), progress,
-              mine ? <span className={styles.muted}>在你手上</span>
+              ...cells(entry), picker, progress,
+              entry.waitingForStock ? null : mine ? <span className={styles.muted}>在你手上</span>
                 : <button type="button" onClick={() => setDialog({ kind: 'takeover', entry })}>接手</button>,
-            ] : [...cells(entry), userName(entry.pickerId), progress],
+            ] : [...cells(entry), picker, progress],
           };
         })} />
     </section>
@@ -246,6 +247,15 @@ function ReasonDialog({ kind, orderNo, entry, onDone, onClose }: {
 function releaseSummary({ releasedShipmentIds, skippedShipmentIds }: ReleaseWaveResult) {
   return `已放行 ${releasedShipmentIds.length} 張。`
     + (skippedShipmentIds.length > 0 ? `另外 ${skippedShipmentIds.length} 張在送出前已被別人放行或取消，沒有放行。` : '');
+}
+
+/** 揀到第幾筆；缺貨時說缺幾件、已揀的貨放在哪裡，以及是不是補到貨了。 */
+function pickingProgress(entry: ReleaseQueueEntry) {
+  const done = `已揀 ${entry.confirmedPickTaskCount}／${entry.pickTaskCount} 筆`;
+  const place = entry.holdingPlace ? `，已揀的放在 ${entry.holdingPlace}` : '';
+  if (entry.waitingForStock && entry.shortUnitCount === 0) return <span className={styles.ok}>補到貨了，等人接著揀{place}</span>;
+  if (entry.shortUnitCount === 0) return done;
+  return <>{done}　<span className={styles.bad}>缺 {entry.shortUnitCount} 件</span>{entry.waitingForStock ? `，等補貨${place}` : ''}</>;
 }
 
 /** 還沒有人開始包、或已經建了幾箱。 */

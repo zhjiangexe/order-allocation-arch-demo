@@ -9,6 +9,7 @@ import java.util.UUID;
 /**
  * 放回畫面上的一張取消的單。
  *
+ * @param holdingPlace 缺貨停下來過的單，當時已揀的貨放在哪裡；其他為 {@code null}
  * @param cartons 已經裝箱的貨在哪些箱子裡；只有還沒找到貨時才有，找到後箱子就算拆掉了
  */
 public record PutbackWorkView(
@@ -21,6 +22,7 @@ public record PutbackWorkView(
         PutbackWorkStatus status,
         Instant cancellationRequestedAt,
         String cancellationReason,
+        String holdingPlace,
         List<Line> lines,
         List<PackedCarton> cartons) {
 
@@ -40,6 +42,7 @@ public record PutbackWorkView(
                 status,
                 cancellationRequestedAt,
                 cancellationReason,
+                holdingPlace,
                 lines,
                 cartons);
     }

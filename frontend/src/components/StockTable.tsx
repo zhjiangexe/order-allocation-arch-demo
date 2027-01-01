@@ -151,6 +151,8 @@ function BatchTable({ batches, locationName, onCorrect }: {
             <td>
               {batch.expired ? (
                 <span className={styles.expiredTag}>已過期</span>
+              ) : batch.awaitingRecount ? (
+                <span className={styles.expiredTag}>等複查，先不配貨</span>
               ) : batch.availableToPromise === 0 ? (
                 <span className={styles.exhaustedTag}>已指定完</span>
               ) : (

@@ -25,6 +25,7 @@ export function OrderRecords({ orderId, revision, locationName }: {
   return <>
     <RecordList load={load} label="操作紀錄" empty="這張單在開始記錄前建立，沒有操作紀錄。"
       title={entry => orderRecordLabel(entry.source, entry.type)}
+      reasonTitle={entry => entry.type === 'PICKING_PAUSED' ? '已揀的貨放在' : '原因'}
       changes={entry => entry.lines.map(line => `${locationName(line.locationId)} · ${line.skuCode} × ${line.quantity}`)} />
     {startedBeforeRecording ? <p>這張單在開始記錄前建立，較早的步驟沒有紀錄。</p> : null}
   </>;

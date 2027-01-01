@@ -18,13 +18,14 @@ const FACILITY = { facilityId: 'facility-1', code: 'WH-NORTH', name: '北部倉'
 
 function task(overrides: Partial<PickTask> = {}): PickTask {
   return { pickTaskId: 'task-1', skuCode: 'TEA-01', sourceLocationId: 'location-a', requestedQuantity: 5, expiryDate: null, mixedExpiry: false,
-    pickedQuantity: 0, status: 'PENDING', confirmedAt: null, pickedBy: null, unscannableReason: null, ...overrides };
+    pickedQuantity: 0, status: 'PENDING', confirmedAt: null, pickedBy: null, unscannableReason: null,
+    shortageReason: null, shortageStatus: null, ...overrides };
 }
 
 function work(overrides: Partial<PickingWork> = {}): PickingWork {
   return { pickingWorkId: 'work-1', shipmentId: 'shipment-1', orderId: 'order-1', externalOrderNo: 'SO-1', ownerId: OWNER.ownerId,
     facilityId: FACILITY.facilityId, dispatchBy: '2099-01-02T08:00:00Z', status: 'IN_PROGRESS', pickerId: 'user',
-    startedAt: '2026-12-31T03:00:00Z', stoppedByCancellation: false,
+    startedAt: '2026-12-31T03:00:00Z', holdingPlace: null, stoppedByCancellation: false,
     // 刻意不照儲位順序給：畫面要自己排。
     pickTasks: [task({ pickTaskId: 'task-2', skuCode: 'CUP-01', sourceLocationId: 'location-b', requestedQuantity: 2 }), task()], ...overrides };
 }
@@ -142,6 +143,56 @@ describe('PickingPage', () => {
     await user.click(screen.getByRole('button', { name: '領下一張' }));
     await waitFor(() => expect(start).toHaveBeenCalled());
     expect(await screen.findByRole('heading', { name: '手上沒有揀貨工作' })).toBeInTheDocument();
+  });
+
+  it('儲位是空的：填 0 並選找不到，不用掃商品；等系統找到別格就接著揀', async () => {
+    const user = userEvent.setup();
+    const only = task({ mixedExpiry: true, expiryDate: '2027-06-30' });
+    const short = { ...only, status: 'SHORT_PICKED' as const, confirmedAt: '2026-12-31T03:05:00Z', pickedBy: 'user', shortageReason: 'NOT_FOUND' as const };
+    vi.mocked(outbound.getCurrentPickingWork).mockResolvedValueOnce(work({ pickTasks: [only] }))
+      .mockResolvedValue(work({ pickTasks: [{ ...short, shortageStatus: 'REASSIGNED' }, task({ pickTaskId: 'task-9', sourceLocationId: 'location-b' })] }));
+    const confirm = vi.spyOn(outbound, 'confirmPick').mockResolvedValue(work({ pickTasks: [{ ...short, shortageStatus: 'FINDING' }] }));
+    open();
+    const form = await nextTask();
+    await user.type(within(form).getByLabelText('掃儲位'), 'A-01');
+    await user.clear(within(form).getByLabelText('實際拿到的數量'));
+    await user.type(within(form).getByLabelText('實際拿到的數量'), '0');
+    await user.click(within(form).getByRole('radio', { name: '儲位上找不到' }));
+    await user.click(within(form).getByRole('button', { name: '確認揀貨' }));
+
+    expect(confirm).toHaveBeenCalledWith('task-1', { quantity: 0, scannedLocationId: 'location-a', shortageReason: 'NOT_FOUND' });
+    expect(await screen.findByText('正在找別的儲位有沒有貨，請稍等…')).toBeInTheDocument();
+    await waitFor(async () => expect(await nextTask()).toHaveTextContent('到儲位 B-01'), { timeout: 4000 });
+    expect(screen.getByRole('table', { name: '這張單要揀的貨' })).toHaveTextContent('拿到 0 件，找不到 5 件，改從別格拿');
+  });
+
+  it('別格也沒有貨：填已揀的貨放在哪裡後停下，可以領下一張', async () => {
+    const user = userEvent.setup();
+    const short = { ...picked(task()), status: 'SHORT_PICKED' as const, pickedQuantity: 3, shortageReason: 'DAMAGED' as const, shortageStatus: 'WAITING_FOR_STOCK' as const };
+    vi.mocked(outbound.getCurrentPickingWork).mockResolvedValue(work({ pickTasks: [short] }));
+    const pause = vi.spyOn(outbound, 'pausePicking').mockResolvedValue({ pickingWorkId: 'work-1', changed: true });
+    open();
+    const form = await screen.findByRole('group', { name: '別的儲位也沒有貨' });
+    await waitFor(() => expect(form).toHaveTextContent('還缺 烏龍茶 罐裝（TEA-01） 2 件'));
+    await user.type(within(form).getByLabelText('已揀的貨放在哪裡'), ' 暫放架 3 ');
+    await user.click(within(form).getByRole('button', { name: '放好了，先停下' }));
+
+    expect(await screen.findByText(/SO-1 已停下來等補貨/)).toBeInTheDocument();
+    expect(pause).toHaveBeenCalledWith('work-1', '暫放架 3');
+    expect(screen.getByRole('button', { name: '開始揀貨' })).toBeEnabled();
+  });
+
+  it('補到貨後接著揀：指出先前的貨放在哪裡，揀完提醒一起拿走', async () => {
+    const user = userEvent.setup();
+    const resumed = work({ holdingPlace: '暫放架 3', pickTasks: [task()] });
+    vi.mocked(outbound.getCurrentPickingWork).mockResolvedValue(resumed);
+    vi.spyOn(outbound, 'confirmPick').mockResolvedValue(work({ status: 'COMPLETED', pickTasks: [picked(task())] }));
+    open();
+    expect(await screen.findByText(/先前揀好的貨放在「暫放架 3」/)).toBeInTheDocument();
+    const form = await nextTask();
+    await user.type(within(form).getByLabelText('掃儲位'), 'A-01');
+    await user.type(within(form).getByLabelText(/^掃商品/), 'TEA-01{Enter}');
+    expect(await screen.findByText(/別忘了先前揀好的貨放在「暫放架 3」/)).toBeInTheDocument();
   });
 
   it('訂單取消後要求停止揀貨，不再顯示確認欄位', async () => {

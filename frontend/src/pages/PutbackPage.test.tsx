@@ -23,7 +23,7 @@ function line(overrides: Partial<PutbackLine> = {}): PutbackLine {
 
 function work(overrides: Partial<PutbackWork> = {}): PutbackWork {
   return { putbackWorkId: 'putback-1', shipmentId: 'shipment-1', orderId: 'order-1', externalOrderNo: 'SO-1', ownerId: OWNER.ownerId,
-    facilityId: FACILITY.facilityId, status: 'FINDING', cancellationRequestedAt: '2026-12-31T04:00:00Z', cancellationReason: '客戶取消',
+    facilityId: FACILITY.facilityId, status: 'FINDING', cancellationRequestedAt: '2026-12-31T04:00:00Z', cancellationReason: '客戶取消', holdingPlace: null,
     lines: [line()], cartons: [], ...overrides };
 }
 
@@ -69,6 +69,11 @@ describe('PutbackPage', () => {
 
     expect(confirm).toHaveBeenCalledWith('putback-1', [{ pickTaskId: 'task-1', quantity: 5 }]);
     expect(await screen.findByText('把 烏龍茶 罐裝（TEA-01） 5 件放回 A-01')).toBeInTheDocument();
+  });
+
+  it('缺貨停下來過的單，指出已揀的貨放在哪裡', async () => {
+    await open([work({ holdingPlace: '暫放架 3' })]);
+    expect(await screen.findByText(/缺貨時先放在這裡/)).toHaveTextContent('暫放架 3');
   });
 
   it('找到的比揀走的少要寫原因', async () => {

@@ -1,5 +1,6 @@
 package com.flowzati.archone.outbound.picking.domain.valueobject;
 
+import com.flowzati.archone.outbound.picking.domain.enums.PickShortageReason;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.UUID;
@@ -13,6 +14,7 @@ import java.util.UUID;
  * @param expiryConfirmed 是否確認過拿的是 {@code confirmedExpiryDate} 這個效期
  * @param confirmedExpiryDate 確認拿的效期；沒有效期的貨為 {@code null}
  * @param unscannableReason 掃不了的原因；有掃描時為 {@code null}
+ * @param shortageReason 拿到的比要拿的少時，是找不到還是壞了；數量足夠時為 {@code null}
  */
 public record PickConfirmation(
         UUID pickedBy,
@@ -22,6 +24,7 @@ public record PickConfirmation(
         boolean expiryConfirmed,
         LocalDate confirmedExpiryDate,
         String unscannableReason,
+        PickShortageReason shortageReason,
         Instant confirmedAt) {
     private static final int MAX_REASON_LENGTH = 512;
 

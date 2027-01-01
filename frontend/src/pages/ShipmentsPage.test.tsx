@@ -23,7 +23,8 @@ function entry(overrides: Partial<ReleaseQueueEntry> = {}): ReleaseQueueEntry {
     deliveryMethod: 'OWN_FLEET', carrierId: null, status: 'CREATED', waveId: null,
     dispatchBy: '2099-01-02T08:00:00Z', releasePriority: 50, expeditedAt: null, createdAt: '2026-12-30T01:00:00Z',
     lineCount: 2, unitCount: 5, pickingWorkReady: false,
-    pickingWorkId: null, pickerId: null, pickingStartedAt: null, pickTaskCount: 0, confirmedPickTaskCount: 0, cartonCount: 0, loadId: null, ...overrides };
+    pickingWorkId: null, pickerId: null, pickingStartedAt: null, pickTaskCount: 0, confirmedPickTaskCount: 0,
+    shortUnitCount: 0, waitingForStock: false, holdingPlace: null, cartonCount: 0, loadId: null, ...overrides };
 }
 
 function onLoad(overrides: Partial<LoadShipment> = {}): LoadShipment {
@@ -177,6 +178,19 @@ describe('ShipmentsPage', () => {
     await user.click(within(dialog).getByRole('button', { name: '接手' }));
     expect(await screen.findByText('已接手 SO-5，請到「揀貨」頁繼續。')).toBeInTheDocument();
     expect(takeOver).toHaveBeenLastCalledWith('work-5', '原本的人下班了');
+  });
+
+  it('缺貨停下來的單說明缺幾件、貨放在哪裡，不能接手；補到貨後說明等人接著揀', async () => {
+    const paused = { status: 'PICKING' as const, pickTaskCount: 3, waitingForStock: true, holdingPlace: '暫放架 3' };
+    vi.mocked(outbound.listReleaseQueue).mockResolvedValue([
+      entry({ ...paused, shipmentId: 'shipment-5', externalOrderNo: 'SO-5', pickingWorkId: 'work-5', confirmedPickTaskCount: 3, shortUnitCount: 2 }),
+      entry({ ...paused, shipmentId: 'shipment-6', externalOrderNo: 'SO-6', pickingWorkId: 'work-6', confirmedPickTaskCount: 2 }),
+    ]);
+    open();
+    const picking = await table('揀貨中的出貨單');
+    expect(rowOf(picking, 'SO-5')).toHaveTextContent('缺 2 件，等補貨，已揀的放在 暫放架 3');
+    expect(rowOf(picking, 'SO-6')).toHaveTextContent('補到貨了，等人接著揀');
+    expect(within(picking).queryByRole('button', { name: '接手' })).not.toBeInTheDocument();
   });
 
   it('揀完的單列在待包裝，看得到建了幾箱，可以點進去包裝', async () => {

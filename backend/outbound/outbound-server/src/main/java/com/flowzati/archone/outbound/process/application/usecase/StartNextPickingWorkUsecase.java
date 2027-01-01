@@ -40,7 +40,7 @@ public class StartNextPickingWorkUsecase {
         if (unfinished.isPresent()) {
             return unfinished.map(pickingWorkViewService::view);
         }
-        Optional<UUID> next = pickingQueueStore.lockNextUnstartedWorkId(command.facilityId(), command.owners());
+        Optional<UUID> next = pickingQueueStore.lockNextAvailableWorkId(command.facilityId(), command.owners());
         next.ifPresent(pickingWorkId -> startPickingWorkUsecase.handle(
                 new StartPickingWorkCommand(pickingWorkId, command.pickerId(), command.startedAt())));
         return next.map(pickingWorkViewService::view);

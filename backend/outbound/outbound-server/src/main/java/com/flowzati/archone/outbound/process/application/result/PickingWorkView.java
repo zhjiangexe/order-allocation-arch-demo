@@ -13,6 +13,7 @@ import java.util.UUID;
  * @param externalOrderNo 貨主給這張訂單的單號
  * @param pickerId 現在由誰揀；沒有登入功能的部署為 {@code null}
  * @param stoppedByCancellation 這張出貨單已申請取消或已取消，不能再揀
+ * @param holdingPlace 缺貨停下來過的單，先前已揀的貨放在哪裡；其他為 {@code null}
  */
 public record PickingWorkView(
         UUID pickingWorkId,
@@ -25,6 +26,7 @@ public record PickingWorkView(
         String status,
         UUID pickerId,
         Instant startedAt,
+        String holdingPlace,
         boolean stoppedByCancellation,
         List<PickTaskView> pickTasks) {
 
@@ -44,6 +46,7 @@ public record PickingWorkView(
                 work.status().name(),
                 work.pickerId(),
                 work.startedAt(),
+                work.holdingPlace(),
                 shipment.isStoppedByCancellation(),
                 work.pickTasks().stream().map(PickTaskView::from).toList());
     }

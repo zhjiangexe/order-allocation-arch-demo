@@ -54,7 +54,11 @@ public class StockOperationReconciliationStoreAdapter implements StockOperationR
                  GROUP BY move.id, move.state, move.demand_quantity
                 HAVING (move.state IN ('CONFIRMED', 'RESERVED', 'CANCELLED') AND COUNT(move_line.id) <> 0)
                     OR (move.state IN ('ASSIGNED', 'DONE')
-                        AND COALESCE(SUM(move_line.quantity), 0) <> move.demand_quantity)
+                        AND COALESCE(SUM(move_line.quantity), 0) + COALESCE((
+                                SELECT SUM(shortage.quantity)
+                                  FROM stock_pick_shortages shortage
+                                 WHERE shortage.move_id = move.id
+                                   AND shortage.status = 'WAITING'), 0) <> move.demand_quantity)
                  ORDER BY move.id
                  LIMIT ?
                 """).param(sampleLimit).query(UUID.class).list();

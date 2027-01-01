@@ -34,6 +34,10 @@ public record StockOperationRecord(
         return new StockOperationRecord(stockOperationId, type, lines, null);
     }
 
+    public static StockOperationRecord pickShortage(UUID stockOperationId, List<Line> lines, UUID userId) {
+        return new StockOperationRecord(stockOperationId, StockOperationRecordType.PICK_SHORTAGE, lines, userId);
+    }
+
     public static StockOperationRecord putBack(UUID stockOperationId, List<Line> lines, UUID userId) {
         return new StockOperationRecord(stockOperationId, StockOperationRecordType.PUT_BACK, lines, userId);
     }

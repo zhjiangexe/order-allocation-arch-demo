@@ -84,8 +84,8 @@ public record StockOperationLifecycleSnapshot(
             moveLines = List.copyOf(moveLines);
             int covered =
                     moveLines.stream().mapToInt(MoveLineSnapshot::quantity).reduce(0, Math::addExact);
-            if (covered != 0 && covered != quantity) {
-                throw new IllegalArgumentException("Lifecycle move lines must be empty or exactly cover the move");
+            if (covered > quantity) {
+                throw new IllegalArgumentException("Lifecycle move lines must not exceed the move");
             }
         }
     }

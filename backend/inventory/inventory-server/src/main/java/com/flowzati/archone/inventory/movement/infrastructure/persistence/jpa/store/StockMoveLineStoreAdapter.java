@@ -44,4 +44,9 @@ public class StockMoveLineStoreAdapter implements StockMoveLineStore {
         }
         jpaStockMoveLineRepository.deleteByMoveIdIn(stockMoveIds);
     }
+
+    @Override
+    public void deleteByIds(Collection<UUID> stockMoveLineIds) {
+        jpaStockMoveLineRepository.deleteAllById(stockMoveLineIds);
+    }
 }

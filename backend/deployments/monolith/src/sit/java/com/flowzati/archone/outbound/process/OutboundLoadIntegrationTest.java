@@ -946,6 +946,7 @@ class OutboundLoadIntegrationTest {
                         true,
                         task.expiryDate(),
                         null,
+                        null,
                         NOW)));
     }
 

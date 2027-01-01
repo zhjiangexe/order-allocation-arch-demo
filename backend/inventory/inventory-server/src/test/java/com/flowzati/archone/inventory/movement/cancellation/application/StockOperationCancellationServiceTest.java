@@ -17,6 +17,7 @@ import com.flowzati.archone.inventory.movement.application.event.StockOperationL
 import com.flowzati.archone.inventory.movement.application.invocation.CancelStockOperationCommand.PickedGoods;
 import com.flowzati.archone.inventory.movement.application.port.StockOperationLifecycleChangedPublisher;
 import com.flowzati.archone.inventory.movement.application.service.StockOperationCancellationService;
+import com.flowzati.archone.inventory.movement.application.store.PickShortageStore;
 import com.flowzati.archone.inventory.movement.application.store.PutbackHoldStore;
 import com.flowzati.archone.inventory.movement.application.store.StockMoveLineStore;
 import com.flowzati.archone.inventory.movement.application.store.StockMoveStore;
@@ -58,6 +59,7 @@ class StockOperationCancellationServiceTest {
     private final StockMoveLineStore stockMoveLineStore = mock(StockMoveLineStore.class);
     private final StockQuantStore stockQuantStore = mock(StockQuantStore.class);
     private final PutbackHoldStore putbackHoldStore = mock(PutbackHoldStore.class);
+    private final PickShortageStore pickShortageStore = mock(PickShortageStore.class);
     private final StockOperationRecordStore records = mock(StockOperationRecordStore.class);
     private final StockOperationLifecycleChangedPublisher lifecyclePublisher =
             mock(StockOperationLifecycleChangedPublisher.class);
@@ -67,6 +69,7 @@ class StockOperationCancellationServiceTest {
             stockMoveLineStore,
             stockQuantStore,
             putbackHoldStore,
+            pickShortageStore,
             records,
             lifecyclePublisher);
 

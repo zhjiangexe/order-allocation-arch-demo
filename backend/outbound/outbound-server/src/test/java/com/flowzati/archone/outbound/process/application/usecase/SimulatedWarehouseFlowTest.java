@@ -205,6 +205,7 @@ class SimulatedWarehouseFlowTest {
                 true,
                 null,
                 null,
+                null,
                 PROCESSED_AT));
         shipment.cancel(IdGenerator.nextId(), PROCESSED_AT, "customer request", PROCESSED_AT);
         domainEvents.publish(

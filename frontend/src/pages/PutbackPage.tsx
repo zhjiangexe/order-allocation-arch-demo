@@ -146,7 +146,8 @@ function FoundForm({ work, lines, productName, userName, onConfirmed }: {
       <legend>第 1 步：找到貨</legend>
       {work.cartons.length > 0 ? <p className={styles.full}>已經裝箱的在這裡：
         {work.cartons.map(carton => `${carton.cartonNo}（${cartonPlace(carton)}）`).join('、')}。拆箱後標籤請丟掉。</p>
-        : <p className={styles.full}>還沒裝箱，請問揀貨的人放在哪裡。</p>}
+        : work.holdingPlace ? <p className={styles.full}>缺貨時先放在這裡：<strong>{work.holdingPlace}</strong></p>
+          : <p className={styles.full}>還沒裝箱，請問揀貨的人放在哪裡。</p>}
       <table className={styles.entry}>
         <thead><tr><th>商品</th><th>效期</th><th>揀走</th><th>揀貨人</th><th>找到</th></tr></thead>
         <tbody>{lines.map(line => <tr key={line.pickTaskId}>

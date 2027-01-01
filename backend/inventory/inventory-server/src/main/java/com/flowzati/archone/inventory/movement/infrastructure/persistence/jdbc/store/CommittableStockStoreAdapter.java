@@ -41,19 +41,21 @@ public class CommittableStockStoreAdapter implements CommittableStockStore {
     private static final String COMMITTABLE = """
       WITH unassigned AS (
         SELECT sku_code, SUM(on_hand_quantity - reserved_quantity) AS quantity
-          FROM stock_quants
+          FROM allocatable_stock_quants
          WHERE owner_id = :ownerId
-           AND location_id IN (SELECT id FROM stock_locations WHERE facility_id = :facilityId)
+           AND facility_id = :facilityId
            AND (expiry_date IS NULL OR expiry_date >= :today)
            %1$s
          GROUP BY sku_code
       ), reserved AS (
-        SELECT move.sku_code, SUM(move.demand_quantity) AS quantity
+        -- 揀貨時缺、在等補貨的數量也算已經答應：補到的貨先給它們，不能答應給新的訂單。
+        SELECT move.sku_code, SUM(COALESCE(shortage.quantity, move.demand_quantity)) AS quantity
           FROM stock_moves move
           JOIN stock_operations operation ON operation.id = move.stock_operation_id
           JOIN stock_operation_types operation_type ON operation_type.id = operation.stock_operation_type_id
+          LEFT JOIN stock_pick_shortages shortage ON shortage.move_id = move.id AND shortage.status = 'WAITING'
          WHERE move.owner_id = :ownerId
-           AND move.state = 'RESERVED'
+           AND (move.state = 'RESERVED' OR shortage.move_id IS NOT NULL)
            AND operation_type.facility_id = :facilityId
            %2$s
          GROUP BY move.sku_code

@@ -39,6 +39,9 @@ public class PickingWorkEntity {
     @Column(name = "started_at")
     private Instant startedAt;
 
+    @Column(name = "holding_place")
+    private String holdingPlace;
+
     @OneToMany(cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
     @JoinColumn(name = "work_id", nullable = false)
     @OrderBy("id ASC")
@@ -88,6 +91,14 @@ public class PickingWorkEntity {
 
     public void setStartedAt(Instant startedAt) {
         this.startedAt = startedAt;
+    }
+
+    public String getHoldingPlace() {
+        return holdingPlace;
+    }
+
+    public void setHoldingPlace(String holdingPlace) {
+        this.holdingPlace = holdingPlace;
     }
 
     public List<PickTaskEntity> getPickTasks() {

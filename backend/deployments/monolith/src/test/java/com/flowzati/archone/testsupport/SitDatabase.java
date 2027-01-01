@@ -79,6 +79,8 @@ public final class SitDatabase {
         "inbound_order_lines",
         "inbound_orders",
         // 執行層：deferred target constraints 要求明細與搬運在同一 transaction 清除。
+        "stock_pick_shortages",
+        "stock_recounts",
         "stock_move_lines",
         "stock_moves",
         "stock_putback_holds",

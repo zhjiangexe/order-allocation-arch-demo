@@ -69,6 +69,38 @@ CREATE INDEX idx_stock_quants_fefo
     ON stock_quants (owner_id, sku_code, expiry_date, in_date, id);
 
 -- 可選的覆寫；沒有資料時沿用 application 的 DISPATCH_DATE_FIRST。
+-- 等複查的儲位：揀貨時找不到或發現壞掉，那一格的那個商品就不再配給別張單，複查完才解開。
+-- 一格一個商品同時只有一筆還沒複查的。
+CREATE TABLE stock_recounts (
+    id UUID NOT NULL,
+    owner_id UUID NOT NULL,
+    location_id UUID NOT NULL,
+    sku_code VARCHAR(64) NOT NULL,
+    opened_at TIMESTAMPTZ NOT NULL,
+    -- 還沒複查完是空的。
+    closed_at TIMESTAMPTZ,
+    CONSTRAINT stock_recounts_pkey PRIMARY KEY (id),
+    CONSTRAINT fk_stock_recounts_location FOREIGN KEY (location_id) REFERENCES stock_locations(id),
+    CONSTRAINT fk_stock_recounts_sku FOREIGN KEY (owner_id, sku_code) REFERENCES skus(owner_id, sku_code)
+);
+
+CREATE UNIQUE INDEX ux_stock_recounts_open ON stock_recounts (owner_id, location_id, sku_code)
+    WHERE closed_at IS NULL;
+
+-- 可以配給訂單的庫存：等複查的那幾格不算。效期由查詢的人依當天日期判斷。
+CREATE VIEW allocatable_stock_quants AS
+SELECT quant.id, quant.owner_id, location.facility_id, quant.location_id, quant.sku_code, quant.in_date,
+       quant.expiry_date, quant.on_hand_quantity, quant.reserved_quantity
+  FROM stock_quants quant
+  JOIN stock_locations location ON location.id = quant.location_id
+ WHERE NOT EXISTS (
+       SELECT 1
+         FROM stock_recounts recount
+        WHERE recount.owner_id = quant.owner_id
+          AND recount.location_id = quant.location_id
+          AND recount.sku_code = quant.sku_code
+          AND recount.closed_at IS NULL);
+
 CREATE TABLE owner_allocation_policies (
     owner_id UUID NOT NULL,
     sequence_policy VARCHAR(32) DEFAULT 'DISPATCH_DATE_FIRST' NOT NULL,
@@ -254,6 +286,34 @@ CREATE INDEX idx_stock_putback_holds_operation
 CREATE INDEX idx_stock_putback_holds_quant
     ON stock_putback_holds (stock_quant_id);
 
+-- 揀貨時缺的數量，以回報的那一筆揀貨任務編號識別。
+-- 從原本的儲位拿掉後，改從別格拿（REASSIGNED）；別格也沒有就等補貨（WAITING），訂單取消時一起取消（CANCELLED）。
+CREATE TABLE stock_pick_shortages (
+    pick_task_id UUID NOT NULL,
+    stock_operation_id UUID NOT NULL,
+    move_id UUID NOT NULL,
+    location_id UUID NOT NULL,
+    recount_id UUID NOT NULL,
+    quantity INTEGER NOT NULL,
+    reason VARCHAR(32) NOT NULL,
+    status VARCHAR(32) NOT NULL,
+    reported_at TIMESTAMPTZ NOT NULL,
+    reported_by UUID,
+    CONSTRAINT ck_stock_pick_shortages_quantity_positive CHECK (quantity > 0),
+    CONSTRAINT ck_stock_pick_shortages_reason CHECK (reason IN ('NOT_FOUND', 'DAMAGED')),
+    CONSTRAINT ck_stock_pick_shortages_status CHECK (status IN ('WAITING', 'REASSIGNED', 'CANCELLED')),
+    CONSTRAINT stock_pick_shortages_pkey PRIMARY KEY (pick_task_id),
+    CONSTRAINT fk_stock_pick_shortages_location FOREIGN KEY (location_id) REFERENCES stock_locations(id),
+    CONSTRAINT fk_stock_pick_shortages_move FOREIGN KEY (move_id) REFERENCES stock_moves(id),
+    CONSTRAINT fk_stock_pick_shortages_operation FOREIGN KEY (stock_operation_id) REFERENCES stock_operations(id),
+    CONSTRAINT fk_stock_pick_shortages_recount FOREIGN KEY (recount_id) REFERENCES stock_recounts(id)
+);
+
+CREATE INDEX idx_stock_pick_shortages_waiting ON stock_pick_shortages (reported_at, pick_task_id)
+    WHERE status = 'WAITING';
+
+CREATE INDEX idx_stock_pick_shortages_operation ON stock_pick_shortages (stock_operation_id);
+
 CREATE TABLE stock_receipt_requests (
     receipt_id UUID NOT NULL,
     owner_id UUID NOT NULL,
@@ -274,13 +334,14 @@ CREATE TABLE stock_operation_records (
     stock_operation_id UUID NOT NULL,
     type VARCHAR(32) NOT NULL,
     recorded_at TIMESTAMPTZ DEFAULT clock_timestamp() NOT NULL,
-    -- 只有放回儲位是人做的；其他動作由系統執行，沒有操作的人。
+    -- 只有回報缺貨與放回儲位是人做的；其他動作由系統執行，沒有操作的人。
     recorded_by UUID,
     -- 出貨單被收回時只拿掉儲位（LOCATIONS_UNASSIGNED），數量仍然保留。
     -- 訂單取消時，沒揀的放掉（UNRESERVED），已揀的等待放回（HELD_FOR_PUTBACK），放回後才空出來（PUT_BACK）。
+    -- 揀貨時缺了幾件（PICK_SHORTAGE），找到別格的貨就改派（LOCATIONS_REASSIGNED）。
     CONSTRAINT ck_stock_operation_records_type CHECK (
         type IN ('RESERVED', 'LOCATIONS_ASSIGNED', 'LOCATIONS_UNASSIGNED', 'RESERVATION_LOST', 'UNRESERVED',
-                 'HELD_FOR_PUTBACK', 'PUT_BACK')),
+                 'HELD_FOR_PUTBACK', 'PUT_BACK', 'PICK_SHORTAGE', 'LOCATIONS_REASSIGNED')),
     CONSTRAINT stock_operation_records_pkey PRIMARY KEY (id),
     CONSTRAINT fk_stock_operation_records_operation FOREIGN KEY (stock_operation_id) REFERENCES stock_operations(id) DEFERRABLE INITIALLY DEFERRED
 );
@@ -396,7 +457,12 @@ BEGIN
          GROUP BY move.id, move.state, move.demand_quantity
         HAVING (move.state IN ('CONFIRMED', 'RESERVED', 'CANCELLED') AND COUNT(move_line.id) <> 0)
             OR (move.state IN ('ASSIGNED', 'DONE')
-                AND COALESCE(SUM(move_line.quantity), 0) <> move.demand_quantity)
+                -- 揀貨時缺、還在等補貨的數量沒有儲位。
+                AND COALESCE(SUM(move_line.quantity), 0) + COALESCE((
+                        SELECT SUM(shortage.quantity)
+                          FROM stock_pick_shortages shortage
+                         WHERE shortage.move_id = move.id
+                           AND shortage.status = 'WAITING'), 0) <> move.demand_quantity)
     ) THEN
         RAISE EXCEPTION USING
             ERRCODE = 'check_violation',
@@ -453,6 +519,11 @@ END $$;
 
 CREATE CONSTRAINT TRIGGER ck_stock_move_lines_operation_group
     AFTER INSERT OR DELETE OR UPDATE ON stock_move_lines
+    DEFERRABLE INITIALLY DEFERRED
+    FOR EACH ROW EXECUTE FUNCTION enforce_stock_operation_group();
+
+CREATE CONSTRAINT TRIGGER ck_stock_pick_shortages_operation_group
+    AFTER INSERT OR DELETE OR UPDATE ON stock_pick_shortages
     DEFERRABLE INITIALLY DEFERRED
     FOR EACH ROW EXECUTE FUNCTION enforce_stock_operation_group();
 

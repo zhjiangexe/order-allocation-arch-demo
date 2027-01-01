@@ -23,9 +23,10 @@ public class PutbackWorkViewStoreAdapter implements PutbackWorkViewStore {
     private static final String WORKS = """
       SELECT work.id, work.shipment_id, work.status, shipment.order_id, shipment.external_order_no,
              shipment.owner_id, shipment.facility_id, shipment.cancellation_requested_at,
-             shipment.cancellation_reason
+             shipment.cancellation_reason, picking.holding_place
         FROM outbound_putback_works work
         JOIN outbound_shipments shipment ON shipment.id = work.shipment_id
+        LEFT JOIN outbound_picking_works picking ON picking.shipment_id = work.shipment_id
        WHERE %s
        ORDER BY work.created_at, work.id
        LIMIT :limit
@@ -130,6 +131,7 @@ public class PutbackWorkViewStoreAdapter implements PutbackWorkViewStore {
                 PutbackWorkStatus.valueOf(row.getString("status")),
                 row.getTimestamp("cancellation_requested_at").toInstant(),
                 row.getString("cancellation_reason"),
+                row.getString("holding_place"),
                 List.of(),
                 List.of());
     }

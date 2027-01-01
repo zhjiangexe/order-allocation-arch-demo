@@ -33,6 +33,8 @@ function fn() {
     ownerId: ownerId,
     facilityId: facilityId,
     locationId: locationId,
+    secondLocationId: '00000000-0000-0000-0000-000000000027',
+    thirdLocationId: '00000000-0000-0000-0000-000000000028',
     carrierId: carrierId,
     disabledCarrierId: '00000000-0000-0000-0000-000000000053',
     isolationOwnerId: '00000000-0000-0000-0000-000000000002',

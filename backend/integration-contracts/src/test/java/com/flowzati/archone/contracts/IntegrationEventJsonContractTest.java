@@ -9,6 +9,8 @@ import com.flowzati.archone.contracts.inventory.v1.OrderAllocationCommittedInteg
 import com.flowzati.archone.contracts.inventory.v1.OrderStockReservationLostIntegrationEvent;
 import com.flowzati.archone.contracts.inventory.v1.OrderStockReservedIntegrationEvent;
 import com.flowzati.archone.contracts.inventory.v1.OutboundMovementsCompletedIntegrationEvent;
+import com.flowzati.archone.contracts.inventory.v1.PickShortageReassignedIntegrationEvent;
+import com.flowzati.archone.contracts.inventory.v1.PickShortageWaitingIntegrationEvent;
 import com.flowzati.archone.contracts.inventory.v1.StockAvailabilityIncreasedIntegrationEvent;
 import com.flowzati.archone.contracts.inventory.v1.StockOperationLifecycleIntegrationEvent;
 import com.flowzati.archone.contracts.inventory.v1.StockReceiptConfirmedIntegrationEvent;
@@ -17,6 +19,7 @@ import com.flowzati.archone.contracts.ordering.v1.OrderPlacedIntegrationEvent;
 import com.flowzati.archone.contracts.ordering.v1.OrderingCancellationRequestResolvedIntegrationEvent;
 import com.flowzati.archone.contracts.ordering.v1.OrderingEventDestinations;
 import com.flowzati.archone.contracts.outbound.v1.OutboundCancellationRequestResolvedIntegrationEvent;
+import com.flowzati.archone.contracts.outbound.v1.PickShortageReportedIntegrationEvent;
 import com.flowzati.archone.contracts.outbound.v1.PutbackConfirmedIntegrationEvent;
 import com.flowzati.archone.contracts.outbound.v1.ShipmentCancelledIntegrationEvent;
 import com.flowzati.archone.contracts.outbound.v1.ShipmentHandedOverIntegrationEvent;
@@ -55,6 +58,7 @@ class IntegrationEventJsonContractTest {
     private static final UUID PICK_TASK_ID = UUID.fromString("00000000-0000-0000-0000-000000000017");
     private static final UUID PUTBACK_ID = UUID.fromString("00000000-0000-0000-0000-000000000018");
     private static final UUID PUT_BACK_BY = UUID.fromString("00000000-0000-0000-0000-000000000019");
+    private static final UUID PICKER_ID = UUID.fromString("00000000-0000-0000-0000-000000000020");
     private static final Instant OCCURRED_AT = Instant.parse("2026-08-07T00:00:00Z");
 
     private final ObjectMapper objectMapper = new ObjectMapper()
@@ -259,6 +263,38 @@ class IntegrationEventJsonContractTest {
                                 OCCURRED_AT,
                                 PUT_BACK_BY),
                         PutbackConfirmedIntegrationEvent.class),
+                Arguments.of(
+                        "pick-shortage-reported-v1.json",
+                        new PickShortageReportedIntegrationEvent(
+                                EVENT_ID,
+                                PICK_TASK_ID,
+                                SHIPMENT_ID,
+                                ALLOCATION_ID,
+                                ORDER_ID,
+                                MOVE_ID,
+                                LOCATION_ID,
+                                LocalDate.parse("2027-01-31"),
+                                2,
+                                PickShortageReportedIntegrationEvent.Reason.NOT_FOUND,
+                                OCCURRED_AT,
+                                PICKER_ID),
+                        PickShortageReportedIntegrationEvent.class),
+                Arguments.of(
+                        "pick-shortage-waiting-v1.json",
+                        new PickShortageWaitingIntegrationEvent(
+                                EVENT_ID, PICK_TASK_ID, ALLOCATION_ID, ORDER_ID, OCCURRED_AT),
+                        PickShortageWaitingIntegrationEvent.class),
+                Arguments.of(
+                        "pick-shortage-reassigned-v1.json",
+                        new PickShortageReassignedIntegrationEvent(
+                                EVENT_ID,
+                                PICK_TASK_ID,
+                                ALLOCATION_ID,
+                                ORDER_ID,
+                                List.of(new PickShortageReassignedIntegrationEvent.Pick(
+                                        LOCATION_ID, 2, LocalDate.parse("2027-01-31"), true)),
+                                OCCURRED_AT),
+                        PickShortageReassignedIntegrationEvent.class),
                 Arguments.of(
                         "outbound-cancellation-requested-v1.json",
                         new OutboundCancellationRequestedIntegrationEvent(

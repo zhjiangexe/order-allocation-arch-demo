@@ -17,7 +17,7 @@ function entry(overrides: Partial<ReleaseQueueEntry>): ReleaseQueueEntry {
     deliveryMethod: 'CARRIER', carrierId: 'carrier-1', status: 'PICKED', waveId: 'wave-1',
     dispatchBy: '2099-01-02T08:00:00Z', releasePriority: 50, expeditedAt: null, createdAt: '2026-12-30T01:00:00Z',
     lineCount: 1, unitCount: 960, pickingWorkReady: true, pickingWorkId: 'work-1', pickerId: 'user', pickingStartedAt: null,
-    pickTaskCount: 1, confirmedPickTaskCount: 1, cartonCount: 0, loadId: null, ...overrides };
+    pickTaskCount: 1, confirmedPickTaskCount: 1, shortUnitCount: 0, waitingForStock: false, holdingPlace: null, cartonCount: 0, loadId: null, ...overrides };
 }
 
 beforeEach(() => {

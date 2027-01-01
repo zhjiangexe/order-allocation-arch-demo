@@ -42,6 +42,17 @@ it('lists every step newest first with who did it, the reason and the assigned l
   expect(screen.queryByText(/開始記錄前建立/)).not.toBeInTheDocument();
 });
 
+it('says where the picked goods were put when picking paused, instead of calling it a reason', async () => {
+  vi.spyOn(client, 'listOrderRecords').mockResolvedValue([
+    record('SHIPMENT', 'PICKING_PAUSED', 2, { userId: USER_ID, reason: '暫放架 3' }),
+    record('ORDER', 'PLACED', 1, { userId: USER_ID }),
+  ]);
+  render(<OrderRecords orderId={ORDER_ID} revision={1} locationName={locationName} />);
+
+  expect(await screen.findByText('已揀的貨放在：暫放架 3')).toBeInTheDocument();
+  expect(screen.queryByText(/^原因/)).not.toBeInTheDocument();
+});
+
 it('explains that an order created before recording started has no records, without making any up', async () => {
   vi.spyOn(client, 'listOrderRecords').mockResolvedValue([]);
   render(<OrderRecords orderId={ORDER_ID} revision={1} locationName={locationName} />);

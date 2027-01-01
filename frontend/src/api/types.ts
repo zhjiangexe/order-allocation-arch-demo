@@ -219,8 +219,8 @@ export interface PlaceOrderCommand {
 /**
  * 一批貨。
  *
- * 沒有「為什麼不能配」的欄位——`expired` 與 `availableToPromise` 兩個各講一件事，讀的人合
- * 起來就分得出是「過期了」還是「被預留光了」，而那兩者在畫面上要引導出不同的動作（報廢 vs
+ * 沒有「為什麼不能配」的欄位——`expired`、`awaitingRecount` 與 `availableToPromise` 各講一件事，
+ * 讀的人合起來就分得出是「過期了」「等複查」還是「被預留光了」，而它們在畫面上要引導出不同的動作（報廢 vs
  * 等出貨）。後端曾經有一個 `unsellableReason`，但它永遠只會是 `null` 或 `"EXPIRED"`。
  */
 export interface StockBatchView {
@@ -233,6 +233,8 @@ export interface StockBatchView {
   reservedQuantity: number;
   availableToPromise: number;
   expired: boolean;
+  /** 揀貨時發現數量不對，複查完以前不能配給訂單。 */
+  awaitingRecount: boolean;
 }
 
 /** 一個規格在這個倉的所有批，**依配貨會取用的順序**（效期、入庫日）。 */

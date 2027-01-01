@@ -29,6 +29,12 @@ export interface ReleaseQueueEntry {
   pickingStartedAt: string | null;
   pickTaskCount: number;
   confirmedPickTaskCount: number;
+  /** 揀貨時缺、還沒有著落的件數；沒有缺貨是 0。 */
+  shortUnitCount: number;
+  /** 缺貨停下來了，不在任何人手上。 */
+  waitingForStock: boolean;
+  /** 缺貨停下來時，已揀的貨放在哪裡；沒有是 null。 */
+  holdingPlace: string | null;
   /** 已經建好、還在的箱子數量。 */
   cartonCount: number;
   /** 排在哪班車；還沒排是 null。 */
@@ -91,7 +97,13 @@ export interface PickTask {
   pickedBy: string | null;
   /** 掃不了改用手動確認的原因；有掃描時是 null。 */
   unscannableReason: string | null;
+  /** 拿到的比要拿的少時，是找不到還是壞了；沒有缺是 null。 */
+  shortageReason: PickShortageReason | null;
+  /** 缺的數量：FINDING 正在找別格的貨；REASSIGNED 已改從別格拿；WAITING_FOR_STOCK 等補貨。 */
+  shortageStatus: 'FINDING' | 'REASSIGNED' | 'WAITING_FOR_STOCK' | null;
 }
+
+export type PickShortageReason = 'NOT_FOUND' | 'DAMAGED';
 
 /** 一張出貨單的揀貨工作：一個人從頭揀到完。 */
 export interface PickingWork {
@@ -102,9 +114,11 @@ export interface PickingWork {
   ownerId: string;
   facilityId: string;
   dispatchBy: string;
-  status: 'OPEN' | 'IN_PROGRESS' | 'EXCEPTION' | 'COMPLETED' | 'CANCELLED';
+  status: 'OPEN' | 'IN_PROGRESS' | 'PAUSED' | 'COMPLETED' | 'CANCELLED';
   pickerId: string | null;
   startedAt: string | null;
+  /** 缺貨停下來過的單，先前已揀的貨放在哪裡；其他是 null。 */
+  holdingPlace: string | null;
   /** 訂單已申請取消或已取消，不能再揀。 */
   stoppedByCancellation: boolean;
   pickTasks: PickTask[];
@@ -117,6 +131,8 @@ export interface PickConfirmation {
   expiryConfirmed?: boolean;
   confirmedExpiryDate?: string;
   unscannableReason?: string;
+  /** 拿到的比要拿的少時才填。 */
+  shortageReason?: PickShortageReason;
 }
 
 export interface PickingWorkActionResult {
@@ -141,6 +157,12 @@ export async function startPicking(facilityId: string): Promise<PickingWork | nu
 /** 同一筆重送不會再確認一次。 */
 export function confirmPick(pickTaskId: string, confirmation: PickConfirmation): Promise<PickingWork> {
   return request(`/pick-tasks/${encodeURIComponent(pickTaskId)}/confirm`, { method: 'POST', body: JSON.stringify(confirmation) });
+}
+
+/** 只剩缺的貨時停下來等補貨；已揀的貨要說放在哪裡。 */
+export function pausePicking(pickingWorkId: string, holdingPlace: string): Promise<PickingWorkActionResult> {
+  return request(`/picking-works/${encodeURIComponent(pickingWorkId)}/pause`, {
+    method: 'POST', body: JSON.stringify(holdingPlace === '' ? {} : { holdingPlace }) });
 }
 
 export function takeOverPickingWork(pickingWorkId: string, reason: string): Promise<PickingWorkActionResult> {
@@ -502,6 +524,8 @@ export interface PutbackWork {
   status: 'FINDING' | 'PUTTING_BACK' | 'COMPLETED';
   cancellationRequestedAt: string;
   cancellationReason: string;
+  /** 缺貨停下來過的單，當時已揀的貨放在哪裡；其他是 null。 */
+  holdingPlace: string | null;
   lines: PutbackLine[];
   /** 已經裝箱的貨在哪些箱子裡；只有還沒找到貨時才有。 */
   cartons: Array<{ cartonNo: string; dockDoorCode: string | null; loaded: boolean }>;

@@ -27,6 +27,10 @@ public class ShipmentQueueViewStoreAdapter implements ShipmentQueueViewStore {
              (SELECT count(*) FROM outbound_pick_tasks task WHERE task.work_id = work.id) AS pick_task_count,
              (SELECT count(*) FROM outbound_pick_tasks task
                WHERE task.work_id = work.id AND task.status IN ('PICKED', 'SHORT_PICKED')) AS confirmed_pick_task_count,
+             (SELECT COALESCE(sum(task.requested_quantity - task.picked_quantity), 0) FROM outbound_pick_tasks task
+               WHERE task.work_id = work.id
+                 AND task.shortage_status IN ('FINDING', 'WAITING_FOR_STOCK')) AS short_unit_count,
+             COALESCE(work.status = 'PAUSED', false) AS waiting_for_stock, work.holding_place,
              (SELECT count(*) FROM outbound_cartons carton
                WHERE carton.shipment_id = shipment.id AND carton.status = 'PACKED') AS carton_count,
              member.load_id
@@ -96,6 +100,9 @@ public class ShipmentQueueViewStoreAdapter implements ShipmentQueueViewStore {
                 pickingStartedAt == null ? null : pickingStartedAt.toInstant(),
                 row.getInt("pick_task_count"),
                 row.getInt("confirmed_pick_task_count"),
+                row.getInt("short_unit_count"),
+                row.getBoolean("waiting_for_stock"),
+                row.getString("holding_place"),
                 row.getInt("carton_count"),
                 row.getObject("load_id", UUID.class));
     }

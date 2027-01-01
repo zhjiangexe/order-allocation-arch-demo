@@ -7,6 +7,8 @@ import com.flowzati.archone.contracts.inventory.v1.OrderAllocationCommittedInteg
 import com.flowzati.archone.contracts.inventory.v1.OrderStockReservationLostIntegrationEvent;
 import com.flowzati.archone.contracts.inventory.v1.OrderStockReservedIntegrationEvent;
 import com.flowzati.archone.contracts.inventory.v1.OutboundMovementsCompletedIntegrationEvent;
+import com.flowzati.archone.contracts.inventory.v1.PickShortageReassignedIntegrationEvent;
+import com.flowzati.archone.contracts.inventory.v1.PickShortageWaitingIntegrationEvent;
 import com.flowzati.archone.contracts.inventory.v1.StockAvailabilityIncreasedIntegrationEvent;
 import com.flowzati.archone.contracts.inventory.v1.StockOperationLifecycleIntegrationEvent;
 import com.flowzati.archone.contracts.inventory.v1.StockReceiptConfirmedIntegrationEvent;
@@ -14,6 +16,7 @@ import com.flowzati.archone.contracts.ordering.v1.OrderCancelledIntegrationEvent
 import com.flowzati.archone.contracts.ordering.v1.OrderPlacedIntegrationEvent;
 import com.flowzati.archone.contracts.ordering.v1.OrderingCancellationRequestResolvedIntegrationEvent;
 import com.flowzati.archone.contracts.outbound.v1.OutboundCancellationRequestResolvedIntegrationEvent;
+import com.flowzati.archone.contracts.outbound.v1.PickShortageReportedIntegrationEvent;
 import com.flowzati.archone.contracts.outbound.v1.PutbackConfirmedIntegrationEvent;
 import com.flowzati.archone.contracts.outbound.v1.ShipmentCancelledIntegrationEvent;
 import com.flowzati.archone.contracts.outbound.v1.ShipmentHandedOverIntegrationEvent;
@@ -107,6 +110,18 @@ public class IntegrationEventContractConfiguration {
                         PutbackConfirmedIntegrationEvent.class,
                         PutbackConfirmedIntegrationEvent.EVENT_TYPE,
                         PutbackConfirmedIntegrationEvent.CONTRACT_VERSION)
+                .map(
+                        PickShortageReportedIntegrationEvent.class,
+                        PickShortageReportedIntegrationEvent.EVENT_TYPE,
+                        PickShortageReportedIntegrationEvent.CONTRACT_VERSION)
+                .map(
+                        PickShortageWaitingIntegrationEvent.class,
+                        PickShortageWaitingIntegrationEvent.EVENT_TYPE,
+                        PickShortageWaitingIntegrationEvent.CONTRACT_VERSION)
+                .map(
+                        PickShortageReassignedIntegrationEvent.class,
+                        PickShortageReassignedIntegrationEvent.EVENT_TYPE,
+                        PickShortageReassignedIntegrationEvent.CONTRACT_VERSION)
                 .build();
     }
 }

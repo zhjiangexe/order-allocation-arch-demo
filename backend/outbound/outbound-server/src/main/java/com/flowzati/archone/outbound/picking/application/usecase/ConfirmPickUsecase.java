@@ -41,6 +41,7 @@ public class ConfirmPickUsecase {
                         command.expiryConfirmed(),
                         command.confirmedExpiryDate(),
                         command.unscannableReason(),
+                        command.shortageReason(),
                         command.confirmedAt()));
         pickingWorkStore.save(work);
         if (work.status() != previousStatus) {

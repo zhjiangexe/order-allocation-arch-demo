@@ -10,6 +10,8 @@ import java.util.UUID;
  * @param mixedExpiry 這個儲位同一個商品還有別的效期，拿的時候要確認效期
  * @param pickedBy 確認這一筆的人；沒有登入功能的部署或還沒確認時為 {@code null}
  * @param unscannableReason 掃不了改用手動確認的原因；有掃描時為 {@code null}
+ * @param shortageReason 拿到的比要拿的少時，是找不到還是壞了；其他為 {@code null}
+ * @param shortageStatus 缺的數量怎麼辦：正在找別格的貨、已改從別格拿、等補貨；沒有缺為 {@code null}
  */
 public record PickTaskResponse(
         UUID pickTaskId,
@@ -22,7 +24,9 @@ public record PickTaskResponse(
         String status,
         Instant confirmedAt,
         UUID pickedBy,
-        String unscannableReason) {
+        String unscannableReason,
+        String shortageReason,
+        String shortageStatus) {
 
     public static PickTaskResponse from(PickTaskView task) {
         return new PickTaskResponse(
@@ -36,6 +40,8 @@ public record PickTaskResponse(
                 task.status(),
                 task.confirmedAt(),
                 task.pickedBy(),
-                task.unscannableReason());
+                task.unscannableReason(),
+                task.shortageReason(),
+                task.shortageStatus());
     }
 }

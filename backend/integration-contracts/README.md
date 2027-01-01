@@ -21,6 +21,9 @@
 | `outbound.shipment-events` | `OutboundCancellationRequestResolvedIntegrationEvent` | Outbound | Fulfillment（events） | Outbound 回報未產生 `ShipmentCancelledIntegrationEvent` 的取消結果。 |
 | `outbound.shipment-events` | `ShipmentCancelledIntegrationEvent` | Outbound | Inventory、Fulfillment（events）；Fulfillment／Temporal（temporal） | 出貨已取消。`pickedGoods` 是取消時已經揀走的貨，Inventory 繼續占住，等放回後才空出來；一件都沒揀時是空清單。 |
 | `outbound.shipment-events` | `PutbackConfirmedIntegrationEvent` | Outbound | Inventory（兩種模式） | 倉庫人員把取消的貨放回一個儲位，請 Inventory 空出這個數量；`locationId` 可以不是原來的儲位。 |
+| `outbound.shipment-events` | `PickShortageReportedIntegrationEvent` | Outbound | Inventory（兩種模式） | 揀貨的人在一格拿不到要拿的數量，請 Inventory 停用那一格等複查，並找別格的貨。 |
+| `inventory.allocation-events` | `PickShortageReassignedIntegrationEvent` | Inventory | Outbound（兩種模式） | 缺的數量改從哪些儲位拿；馬上找到，或補貨後才找到。 |
+| `inventory.allocation-events` | `PickShortageWaitingIntegrationEvent` | Inventory | Outbound（兩種模式） | 別格也沒有貨，缺的數量等補貨。 |
 | `fulfillment.ordering-cancellation-requests` | `OrderingCancellationRequestedIntegrationEvent` | Fulfillment | Ordering（events） | 請 Ordering 處理訂單取消。 |
 | `ordering.cancellation-results` | `OrderingCancellationRequestResolvedIntegrationEvent` | Ordering | Fulfillment（events） | Ordering 回報訂單取消結果。 |
 

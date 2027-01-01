@@ -26,6 +26,10 @@ ON CONFLICT DO NOTHING;
 INSERT INTO stock_locations (id, facility_id, code, name, usage) VALUES
     ('00000000-0000-0000-0000-000000000021', '00000000-0000-0000-0000-000000000011',
      'WH-NORTH/Stock', '北部倉庫位', 'INTERNAL'),
+    ('00000000-0000-0000-0000-000000000027', '00000000-0000-0000-0000-000000000011',
+     'WH-NORTH/Shelf-2', '北部倉第二格', 'INTERNAL'),
+    ('00000000-0000-0000-0000-000000000028', '00000000-0000-0000-0000-000000000011',
+     'WH-NORTH/Shelf-3', '北部倉第三格', 'INTERNAL'),
     ('00000000-0000-0000-0000-000000000024', NULL, 'Partners/Vendors', '供應商', 'SUPPLIER'),
     ('00000000-0000-0000-0000-000000000025', NULL, 'Partners/Customers', '客戶', 'CUSTOMER'),
     ('00000000-0000-0000-0000-000000000026', NULL, 'Virtual/Inventory', '庫存調整', 'INVENTORY')
@@ -69,6 +73,8 @@ VALUES
     ('E2E-EVT-CANCEL-DONE',    'Events 完成後取消',      10),
     ('E2E-EVT-RELEASE',       'Events 人員放行',        30),
     ('E2E-EVT-PICK',           'Events 人員揀貨',         5),
+    ('E2E-EVT-SHORT',          'Events 揀貨時貨少了',     5),
+    ('E2E-EVT-SHORT-CANCEL',   'Events 缺貨時取消',       5),
     ('E2E-EVT-PACK',           'Events 人員包裝',       970),
     ('E2E-EVT-STAGE',          'Events 集貨設定',        10),
     ('E2E-EVT-LOAD',           'Events 班車集貨',        10),
@@ -92,6 +98,8 @@ VALUES
     ('E2E-TMP-CANCEL-DONE',    'Temporal 完成後取消',    10),
     ('E2E-TMP-RELEASE',       'Temporal 人員放行',      30),
     ('E2E-TMP-PICK',           'Temporal 人員揀貨',       5),
+    ('E2E-TMP-SHORT',          'Temporal 揀貨時貨少了',   5),
+    ('E2E-TMP-SHORT-CANCEL',   'Temporal 缺貨時取消',     5),
     ('E2E-TMP-PACK',           'Temporal 人員包裝',     970),
     ('E2E-TMP-STAGE',          'Temporal 集貨設定',      10),
     ('E2E-TMP-LOAD',           'Temporal 班車集貨',      10),
@@ -150,6 +158,18 @@ SELECT
     '00000000-0000-0000-0000-000000000021',
     sku_code, DATE '2026-01-01', DATE '2098-12-31', 3, 0
 FROM (VALUES ('E2E-EVT-PICK'), ('E2E-TMP-PICK')) AS skus(sku_code)
+ON CONFLICT (owner_id, location_id, sku_code, in_date, expiry_date) DO NOTHING;
+
+-- 揀貨時貨少了：第二格另外有 2 件，入庫日較晚，所以先拿第一格的。
+INSERT INTO stock_quants (
+    id, owner_id, location_id, sku_code, in_date, expiry_date,
+    on_hand_quantity, reserved_quantity)
+SELECT
+    md5('karate-e2e-short-second:' || sku_code)::uuid,
+    '00000000-0000-0000-0000-000000000001',
+    '00000000-0000-0000-0000-000000000027',
+    sku_code, DATE '2026-01-02', DATE '2099-12-31', 2, 0
+FROM (VALUES ('E2E-EVT-SHORT'), ('E2E-TMP-SHORT')) AS skus(sku_code)
 ON CONFLICT (owner_id, location_id, sku_code, in_date, expiry_date) DO NOTHING;
 
 -- UI FEFO：原批 2099-12-31 有 5；較早有效批 2 + 3；過期批 7。

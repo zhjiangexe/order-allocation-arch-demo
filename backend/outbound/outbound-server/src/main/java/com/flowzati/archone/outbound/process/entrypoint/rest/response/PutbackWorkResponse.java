@@ -8,6 +8,7 @@ import java.util.UUID;
 
 /**
  * @param status {@code FINDING} 還沒找到貨；{@code PUTTING_BACK} 等人放回；{@code COMPLETED} 處理完
+ * @param holdingPlace 缺貨停下來過的單，當時已揀的貨放在哪裡；其他為 {@code null}
  * @param cartons 已經裝箱的貨在哪些箱子裡；只有還沒找到貨時才有
  */
 public record PutbackWorkResponse(
@@ -20,6 +21,7 @@ public record PutbackWorkResponse(
         String status,
         Instant cancellationRequestedAt,
         String cancellationReason,
+        String holdingPlace,
         List<Line> lines,
         List<PackedCarton> cartons) {
 
@@ -34,6 +36,7 @@ public record PutbackWorkResponse(
                 work.status().name(),
                 work.cancellationRequestedAt(),
                 work.cancellationReason(),
+                work.holdingPlace(),
                 work.lines().stream().map(Line::from).toList(),
                 work.cartons().stream().map(PackedCarton::from).toList());
     }

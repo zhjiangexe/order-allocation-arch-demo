@@ -240,6 +240,7 @@ class StockQuantRestTest {
                 batch.getInDate(),
                 batch.getExpiryDate(),
                 batch.getOnHandQuantity(),
-                batch.getReservedQuantity());
+                batch.getReservedQuantity(),
+                false);
     }
 }

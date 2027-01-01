@@ -12,10 +12,17 @@ public enum StockOperationRecordType {
     /** 訂單取消時已經揀走，等待放回儲位；放回之前仍然占住庫存。 */
     HELD_FOR_PUTBACK,
     /** 放回儲位，空出來可以再答應給別的訂單。 */
-    PUT_BACK;
+    PUT_BACK,
+    /** 揀貨時缺的數量，從原本的儲位拿掉。 */
+    PICK_SHORTAGE,
+    /** 揀貨時缺的數量改從這些儲位拿。 */
+    LOCATIONS_REASSIGNED;
 
     /** 這種紀錄要寫明是哪幾列庫存、各多少；其他動作都是整張單。 */
     public boolean recordsLines() {
-        return this == LOCATIONS_ASSIGNED || this == HELD_FOR_PUTBACK || this == PUT_BACK;
+        return switch (this) {
+            case LOCATIONS_ASSIGNED, HELD_FOR_PUTBACK, PUT_BACK, PICK_SHORTAGE, LOCATIONS_REASSIGNED -> true;
+            case RESERVED, LOCATIONS_UNASSIGNED, RESERVATION_LOST, UNRESERVED -> false;
+        };
     }
 }

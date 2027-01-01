@@ -4,7 +4,7 @@ import com.flowzati.archone.foundation.access.AccessibleOwners;
 import java.util.Optional;
 import java.util.UUID;
 
-/** 人員領取揀貨工作用的佇列：已放行、儲位已決定、還沒有人開始揀的出貨單。 */
+/** 人員領取揀貨工作用的佇列：已放行、儲位已決定、還沒有人開始揀的出貨單，以及缺貨停下來、已經補到貨的出貨單。 */
 public interface PickingQueueStore {
 
     /**
@@ -33,5 +33,5 @@ public interface PickingQueueStore {
      *
      * <p>別的交易正在領取的工作會跳過，所以兩個人不會領到同一張。
      */
-    Optional<UUID> lockNextUnstartedWorkId(UUID facilityId, AccessibleOwners owners);
+    Optional<UUID> lockNextAvailableWorkId(UUID facilityId, AccessibleOwners owners);
 }

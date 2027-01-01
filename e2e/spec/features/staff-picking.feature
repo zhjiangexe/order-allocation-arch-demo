@@ -106,7 +106,7 @@ Feature: 兩種模式的人員揀貨
     Then status 409
     And match response.code == 'OUTBOUND_SHIPMENT_NOT_AWAITING_PICKING'
 
-    # 沒有掃描、掃錯儲位、掃錯商品、數量不符、沒有確認效期或效期不對，都當場擋下。
+    # 沒有掃描、掃錯儲位、掃錯商品、數量太多、少了沒說原因、沒少卻說少了、沒有確認效期或效期不對，都當場擋下。
     * def scan = { scannedLocationId: '#(locationId)', scannedSkuCode: '#(sku)', quantity: 3, expiryConfirmed: true, confirmedExpiryDate: '2098-12-31' }
     * def rejected =
       """
@@ -114,7 +114,9 @@ Feature: 兩種模式的人員揀貨
         { change: { scannedLocationId: null, scannedSkuCode: null }, status: 422, code: 'OUTBOUND_PICKING_SCAN_REQUIRED' },
         { change: { scannedLocationId: '#(isolationLocationId)' }, status: 422, code: 'OUTBOUND_PICKING_WRONG_LOCATION' },
         { change: { scannedSkuCode: 'E2E-NOT-THIS-ONE' }, status: 422, code: 'OUTBOUND_PICKING_WRONG_SKU' },
-        { change: { quantity: 2 }, status: 422, code: 'OUTBOUND_PICKING_QUANTITY_MISMATCH' },
+        { change: { quantity: 4 }, status: 422, code: 'OUTBOUND_PICKING_QUANTITY_MISMATCH' },
+        { change: { quantity: 2 }, status: 422, code: 'OUTBOUND_PICKING_SHORTAGE_REASON_REQUIRED' },
+        { change: { shortageReason: 'NOT_FOUND' }, status: 422, code: 'OUTBOUND_PICKING_NOTHING_SHORT' },
         { change: { expiryConfirmed: false }, status: 422, code: 'OUTBOUND_PICKING_EXPIRY_NOT_CONFIRMED' },
         { change: { confirmedExpiryDate: '2099-12-31' }, status: 422, code: 'OUTBOUND_PICKING_EXPIRY_NOT_CONFIRMED' }
       ]
@@ -317,3 +319,182 @@ Feature: 兩種模式的人員揀貨
     * def putbackRecords = response.filter(x => x.type == 'CANCELLATION_STARTED' || x.type == 'GOODS_FOUND' || x.type == 'GOODS_PUT_BACK' || x.type == 'HELD_FOR_PUTBACK')
     And match putbackRecords == '#[4]'
     * assert (putbackRecords.filter(x => x.type == 'GOODS_FOUND')[0].userId != null) == signedIn
+
+  # case-id: PCK-002
+  Scenario: 揀貨時貨少了，先改從別格拿；別格也沒有就停下，補貨後同一張單只揀缺的數量
+    # 第一格 5 件、第二格 2 件、第三格沒有貨；先拿第一格的。
+    * def sku = orchestrationMode == 'temporal' ? 'E2E-TMP-SHORT' : 'E2E-EVT-SHORT'
+    * def placed = call read('support/place-order-awaiting-release.feature') { sku: '#(sku)', quantity: 4 }
+    * def started = call read('support/start-picking.feature') { shipmentId: '#(placed.shipmentId)' }
+    * def work = started.work
+    And match work.pickTasks == '#[1]'
+    And match work.pickTasks[0] contains { sourceLocationId: '#(locationId)', requestedQuantity: 4, shortageReason: null, shortageStatus: null }
+
+    # 壞了 1 件：照實記下拿到 3 件，系統改派第二格的 1 件，單子不停。
+    * def damaged = { scannedLocationId: '#(locationId)', scannedSkuCode: '#(sku)', quantity: 3, shortageReason: 'DAMAGED' }
+    * call read('support/confirm-pick.feature') { pickTaskId: '#(work.pickTasks[0].pickTaskId)', body: '#(damaged)' }
+    Given url outboundUrl
+    And path 'picking-works', 'current'
+    And param facilityId = facilityId
+    And retry until response.work.pickTasks.length == 2
+    When method get
+    Then status 200
+    And match response.work.status == 'IN_PROGRESS'
+    And match response.work.pickTasks contains deep { pickedQuantity: 3, status: 'SHORT_PICKED', shortageReason: 'DAMAGED', shortageStatus: 'REASSIGNED' }
+    * def elsewhere = response.work.pickTasks.filter(x => x.status == 'PENDING')[0]
+    And match elsewhere contains { sourceLocationId: '#(secondLocationId)', requestedQuantity: 1 }
+
+    # 第一格停用等複查，帳上的數量不變。
+    Given url inventoryUrl
+    And path 'stock-quants'
+    And param ownerId = ownerId
+    And param locationId = locationId
+    When method get
+    Then status 200
+    And match response.skus.filter(x => x.sku == sku)[0].batches[0] contains { onHandQuantity: 5, reservedQuantity: 3, awaitingRecount: true }
+
+    # 還有貨可以揀時不能先停下。
+    Given url outboundUrl
+    And path 'picking-works', work.pickingWorkId, 'pause'
+    And request { holdingPlace: '暫放架 3' }
+    When method post
+    Then status 409
+    And match response.code == 'OUTBOUND_PICKING_PICKS_REMAINING'
+
+    # 第二格一件都找不到，不用掃商品；別格也沒有貨了，等補貨。重送不會再回報一次。
+    * def notFound = { scannedLocationId: '#(secondLocationId)', quantity: 0, shortageReason: 'NOT_FOUND' }
+    * call read('support/confirm-pick.feature') { pickTaskId: '#(elsewhere.pickTaskId)', body: '#(notFound)' }
+    * call read('support/confirm-pick.feature') { pickTaskId: '#(elsewhere.pickTaskId)', body: '#(notFound)' }
+    Given url outboundUrl
+    And path 'picking-works', 'current'
+    And param facilityId = facilityId
+    And retry until response.work.pickTasks.some(x => x.shortageStatus == 'WAITING_FOR_STOCK')
+    When method get
+    Then status 200
+    And match response.work.pickTasks == '#[2]'
+
+    # 停下來要說已揀的貨放在哪裡；停下後手上沒有工作。
+    Given url outboundUrl
+    And path 'picking-works', work.pickingWorkId, 'pause'
+    And request {}
+    When method post
+    Then status 422
+    And match response.code == 'OUTBOUND_PICKING_HOLDING_PLACE_REQUIRED'
+    Given url outboundUrl
+    And path 'picking-works', work.pickingWorkId, 'pause'
+    And request { holdingPlace: '暫放架 3' }
+    When method post
+    Then status 200
+    And match response == { pickingWorkId: '#(work.pickingWorkId)', changed: true }
+    Given url outboundUrl
+    And path 'picking-works', 'current'
+    And param facilityId = facilityId
+    When method get
+    Then status 200
+    And match response == { work: null }
+
+    # 出貨清單標出缺幾件與貨放在哪裡；還不能包裝。
+    Given url outboundUrl
+    And path 'shipments'
+    And param facilityId = facilityId
+    When method get
+    Then status 200
+    And match response.filter(x => x.shipmentId == placed.shipmentId)[0] contains { status: 'PICKING', pickerId: null, shortUnitCount: 1, waitingForStock: true, holdingPlace: '暫放架 3' }
+    Given url outboundUrl
+    And path 'shipments', placed.shipmentId, 'packing', 'start'
+    When method post
+    Then status 409
+
+    # 補貨放到第三格；同一張單回到待揀清單，只揀缺的 1 件。
+    * def buildStockReceiptRequest = read('support/build-stock-receipt-request.js')
+    Given url inventoryUrl
+    And path 'stock-receipts'
+    And request buildStockReceiptRequest({ receiptId: newId(), ownerId: ownerId, facilityId: facilityId, locationId: thirdLocationId, sku: sku, quantity: 1 })
+    When method post
+    Then status 200
+    Given url outboundUrl
+    And path 'shipments'
+    And param facilityId = facilityId
+    And retry until response.some(x => x.shipmentId == placed.shipmentId && x.waitingForStock && x.shortUnitCount == 0)
+    When method get
+    Then status 200
+    Given url outboundUrl
+    And path 'picking-works', 'start'
+    And request { facilityId: '#(facilityId)' }
+    When method post
+    Then status 200
+    And match response.work contains { pickingWorkId: '#(work.pickingWorkId)', status: 'IN_PROGRESS', holdingPlace: '暫放架 3' }
+    * def missing = response.work.pickTasks.filter(x => x.status == 'PENDING')
+    And match missing == '#[1]'
+    And match missing[0] contains { sourceLocationId: '#(thirdLocationId)', requestedQuantity: 1 }
+    * def replenished = { scannedLocationId: '#(thirdLocationId)', scannedSkuCode: '#(sku)', quantity: 1 }
+    * call read('support/confirm-pick.feature') { pickTaskId: '#(missing[0].pickTaskId)', body: '#(replenished)' }
+
+    # 揀齊後可以包裝；紀錄上看得出壞了、找不到、停下、接著揀。
+    Given url fulfillmentUrl
+    And path 'demo', 'orders', placed.orderId, 'fulfillment'
+    And retry until response.shipments[0].status == 'PICKED'
+    When method get
+    Then status 200
+    Given url fulfillmentUrl
+    And path 'orders', placed.orderId, 'records'
+    And retry until response.some(x => x.type == 'PICKED')
+    When method get
+    Then status 200
+    * def steps = response.filter(x => ['PICK_DAMAGED', 'PICK_NOT_FOUND', 'PICKING_PAUSED', 'PICKING_RESUMED'].indexOf(x.type) >= 0)
+    And match steps[*].type contains only ['PICK_DAMAGED', 'PICK_NOT_FOUND', 'PICKING_PAUSED', 'PICKING_RESUMED']
+    And match steps.filter(x => x.type == 'PICKING_PAUSED')[0].reason == '暫放架 3'
+    * assert steps.every(x => (x.userId != null) == signedIn)
+    And match response.filter(x => x.type == 'PICK_SHORTAGE') == '#[2]'
+    And match response.filter(x => x.type == 'LOCATIONS_REASSIGNED') == '#[2]'
+
+  # case-id: PCK-003
+  Scenario: 缺貨停下來的單仍然可以取消，放回的人看得到已揀的貨放在哪裡
+    * def sku = orchestrationMode == 'temporal' ? 'E2E-TMP-SHORT-CANCEL' : 'E2E-EVT-SHORT-CANCEL'
+    * def placed = call read('support/place-order-awaiting-release.feature') { sku: '#(sku)', quantity: 3 }
+    * def started = call read('support/start-picking.feature') { shipmentId: '#(placed.shipmentId)' }
+    * def short = { scannedLocationId: '#(locationId)', scannedSkuCode: '#(sku)', quantity: 2, shortageReason: 'NOT_FOUND' }
+    * call read('support/confirm-pick.feature') { pickTaskId: '#(started.work.pickTasks[0].pickTaskId)', body: '#(short)' }
+    Given url outboundUrl
+    And path 'picking-works', 'current'
+    And param facilityId = facilityId
+    And retry until response.work.pickTasks[0].shortageStatus == 'WAITING_FOR_STOCK'
+    When method get
+    Then status 200
+    Given url outboundUrl
+    And path 'picking-works', started.work.pickingWorkId, 'pause'
+    And request { holdingPlace: '暫放架 5' }
+    When method post
+    Then status 200
+
+    Given url fulfillmentUrl
+    And path 'orders', placed.orderId, 'cancellation-requests'
+    And request { requestId: '#(newId())', requestedAt: '#(now())', reason: '客戶不想等' }
+    When method post
+    Then status 202
+    Given url outboundUrl
+    And path 'facilities', facilityId, 'putback-works'
+    And retry until response.some(x => x.orderId == placed.orderId)
+    When method get
+    Then status 200
+    * def putback = response.filter(x => x.orderId == placed.orderId)[0]
+    And match putback contains { status: 'FINDING', holdingPlace: '暫放架 5' }
+    And match putback.lines == '#[1]'
+    And match putback.lines[0].pickedQuantity == 2
+    * def found = call read('support/find-picked-goods.feature') { orderId: '#(placed.orderId)' }
+    * call read('support/put-back-line.feature') found.lines
+
+    # 放回後沒有任何保留，但那一格還在等複查，系統不自己扣掉找不到的 1 件。
+    Given url inventoryUrl
+    And path 'stock-quants'
+    And param ownerId = ownerId
+    And param locationId = locationId
+    And retry until response.skus.filter(x => x.sku == sku)[0].batches[0].reservedQuantity == 0
+    When method get
+    Then status 200
+    And match response.skus.filter(x => x.sku == sku)[0].batches[0] contains { onHandQuantity: 5, awaitingRecount: true }
+    Given url fulfillmentUrl
+    And path 'demo', 'orders', placed.orderId, 'fulfillment'
+    And retry until response.order.status == 'CANCELLED' && response.stockOperation.operation.state == 'CANCELLED' && response.shipments[0].status == 'CANCELLED'
+    When method get
+    Then status 200

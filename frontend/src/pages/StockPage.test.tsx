@@ -17,7 +17,7 @@ const OWNER = { ownerId: 'owner-1', code: 'OWNER-A', name: '甲貨主' };
 
 function batch(overrides: Partial<StockBatchView> = {}): StockBatchView {
   return { stockQuantId: 'quant-1', locationId: 'location-1', inDate: '2026-12-01', expiryDate: '2027-06-30',
-    onHandQuantity: 10, reservedQuantity: 3, availableToPromise: 7, expired: false, ...overrides };
+    onHandQuantity: 10, reservedQuantity: 3, availableToPromise: 7, expired: false, awaitingRecount: false, ...overrides };
 }
 
 beforeEach(() => {

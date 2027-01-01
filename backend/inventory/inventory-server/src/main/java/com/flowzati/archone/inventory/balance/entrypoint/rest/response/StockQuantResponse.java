@@ -49,8 +49,8 @@ public record StockQuantResponse(List<SkuStockResponse> skus) {
      *
      * <p><b>沒有「為什麼不能配」的欄位。</b>曾經有一個 {@code unsellableReason}，但它永遠只會
      * 是 {@code null} 或 {@code "EXPIRED"}——為想像中的待驗、封鎖、破損預留，而那三者在動工前
-     * 就已明確不做。要說的兩件事 {@code expired} 與 {@code availableToPromise} 各講一件，讀的
-     * 人合起來就知道是「過期了」「還是被預留光了」，不需要第三個欄位轉述。
+     * 就已明確不做。{@code expired}、{@code awaitingRecount} 與 {@code availableToPromise}
+     * 各講一件事，讀的人合起來就知道是「過期了」「在等複查」還是「被預留光了」，不需要再一個欄位轉述。
      *
      * <p><b>沒有 {@code facilityId}。</b>整份回應已經鎖在一個倉裡，每一批再帶一次只是把查詢參數
      * 抄回來。{@code locationId} 則是必要的：查整個倉庫時，要靠它知道貨在哪個儲位。
@@ -63,7 +63,8 @@ public record StockQuantResponse(List<SkuStockResponse> skus) {
             int onHandQuantity,
             int reservedQuantity,
             int availableToPromise,
-            boolean expired) {
+            boolean expired,
+            boolean awaitingRecount) {
 
         static StockBatchResponse from(StockQuantView batch, LocalDate today) {
             return new StockBatchResponse(
@@ -74,7 +75,8 @@ public record StockQuantResponse(List<SkuStockResponse> skus) {
                     batch.onHandQuantity(),
                     batch.reservedQuantity(),
                     batch.availableToPromise(),
-                    batch.isExpired(today));
+                    batch.isExpired(today),
+                    batch.awaitingRecount());
         }
     }
 }

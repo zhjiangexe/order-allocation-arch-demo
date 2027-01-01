@@ -36,14 +36,14 @@ public class RecordPickingProgressUsecase {
             if (!alreadyPicked) {
                 shipmentRecordStore.save(ShipmentRecord.by(shipment.id(), ShipmentRecordType.PICKED, command.userId()));
             }
-        } else if (command.status() == PickingWorkStatus.IN_PROGRESS
-                || command.status() == PickingWorkStatus.EXCEPTION) {
+        } else if (command.status() == PickingWorkStatus.IN_PROGRESS) {
             boolean alreadyPicking = shipment.status() == ShipmentStatus.PICKING;
             shipment.recordPickingStarted(command.occurredAt());
-            if (!alreadyPicking) {
-                shipmentRecordStore.save(
-                        ShipmentRecord.by(shipment.id(), ShipmentRecordType.PICKING_STARTED, command.userId()));
-            }
+            // 已經在揀了又開始一次，是缺貨停下來的單補到貨、有人接著揀。
+            shipmentRecordStore.save(ShipmentRecord.by(
+                    shipment.id(),
+                    alreadyPicking ? ShipmentRecordType.PICKING_RESUMED : ShipmentRecordType.PICKING_STARTED,
+                    command.userId()));
         } else {
             return;
         }

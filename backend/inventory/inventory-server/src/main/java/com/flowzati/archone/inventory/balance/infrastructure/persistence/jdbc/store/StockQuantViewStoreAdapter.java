@@ -13,7 +13,12 @@ import org.springframework.stereotype.Repository;
 public class StockQuantViewStoreAdapter implements StockQuantViewStore {
 
     private static final String SELECT = """
-      SELECT id, location_id, sku_code, in_date, expiry_date, on_hand_quantity, reserved_quantity
+      SELECT id, location_id, sku_code, in_date, expiry_date, on_hand_quantity, reserved_quantity,
+             EXISTS (SELECT 1 FROM stock_recounts recount
+                      WHERE recount.owner_id = stock_quants.owner_id
+                        AND recount.location_id = stock_quants.location_id
+                        AND recount.sku_code = stock_quants.sku_code
+                        AND recount.closed_at IS NULL) AS awaiting_recount
         FROM stock_quants
        WHERE owner_id = ?
          AND %s
@@ -51,7 +56,8 @@ public class StockQuantViewStoreAdapter implements StockQuantViewStore {
                         row.getObject("in_date", LocalDate.class),
                         row.getObject("expiry_date", LocalDate.class),
                         row.getInt("on_hand_quantity"),
-                        row.getInt("reserved_quantity")))
+                        row.getInt("reserved_quantity"),
+                        row.getBoolean("awaiting_recount")))
                 .list());
     }
 }

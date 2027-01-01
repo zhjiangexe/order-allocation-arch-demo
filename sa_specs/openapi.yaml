@@ -524,8 +524,10 @@ paths:
       operationId: confirmPick
       summary: 掃描後確認一筆揀貨
       description: >-
-        儲位、商品要與這一筆相符，數量要等於要揀的數量；那一格同一個商品有不同效期時還要確認效期。
+        儲位、商品要與這一筆相符；那一格同一個商品有不同效期時還要確認效期。
         掃不了時改填 unscannableReason，有填就不必掃，但掃到的仍然會核對。不符合時回 422，這一筆仍然待揀。
+        拿到的比較少時填實際數量與 shortageReason；一件都沒拿到就不必掃商品、也不必確認效期。那一格隨即停用等複查，
+        系統接著找別的儲位：找到就在同一張工作多一筆揀貨，找不到就等補貨，兩者都看 shortageStatus。
         已經確認過的那一筆重送，回傳目前的內容，不會再算一次。
         這張單不在呼叫的人手上、揀貨已結束，或訂單已申請取消時回 409。
         整張揀完時出貨單變成已揀貨，並留下一筆「揀貨完成」的紀錄。
@@ -551,6 +553,46 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/PickingWorkResponse"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+  /picking-works/{pickingWorkId}/pause:
+    post:
+      operationId: pausePickingWork
+      summary: 缺貨時先停下來等補貨
+      description: >-
+        只剩缺的貨時，把已揀的貨放到一個地方，這張單停下來，呼叫的人就能領下一張。
+        補貨上架後這張單回到待揀清單，由下一個領到的人只揀缺的數量；出貨單維持揀貨中，並留下一筆「缺貨停下」的紀錄。
+        已經停下時不做任何事，changed 為 false。
+        還有別的貨可以揀、這張單不在呼叫的人手上、揀貨已結束，或訂單已申請取消時回 409；
+        有揀到貨卻沒填 holdingPlace 時回 422。
+      tags:
+        - Outbound
+      parameters:
+        - name: pickingWorkId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PausePickingRequest"
+      responses:
+        "200":
+          description: 成功。
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PickingWorkActionResponse"
         "400":
           $ref: "#/components/responses/Problem"
         "404":
@@ -3115,6 +3157,7 @@ components:
         - status
         - cancellationRequestedAt
         - cancellationReason
+        - holdingPlace
         - lines
         - cartons
       properties:
@@ -3148,6 +3191,11 @@ components:
             - "null"
           format: date-time
         cancellationReason:
+          type:
+            - string
+            - "null"
+        holdingPlace:
+          description: 缺貨停下來過的單，當時已揀的貨放在哪裡；其他為 null。
           type:
             - string
             - "null"
@@ -3773,6 +3821,7 @@ components:
         - reservedQuantity
         - availableToPromise
         - expired
+        - awaitingRecount
       properties:
         stockQuantId:
           type: string
@@ -3798,10 +3847,13 @@ components:
           type: integer
           format: int32
           minimum: 0
-          description: onHandQuantity - reservedQuantity；過期批仍回此差額，需另檢查 expired。
+          description: onHandQuantity - reservedQuantity；過期批與等複查的批仍回此差額，需另檢查 expired 與 awaitingRecount。
         expired:
           type: boolean
           description: expiryDate < 系統業務日期；效期當天仍可用。
+        awaitingRecount:
+          type: boolean
+          description: 揀貨時發現這一格的這個商品數量不對，複查完以前不能配給訂單。
     SkuStockResponse:
       type: object
       required:
@@ -4088,8 +4140,8 @@ components:
           description: >-
             ORDER：PLACED、CANCELLED、CANCELLATION_REJECTED、FULFILLED。
             CANCELLATION：REQUESTED、REJECTED。
-            STOCK：RESERVED、LOCATIONS_ASSIGNED、LOCATIONS_UNASSIGNED、RESERVATION_LOST、UNRESERVED、HELD_FOR_PUTBACK、PUT_BACK。
-            SHIPMENT：CREATED、RELEASED、UNRELEASED、EXPEDITED、PICKING_STARTED、PICKING_TAKEN_OVER、PICKED、PACKING_STARTED、PACKED、STAGED、HANDED_OVER、CANCELLATION_STARTED、GOODS_FOUND、CANCELLED、CANCELLATION_REJECTED、GOODS_PUT_BACK。
+            STOCK：RESERVED、LOCATIONS_ASSIGNED、LOCATIONS_UNASSIGNED、RESERVATION_LOST、UNRESERVED、HELD_FOR_PUTBACK、PUT_BACK、PICK_SHORTAGE、LOCATIONS_REASSIGNED。
+            SHIPMENT：CREATED、RELEASED、UNRELEASED、EXPEDITED、PICKING_STARTED、PICKING_TAKEN_OVER、PICK_NOT_FOUND、PICK_DAMAGED、PICKING_PAUSED（reason 記的是已揀的貨放在哪裡）、PICKING_RESUMED、PICKED、PACKING_STARTED、PACKED、STAGED、HANDED_OVER、CANCELLATION_STARTED、GOODS_FOUND、CANCELLED、CANCELLATION_REJECTED、GOODS_PUT_BACK。
         at:
           type: string
           format: date-time
@@ -4368,6 +4420,9 @@ components:
         - pickingStartedAt
         - pickTaskCount
         - confirmedPickTaskCount
+        - shortUnitCount
+        - waitingForStock
+        - holdingPlace
         - cartonCount
         - loadId
       properties:
@@ -4469,6 +4524,18 @@ components:
           description: 已經確認幾筆。
           type: integer
           format: int32
+        shortUnitCount:
+          description: 揀貨時缺、還沒有著落的件數；沒有缺貨為 0。
+          type: integer
+          format: int32
+        waitingForStock:
+          description: 缺貨停下來了，不在任何人手上。shortUnitCount 為 0 時表示已經補到貨，等人接著揀。
+          type: boolean
+        holdingPlace:
+          description: 缺貨停下來時，已揀的貨放在哪裡；沒有為 null。
+          type:
+            - string
+            - "null"
         cartonCount:
           description: 已經建好、還在的箱子數量；已移除的不算。
           type: integer
@@ -4504,6 +4571,7 @@ components:
         - status
         - pickerId
         - startedAt
+        - holdingPlace
         - stoppedByCancellation
         - pickTasks
       properties:
@@ -4533,7 +4601,7 @@ components:
           enum:
             - OPEN
             - IN_PROGRESS
-            - EXCEPTION
+            - PAUSED
             - COMPLETED
             - CANCELLED
         pickerId:
@@ -4547,6 +4615,11 @@ components:
             - string
             - "null"
           format: date-time
+        holdingPlace:
+          description: 缺貨停下來過的單，先前已揀的貨放在哪裡；其他與揀完之後為 null。
+          type:
+            - string
+            - "null"
         stoppedByCancellation:
           type: boolean
           description: 訂單已申請取消或已取消，不能再揀。
@@ -4568,6 +4641,8 @@ components:
         - confirmedAt
         - pickedBy
         - unscannableReason
+        - shortageReason
+        - shortageStatus
       properties:
         pickTaskId:
           type: string
@@ -4615,6 +4690,25 @@ components:
           type:
             - string
             - "null"
+        shortageReason:
+          description: 拿到的比要拿的少時，NOT_FOUND 儲位上找不到、DAMAGED 貨壞了；沒有缺為 null。
+          type:
+            - string
+            - "null"
+          enum:
+            - NOT_FOUND
+            - DAMAGED
+            - null
+        shortageStatus:
+          description: 缺的數量：FINDING 正在找別的儲位；REASSIGNED 已改從別格拿，另有新的一筆；WAITING_FOR_STOCK 等補貨。沒有缺為 null。
+          type:
+            - string
+            - "null"
+          enum:
+            - FINDING
+            - REASSIGNED
+            - WAITING_FOR_STOCK
+            - null
     ConfirmPickRequest:
       type: object
       required:
@@ -4633,7 +4727,7 @@ components:
             - "null"
           maxLength: 64
         quantity:
-          description: 必須等於這一筆要揀的數量。
+          description: 實際拿到的數量，不能超過這一筆要揀的數量。
           type: integer
           format: int32
           minimum: 0
@@ -4655,6 +4749,24 @@ components:
             - "null"
           maxLength: 512
           pattern: \S
+        shortageReason:
+          description: 拿到的比要揀的少時必填：NOT_FOUND 儲位上找不到、DAMAGED 貨壞了。數量足夠時不能填。
+          type:
+            - string
+            - "null"
+          enum:
+            - NOT_FOUND
+            - DAMAGED
+            - null
+    PausePickingRequest:
+      type: object
+      properties:
+        holdingPlace:
+          description: 已揀的貨放在哪裡；一件都沒揀到時可以不填。
+          type:
+            - string
+            - "null"
+          maxLength: 128
     PickingWorkActionResponse:
       type: object
       required:
@@ -4666,7 +4778,7 @@ components:
           format: uuid
         changed:
           type: boolean
-          description: 這次呼叫是否換了人；本來就在自己手上時為 false。
+          description: 這次呼叫是否改變了這張工作；接手時本來就在自己手上，或停下時已經停下，為 false。
     ReleaseWaveRequest:
       type: object
       required:

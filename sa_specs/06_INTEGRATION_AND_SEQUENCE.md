@@ -192,10 +192,10 @@ flowchart LR
 | `inventory.stock-events` | `StockAvailabilityIncreasedIntegrationEvent` |
 | `inventory.stock-receipt-events` | `StockReceiptConfirmedIntegrationEvent` |
 | `inventory.stock-operation-events` | `StockOperationLifecycleIntegrationEvent` |
-| `inventory.allocation-events` | `OrderStockReservedIntegrationEvent`、`OrderAllocationCommittedIntegrationEvent`、`OrderStockReservationLostIntegrationEvent` |
+| `inventory.allocation-events` | `OrderStockReservedIntegrationEvent`、`OrderAllocationCommittedIntegrationEvent`、`OrderStockReservationLostIntegrationEvent`、`PickShortageReassignedIntegrationEvent`、`PickShortageWaitingIntegrationEvent` |
 | `outbound.handover-events` | `ShipmentHandedOverIntegrationEvent` |
 | `inventory.outbound-movement-events` | `OutboundMovementsCompletedIntegrationEvent` |
 | `fulfillment.cancellation-requests` | `OutboundCancellationRequestedIntegrationEvent` |
-| `outbound.shipment-events` | `ShipmentReleasedIntegrationEvent`、`ShipmentUnreleasedIntegrationEvent`、`ShipmentCancelledIntegrationEvent`、`PutbackConfirmedIntegrationEvent`、`OutboundCancellationRequestResolvedIntegrationEvent` |
+| `outbound.shipment-events` | `ShipmentReleasedIntegrationEvent`、`ShipmentUnreleasedIntegrationEvent`、`ShipmentCancelledIntegrationEvent`、`PutbackConfirmedIntegrationEvent`、`PickShortageReportedIntegrationEvent`、`OutboundCancellationRequestResolvedIntegrationEvent` |
 | `fulfillment.ordering-cancellation-requests` | `OrderingCancellationRequestedIntegrationEvent` |
 | `ordering.cancellation-results` | `OrderingCancellationRequestResolvedIntegrationEvent` |

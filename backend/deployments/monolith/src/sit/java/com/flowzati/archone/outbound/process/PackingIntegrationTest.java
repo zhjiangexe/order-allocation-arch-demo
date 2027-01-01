@@ -638,6 +638,7 @@ class PackingIntegrationTest {
                         true,
                         task.expiryDate(),
                         null,
+                        null,
                         NOW)));
         return picked;
     }

@@ -7,6 +7,7 @@ import java.util.UUID;
  * Immutable row projected for the operator-facing stock-by-location view.
  *
  * @param expiryDate 沒有效期的商品是 {@code null}
+ * @param awaitingRecount 這一格的這個商品在等複查，複查完以前不能配給訂單
  */
 public record StockQuantView(
         UUID stockQuantId,
@@ -15,7 +16,8 @@ public record StockQuantView(
         LocalDate inDate,
         LocalDate expiryDate,
         int onHandQuantity,
-        int reservedQuantity) {
+        int reservedQuantity,
+        boolean awaitingRecount) {
 
     public StockQuantView {
         if (stockQuantId == null) {

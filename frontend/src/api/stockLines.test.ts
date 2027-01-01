@@ -79,6 +79,7 @@ function batch(overrides: Partial<StockBatchView>): StockBatchView {
     reservedQuantity: 0,
     availableToPromise: 0,
     expired: false,
+    awaitingRecount: false,
     ...overrides,
   };
 }

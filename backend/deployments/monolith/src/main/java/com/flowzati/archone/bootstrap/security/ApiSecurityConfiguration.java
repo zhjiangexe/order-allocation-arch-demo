@@ -54,6 +54,7 @@ public class ApiSecurityConfiguration {
                                 "/shipments/*/unrelease",
                                 "/shipments/*/expedite",
                                 "/picking-works/start",
+                                "/picking-works/*/pause",
                                 "/picking-works/*/takeover",
                                 "/pick-tasks/*/confirm",
                                 "/putback-works/**",

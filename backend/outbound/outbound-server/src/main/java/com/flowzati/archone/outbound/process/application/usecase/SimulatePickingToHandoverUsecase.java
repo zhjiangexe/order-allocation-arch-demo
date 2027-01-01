@@ -86,6 +86,7 @@ public class SimulatePickingToHandoverUsecase {
                         true,
                         task.expiryDate(),
                         null,
+                        null,
                         command.processedAt())));
         PackingView packing = startPackingUsecase.handle(
                 new StartPackingCommand(shipmentId, AccessibleOwners.all(), null, command.processedAt()));

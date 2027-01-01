@@ -1,12 +1,14 @@
 package com.flowzati.archone.outbound.picking.domain.aggregate;
 
 import com.flowzati.archone.foundation.error.DomainConflictException;
+import com.flowzati.archone.foundation.error.DomainRuleViolationException;
 import com.flowzati.archone.outbound.picking.domain.entity.PickTask;
 import com.flowzati.archone.outbound.picking.domain.enums.PickTaskStatus;
 import com.flowzati.archone.outbound.picking.domain.enums.PickingErrorCode;
 import com.flowzati.archone.outbound.picking.domain.enums.PickingWorkStatus;
 import com.flowzati.archone.outbound.picking.domain.valueobject.PickConfirmation;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
@@ -16,12 +18,15 @@ import java.util.UUID;
 /** 儲位決定後交給現場執行的 picking aggregate；第一版一張 Shipment 對一個 PickingWork。 */
 public class PickingWork {
 
+    private static final int MAX_HOLDING_PLACE_LENGTH = 128;
+
     private final UUID id;
     private final UUID shipmentId;
     private final List<PickTask> pickTasks;
     private PickingWorkStatus status;
     private UUID pickerId;
     private Instant startedAt;
+    private String holdingPlace;
 
     public PickingWork(UUID id, UUID shipmentId, List<PickTask> pickTasks) {
         if (id == null || shipmentId == null) {
@@ -33,7 +38,7 @@ public class PickingWork {
         requireUniqueTaskIds(pickTasks);
         this.id = id;
         this.shipmentId = shipmentId;
-        this.pickTasks = List.copyOf(pickTasks);
+        this.pickTasks = new ArrayList<>(pickTasks);
         status = PickingWorkStatus.OPEN;
     }
 
@@ -43,7 +48,8 @@ public class PickingWork {
             List<PickTask> pickTasks,
             PickingWorkStatus status,
             UUID pickerId,
-            Instant startedAt) {
+            Instant startedAt,
+            String holdingPlace) {
         PickingWork work = new PickingWork(id, shipmentId, pickTasks);
         if (status == null) {
             throw new IllegalArgumentException("Persisted PickingWork status is required");
@@ -57,11 +63,12 @@ public class PickingWork {
         work.status = status;
         work.pickerId = pickerId;
         work.startedAt = startedAt;
+        work.holdingPlace = holdingPlace;
         return work;
     }
 
     /**
-     * 由一個人（或系統）開始揀這張工作。
+     * 由一個人（或系統）開始揀這張工作，或接著揀補到貨的工作。
      *
      * @param pickerId 開始的人；系統或沒有登入功能的部署為 {@code null}
      * @return 是否由這次呼叫開始；同一個人重送時為 {@code false}
@@ -73,6 +80,11 @@ public class PickingWork {
         if (status == PickingWorkStatus.OPEN) {
             this.pickerId = pickerId;
             this.startedAt = startedAt;
+            status = PickingWorkStatus.IN_PROGRESS;
+            return true;
+        }
+        if (isReadyToResume()) {
+            this.pickerId = pickerId;
             status = PickingWorkStatus.IN_PROGRESS;
             return true;
         }
@@ -105,6 +117,63 @@ public class PickingWork {
         task.confirm(confirmation);
         refreshStatus();
         return task;
+    }
+
+    /**
+     * 缺的數量改從別的儲位拿。停下來的工作仍然停著，等下一個人領。
+     *
+     * @return 是否由這次呼叫改派；重送或已經取消時為 {@code false}
+     */
+    public boolean reassignShortage(UUID pickTaskId, List<PickTask> replacements) {
+        PickTask shortTask = requiredTask(pickTaskId);
+        int replaced =
+                replacements.stream().mapToInt(PickTask::requestedQuantity).sum();
+        if (replaced != shortTask.shortQuantity()) {
+            throw new IllegalArgumentException("Replacement picks must cover the short quantity: " + pickTaskId);
+        }
+        if (isTerminal() || !shortTask.markShortageReassigned()) {
+            return false;
+        }
+        pickTasks.addAll(replacements);
+        requireUniqueTaskIds(pickTasks);
+        return true;
+    }
+
+    /** @return 是否由這次呼叫改變；重送、已改派或已經取消時為 {@code false} */
+    public boolean markWaitingForStock(UUID pickTaskId) {
+        PickTask shortTask = requiredTask(pickTaskId);
+        return !isTerminal() && shortTask.markWaitingForStock();
+    }
+
+    /**
+     * 只剩缺的數量時停下來，讓揀貨的人去做下一張。
+     *
+     * @param holdingPlace 已揀的貨放在哪裡；一件都沒拿到時可以不填
+     * @return 是否由這次呼叫停下；已經停下時為 {@code false}
+     */
+    public boolean pause(UUID pickerId, String holdingPlace) {
+        if (status == PickingWorkStatus.PAUSED) {
+            return false;
+        }
+        requireInProgress();
+        requireHeldBy(pickerId);
+        if (hasPendingTask()) {
+            throw new DomainConflictException(
+                    PickingErrorCode.PICKS_REMAINING, "PickingWork still has goods to pick: " + id);
+        }
+        String place = holdingPlace == null || holdingPlace.isBlank() ? null : holdingPlace.strip();
+        if (place == null && pickTasks.stream().anyMatch(task -> task.pickedQuantity() > 0)) {
+            throw new DomainRuleViolationException(
+                    PickingErrorCode.HOLDING_PLACE_REQUIRED, "State where the picked goods are held: " + id);
+        }
+        if (place != null && place.length() > MAX_HOLDING_PLACE_LENGTH) {
+            throw new IllegalArgumentException(
+                    "The holding place must not exceed " + MAX_HOLDING_PLACE_LENGTH + " characters");
+        }
+        this.holdingPlace = place;
+        this.pickerId = null;
+        status = PickingWorkStatus.PAUSED;
+        return true;
     }
 
     public void cancel() {
@@ -142,9 +211,22 @@ public class PickingWork {
         return Objects.equals(this.pickerId, pickerId);
     }
 
+    /** 停下來的工作補到貨了，可以再領。 */
+    private boolean isReadyToResume() {
+        return status == PickingWorkStatus.PAUSED && hasPendingTask();
+    }
+
+    private boolean hasPendingTask() {
+        return pickTasks.stream().anyMatch(task -> task.status() == PickTaskStatus.PENDING);
+    }
+
     private void requireInProgress() {
         if (status == PickingWorkStatus.OPEN) {
             throw new DomainConflictException(PickingErrorCode.NOT_STARTED, "PickingWork has not been started: " + id);
+        }
+        if (status == PickingWorkStatus.PAUSED) {
+            throw new DomainConflictException(
+                    PickingErrorCode.PAUSED, "PickingWork is paused until the missing goods arrive: " + id);
         }
         if (isTerminal()) {
             throw new DomainConflictException(
@@ -168,10 +250,9 @@ public class PickingWork {
     }
 
     private void refreshStatus() {
-        if (pickTasks.stream().allMatch(task -> task.status() == PickTaskStatus.PICKED)) {
+        if (!hasPendingTask() && pickTasks.stream().noneMatch(PickTask::hasOpenShortage)) {
             status = PickingWorkStatus.COMPLETED;
-        } else if (pickTasks.stream().anyMatch(task -> task.status() == PickTaskStatus.SHORT_PICKED)) {
-            status = PickingWorkStatus.EXCEPTION;
+            holdingPlace = null;
         } else {
             status = PickingWorkStatus.IN_PROGRESS;
         }
@@ -193,7 +274,7 @@ public class PickingWork {
     }
 
     public List<PickTask> pickTasks() {
-        return pickTasks;
+        return List.copyOf(pickTasks);
     }
 
     public PickingWorkStatus status() {
@@ -208,5 +289,10 @@ public class PickingWork {
     /** 開始揀的時間；還沒開始為 {@code null}。 */
     public Instant startedAt() {
         return startedAt;
+    }
+
+    /** 缺貨停下來時，已揀的貨放在哪裡；沒有停過、沒有拿到貨或已經揀完為 {@code null}。 */
+    public String holdingPlace() {
+        return holdingPlace;
     }
 }

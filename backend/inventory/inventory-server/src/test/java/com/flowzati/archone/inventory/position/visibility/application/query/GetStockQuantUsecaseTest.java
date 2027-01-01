@@ -44,6 +44,7 @@ class GetStockQuantUsecaseTest {
                 LocalDate.parse("2026-08-01"),
                 LocalDate.parse("2026-12-31"),
                 10,
-                2);
+                2,
+                false);
     }
 }

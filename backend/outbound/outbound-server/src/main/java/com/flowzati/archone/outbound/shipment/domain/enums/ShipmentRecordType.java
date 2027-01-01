@@ -10,6 +10,14 @@ public enum ShipmentRecordType {
     PICKING_STARTED,
     /** 還沒揀完的工作換人接手。 */
     PICKING_TAKEN_OVER,
+    /** 揀貨時有貨在儲位上找不到。 */
+    PICK_NOT_FOUND,
+    /** 揀貨時有貨壞掉不能出。 */
+    PICK_DAMAGED,
+    /** 缺貨，先停下來等補貨；{@code reason} 記的是已揀的貨放在哪裡。 */
+    PICKING_PAUSED,
+    /** 補到貨，接著揀。 */
+    PICKING_RESUMED,
     PICKED,
     PACKING_STARTED,
     PACKED,

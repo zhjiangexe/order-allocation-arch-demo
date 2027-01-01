@@ -22,6 +22,7 @@ import com.flowzati.archone.outbound.packing.domain.valueobject.CarrierRequireme
 import com.flowzati.archone.outbound.packing.domain.valueobject.CartonLine;
 import com.flowzati.archone.outbound.packing.domain.valueobject.CartonRecord;
 import com.flowzati.archone.outbound.packing.domain.valueobject.PackingProblem;
+import com.flowzati.archone.outbound.picking.application.event.PickShortageReported;
 import com.flowzati.archone.outbound.picking.application.invocation.ConfirmPickCommand;
 import com.flowzati.archone.outbound.picking.application.invocation.StartPickingWorkCommand;
 import com.flowzati.archone.outbound.picking.application.result.PickTaskView;
@@ -29,6 +30,7 @@ import com.flowzati.archone.outbound.picking.application.usecase.ConfirmPickUsec
 import com.flowzati.archone.outbound.picking.application.usecase.StartPickingWorkUsecase;
 import com.flowzati.archone.outbound.picking.domain.aggregate.PickingWork;
 import com.flowzati.archone.outbound.picking.domain.entity.PickTask;
+import com.flowzati.archone.outbound.picking.domain.enums.PickShortageReason;
 import com.flowzati.archone.outbound.picking.domain.enums.PickTaskStatus;
 import com.flowzati.archone.outbound.picking.domain.enums.PickingErrorCode;
 import com.flowzati.archone.outbound.picking.domain.enums.PickingWorkStatus;
@@ -179,6 +181,7 @@ class ShipmentProcessTest {
     private ConfirmPickUsecase confirmPick;
     private StartNextPickingWorkUsecase startNextPickingWork;
     private GetCurrentPickingWorkUsecase currentPickingWork;
+    private final List<PickShortageReported> pickShortages = new ArrayList<>();
     private ConfirmScannedPickUsecase confirmScannedPick;
     private TakeOverPickingWorkUsecase takeOverPickingWork;
     private PackingService packingService;
@@ -228,8 +231,8 @@ class ShipmentProcessTest {
         var pickingWorkViews = new PickingWorkViewService(pickingWorkStore, shipmentRepository);
         startNextPickingWork = new StartNextPickingWorkUsecase(pickingQueue, startPickingWork, pickingWorkViews);
         currentPickingWork = new GetCurrentPickingWorkUsecase(pickingQueue, pickingWorkViews);
-        confirmScannedPick =
-                new ConfirmScannedPickUsecase(pickingWorkStore, shipmentRepository, confirmPick, pickingWorkViews);
+        confirmScannedPick = new ConfirmScannedPickUsecase(
+                pickingWorkStore, shipmentRepository, confirmPick, pickingWorkViews, records, pickShortages::add);
         takeOverPickingWork =
                 new TakeOverPickingWorkUsecase(pickingWorkStore, shipmentRepository, pickingQueue, records);
         packingService = new PackingService(
@@ -870,17 +873,54 @@ class ShipmentProcessTest {
     }
 
     @Test
-    void rejectsAQuantityOtherThanTheRequestedOne() {
+    void rejectsMoreThanTheRequestedQuantity() {
         Shipment shipment = createTwoLineShipment(70, T0.plusSeconds(3_600));
         releaseWithLocations(shipment);
         PickTaskView task = startPicking(ANN).orElseThrow().pickTasks().getFirst();
 
-        assertThatThrownBy(() -> confirmScannedPick.handle(scan(ANN, task, task.requestedQuantity() - 1)))
+        assertThatThrownBy(() -> confirmScannedPick.handle(scan(ANN, task, task.requestedQuantity() + 1)))
                 .isInstanceOfSatisfying(
                         ApplicationRuleViolationException.class,
                         exception ->
                                 assertThat(exception.errorCode()).isEqualTo(PickingProcessErrorCode.QUANTITY_MISMATCH));
         assertThat(pickingWork(shipment).pickTasks()).allMatch(pending -> pending.status() == PickTaskStatus.PENDING);
+    }
+
+    @Test
+    void reportsAShortageOnceAndRecordsWhoFoundIt() {
+        Shipment shipment = createTwoLineShipment(70, T0.plusSeconds(3_600));
+        releaseWithLocations(shipment);
+        PickTaskView task = startPicking(ANN).orElseThrow().pickTasks().getFirst();
+        ConfirmScannedPickCommand nothingThere = new ConfirmScannedPickCommand(
+                task.pickTaskId(),
+                AccessibleOwners.all(),
+                ANN,
+                task.sourceLocationId(),
+                null,
+                0,
+                false,
+                null,
+                null,
+                PickShortageReason.NOT_FOUND,
+                T0.plusSeconds(20));
+
+        confirmScannedPick.handle(nothingThere);
+        PickingWorkView resent = confirmScannedPick.handle(nothingThere);
+
+        assertThat(resent.pickTasks().getFirst())
+                .extracting(PickTaskView::status, PickTaskView::shortageReason, PickTaskView::shortageStatus)
+                .containsExactly("SHORT_PICKED", "NOT_FOUND", "FINDING");
+        assertThat(pickShortages).singleElement().satisfies(reported -> {
+            assertThat(reported.pickTaskId()).isEqualTo(task.pickTaskId());
+            assertThat(reported.orderId()).isEqualTo(shipment.orderId());
+            assertThat(reported.sourceLocationId()).isEqualTo(task.sourceLocationId());
+            assertThat(reported.shortQuantity()).isEqualTo(task.requestedQuantity());
+            assertThat(reported.reportedBy()).isEqualTo(ANN);
+        });
+        assertThat(records.all())
+                .filteredOn(saved -> saved.type() == ShipmentRecordType.PICK_NOT_FOUND)
+                .extracting(ShipmentRecord::userId)
+                .containsExactly(ANN);
     }
 
     @Test
@@ -968,6 +1008,7 @@ class ShipmentProcessTest {
                         task.skuCode(),
                         task.requestedQuantity(),
                         false,
+                        null,
                         null,
                         null,
                         T0.plusSeconds(20))))
@@ -1570,6 +1611,7 @@ class ShipmentProcessTest {
                 false,
                 null,
                 null,
+                null,
                 T0.plusSeconds(20));
     }
 
@@ -1587,6 +1629,7 @@ class ShipmentProcessTest {
                 task.requestedQuantity(),
                 true,
                 task.expiryDate(),
+                null,
                 null,
                 confirmedAt);
     }
@@ -1840,8 +1883,7 @@ class ShipmentProcessTest {
         @Override
         public Optional<UUID> findUnfinishedWorkId(UUID pickerId, UUID facilityId) {
             return pickingWorkStore.all().stream()
-                    .filter(work -> work.status() == PickingWorkStatus.IN_PROGRESS
-                            || work.status() == PickingWorkStatus.EXCEPTION)
+                    .filter(work -> work.status() == PickingWorkStatus.IN_PROGRESS)
                     .filter(work -> work.isHeldBy(pickerId))
                     .map(PickingWork::id)
                     .findFirst();
@@ -1863,7 +1905,7 @@ class ShipmentProcessTest {
         }
 
         @Override
-        public Optional<UUID> lockNextUnstartedWorkId(UUID facilityId, AccessibleOwners owners) {
+        public Optional<UUID> lockNextAvailableWorkId(UUID facilityId, AccessibleOwners owners) {
             return pickingWorkStore.all().stream()
                     .filter(PickingWork::isUnstarted)
                     .filter(work -> shipmentRepository

@@ -110,6 +110,7 @@ class LoadingCheckPolicyTest {
                 PickTaskStatus.PICKED,
                 NOW,
                 null,
+                null,
                 null);
         return new Subject(
                 shipment,

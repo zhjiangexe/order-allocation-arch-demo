@@ -19,7 +19,7 @@ public class PickingQueueStoreAdapter implements PickingQueueStore {
       SELECT work.id
         FROM outbound_picking_works work
        WHERE work.picker_id = :pickerId
-         AND work.status IN ('IN_PROGRESS', 'EXCEPTION')
+         AND work.status = 'IN_PROGRESS'
       """;
 
     private static final String UNFINISHED_WITHOUT_PICKER = """
@@ -27,7 +27,7 @@ public class PickingQueueStoreAdapter implements PickingQueueStore {
         FROM outbound_picking_works work
         JOIN outbound_shipments shipment ON shipment.id = work.shipment_id
        WHERE work.picker_id IS NULL
-         AND work.status IN ('IN_PROGRESS', 'EXCEPTION')
+         AND work.status = 'IN_PROGRESS'
          AND shipment.facility_id = :facilityId
        ORDER BY work.started_at, work.id
        LIMIT 1
@@ -54,8 +54,10 @@ public class PickingQueueStoreAdapter implements PickingQueueStore {
         FROM outbound_picking_works work
         JOIN outbound_shipments shipment ON shipment.id = work.shipment_id
        WHERE shipment.facility_id = :facilityId
-         AND shipment.status = 'RELEASED'
-         AND work.status = 'OPEN'
+         AND ((shipment.status = 'RELEASED' AND work.status = 'OPEN')
+              -- 缺貨停下來的單，補到貨以後才有待揀的任務。
+              OR (shipment.status = 'PICKING' AND work.status = 'PAUSED' AND EXISTS (
+                    SELECT 1 FROM outbound_pick_tasks task WHERE task.work_id = work.id AND task.status = 'PENDING')))
          %s
        ORDER BY shipment.expedited_at ASC NULLS LAST, shipment.release_priority DESC, shipment.dispatch_by,
                 shipment.created_at, shipment.id
@@ -113,7 +115,7 @@ public class PickingQueueStoreAdapter implements PickingQueueStore {
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public Optional<UUID> lockNextUnstartedWorkId(UUID facilityId, AccessibleOwners owners) {
+    public Optional<UUID> lockNextAvailableWorkId(UUID facilityId, AccessibleOwners owners) {
         if (owners.unrestricted()) {
             return jdbcClient
                     .sql(LOCK_NEXT_OF_ALL_OWNERS)

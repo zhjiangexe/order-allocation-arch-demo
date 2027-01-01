@@ -2,6 +2,7 @@ package com.flowzati.archone.outbound.picking.infrastructure.persistence.jpa.map
 
 import com.flowzati.archone.outbound.picking.domain.aggregate.PickingWork;
 import com.flowzati.archone.outbound.picking.domain.entity.PickTask;
+import com.flowzati.archone.outbound.picking.domain.valueobject.PickShortage;
 import com.flowzati.archone.outbound.picking.infrastructure.persistence.jpa.model.PickTaskEntity;
 import com.flowzati.archone.outbound.picking.infrastructure.persistence.jpa.model.PickingWorkEntity;
 import java.util.Objects;
@@ -18,7 +19,8 @@ public final class PickingWorkMapper {
                 entity.getPickTasks().stream().map(PickingWorkMapper::toDomain).toList(),
                 entity.getStatus(),
                 entity.getPickerId(),
-                entity.getStartedAt());
+                entity.getStartedAt(),
+                entity.getHoldingPlace());
     }
 
     public static PickingWorkEntity toEntity(PickingWork work) {
@@ -35,6 +37,7 @@ public final class PickingWorkMapper {
         entity.setStatus(work.status());
         entity.setPickerId(work.pickerId());
         entity.setStartedAt(work.startedAt());
+        entity.setHoldingPlace(work.holdingPlace());
         entity.replacePickTasks(
                 work.pickTasks().stream().map(PickingWorkMapper::toEntity).toList());
     }
@@ -53,7 +56,10 @@ public final class PickingWorkMapper {
                 entity.getStatus(),
                 entity.getConfirmedAt(),
                 entity.getPickedBy(),
-                entity.getUnscannableReason());
+                entity.getUnscannableReason(),
+                entity.getShortageReason() == null
+                        ? null
+                        : new PickShortage(entity.getShortageReason(), entity.getShortageStatus()));
     }
 
     private static PickTaskEntity toEntity(PickTask task) {
@@ -70,6 +76,8 @@ public final class PickingWorkMapper {
                 task.status(),
                 task.confirmedAt(),
                 task.pickedBy(),
-                task.unscannableReason());
+                task.unscannableReason(),
+                task.shortage() == null ? null : task.shortage().reason(),
+                task.shortage() == null ? null : task.shortage().status());
     }
 }

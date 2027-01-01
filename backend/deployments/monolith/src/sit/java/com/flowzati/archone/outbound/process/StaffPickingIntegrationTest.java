@@ -9,7 +9,12 @@ import com.flowzati.archone.ArchoneApplication;
 import com.flowzati.archone.foundation.access.AccessibleOwners;
 import com.flowzati.archone.foundation.error.BusinessException;
 import com.flowzati.archone.foundation.identity.IdGenerator;
+import com.flowzati.archone.outbound.picking.application.invocation.MarkPickShortageWaitingCommand;
+import com.flowzati.archone.outbound.picking.application.invocation.ReassignPickShortageCommand;
 import com.flowzati.archone.outbound.picking.application.result.PickTaskView;
+import com.flowzati.archone.outbound.picking.application.usecase.MarkPickShortageWaitingUsecase;
+import com.flowzati.archone.outbound.picking.application.usecase.ReassignPickShortageUsecase;
+import com.flowzati.archone.outbound.picking.domain.enums.PickShortageReason;
 import com.flowzati.archone.outbound.picking.domain.enums.PickingErrorCode;
 import com.flowzati.archone.outbound.process.application.enums.PickingProcessErrorCode;
 import com.flowzati.archone.outbound.process.application.invocation.ConfirmGoodsFoundCommand;
@@ -17,6 +22,7 @@ import com.flowzati.archone.outbound.process.application.invocation.ConfirmScann
 import com.flowzati.archone.outbound.process.application.invocation.CreatePickingWorkCommand;
 import com.flowzati.archone.outbound.process.application.invocation.GetCurrentPickingWorkQuery;
 import com.flowzati.archone.outbound.process.application.invocation.ListPutbackWorksQuery;
+import com.flowzati.archone.outbound.process.application.invocation.PausePickingWorkCommand;
 import com.flowzati.archone.outbound.process.application.invocation.PutBackGoodsCommand;
 import com.flowzati.archone.outbound.process.application.invocation.ReportUnreturnedGoodsCommand;
 import com.flowzati.archone.outbound.process.application.invocation.StartNextPickingWorkCommand;
@@ -29,6 +35,7 @@ import com.flowzati.archone.outbound.process.application.usecase.ConfirmScannedP
 import com.flowzati.archone.outbound.process.application.usecase.CreatePickingWorkUsecase;
 import com.flowzati.archone.outbound.process.application.usecase.GetCurrentPickingWorkUsecase;
 import com.flowzati.archone.outbound.process.application.usecase.ListPutbackWorksUsecase;
+import com.flowzati.archone.outbound.process.application.usecase.PausePickingWorkUsecase;
 import com.flowzati.archone.outbound.process.application.usecase.PutBackGoodsUsecase;
 import com.flowzati.archone.outbound.process.application.usecase.ReportUnreturnedGoodsUsecase;
 import com.flowzati.archone.outbound.process.application.usecase.StartNextPickingWorkUsecase;
@@ -125,6 +132,15 @@ class StaffPickingIntegrationTest {
 
     @Autowired
     private TakeOverPickingWorkUsecase takeOverPickingWorkUsecase;
+
+    @Autowired
+    private PausePickingWorkUsecase pausePickingWorkUsecase;
+
+    @Autowired
+    private ReassignPickShortageUsecase reassignPickShortageUsecase;
+
+    @Autowired
+    private MarkPickShortageWaitingUsecase markPickShortageWaitingUsecase;
 
     @Autowired
     private ListPutbackWorksUsecase listPutbackWorksUsecase;
@@ -586,6 +602,136 @@ class StaffPickingIntegrationTest {
                         current -> assertThat(current.pickingWorkId()).isEqualTo(work.pickingWorkId()));
     }
 
+    @Test
+    @DisplayName("缺貨：停下後可以領下一張；補到貨後由別人只揀缺的，改派到同一格也可以；紀錄寫得出經過")
+    void pausesForMissingGoodsAndResumesAfterReplenishment() {
+        UUID shipmentId = releasedWithLocations(OWNER_ID, 50, true);
+        UUID nextShipmentId = releasedWithLocations(OWNER_ID, 40, false);
+        UUID ann = IdGenerator.nextId();
+        UUID ben = IdGenerator.nextId();
+        PickingWorkView work = start(ann, AccessibleOwners.all()).orElseThrow();
+        PickTaskView dated = taskWith(work, EXPIRY);
+        PickTaskView undated = taskWith(work, null);
+        confirmScannedPickUsecase.handle(confirm(ann, undated, LOCATION_ID, "SKU-1", true, null, null));
+        confirmScannedPickUsecase.handle(shortOf(ann, dated, 0));
+        assertThat(jdbcTemplate.queryForList(
+                        "SELECT payload::jsonb ->> 'shortQuantity' FROM event_outbox"
+                                + " WHERE type = 'PickShortageReportedIntegrationEvent'",
+                        String.class))
+                .as("請庫存停用那一格並找別格的貨")
+                .containsExactly("2");
+
+        markPickShortageWaitingUsecase.handle(new MarkPickShortageWaitingCommand(dated.pickTaskId()));
+        assertRejected(
+                () -> pausePickingWorkUsecase.execute(pause(work, ann, " ")),
+                PickingErrorCode.HOLDING_PLACE_REQUIRED.value());
+        assertThat(pausePickingWorkUsecase.execute(pause(work, ann, "暫放架 3"))).isTrue();
+        assertThat(pausePickingWorkUsecase.execute(pause(work, ann, "暫放架 3"))).isFalse();
+
+        assertThat(listReleaseQueueUsecase.list(new ListReleaseQueueQuery(FACILITY_ID, AccessibleOwners.all())))
+                .filteredOn(entry -> entry.shipmentId().equals(shipmentId))
+                .singleElement()
+                .satisfies(entry -> {
+                    assertThat(entry.status()).isEqualTo(ShipmentStatus.PICKING);
+                    assertThat(entry.shortUnitCount()).isEqualTo(2);
+                    assertThat(entry.waitingForStock()).isTrue();
+                    assertThat(entry.holdingPlace()).isEqualTo("暫放架 3");
+                    assertThat(entry.pickerId()).isNull();
+                });
+        assertThat(start(ann, AccessibleOwners.all()))
+                .as("停住的單還沒補到貨，領到的是下一張")
+                .hasValueSatisfying(next -> assertThat(next.shipmentId()).isEqualTo(nextShipmentId));
+        assertThat(start(ben, AccessibleOwners.all())).isEmpty();
+        assertRejected(
+                () -> takeOverPickingWorkUsecase.execute(
+                        new TakeOverPickingWorkCommand(work.pickingWorkId(), AccessibleOwners.all(), ben, "我來")),
+                PickingErrorCode.PAUSED.value());
+
+        // 補到的貨剛好和已經揀過的那一筆同一格、同效期。
+        ReassignPickShortageCommand replenished = new ReassignPickShortageCommand(
+                dated.pickTaskId(), List.of(new ReassignPickShortageCommand.Pick(LOCATION_ID, 2, null, false)));
+        reassignPickShortageUsecase.handle(replenished);
+        reassignPickShortageUsecase.handle(replenished);
+
+        PickingWorkView resumed = start(ben, AccessibleOwners.all()).orElseThrow();
+        assertThat(resumed.shipmentId()).isEqualTo(shipmentId);
+        assertThat(resumed.holdingPlace()).isEqualTo("暫放架 3");
+        PickTaskView missing = resumed.pickTasks().stream()
+                .filter(task -> task.status().equals("PENDING"))
+                .reduce((left, right) -> {
+                    throw new AssertionError("只揀缺的那一筆");
+                })
+                .orElseThrow();
+        assertThat(missing.requestedQuantity()).isEqualTo(2);
+        assertThat(confirmScannedPickUsecase
+                        .handle(confirm(ben, missing, LOCATION_ID, "SKU-1", false, null, null))
+                        .status())
+                .isEqualTo("COMPLETED");
+
+        assertThat(jdbcTemplate.queryForObject(
+                        "SELECT status FROM outbound_shipments WHERE id = ?", String.class, shipmentId))
+                .isEqualTo(ShipmentStatus.PICKED.name());
+        assertThat(jdbcTemplate.queryForList(
+                        "SELECT type || coalesce(':' || reason, '') FROM outbound_shipment_records"
+                                + " WHERE shipment_id = ? AND type LIKE 'PICK%' ORDER BY id",
+                        String.class, shipmentId))
+                .containsExactly(
+                        "PICKING_STARTED", "PICK_NOT_FOUND", "PICKING_PAUSED:暫放架 3", "PICKING_RESUMED", "PICKED");
+    }
+
+    @Test
+    @DisplayName("停住的單取消：放回的人看得到已揀的貨放在哪裡；之後才到的補貨不再加進來")
+    void cancellingAPausedShipmentTellsWhereItsGoodsAre() {
+        UUID shipmentId = releasedWithLocations(OWNER_ID, 50, true);
+        UUID picker = IdGenerator.nextId();
+        PickingWorkView work = start(picker, AccessibleOwners.all()).orElseThrow();
+        PickTaskView dated = taskWith(work, EXPIRY);
+        confirmScannedPickUsecase.handle(confirm(picker, taskWith(work, null), LOCATION_ID, "SKU-1", true, null, null));
+        confirmScannedPickUsecase.handle(shortOf(picker, dated, 0));
+        pausePickingWorkUsecase.execute(pause(work, picker, "暫放架 3"));
+
+        cancelShipmentUsecase.handle(new CancelShipmentCommand(IdGenerator.nextId(), shipmentId, NOW, "客戶不要了"));
+
+        assertThat(putbackWorks(AccessibleOwners.all())).singleElement().satisfies(putback -> {
+            assertThat(putback.holdingPlace()).isEqualTo("暫放架 3");
+            assertThat(putback.lines())
+                    .as("一件都沒拿到的那一筆不用放回")
+                    .singleElement()
+                    .satisfies(line -> assertThat(line.pickedQuantity()).isOne());
+        });
+        reassignPickShortageUsecase.handle(new ReassignPickShortageCommand(
+                dated.pickTaskId(), List.of(new ReassignPickShortageCommand.Pick(LOCATION_ID, 2, EXPIRY, false))));
+        assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM outbound_pick_tasks", Integer.class))
+                .isEqualTo(2);
+        assertThat(start(IdGenerator.nextId(), AccessibleOwners.all())).isEmpty();
+    }
+
+    private static PickTaskView taskWith(PickingWorkView work, LocalDate expiryDate) {
+        return work.pickTasks().stream()
+                .filter(task -> java.util.Objects.equals(task.expiryDate(), expiryDate))
+                .findFirst()
+                .orElseThrow();
+    }
+
+    private static ConfirmScannedPickCommand shortOf(UUID picker, PickTaskView task, int quantity) {
+        return new ConfirmScannedPickCommand(
+                task.pickTaskId(),
+                AccessibleOwners.all(),
+                picker,
+                LOCATION_ID,
+                quantity == 0 ? null : "SKU-1",
+                quantity,
+                quantity > 0 && task.mixedExpiry(),
+                task.expiryDate(),
+                null,
+                PickShortageReason.NOT_FOUND,
+                NOW.plusSeconds(60));
+    }
+
+    private static PausePickingWorkCommand pause(PickingWorkView work, UUID picker, String holdingPlace) {
+        return new PausePickingWorkCommand(work.pickingWorkId(), AccessibleOwners.all(), picker, holdingPlace);
+    }
+
     private Optional<PickingWorkView> start(UUID picker, AccessibleOwners owners) {
         return startNextPickingWorkUsecase.handle(new StartNextPickingWorkCommand(FACILITY_ID, owners, picker, NOW));
     }
@@ -608,6 +754,7 @@ class StaffPickingIntegrationTest {
                 expiryConfirmed,
                 confirmedExpiryDate,
                 unscannableReason,
+                null,
                 NOW.plusSeconds(60));
     }
 

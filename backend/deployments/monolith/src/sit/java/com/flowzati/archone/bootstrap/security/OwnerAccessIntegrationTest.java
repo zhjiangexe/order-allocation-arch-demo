@@ -341,6 +341,7 @@ class OwnerAccessIntegrationTest {
         String confirm = "/pick-tasks/" + pickTaskId + "/confirm";
         String scan = "{\"scannedLocationId\": \"" + locationId + "\", \"scannedSkuCode\": \"%s\", \"quantity\": 3}";
         String takeover = "/picking-works/" + pickingWorkId + "/takeover";
+        String pause = "/picking-works/" + pickingWorkId + "/pause";
         String reason = "{\"reason\": \"原本的人下班了\"}";
 
         for (String token : List.of(ownerStaffA, support)) {
@@ -348,6 +349,7 @@ class OwnerAccessIntegrationTest {
             assertThat(status(get(token, current))).isEqualTo(403);
             assertThat(status(post(token, confirm, scan.formatted("SKU-1")))).isEqualTo(403);
             assertThat(status(post(token, takeover, reason))).isEqualTo(403);
+            assertThat(status(post(token, pause, "{}"))).isEqualTo(403);
         }
         assertThat(status(post(warehouse, "/picking-works/start", "{}"))).isEqualTo(400);
         assertThat(json(get(warehouse, current)).get("work").isNull()).isTrue();
@@ -377,6 +379,10 @@ class OwnerAccessIntegrationTest {
                 .isEqualTo(400);
         assertThat(json(post(anotherPicker, takeover, reason)).get("changed").asBoolean())
                 .isTrue();
+
+        ResponseEntity<String> nothingShort = post(anotherPicker, pause, "{}");
+        assertThat(status(nothingShort)).as("倉庫人員可以停下，但還有貨要揀").isEqualTo(409);
+        assertThat(json(nothingShort).get("code").asString()).isEqualTo("OUTBOUND_PICKING_PICKS_REMAINING");
 
         ResponseEntity<String> wrongSku = post(anotherPicker, confirm, scan.formatted("SKU-2"));
         assertThat(status(wrongSku)).isEqualTo(422);

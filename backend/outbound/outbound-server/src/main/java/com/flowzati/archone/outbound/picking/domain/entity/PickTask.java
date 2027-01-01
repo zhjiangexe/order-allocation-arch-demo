@@ -1,9 +1,11 @@
 package com.flowzati.archone.outbound.picking.domain.entity;
 
 import com.flowzati.archone.foundation.error.DomainRuleViolationException;
+import com.flowzati.archone.outbound.picking.domain.enums.PickShortageStatus;
 import com.flowzati.archone.outbound.picking.domain.enums.PickTaskStatus;
 import com.flowzati.archone.outbound.picking.domain.enums.PickingErrorCode;
 import com.flowzati.archone.outbound.picking.domain.valueobject.PickConfirmation;
+import com.flowzati.archone.outbound.picking.domain.valueobject.PickShortage;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Objects;
@@ -28,6 +30,7 @@ public class PickTask {
     private Instant confirmedAt;
     private UUID pickedBy;
     private String unscannableReason;
+    private PickShortage shortage;
 
     public PickTask(
             UUID id,
@@ -71,7 +74,8 @@ public class PickTask {
             PickTaskStatus status,
             Instant confirmedAt,
             UUID pickedBy,
-            String unscannableReason) {
+            String unscannableReason,
+            PickShortage shortage) {
         PickTask task = new PickTask(
                 id, orderLineId, moveId, skuCode, sourceLocationId, requestedQuantity, expiryDate, mixedExpiry);
         if (status == null || pickedQuantity < 0 || pickedQuantity > requestedQuantity) {
@@ -87,6 +91,9 @@ public class PickTask {
         if (status == PickTaskStatus.SHORT_PICKED && pickedQuantity >= requestedQuantity) {
             throw new IllegalArgumentException("Short-picked task must be below requested quantity");
         }
+        if ((status == PickTaskStatus.SHORT_PICKED) != (shortage != null)) {
+            throw new IllegalArgumentException("Only a short-picked task has a shortage");
+        }
         if (!confirmed && (pickedQuantity != 0 || pickedBy != null || unscannableReason != null)) {
             throw new IllegalArgumentException("Unconfirmed PickTask cannot contain a confirmation");
         }
@@ -95,11 +102,13 @@ public class PickTask {
         task.confirmedAt = confirmedAt;
         task.pickedBy = pickedBy;
         task.unscannableReason = unscannableReason;
+        task.shortage = shortage;
         return task;
     }
 
     /**
      * 確認這一筆拿到的貨。有掃描時儲位與商品必須相符；這一格有好幾種效期時，必須確認拿的是要求的那一種。
+     * 拿到的比較少時要說是找不到還是壞了；一件都沒拿到就不用掃商品、也不用確認效期。
      *
      * <p>已經確認過的任務不會再改，重送時回傳原本的結果。
      */
@@ -114,8 +123,19 @@ public class PickTask {
         if (actualQuantity < 0 || actualQuantity > requestedQuantity) {
             throw new IllegalArgumentException("Actual quantity must be between zero and requested quantity");
         }
+        boolean isShort = actualQuantity < requestedQuantity;
+        if (isShort && confirmation.shortageReason() == null) {
+            throw new DomainRuleViolationException(
+                    PickingErrorCode.SHORTAGE_REASON_REQUIRED,
+                    "State whether the missing goods were not found or damaged: " + id);
+        }
+        if (!isShort && confirmation.shortageReason() != null) {
+            throw new DomainRuleViolationException(
+                    PickingErrorCode.NOTHING_SHORT, "The complete quantity was picked, nothing is short: " + id);
+        }
         if (!confirmation.manual()
-                && (confirmation.scannedLocationId() == null || confirmation.scannedSkuCode() == null)) {
+                && (confirmation.scannedLocationId() == null
+                        || (actualQuantity > 0 && confirmation.scannedSkuCode() == null))) {
             throw new DomainRuleViolationException(
                     PickingErrorCode.SCAN_REQUIRED,
                     "Scan the location and the SKU, or state why they cannot be scanned: " + id);
@@ -131,6 +151,7 @@ public class PickTask {
                     PickingErrorCode.WRONG_SKU, "Scanned SKU is not the one this pick takes: " + id);
         }
         if (mixedExpiry
+                && actualQuantity > 0
                 && !(confirmation.expiryConfirmed()
                         && Objects.equals(confirmation.confirmedExpiryDate(), expiryDate))) {
             throw new DomainRuleViolationException(
@@ -141,8 +162,36 @@ public class PickTask {
         confirmedAt = confirmation.confirmedAt();
         pickedBy = confirmation.pickedBy();
         unscannableReason = confirmation.unscannableReason();
-        status = actualQuantity == requestedQuantity ? PickTaskStatus.PICKED : PickTaskStatus.SHORT_PICKED;
+        status = isShort ? PickTaskStatus.SHORT_PICKED : PickTaskStatus.PICKED;
+        shortage = isShort ? PickShortage.reported(confirmation.shortageReason()) : null;
         return status;
+    }
+
+    /** 缺的數量還沒有著落：正在找別格的貨，或在等補貨。 */
+    public boolean hasOpenShortage() {
+        return shortage != null && shortage.isOpen();
+    }
+
+    public int shortQuantity() {
+        return shortage == null ? 0 : requestedQuantity - pickedQuantity;
+    }
+
+    /** @return 是否由這次呼叫改變；已經改派過時為 {@code false} */
+    public boolean markShortageReassigned() {
+        if (!hasOpenShortage()) {
+            return false;
+        }
+        shortage = shortage.reassigned();
+        return true;
+    }
+
+    /** @return 是否由這次呼叫改變；已經改派或已經在等補貨時為 {@code false} */
+    public boolean markWaitingForStock() {
+        if (!hasOpenShortage() || shortage.status() == PickShortageStatus.WAITING_FOR_STOCK) {
+            return false;
+        }
+        shortage = shortage.waitingForStock();
+        return true;
     }
 
     public boolean cancel() {
@@ -208,5 +257,10 @@ public class PickTask {
     /** 掃不了改用手動確認的原因；有掃描時為 {@code null}。 */
     public String unscannableReason() {
         return unscannableReason;
+    }
+
+    /** 拿到的比要拿的少時才有；其他為 {@code null}。 */
+    public PickShortage shortage() {
+        return shortage;
     }
 }

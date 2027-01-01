@@ -6,6 +6,7 @@ import com.flowzati.archone.inventory.movement.domain.aggregate.StockOperation;
 import com.flowzati.archone.inventory.movement.domain.entity.StockMoveLine;
 import com.flowzati.archone.inventory.movement.domain.enums.MoveState;
 import com.flowzati.archone.inventory.movement.domain.enums.StockOperationState;
+import com.flowzati.archone.inventory.movement.domain.valueobject.PickShortage;
 import java.time.Instant;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -27,9 +28,14 @@ public final class StockOperationComposite {
     private final List<StockMove> moves;
     private final List<StockMoveLine> lines;
     private final Map<UUID, StockMove> movesById;
+    private final List<PickShortage> waitingShortages;
 
-    private StockOperationComposite(StockOperation operation, List<StockMove> moves, List<StockMoveLine> lines) {
-        if (operation == null || moves == null || lines == null) {
+    private StockOperationComposite(
+            StockOperation operation,
+            List<StockMove> moves,
+            List<StockMoveLine> lines,
+            List<PickShortage> waitingShortages) {
+        if (operation == null || moves == null || lines == null || waitingShortages == null) {
             throw new IllegalArgumentException("Stock operation composite facts are required");
         }
         if (moves.isEmpty()) {
@@ -53,11 +59,21 @@ public final class StockOperationComposite {
                         .thenComparing(StockMoveLine::id))
                 .toList();
         this.movesById = Map.copyOf(indexedMoves);
+        this.waitingShortages = List.copyOf(waitingShortages);
     }
 
     public static StockOperationComposite of(
             StockOperation operation, List<StockMove> moves, List<StockMoveLine> lines) {
-        return new StockOperationComposite(operation, List.copyOf(moves), List.copyOf(lines));
+        return new StockOperationComposite(operation, List.copyOf(moves), List.copyOf(lines), List.of());
+    }
+
+    /** @param waitingShortages 揀貨時缺、還在等補貨的數量；沒有儲位，但仍是這張單的一部分 */
+    public static StockOperationComposite withShortages(
+            StockOperation operation,
+            List<StockMove> moves,
+            List<StockMoveLine> lines,
+            List<PickShortage> waitingShortages) {
+        return new StockOperationComposite(operation, List.copyOf(moves), List.copyOf(lines), waitingShortages);
     }
 
     public StockOperation operation() {
@@ -70,6 +86,10 @@ public final class StockOperationComposite {
 
     public List<StockMoveLine> lines() {
         return lines;
+    }
+
+    public List<PickShortage> waitingShortages() {
+        return waitingShortages;
     }
 
     public List<UUID> moveIds() {
@@ -114,6 +134,7 @@ public final class StockOperationComposite {
             }
             covered.merge(line.moveId(), line.quantity(), Math::addExact);
         }
+        waitingShortages.forEach(shortage -> covered.merge(shortage.moveId(), shortage.quantity(), Math::addExact));
         if (!required.equals(covered)) {
             throw new IllegalStateException(message);
         }

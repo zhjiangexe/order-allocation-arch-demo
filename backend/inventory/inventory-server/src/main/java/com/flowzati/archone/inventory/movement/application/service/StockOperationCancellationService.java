@@ -9,6 +9,7 @@ import com.flowzati.archone.inventory.movement.application.invocation.CancelStoc
 import com.flowzati.archone.inventory.movement.application.port.StockOperationLifecycleChangedPublisher;
 import com.flowzati.archone.inventory.movement.application.state.MoveQuantAllocationSet;
 import com.flowzati.archone.inventory.movement.application.state.StockOperationComposite;
+import com.flowzati.archone.inventory.movement.application.store.PickShortageStore;
 import com.flowzati.archone.inventory.movement.application.store.PutbackHoldStore;
 import com.flowzati.archone.inventory.movement.application.store.StockMoveLineStore;
 import com.flowzati.archone.inventory.movement.application.store.StockMoveStore;
@@ -18,6 +19,7 @@ import com.flowzati.archone.inventory.movement.domain.aggregate.StockMove;
 import com.flowzati.archone.inventory.movement.domain.aggregate.StockOperation;
 import com.flowzati.archone.inventory.movement.domain.entity.StockMoveLine;
 import com.flowzati.archone.inventory.movement.domain.enums.MoveState;
+import com.flowzati.archone.inventory.movement.domain.enums.PickShortageStatus;
 import com.flowzati.archone.inventory.movement.domain.enums.StockOperationRecordType;
 import com.flowzati.archone.inventory.movement.domain.enums.StockOperationState;
 import com.flowzati.archone.inventory.movement.domain.valueobject.PutbackHold;
@@ -46,6 +48,7 @@ public class StockOperationCancellationService {
     private final StockMoveLineStore stockMoveLineStore;
     private final StockQuantStore stockQuantStore;
     private final PutbackHoldStore putbackHoldStore;
+    private final PickShortageStore pickShortageStore;
     private final StockOperationRecordStore stockOperationRecordStore;
     private final StockOperationLifecycleChangedPublisher lifecyclePublisher;
 
@@ -55,6 +58,7 @@ public class StockOperationCancellationService {
             StockMoveLineStore stockMoveLineStore,
             StockQuantStore stockQuantStore,
             PutbackHoldStore putbackHoldStore,
+            PickShortageStore pickShortageStore,
             StockOperationRecordStore stockOperationRecordStore,
             StockOperationLifecycleChangedPublisher lifecyclePublisher) {
         this.stockOperationStore = stockOperationStore;
@@ -62,6 +66,7 @@ public class StockOperationCancellationService {
         this.stockMoveLineStore = stockMoveLineStore;
         this.stockQuantStore = stockQuantStore;
         this.putbackHoldStore = putbackHoldStore;
+        this.pickShortageStore = pickShortageStore;
         this.stockOperationRecordStore = stockOperationRecordStore;
         this.lifecyclePublisher = lifecyclePublisher;
     }
@@ -117,6 +122,14 @@ public class StockOperationCancellationService {
 
     private void releaseUnpickedStock(StockOperationComposite operationComposite, List<PickedGoods> pickedGoods) {
         operationComposite.requireExactCoverage("Assigned move lines must exactly cover every stock move");
+        operationComposite
+                .waitingShortages()
+                .forEach(shortage ->
+                        pickShortageStore.updateStatus(shortage.pickTaskId(), PickShortageStatus.CANCELLED));
+        if (operationComposite.lines().isEmpty()) {
+            // 全部都缺，沒有占住任何庫存。
+            return;
+        }
         UUID stockOperationId = operationComposite.operation().id();
         MoveQuantAllocationSet allocationSet = MoveQuantAllocationSet.fromMoveLines(operationComposite.lines());
         List<StockQuant> stockQuants = allocationSet.validateAndOrder(
@@ -194,10 +207,11 @@ public class StockOperationCancellationService {
                 .lockById(stockOperationId)
                 .orElseThrow(() -> new IllegalStateException("Stock operation no longer exists: " + stockOperationId));
         List<StockMove> moves = stockMoveStore.lockByStockOperationIdInIdOrder(operation.id());
-        return StockOperationComposite.of(
+        return StockOperationComposite.withShortages(
                 operation,
                 moves,
                 stockMoveLineStore.findByMoveIds(
-                        moves.stream().map(StockMove::getId).toList()));
+                        moves.stream().map(StockMove::getId).toList()),
+                pickShortageStore.findWaitingByStockOperationId(operation.id()));
     }
 }

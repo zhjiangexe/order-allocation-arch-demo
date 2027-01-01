@@ -9,6 +9,7 @@ import static org.mockito.Mockito.when;
 import com.flowzati.archone.foundation.time.BusinessClock;
 import com.flowzati.archone.inventory.allocation.application.invocation.AssignStockLocationsCommand;
 import com.flowzati.archone.inventory.allocation.application.invocation.ReserveNextStockOperationCommand;
+import com.flowzati.archone.inventory.allocation.application.service.PickShortageService;
 import com.flowzati.archone.inventory.allocation.application.service.StockAssignmentService;
 import com.flowzati.archone.inventory.allocation.application.service.StockReservationCoordinator;
 import com.flowzati.archone.inventory.allocation.application.service.StockReservationService;
@@ -18,6 +19,8 @@ import com.flowzati.archone.inventory.allocation.application.usecase.AssignStock
 import com.flowzati.archone.inventory.allocation.application.usecase.ReserveNextStockOperationUsecase;
 import com.flowzati.archone.inventory.allocation.domain.enums.AllocationSequencePolicy;
 import com.flowzati.archone.inventory.allocation.domain.service.ShipCompleteFefoStockAllocationPlanner;
+import com.flowzati.archone.inventory.allocation.infrastructure.messaging.PickShortageReassignedIntegrationEventAdapter;
+import com.flowzati.archone.inventory.allocation.infrastructure.messaging.PickShortageWaitingIntegrationEventAdapter;
 import com.flowzati.archone.inventory.allocation.infrastructure.messaging.StockOperationAssignedIntegrationEventAdapter;
 import com.flowzati.archone.inventory.allocation.infrastructure.messaging.StockReservationLostIntegrationEventAdapter;
 import com.flowzati.archone.inventory.allocation.infrastructure.messaging.StockReservedIntegrationEventAdapter;
@@ -25,9 +28,11 @@ import com.flowzati.archone.inventory.allocation.infrastructure.persistence.jdbc
 import com.flowzati.archone.inventory.allocation.infrastructure.persistence.jdbc.store.OwnerAllocationPolicyStoreAdapter;
 import com.flowzati.archone.inventory.allocation.infrastructure.persistence.jdbc.store.StockAllocationSupplyStoreAdapter;
 import com.flowzati.archone.inventory.allocation.infrastructure.persistence.jdbc.store.StockReservationCandidateStoreAdapter;
+import com.flowzati.archone.inventory.balance.infrastructure.persistence.jdbc.store.StockRecountStoreAdapter;
 import com.flowzati.archone.inventory.balance.infrastructure.persistence.jpa.repository.JpaStockQuantRepository;
 import com.flowzati.archone.inventory.balance.infrastructure.persistence.jpa.store.StockQuantStoreAdapter;
 import com.flowzati.archone.inventory.movement.infrastructure.persistence.jdbc.store.CommittableStockStoreAdapter;
+import com.flowzati.archone.inventory.movement.infrastructure.persistence.jdbc.store.PickShortageStoreAdapter;
 import com.flowzati.archone.inventory.movement.infrastructure.persistence.jdbc.store.StockOperationRecordStoreAdapter;
 import com.flowzati.archone.inventory.movement.infrastructure.persistence.jpa.repository.JpaStockMoveLineRepository;
 import com.flowzati.archone.inventory.movement.infrastructure.persistence.jpa.repository.JpaStockMoveRepository;
@@ -93,6 +98,11 @@ import org.springframework.transaction.support.TransactionTemplate;
     AssignStockLocationsUsecase.class,
     ReserveNextStockOperationUsecase.class,
     StockReservationCoordinator.class,
+    PickShortageService.class,
+    PickShortageStoreAdapter.class,
+    StockRecountStoreAdapter.class,
+    PickShortageReassignedIntegrationEventAdapter.class,
+    PickShortageWaitingIntegrationEventAdapter.class,
     StockOperationAssignedIntegrationEventAdapter.class,
     StockOperationAssignmentRollbackIntegrationTest.RepositoryConfiguration.class
 })

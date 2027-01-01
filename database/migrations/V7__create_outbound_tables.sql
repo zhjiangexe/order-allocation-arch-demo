@@ -130,25 +130,30 @@ CREATE TABLE outbound_picking_works (
     -- 由誰揀、何時開始。
     picker_id UUID,
     started_at TIMESTAMPTZ,
+    -- 缺貨停下來時，已揀的貨放在哪裡；沒有揀到貨或沒有停過是空的。
+    holding_place VARCHAR(128),
+    CONSTRAINT ck_outbound_picking_works_holding_place CHECK (holding_place IS NULL OR btrim(holding_place) <> ''),
+    -- 停下來等貨的工作不在任何人手上。
+    CONSTRAINT ck_outbound_picking_works_paused CHECK (status <> 'PAUSED' OR picker_id IS NULL),
     CONSTRAINT ck_outbound_picking_works_started CHECK (
         (status <> 'OPEN' OR started_at IS NULL)
-        AND (status NOT IN ('IN_PROGRESS', 'EXCEPTION', 'COMPLETED') OR started_at IS NOT NULL)
+        AND (status NOT IN ('IN_PROGRESS', 'PAUSED', 'COMPLETED') OR started_at IS NOT NULL)
         AND (picker_id IS NULL OR started_at IS NOT NULL)),
     CONSTRAINT ck_outbound_picking_works_status CHECK (
-        status IN ('OPEN', 'IN_PROGRESS', 'EXCEPTION', 'COMPLETED', 'CANCELLED')),
+        status IN ('OPEN', 'IN_PROGRESS', 'PAUSED', 'COMPLETED', 'CANCELLED')),
     CONSTRAINT outbound_picking_works_pkey PRIMARY KEY (id),
     CONSTRAINT uq_outbound_picking_works_shipment UNIQUE (shipment_id),
     CONSTRAINT fk_outbound_picking_works_shipment FOREIGN KEY (shipment_id) REFERENCES outbound_shipments(id)
 );
 
--- 找出可以開始揀的工作。
+-- 找出可以開始揀的工作，以及停下來等貨的工作。
 CREATE INDEX idx_outbound_picking_works_open
     ON outbound_picking_works (id)
-    WHERE status = 'OPEN';
+    WHERE status IN ('OPEN', 'PAUSED');
 
 -- 一個人手上同時只有一張還沒揀完的工作。
 CREATE UNIQUE INDEX ux_outbound_picking_works_picker ON outbound_picking_works (picker_id)
-    WHERE picker_id IS NOT NULL AND status IN ('IN_PROGRESS', 'EXCEPTION');
+    WHERE picker_id IS NOT NULL AND status = 'IN_PROGRESS';
 
 -- 揀貨任務記下要拿的效期，以及那個儲位同一個商品是不是還有別的效期（有的話拿的時候要確認）。
 CREATE TABLE outbound_pick_tasks (
@@ -167,6 +172,10 @@ CREATE TABLE outbound_pick_tasks (
     -- 每一筆揀貨記下是誰確認的；掃不過改用手動確認時要寫原因。
     picked_by UUID,
     unscannable_reason VARCHAR(512),
+    -- 拿到的比要拿的少時才有：找不到或壞了，以及缺的數量怎麼辦。
+    -- FINDING 正在找別格的貨、REASSIGNED 已改從別格拿（另有一筆新的任務）、WAITING_FOR_STOCK 別格也沒有，等補貨。
+    shortage_reason VARCHAR(32),
+    shortage_status VARCHAR(32),
     CONSTRAINT ck_outbound_pick_tasks_confirmation CHECK (
            (status IN ('PICKED', 'SHORT_PICKED') AND confirmed_at IS NOT NULL)
         OR (status IN ('PENDING', 'CANCELLED') AND confirmed_at IS NULL)),
@@ -175,15 +184,21 @@ CREATE TABLE outbound_pick_tasks (
     CONSTRAINT ck_outbound_pick_tasks_quantities CHECK (
         requested_quantity > 0
         AND picked_quantity BETWEEN 0 AND requested_quantity),
+    CONSTRAINT ck_outbound_pick_tasks_shortage CHECK (
+        (status = 'SHORT_PICKED') = (shortage_reason IS NOT NULL)
+        AND (status = 'SHORT_PICKED') = (shortage_status IS NOT NULL)
+        AND (status <> 'SHORT_PICKED' OR picked_quantity < requested_quantity)),
+    CONSTRAINT ck_outbound_pick_tasks_shortage_reason CHECK (shortage_reason IN ('NOT_FOUND', 'DAMAGED')),
+    CONSTRAINT ck_outbound_pick_tasks_shortage_status CHECK (
+        shortage_status IN ('FINDING', 'REASSIGNED', 'WAITING_FOR_STOCK')),
     CONSTRAINT ck_outbound_pick_tasks_status CHECK (status IN ('PENDING', 'PICKED', 'SHORT_PICKED', 'CANCELLED')),
     CONSTRAINT ck_outbound_pick_tasks_unscannable_reason CHECK (
         unscannable_reason IS NULL OR btrim(unscannable_reason) <> ''),
     CONSTRAINT outbound_pick_tasks_pkey PRIMARY KEY (id),
-    -- 同一筆搬運在同一個儲位拿兩種效期時各一筆任務。
-    CONSTRAINT uq_outbound_pick_tasks_move_location_expiry UNIQUE NULLS NOT DISTINCT (move_id, source_location_id, expiry_date),
     CONSTRAINT fk_outbound_pick_tasks_work FOREIGN KEY (work_id) REFERENCES outbound_picking_works(id) ON DELETE CASCADE
 );
 
+-- 同一筆搬運可以有好幾筆任務去同一格：缺的數量改派時，可能剛好是這張單本來就要去的另一格。
 CREATE INDEX idx_outbound_pick_tasks_work
     ON outbound_pick_tasks (work_id, id);
 
@@ -522,13 +537,15 @@ CREATE TABLE outbound_shipment_records (
     cancellation_request_id UUID,
     recorded_at TIMESTAMPTZ DEFAULT clock_timestamp() NOT NULL,
     recorded_by UUID,
+    -- 缺貨停下來（PICKING_PAUSED）時，這裡記的是已揀的貨放在哪裡。
     reason VARCHAR(512),
     CONSTRAINT ck_outbound_shipment_records_cancellation_request CHECK (
         (type IN ('CANCELLATION_STARTED', 'CANCELLED', 'CANCELLATION_REJECTED')) = (cancellation_request_id IS NOT NULL)),
     CONSTRAINT ck_outbound_shipment_records_reason CHECK (
         type NOT IN ('UNRELEASED', 'EXPEDITED', 'PICKING_TAKEN_OVER') OR (reason IS NOT NULL AND btrim(reason) <> '')),
     CONSTRAINT ck_outbound_shipment_records_type CHECK (
-        type IN ('CREATED', 'RELEASED', 'UNRELEASED', 'EXPEDITED', 'PICKING_STARTED', 'PICKING_TAKEN_OVER', 'PICKED',
+        type IN ('CREATED', 'RELEASED', 'UNRELEASED', 'EXPEDITED', 'PICKING_STARTED', 'PICKING_TAKEN_OVER', 'PICK_NOT_FOUND',
+                 'PICK_DAMAGED', 'PICKING_PAUSED', 'PICKING_RESUMED', 'PICKED',
                  'PACKING_STARTED', 'PACKED', 'STAGED', 'HANDED_OVER', 'CANCELLATION_STARTED', 'GOODS_FOUND', 'CANCELLED',
                  'CANCELLATION_REJECTED', 'GOODS_PUT_BACK')),
     CONSTRAINT outbound_shipment_records_pkey PRIMARY KEY (id),
@@ -538,9 +555,10 @@ CREATE TABLE outbound_shipment_records (
 CREATE INDEX idx_outbound_shipment_records_shipment
     ON outbound_shipment_records (shipment_id, id);
 
--- 收回後可以再放行、再收回，換人接手也可以不只一次；其他動作每張出貨單只有一筆。
+-- 收回後可以再放行、再收回，換人接手、缺貨停下與接著揀也可以不只一次；其他動作每張出貨單只有一筆。
 CREATE UNIQUE INDEX ux_outbound_shipment_records_once ON outbound_shipment_records (shipment_id, type)
-    WHERE type NOT IN ('RELEASED', 'UNRELEASED', 'PICKING_TAKEN_OVER');
+    WHERE type NOT IN ('RELEASED', 'UNRELEASED', 'PICKING_TAKEN_OVER', 'PICK_NOT_FOUND', 'PICK_DAMAGED',
+                       'PICKING_PAUSED', 'PICKING_RESUMED');
 
 -- 紀錄只能新增，做法見 V2 的 reject_record_change。
 CREATE TRIGGER trg_outbound_shipment_records_append_only
