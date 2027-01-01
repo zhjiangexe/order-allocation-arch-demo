@@ -4,6 +4,7 @@ import java.time.LocalDate;
 import java.util.Collections;
 import java.util.NavigableMap;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.TreeMap;
 import java.util.stream.Stream;
 
@@ -89,6 +90,16 @@ public final class CommittableStock {
                 .mapToInt(this::quantityLeftFrom)
                 .min()
                 .orElse(Integer.MAX_VALUE);
+    }
+
+    /**
+     * 貨過期或變得不夠新鮮以後，已經答應的單裡面哪些拿不到貨：要求效期不早於回傳日期的那些單，加起來比現貨多。
+     * 有好幾個日期不夠時回傳最晚的；全部都夠時為空。等補貨的數量本來就還沒有貨，不算在內。
+     */
+    public Optional<LocalDate> shortFrom() {
+        return promised.descendingKeySet().stream()
+                .filter(threshold -> sum(unassigned.tailMap(threshold, true)) < sum(promised.tailMap(threshold, true)))
+                .findFirst();
     }
 
     /** 已經答應、還沒指定儲位的總數量。 */

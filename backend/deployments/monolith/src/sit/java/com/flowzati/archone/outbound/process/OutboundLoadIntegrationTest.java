@@ -38,6 +38,7 @@ import com.flowzati.archone.outbound.process.application.enums.LoadShipmentError
 import com.flowzati.archone.outbound.process.application.enums.LoadShipmentProgress;
 import com.flowzati.archone.outbound.process.application.enums.LoadingErrorCode;
 import com.flowzati.archone.outbound.process.application.enums.LoadingProblemType;
+import com.flowzati.archone.outbound.process.application.invocation.AcceptShortDatedGoodsCommand;
 import com.flowzati.archone.outbound.process.application.invocation.AddShipmentsToLoadCommand;
 import com.flowzati.archone.outbound.process.application.invocation.CancelLoadCommand;
 import com.flowzati.archone.outbound.process.application.invocation.CloseLoadingCommand;
@@ -63,6 +64,8 @@ import com.flowzati.archone.outbound.process.application.result.OutboundLoadView
 import com.flowzati.archone.outbound.process.application.result.PackingView;
 import com.flowzati.archone.outbound.process.application.result.PutbackWorkView;
 import com.flowzati.archone.outbound.process.application.result.ShipmentLoadingProblems;
+import com.flowzati.archone.outbound.process.application.result.ShortDatedGoods;
+import com.flowzati.archone.outbound.process.application.usecase.AcceptShortDatedGoodsUsecase;
 import com.flowzati.archone.outbound.process.application.usecase.AddShipmentsToLoadUsecase;
 import com.flowzati.archone.outbound.process.application.usecase.CancelLoadUsecase;
 import com.flowzati.archone.outbound.process.application.usecase.CloseLoadingUsecase;
@@ -75,12 +78,14 @@ import com.flowzati.archone.outbound.process.application.usecase.HandOverLoadUse
 import com.flowzati.archone.outbound.process.application.usecase.ListCartonRecordsUsecase;
 import com.flowzati.archone.outbound.process.application.usecase.ListOutboundLoadsUsecase;
 import com.flowzati.archone.outbound.process.application.usecase.ListPutbackWorksUsecase;
+import com.flowzati.archone.outbound.process.application.usecase.ListShortDatedShipmentsUsecase;
 import com.flowzati.archone.outbound.process.application.usecase.LoadCartonUsecase;
 import com.flowzati.archone.outbound.process.application.usecase.PackCartonsUsecase;
 import com.flowzati.archone.outbound.process.application.usecase.RemoveCartonsUsecase;
 import com.flowzati.archone.outbound.process.application.usecase.RemoveShipmentFromLoadUsecase;
 import com.flowzati.archone.outbound.process.application.usecase.StageCartonUsecase;
 import com.flowzati.archone.outbound.process.application.usecase.StartPackingUsecase;
+import com.flowzati.archone.outbound.process.application.usecase.SwapShortDatedPicksInteractor;
 import com.flowzati.archone.outbound.putback.domain.valueobject.FoundGoods;
 import com.flowzati.archone.outbound.settings.application.invocation.UpdateOutboundSettingsCommand;
 import com.flowzati.archone.outbound.settings.application.usecase.UpdateOutboundSettingsUsecase;
@@ -103,8 +108,11 @@ import com.flowzati.archone.outbound.wave.application.usecase.ReleaseWaveUsecase
 import com.flowzati.archone.testsupport.PostgreSQLTestConfiguration;
 import com.flowzati.archone.testsupport.SitDatabase;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutorService;
@@ -147,6 +155,15 @@ class OutboundLoadIntegrationTest {
 
     @Autowired
     private CloseLoadingUsecase closeLoadingUsecase;
+
+    @Autowired
+    private AcceptShortDatedGoodsUsecase acceptShortDatedGoodsUsecase;
+
+    @Autowired
+    private ListShortDatedShipmentsUsecase listShortDatedShipmentsUsecase;
+
+    @Autowired
+    private SwapShortDatedPicksInteractor swapShortDatedPicksInteractor;
 
     @Autowired
     private HandOverLoadUsecase handOverLoadUsecase;
@@ -259,7 +276,8 @@ class OutboundLoadIntegrationTest {
                         nextCarrierId == null ? DeliveryMethod.OWN_FLEET : DeliveryMethod.CARRIER,
                         nextCarrierId,
                         "100",
-                        "台北市測試路 1 號")));
+                        "台北市測試路 1 號",
+                        Map.of())));
         jdbcTemplate.update("INSERT INTO facilities (id, code, name) VALUES (?, 'WH-LOAD', '班車測試倉')", FACILITY_ID);
         door1 = dockDoor("DOOR-1");
         door2 = dockDoor("DOOR-2");
@@ -719,6 +737,111 @@ class OutboundLoadIntegrationTest {
         for (Future<Object> each : running) {
             each.get(30, TimeUnit.SECONDS);
         }
+    }
+
+    @Test
+    @DisplayName("過了期限才出、貨不夠新鮮：不能上車也不能交接；貨主只同意看到的那一批，同意後照常出貨；過期的同意也不能出")
+    void shortDatedGoodsWaitForTheOwner() {
+        UUID loadId = openLoad(null, door1);
+        Picked picked = stagedShipment(loadId);
+        LocalDate expiryDate = LocalDate.parse("2026-09-10");
+        setExpiry(picked, 30, expiryDate);
+        String cartonNo = cartonNos(picked).getFirst();
+
+        assertThat(load(loadId, cartonNo).problems()).singleElement().satisfies(problem -> {
+            assertThat(problem.type()).isEqualTo(LoadingProblemType.SHORT_DATED);
+            assertThat(problem.expiryDate()).isEqualTo(expiryDate);
+            assertThat(problem.requiredExpiryDate()).isEqualTo(LocalDate.parse("2026-09-26"));
+        });
+        assertThat(listShortDatedShipmentsUsecase.list(OWNER_ID))
+                .singleElement()
+                .satisfies(shipment -> {
+                    assertThat(shipment.shipmentId()).isEqualTo(picked.shipmentId());
+                    assertThat(shipment.goods())
+                            .containsExactly(new ShortDatedGoods(SKU, 4, expiryDate, LocalDate.parse("2026-09-26")));
+                });
+
+        assertThat(acceptShortDated(picked, expiryDate.plusDays(1)))
+                .as("不是畫面上看到的那一批")
+                .isFalse();
+        assertThat(acceptShortDated(picked, expiryDate)).isTrue();
+        assertThat(acceptShortDated(picked, expiryDate)).as("重送").isFalse();
+        assertThat(listShortDatedShipmentsUsecase.list(OWNER_ID)).isEmpty();
+        assertThat(jdbcTemplate.queryForList(
+                        "SELECT recorded_by || ':' || reason FROM outbound_shipment_records"
+                                + " WHERE shipment_id = ? AND type = 'SHORT_DATED_ACCEPTED'",
+                        String.class,
+                        picked.shipmentId()))
+                .containsExactly(STAFF_ID + ":客戶說可以");
+        assertThat(count("outbound_short_dated_acceptances WHERE quantity = 4 AND accepted_by = '" + STAFF_ID + "'"))
+                .isOne();
+
+        cartonNos(picked)
+                .forEach(each -> assertThat(load(loadId, each).problems()).isEmpty());
+        setExpiry(picked, 30, LocalDate.parse("2026-08-26"));
+        assertThat(close(loadId).shipments())
+                .flatExtracting(ShipmentLoadingProblems::problems)
+                .extracting(LoadingProblem::type)
+                .containsExactly(LoadingProblemType.EXPIRED);
+        setExpiry(picked, 30, expiryDate);
+        close(loadId);
+        assertThat(handOver(loadId, "王司機").completed()).isTrue();
+    }
+
+    @Test
+    @DisplayName("已放行、還沒開始揀，指定的那一批不夠新鮮：系統收回並馬上重新放行，留下原因；已經開始揀的不動")
+    void swapsShortDatedGoodsBeforePickingStarts() {
+        Picked waiting = createdShipment();
+        UUID waveId = IdGenerator.nextId();
+        releaseWaveUsecase.handle(
+                new ReleaseWaveCommand(waveId, FACILITY_ID, null, null, List.of(waiting.shipmentId()), NOW, STAFF_ID));
+        createPickingWorkUsecase.execute(new CreatePickingWorkCommand(
+                waiting.stockOperationId(),
+                waveId,
+                List.of(new CreatePickingWorkCommand.Pick(
+                        waiting.orderLineId(), waiting.moveId(), SKU, LOCATION_ID, 4))));
+        Picked picked = createdShipment();
+        releaseAndPick(picked);
+        Picked fresh = createdShipment();
+        setExpiry(waiting, 30, LocalDate.parse("2026-09-10"));
+        setExpiry(picked, 30, LocalDate.parse("2026-09-10"));
+
+        swapShortDatedPicksInteractor.execute();
+        swapShortDatedPicksInteractor.execute();
+
+        assertThat(shipmentStatus(waiting)).isEqualTo("RELEASED");
+        assertThat(pickingWorkStore.findByShipmentId(waiting.shipmentId()))
+                .as("等庫存重新選批後再建立")
+                .isEmpty();
+        assertThat(jdbcTemplate.queryForList(
+                        "SELECT type FROM outbound_shipment_records WHERE shipment_id = ? ORDER BY id",
+                        String.class,
+                        waiting.shipmentId()))
+                .containsExactly("CREATED", "RELEASED", "UNRELEASED", "RELEASED");
+        assertThat(count("outbound_shipment_records WHERE type = 'UNRELEASED' AND recorded_by IS NULL"
+                        + " AND reason = '指定的貨不夠新鮮，系統換一批'"))
+                .isOne();
+        assertThat(shipmentStatus(picked)).isEqualTo("PICKED");
+        assertThat(shipmentStatus(fresh)).isEqualTo("CREATED");
+    }
+
+    private void setExpiry(Picked picked, int minRemainingDays, LocalDate expiryDate) {
+        jdbcTemplate.update(
+                "UPDATE outbound_shipment_lines SET min_remaining_days = ? WHERE move_id = ?",
+                minRemainingDays,
+                picked.moveId());
+        jdbcTemplate.update(
+                "UPDATE outbound_pick_tasks SET expiry_date = ? WHERE move_id = ?", expiryDate, picked.moveId());
+    }
+
+    private boolean acceptShortDated(Picked picked, LocalDate expiryDate) {
+        return acceptShortDatedGoodsUsecase.execute(new AcceptShortDatedGoodsCommand(
+                picked.shipmentId(),
+                Set.of(new AcceptShortDatedGoodsCommand.Batch(SKU, expiryDate)),
+                AccessibleOwners.all(),
+                STAFF_ID,
+                "客戶說可以",
+                NOW));
     }
 
     /** 兩箱都到了這班車門口的出貨單。 */

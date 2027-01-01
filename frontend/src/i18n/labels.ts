@@ -236,6 +236,7 @@ const orderRecordLabels: Record<string, string> = {
   'SHIPMENT/GOODS_FOUND': '找到已拿走的貨',
   'SHIPMENT/CANCELLED': '出貨單已取消',
   'SHIPMENT/GOODS_PUT_BACK': '已拿走的貨都處理好了',
+  'SHIPMENT/SHORT_DATED_ACCEPTED': '貨主同意照出不夠新鮮的貨',
   'SHIPMENT/CANCELLATION_REJECTED': '出貨單無法取消',
 };
 

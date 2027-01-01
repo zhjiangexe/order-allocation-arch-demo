@@ -24,7 +24,7 @@ function load(overrides: Partial<OutboundLoad> = {}): OutboundLoad {
 }
 
 function problem(overrides: Partial<LoadingProblem>): LoadingProblem {
-  return { type: 'CANCELLED', skuCode: null, expected: null, actual: null, expiryDate: null, trackingNo: null, ...overrides };
+  return { type: 'CANCELLED', skuCode: null, expected: null, actual: null, expiryDate: null, requiredExpiryDate: null, trackingNo: null, ...overrides };
 }
 
 function scanned(overrides: Partial<LoadedCarton> = {}): LoadedCarton {

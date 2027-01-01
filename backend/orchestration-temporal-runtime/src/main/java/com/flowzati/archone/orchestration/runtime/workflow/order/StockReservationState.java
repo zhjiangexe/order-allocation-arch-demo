@@ -14,7 +14,7 @@ final class StockReservationState {
 
     private boolean requested;
     private StockReservedInput latest;
-    private Instant lostReservedAt;
+    private Instant lostAt;
 
     OrderFulfillmentAllocationState state() {
         if (isReserved()) {
@@ -44,13 +44,15 @@ final class StockReservationState {
         latest = reservation;
     }
 
-    /** 這一次保留已失效；更晚的保留不受影響。 */
-    void markLost(StockReservedInput reservation) {
-        lostReservedAt = reservation.reservedAt();
+    /** 這個時間以前（含）的保留已失效；更晚的保留不受影響。同一次失效可能由 Activity 與 Signal 各通知一次。 */
+    void markLost(Instant occurredAt) {
+        if (lostAt == null || occurredAt.isAfter(lostAt)) {
+            lostAt = occurredAt;
+        }
     }
 
     boolean isReserved() {
-        return latest != null && (lostReservedAt == null || latest.reservedAt().isAfter(lostReservedAt));
+        return latest != null && (lostAt == null || latest.reservedAt().isAfter(lostAt));
     }
 
     StockReservedInput latest() {

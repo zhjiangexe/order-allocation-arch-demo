@@ -88,6 +88,9 @@ CREATE TABLE outbound_shipment_lines (
     order_line_id UUID NOT NULL,
     sku_code VARCHAR(64) NOT NULL,
     quantity INTEGER NOT NULL,
+    -- 出貨時至少要剩幾天；建立時從 shipment_order_line_sources 讀一次並記下。沒有效期的商品是空的。
+    min_remaining_days INTEGER,
+    CONSTRAINT ck_outbound_shipment_lines_min_remaining_days CHECK (min_remaining_days BETWEEN 0 AND 3650),
     CONSTRAINT ck_outbound_shipment_lines_quantity CHECK (quantity > 0),
     CONSTRAINT outbound_shipment_lines_pkey PRIMARY KEY (move_id),
     CONSTRAINT fk_outbound_shipment_lines_shipment FOREIGN KEY (shipment_id) REFERENCES outbound_shipments(id) ON DELETE CASCADE
@@ -542,12 +545,13 @@ CREATE TABLE outbound_shipment_records (
     CONSTRAINT ck_outbound_shipment_records_cancellation_request CHECK (
         (type IN ('CANCELLATION_STARTED', 'CANCELLED', 'CANCELLATION_REJECTED')) = (cancellation_request_id IS NOT NULL)),
     CONSTRAINT ck_outbound_shipment_records_reason CHECK (
-        type NOT IN ('UNRELEASED', 'EXPEDITED', 'PICKING_TAKEN_OVER') OR (reason IS NOT NULL AND btrim(reason) <> '')),
+        type NOT IN ('UNRELEASED', 'EXPEDITED', 'PICKING_TAKEN_OVER', 'SHORT_DATED_ACCEPTED')
+        OR (reason IS NOT NULL AND btrim(reason) <> '')),
     CONSTRAINT ck_outbound_shipment_records_type CHECK (
         type IN ('CREATED', 'RELEASED', 'UNRELEASED', 'EXPEDITED', 'PICKING_STARTED', 'PICKING_TAKEN_OVER', 'PICK_NOT_FOUND',
                  'PICK_DAMAGED', 'PICKING_PAUSED', 'PICKING_RESUMED', 'PICKED',
                  'PACKING_STARTED', 'PACKED', 'STAGED', 'HANDED_OVER', 'CANCELLATION_STARTED', 'GOODS_FOUND', 'CANCELLED',
-                 'CANCELLATION_REJECTED', 'GOODS_PUT_BACK')),
+                 'CANCELLATION_REJECTED', 'GOODS_PUT_BACK', 'SHORT_DATED_ACCEPTED')),
     CONSTRAINT outbound_shipment_records_pkey PRIMARY KEY (id),
     CONSTRAINT fk_outbound_shipment_records_shipment FOREIGN KEY (shipment_id) REFERENCES outbound_shipments(id) DEFERRABLE INITIALLY DEFERRED
 );
@@ -555,14 +559,34 @@ CREATE TABLE outbound_shipment_records (
 CREATE INDEX idx_outbound_shipment_records_shipment
     ON outbound_shipment_records (shipment_id, id);
 
--- 收回後可以再放行、再收回，換人接手、缺貨停下與接著揀也可以不只一次；其他動作每張出貨單只有一筆。
+-- 收回後可以再放行、再收回，換人接手、缺貨停下與接著揀、貨主同意照出也可以不只一次；其他動作每張出貨單只有一筆。
 CREATE UNIQUE INDEX ux_outbound_shipment_records_once ON outbound_shipment_records (shipment_id, type)
     WHERE type NOT IN ('RELEASED', 'UNRELEASED', 'PICKING_TAKEN_OVER', 'PICK_NOT_FOUND', 'PICK_DAMAGED',
-                       'PICKING_PAUSED', 'PICKING_RESUMED');
+                       'PICKING_PAUSED', 'PICKING_RESUMED', 'SHORT_DATED_ACCEPTED');
+
+-- 貨主同意照出的不夠新鮮的貨：哪一種商品、哪一個效期、當時要求到哪一天。同意以後，這張單的這一批到過期以前都可以出。
+CREATE TABLE outbound_short_dated_acceptances (
+    shipment_id UUID NOT NULL,
+    sku_code VARCHAR(64) NOT NULL,
+    expiry_date DATE NOT NULL,
+    quantity INTEGER NOT NULL,
+    required_expiry_date DATE NOT NULL,
+    accepted_at TIMESTAMPTZ NOT NULL,
+    -- 沒有登入功能的部署是空的。
+    accepted_by UUID,
+    CONSTRAINT ck_outbound_short_dated_acceptances_expiry CHECK (expiry_date < required_expiry_date),
+    CONSTRAINT ck_outbound_short_dated_acceptances_quantity CHECK (quantity > 0),
+    CONSTRAINT outbound_short_dated_acceptances_pkey PRIMARY KEY (shipment_id, sku_code, expiry_date),
+    CONSTRAINT fk_outbound_short_dated_acceptances_shipment FOREIGN KEY (shipment_id) REFERENCES outbound_shipments(id)
+);
 
 -- 紀錄只能新增，做法見 V2 的 reject_record_change。
 CREATE TRIGGER trg_outbound_shipment_records_append_only
     BEFORE DELETE OR UPDATE ON outbound_shipment_records
+    FOR EACH ROW EXECUTE FUNCTION reject_record_change();
+
+CREATE TRIGGER trg_outbound_short_dated_acceptances_append_only
+    BEFORE DELETE OR UPDATE ON outbound_short_dated_acceptances
     FOR EACH ROW EXECUTE FUNCTION reject_record_change();
 
 CREATE TRIGGER trg_outbound_carton_records_append_only
@@ -597,6 +621,11 @@ CREATE TRIGGER trg_outbound_wave_shipments_append_only
 CREATE VIEW shipment_order_sources AS
 SELECT o.id AS order_id, o.external_order_no, o.delivery_method, o.carrier_id, o.ship_to_zone, o.ship_to_address
   FROM orders o;
+
+-- 每一行要求出貨時至少剩幾天；沒有效期的商品是空的。和上面一樣只在建立時讀一次。
+CREATE VIEW shipment_order_line_sources AS
+SELECT line.id AS order_line_id, line.order_id, line.min_remaining_days
+  FROM order_lines line;
 
 -- Logistics Data → Outbound 的唯讀來源 View：包裝時查物流商對重量與物流單號的要求。
 -- 停用的物流商也在裡面，因為停用前收下的訂單還是要出貨。

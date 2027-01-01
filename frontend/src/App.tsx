@@ -21,6 +21,7 @@ import { PutbackPage } from './pages/PutbackPage';
 import { RecountsPage } from './pages/RecountsPage';
 import { ShipmentsPage } from './pages/ShipmentsPage';
 import { StagingPage } from './pages/StagingPage';
+import { ShortDatedPage } from './pages/ShortDatedPage';
 import { StockPage } from './pages/StockPage';
 import { WarehousePage } from './pages/WarehousePage';
 import { WarehousesPage } from './pages/WarehousesPage';
@@ -64,6 +65,7 @@ function Workspace() {
             <Route path="/orders" element={<OrdersPage />} />
             <Route path="/allocations" element={<AllocationsPage />} />
             <Route path="/stock" element={<StockPage />} />
+            <Route path="/short-dated" element={<ShortDatedPage />} />
             <Route path="/products" element={<ProductsPage />} />
             <Route path="*" element={<Navigate to="/orders" replace />} />
           </Route>

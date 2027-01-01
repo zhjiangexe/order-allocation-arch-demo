@@ -29,6 +29,7 @@ sequenceDiagram
             DB-->>K: inventory.allocation-events
             K->>O: OrderStockReservedIntegrationEvent → ALLOCATED
             K->>W: 同事件 → 建立 Shipment
+            Note over I,W: 放行前每小時檢查；貨不夠新鮮時退回 CONFIRMED，以 OrderStockReservationLostIntegrationEvent 通知停下來等貨
             W->>DB: 人員放行（建立波次）+ Outbox
             DB-->>K: outbound.shipment-events
             K->>I: ShipmentReleasedIntegrationEvent
@@ -123,6 +124,7 @@ sequenceDiagram
 | 上游時間 | `POST /orders` | `placedAt <= receivedAt + 5 minutes`；可省略、不補系統時間 | 拒絕無效時間 | 400 `INVALID_REQUEST` |
 | 怎麼送 | `POST /orders` | `deliveryMethod` 必填；`CARRIER` 必須帶 `carrierId`，其他方式不可以帶 | 不建立訂單 | 400；缺 `deliveryMethod` 是 `request-validation`，兩者不相符是 `INVALID_REQUEST` |
 | 物流商可用 | `POST /orders` | `carrierId` 必須在 `order_carrier_sources`（存在而且沒有停用）；另有 FK 保底 | 不建立訂單 | 422 `ORDER_CARRIER_NOT_AVAILABLE` |
+| 照出不夠新鮮的貨 | `POST /shipments/{shipmentId}/short-dated-acceptances` | `batches`（畫面上列出的商品與效期）與 `reason` 必填；只有貨主人員可以 | 沒有符合的批次時不記錄，`changed` 為 false | 400；不是貨主人員 403；沒有這張單 404 |
 | 效期要求 | `POST /orders` | 明細的 `minRemainingDays` 是 0～3650，不填用商品設定；沒有效期的商品（`order_product_sources`）不能填 | 不建立訂單 | 400；沒有效期時 422 `ORDER_PRODUCT_HAS_NO_EXPIRY_DATE` |
 | 重複外部單號 | `POST /orders` | unique `(owner_id, external_order_no)` | 不建立第二單、不回原單 | 409 `DATA_CONFLICT` |
 | 貨主／SKU／倉別 | `POST /orders` | DB FK：owner、owner-facility、owner-SKU 組合 | 整筆交易回滾 | 400 `DATA_INTEGRITY_VIOLATION` |

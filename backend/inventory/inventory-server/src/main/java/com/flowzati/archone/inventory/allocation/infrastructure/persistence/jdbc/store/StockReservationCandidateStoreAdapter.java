@@ -1,5 +1,6 @@
 package com.flowzati.archone.inventory.allocation.infrastructure.persistence.jdbc.store;
 
+import com.flowzati.archone.inventory.allocation.application.state.OwnerFacility;
 import com.flowzati.archone.inventory.allocation.application.state.ReservationQueueKey;
 import com.flowzati.archone.inventory.allocation.application.state.StockOperationPredecessor;
 import com.flowzati.archone.inventory.allocation.application.store.StockReservationCandidateStore;
@@ -9,6 +10,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -139,6 +141,56 @@ public class StockReservationCandidateStoreAdapter implements StockReservationCa
             return Optional.empty();
         }
         return Optional.of(rows.demand());
+    }
+
+    @Override
+    public Optional<UUID> findLastReserved(
+            ReservationQueueKey queueKey, AllocationSequencePolicy policy, LocalDate today, LocalDate earliestExpiry) {
+        return jdbcClient
+                .sql("""
+                SELECT operation.id
+                  FROM stock_operations operation
+                 WHERE operation.state = 'RESERVED'
+                   AND operation.direction = 'OUTBOUND'
+                   AND operation.owner_id = :ownerId
+                   AND operation.stock_operation_type_id = (
+                         SELECT id FROM stock_operation_types WHERE facility_id = :facilityId AND code = 'OUTBOUND'
+                       )
+                   AND EXISTS (
+                         SELECT 1
+                           FROM stock_moves move
+                          WHERE move.stock_operation_id = operation.id
+                            AND move.state = 'RESERVED'
+                            AND move.sku_code = :skuCode
+                            AND earliest_acceptable_expiry(move.min_expiry_date, move.min_remaining_days, :today)
+                                >= :earliestExpiry
+                       )
+                 ORDER BY (%s) DESC
+                 LIMIT 1
+                """.formatted(AllocationSequenceSql.columns(policy, "operation")))
+                .param("ownerId", queueKey.ownerId())
+                .param("facilityId", queueKey.facilityId())
+                .param("skuCode", queueKey.skuCode())
+                .param("today", today)
+                .param("earliestExpiry", earliestExpiry)
+                .query(UUID.class)
+                .optional();
+    }
+
+    @Override
+    public List<OwnerFacility> findOwnerFacilitiesWithReservations() {
+        return jdbcClient
+                .sql("""
+                SELECT DISTINCT operation.owner_id, operation_type.facility_id
+                  FROM stock_operations operation
+                  JOIN stock_operation_types operation_type ON operation_type.id = operation.stock_operation_type_id
+                 WHERE operation.state = 'RESERVED'
+                   AND operation.direction = 'OUTBOUND'
+                 ORDER BY operation.owner_id, operation_type.facility_id
+                """)
+                .query((row, ignored) -> new OwnerFacility(
+                        row.getObject("owner_id", UUID.class), row.getObject("facility_id", UUID.class)))
+                .list();
     }
 
     @Override

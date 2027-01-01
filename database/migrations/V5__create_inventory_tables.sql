@@ -158,6 +158,13 @@ SELECT sku.owner_id, sku.sku_code, product.has_expiry_date, product.recount_diff
   FROM skus sku
   JOIN products product ON product.owner_id = sku.owner_id AND product.product_code = sku.product_code;
 
+-- Logistics Data → Inventory 的唯讀來源 View：列出快到期的貨時，查商品設定的出貨時至少剩幾天。
+CREATE VIEW short_dated_product_sources AS
+SELECT sku.owner_id, sku.sku_code, product.min_remaining_days
+  FROM skus sku
+  JOIN products product ON product.owner_id = sku.owner_id AND product.product_code = sku.product_code
+ WHERE product.has_expiry_date;
+
 -- 可以配給訂單的庫存：等複查的那幾格不算。效期由查詢的人依當天日期判斷。
 CREATE VIEW allocatable_stock_quants AS
 SELECT quant.id, quant.owner_id, location.facility_id, quant.location_id, quant.sku_code, quant.in_date,

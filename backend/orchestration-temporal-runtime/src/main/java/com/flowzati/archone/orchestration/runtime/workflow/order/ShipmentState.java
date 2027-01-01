@@ -22,6 +22,7 @@ final class ShipmentState {
     private final List<Release> releases = new ArrayList<>();
     private final List<Unrelease> unreleases = new ArrayList<>();
     private int handledReleases;
+    private Instant ignoredReleasesBefore = Instant.MIN;
 
     /** @param waveId 這一次放行的識別碼；升級前送出的 Signal 沒有，是 {@code null} */
     record Release(UUID waveId, Instant releasedAt) {}
@@ -60,6 +61,11 @@ final class ShipmentState {
         }
     }
 
+    /** 貨不夠而停下來的出貨單，重新保留以後才能再放行；更早的放行 Signal 晚到時不算。 */
+    void ignoreReleasesBefore(Instant reservedAt) {
+        ignoredReleasesBefore = reservedAt;
+    }
+
     /** 有一次放行還沒處理，而且沒有在處理前就被收回。 */
     boolean hasPendingRelease() {
         return createdShipmentId != null && pendingReleaseIndex() >= 0;
@@ -85,7 +91,8 @@ final class ShipmentState {
 
     private int pendingReleaseIndex() {
         for (int index = handledReleases; index < releases.size(); index++) {
-            if (!isUnreleased(releases.get(index))) {
+            Release release = releases.get(index);
+            if (!release.releasedAt().isBefore(ignoredReleasesBefore) && !isUnreleased(release)) {
                 return index;
             }
         }

@@ -257,8 +257,8 @@ class SimulatedWarehouseFlowTest {
                 nextId(),
                 nextId(),
                 List.of(
-                        new ShipmentLine(nextId(), nextId(), "SKU-A", 3),
-                        new ShipmentLine(nextId(), nextId(), "SKU-B", 2)),
+                        new ShipmentLine(nextId(), nextId(), "SKU-A", 3, null),
+                        new ShipmentLine(nextId(), nextId(), "SKU-B", 2, null)),
                 CREATED_AT.plusSeconds(3_600),
                 80,
                 CREATED_AT);

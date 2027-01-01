@@ -17,11 +17,11 @@ flowchart TD
 | [Logistics Data｜主檔](#logistics-data) | [owners](#owners)、[products](#products)、[skus](#skus)、[product_records](#product_records)、[product_record_changes](#product_record_changes)、[facilities](#facilities)、[owner_facilities](#owner_facilities)、[facility_records](#facility_records)、[owner_records](#owner_records)、[carriers](#carriers)、[carrier_records](#carrier_records) |
 | [Ordering｜訂單](#ordering) | [orders](#orders)、[order_lines](#order_lines)、[order_records](#order_records) |
 | [Inventory｜庫位、庫存與移動](#inventory) | [stock_locations](#stock_locations)、[stock_quants](#stock_quants)、[owner_allocation_policies](#owner_allocation_policies)、[stock_operation_types](#stock_operation_types)、[stock_operations](#stock_operations)、[stock_moves](#stock_moves)、[stock_move_lines](#stock_move_lines)、[stock_putback_holds](#stock_putback_holds)、[stock_receipt_requests](#stock_receipt_requests)、[stock_records](#stock_records)、[stock_record_changes](#stock_record_changes)、[stock_location_records](#stock_location_records)、[stock_operation_records](#stock_operation_records)、[stock_operation_record_lines](#stock_operation_record_lines)、[stock_recounts](#stock_recounts)、[stock_pick_shortages](#stock_pick_shortages)、[stock_recount_reports](#stock_recount_reports)、[stock_counts](#stock_counts)、[stock_count_lines](#stock_count_lines) |
-| [Outbound｜倉內作業](#outbound) | [outbound_shipments](#outbound_shipments)、[outbound_shipment_lines](#outbound_shipment_lines)、[outbound_waves](#outbound_waves)、[outbound_wave_shipments](#outbound_wave_shipments)、[outbound_picking_works](#outbound_picking_works)、[outbound_pick_tasks](#outbound_pick_tasks)、[outbound_packing_works](#outbound_packing_works)、[outbound_packing_lines](#outbound_packing_lines)、[outbound_cartons](#outbound_cartons)、[outbound_carton_lines](#outbound_carton_lines)、[outbound_carton_records](#outbound_carton_records)、[outbound_shipment_records](#outbound_shipment_records)、[outbound_facility_settings](#outbound_facility_settings)、[outbound_facility_settings_records](#outbound_facility_settings_records)、[outbound_dock_doors](#outbound_dock_doors)、[outbound_dock_door_records](#outbound_dock_door_records)、[outbound_loads](#outbound_loads)、[outbound_load_shipments](#outbound_load_shipments)、[outbound_load_records](#outbound_load_records)、[outbound_putback_works](#outbound_putback_works)、[outbound_putback_lines](#outbound_putback_lines)、[outbound_putback_records](#outbound_putback_records) |
+| [Outbound｜倉內作業](#outbound) | [outbound_shipments](#outbound_shipments)、[outbound_shipment_lines](#outbound_shipment_lines)、[outbound_waves](#outbound_waves)、[outbound_wave_shipments](#outbound_wave_shipments)、[outbound_picking_works](#outbound_picking_works)、[outbound_pick_tasks](#outbound_pick_tasks)、[outbound_packing_works](#outbound_packing_works)、[outbound_packing_lines](#outbound_packing_lines)、[outbound_cartons](#outbound_cartons)、[outbound_carton_lines](#outbound_carton_lines)、[outbound_carton_records](#outbound_carton_records)、[outbound_shipment_records](#outbound_shipment_records)、[outbound_short_dated_acceptances](#outbound_short_dated_acceptances)、[outbound_facility_settings](#outbound_facility_settings)、[outbound_facility_settings_records](#outbound_facility_settings_records)、[outbound_dock_doors](#outbound_dock_doors)、[outbound_dock_door_records](#outbound_dock_door_records)、[outbound_loads](#outbound_loads)、[outbound_load_shipments](#outbound_load_shipments)、[outbound_load_records](#outbound_load_records)、[outbound_putback_works](#outbound_putback_works)、[outbound_putback_lines](#outbound_putback_lines)、[outbound_putback_records](#outbound_putback_records) |
 | [Inbound｜入庫](#inbound) | [inbound_orders](#inbound_orders)、[inbound_order_lines](#inbound_order_lines)、[inbound_arrivals](#inbound_arrivals)、[inbound_arrival_lines](#inbound_arrival_lines)、[inbound_putaways](#inbound_putaways)、[inbound_quantity_adjustments](#inbound_quantity_adjustments)、[inbound_order_records](#inbound_order_records)、[inbound_order_record_changes](#inbound_order_record_changes) |
 | [Fulfillment｜取消協調](#fulfillment) | [cancellation_processes](#cancellation_processes)、[order_cancellation_records](#order_cancellation_records) |
 | [Messaging｜事件基礎設施](#messaging) | [event_inbox](#event_inbox)、[event_outbox](#event_outbox) |
-| [需求來源 View](#source-view) | [stock_order_movement_sources](#stock_order_movement_sources)、[shipment_order_sources](#shipment_order_sources)、[order_carrier_sources](#order_carrier_sources)、[packing_carrier_sources](#packing_carrier_sources)、[putback_location_sources](#putback_location_sources)、[allocatable_stock_quants](#allocatable_stock_quants)、[recount_product_sources](#recount_product_sources)、[picked_stock_sources](#picked_stock_sources)、[order_product_sources](#order_product_sources) |
+| [需求來源 View](#source-view) | [stock_order_movement_sources](#stock_order_movement_sources)、[shipment_order_sources](#shipment_order_sources)、[order_carrier_sources](#order_carrier_sources)、[packing_carrier_sources](#packing_carrier_sources)、[putback_location_sources](#putback_location_sources)、[allocatable_stock_quants](#allocatable_stock_quants)、[recount_product_sources](#recount_product_sources)、[picked_stock_sources](#picked_stock_sources)、[order_product_sources](#order_product_sources)、[shipment_order_line_sources](#shipment_order_line_sources)、[short_dated_product_sources](#short_dated_product_sources) |
 
 每一行是一個實體欄位。「無」表示資料庫未設定預設值；PK 隱含不可為空，複合 FK 須整組解讀。各表下方另列完整約束定義。
 
@@ -891,10 +891,12 @@ flowchart TD
 | `order_line_id` | 來源訂單明細識別碼。 | `UUID` | — | 否 | `無` | — |
 | `sku_code` | 貨主範圍內的商品規格代碼，用於配貨與庫存識別。 | `VARCHAR(64)` | — | 否 | `無` | — |
 | `quantity` | 此出貨明細的商品數量。 | `INTEGER` | — | 否 | `無` | `ck_outbound_shipment_lines_quantity` |
+| `min_remaining_days` | 出貨時至少還要剩幾天；出貨單建立時從 [shipment_order_line_sources](#shipment_order_line_sources) 記下，之後不變。沒有效期的商品為空。 | `INTEGER` | — | 是 | `無` | `ck_outbound_shipment_lines_min_remaining_days` |
 
 | 約束 | 精確定義 |
 | --- | --- |
 | `ck_outbound_shipment_lines_quantity` | `CHECK (quantity > 0)` |
+| `ck_outbound_shipment_lines_min_remaining_days` | `CHECK (min_remaining_days BETWEEN 0 AND 3650)` |
 | `outbound_shipment_lines_pkey` | `PRIMARY KEY (move_id)` |
 | `fk_outbound_shipment_lines_shipment` | `FOREIGN KEY (shipment_id) REFERENCES outbound_shipments(id) ON DELETE CASCADE` |
 
@@ -1136,20 +1138,20 @@ flowchart TD
 | --- | --- | --- | --- | --- | --- | --- |
 | `id` | 遞增編號，同一時間的多筆仍分得出先後。 | `BIGINT` | PK | 否 | `GENERATED ALWAYS AS IDENTITY` | `outbound_shipment_records_pkey` |
 | `shipment_id` | 出貨單識別碼；交易結束時才檢查。 | `UUID` | FK | 否 | `無` | `fk_outbound_shipment_records_shipment`<br>`ux_outbound_shipment_records_once` |
-| `type` | 建立出貨單 CREATED、放行 RELEASED、收回 UNRELEASED、調到最前面 EXPEDITED、開始揀貨 PICKING_STARTED、接手揀貨 PICKING_TAKEN_OVER、揀貨時找不到貨 PICK_NOT_FOUND、揀貨時發現貨壞了 PICK_DAMAGED、缺貨停下來 PICKING_PAUSED、補到貨接著揀 PICKING_RESUMED、揀貨完成 PICKED、開始包裝 PACKING_STARTED、包裝完成 PACKED、集貨完成 STAGED、交給物流商 HANDED_OVER、訂單取消後現場停止作業 CANCELLATION_STARTED、找到貨 GOODS_FOUND、出貨單已取消 CANCELLED、出貨單無法取消 CANCELLATION_REJECTED、貨都處理完 GOODS_PUT_BACK。 | `VARCHAR(32)` | — | 否 | `無` | `ck_outbound_shipment_records_type`<br>`ck_outbound_shipment_records_cancellation_request`<br>`ck_outbound_shipment_records_reason`<br>`ux_outbound_shipment_records_once` |
+| `type` | 建立出貨單 CREATED、放行 RELEASED、收回 UNRELEASED、調到最前面 EXPEDITED、開始揀貨 PICKING_STARTED、接手揀貨 PICKING_TAKEN_OVER、揀貨時找不到貨 PICK_NOT_FOUND、揀貨時發現貨壞了 PICK_DAMAGED、缺貨停下來 PICKING_PAUSED、補到貨接著揀 PICKING_RESUMED、揀貨完成 PICKED、開始包裝 PACKING_STARTED、包裝完成 PACKED、集貨完成 STAGED、交給物流商 HANDED_OVER、訂單取消後現場停止作業 CANCELLATION_STARTED、找到貨 GOODS_FOUND、出貨單已取消 CANCELLED、出貨單無法取消 CANCELLATION_REJECTED、貨都處理完 GOODS_PUT_BACK、貨主同意照出不夠新鮮的貨 SHORT_DATED_ACCEPTED。 | `VARCHAR(32)` | — | 否 | `無` | `ck_outbound_shipment_records_type`<br>`ck_outbound_shipment_records_cancellation_request`<br>`ck_outbound_shipment_records_reason`<br>`ux_outbound_shipment_records_once` |
 | `cancellation_request_id` | 取消或拒絕的是哪一次申請；其他動作為空。 | `UUID` | — | 是 | `無` | `ck_outbound_shipment_records_cancellation_request` |
 | `recorded_by` | 操作的人；系統做的為空。 | `UUID` | — | 是 | `無` | — |
-| `reason` | 收回、調到最前面與接手揀貨的原因；缺貨停下來時記的是已揀的貨放在哪裡；其他動作為空。 | `VARCHAR(512)` | — | 是 | `無` | `ck_outbound_shipment_records_reason` |
+| `reason` | 收回、調到最前面、接手揀貨與同意照出的原因；缺貨停下來時記的是已揀的貨放在哪裡；其他動作為空。 | `VARCHAR(512)` | — | 是 | `無` | `ck_outbound_shipment_records_reason` |
 | `recorded_at` | 寫入紀錄的時間，由資料庫填入；各模組的紀錄靠它合併出先後。 | `TIMESTAMPTZ` | — | 否 | `clock_timestamp()` | — |
 
 | 約束 | 精確定義 |
 | --- | --- |
 | `outbound_shipment_records_pkey` | `PRIMARY KEY (id)` |
-| `ck_outbound_shipment_records_type` | `CHECK (type IN ('CREATED', 'RELEASED', 'UNRELEASED', 'EXPEDITED', 'PICKING_STARTED', 'PICKING_TAKEN_OVER', 'PICK_NOT_FOUND', 'PICK_DAMAGED', 'PICKING_PAUSED', 'PICKING_RESUMED', 'PICKED', 'PACKING_STARTED', 'PACKED', 'STAGED', 'HANDED_OVER', 'CANCELLATION_STARTED', 'GOODS_FOUND', 'CANCELLED', 'CANCELLATION_REJECTED', 'GOODS_PUT_BACK'))` |
-| `ck_outbound_shipment_records_reason` | `CHECK (type NOT IN ('UNRELEASED', 'EXPEDITED', 'PICKING_TAKEN_OVER') OR (reason IS NOT NULL AND btrim(reason) <> ''))` |
+| `ck_outbound_shipment_records_type` | `CHECK (type IN ('CREATED', 'RELEASED', 'UNRELEASED', 'EXPEDITED', 'PICKING_STARTED', 'PICKING_TAKEN_OVER', 'PICK_NOT_FOUND', 'PICK_DAMAGED', 'PICKING_PAUSED', 'PICKING_RESUMED', 'PICKED', 'PACKING_STARTED', 'PACKED', 'STAGED', 'HANDED_OVER', 'CANCELLATION_STARTED', 'GOODS_FOUND', 'CANCELLED', 'CANCELLATION_REJECTED', 'GOODS_PUT_BACK', 'SHORT_DATED_ACCEPTED'))` |
+| `ck_outbound_shipment_records_reason` | `CHECK (type NOT IN ('UNRELEASED', 'EXPEDITED', 'PICKING_TAKEN_OVER', 'SHORT_DATED_ACCEPTED') OR (reason IS NOT NULL AND btrim(reason) <> ''))` |
 | `ck_outbound_shipment_records_cancellation_request` | `CHECK ((type IN ('CANCELLATION_STARTED', 'CANCELLED', 'CANCELLATION_REJECTED')) = (cancellation_request_id IS NOT NULL))` |
 | `fk_outbound_shipment_records_shipment` | `FOREIGN KEY (shipment_id) REFERENCES outbound_shipments(id) DEFERRABLE INITIALLY DEFERRED` |
-| `ux_outbound_shipment_records_once` | `UNIQUE INDEX (shipment_id, type) WHERE type NOT IN ('RELEASED', 'UNRELEASED', 'PICKING_TAKEN_OVER', 'PICK_NOT_FOUND', 'PICK_DAMAGED', 'PICKING_PAUSED', 'PICKING_RESUMED')`；收回後可以再放行、再收回，貨不夠而退回等待的出貨單也會再放行一次，同一張單也可以換人接手、缺貨與停下不只一次，所以這幾種不在內 |
+| `ux_outbound_shipment_records_once` | `UNIQUE INDEX (shipment_id, type) WHERE type NOT IN ('RELEASED', 'UNRELEASED', 'PICKING_TAKEN_OVER', 'PICK_NOT_FOUND', 'PICK_DAMAGED', 'PICKING_PAUSED', 'PICKING_RESUMED', 'SHORT_DATED_ACCEPTED')`；收回後可以再放行、再收回，貨不夠而退回等待的出貨單也會再放行一次，同一張單也可以換人接手、缺貨與停下、同意照出不只一次，所以這幾種不在內 |
 
 <a id="fulfillment"></a>
 
@@ -1606,6 +1608,29 @@ View 篩選條件、用途與跨表一致性規則見 [資料模型與儲存](03
 | `fk_outbound_putback_records_line` | `FOREIGN KEY (pick_task_id) REFERENCES outbound_putback_lines(pick_task_id)` |
 | `idx_outbound_putback_records_line` | `INDEX (pick_task_id, recorded_at)` |
 
+<a id="outbound_short_dated_acceptances"></a>
+
+### 4-23 貨主同意照出的貨 `outbound_short_dated_acceptances`
+
+只能新增；`trg_outbound_short_dated_acceptances_append_only` 會擋下修改與刪除。揀好以後才變得不夠新鮮的貨，貨主同意後，這張單的這一批到過期以前都可以出。原因記在同一次的 [出貨單操作紀錄](#outbound_shipment_records)。
+
+| 欄位 | 中文說明 | PostgreSQL 型別 | PK／FK | 允許 NULL | DEFAULT | Unique／Check／FK 約束 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `shipment_id` | 出貨單識別碼。 | `UUID` | PK、FK | 否 | `無` | `outbound_short_dated_acceptances_pkey`<br>`fk_outbound_short_dated_acceptances_shipment` |
+| `sku_code` | 貨主範圍內的商品規格代碼。 | `VARCHAR(64)` | PK | 否 | `無` | `outbound_short_dated_acceptances_pkey` |
+| `expiry_date` | 同意照出的那一批的效期。 | `DATE` | PK | 否 | `無` | `outbound_short_dated_acceptances_pkey`<br>`ck_outbound_short_dated_acceptances_expiry` |
+| `quantity` | 同意時這一批揀了幾件。 | `INTEGER` | — | 否 | `無` | `ck_outbound_short_dated_acceptances_quantity` |
+| `required_expiry_date` | 同意那天出貨的話，效期原本至少要到哪一天。 | `DATE` | — | 否 | `無` | `ck_outbound_short_dated_acceptances_expiry` |
+| `accepted_at` | 同意的時間。 | `TIMESTAMPTZ` | — | 否 | `無` | — |
+| `accepted_by` | 同意的貨主人員；沒有登入功能的部署為空。 | `UUID` | — | 是 | `無` | — |
+
+| 約束 | 精確定義 |
+| --- | --- |
+| `outbound_short_dated_acceptances_pkey` | `PRIMARY KEY (shipment_id, sku_code, expiry_date)` |
+| `ck_outbound_short_dated_acceptances_expiry` | `CHECK (expiry_date < required_expiry_date)` |
+| `ck_outbound_short_dated_acceptances_quantity` | `CHECK (quantity > 0)` |
+| `fk_outbound_short_dated_acceptances_shipment` | `FOREIGN KEY (shipment_id) REFERENCES outbound_shipments(id)` |
+
 <a id="order_product_sources"></a>
 
 ### 7-9 收單時要固定的商品設定檢視 `order_product_sources`
@@ -1618,6 +1643,30 @@ View 篩選條件、用途與跨表一致性規則見 [資料模型與儲存](03
 | owner_id | 貨主識別碼 | UUID | skus.owner_id |
 | sku_code | 貨主範圍內的商品規格代碼 | VARCHAR(64) | skus.sku_code |
 | has_expiry_date | 是否有效期 | BOOLEAN | products.has_expiry_date |
+| min_remaining_days | 出貨時至少還要剩幾天 | INTEGER | products.min_remaining_days |
+
+<a id="shipment_order_line_sources"></a>
+
+### 7-10 出貨明細的訂單要求檢視 `shipment_order_line_sources`
+
+普通 View，Outbound 建立出貨單時用它把每一行「出貨時至少剩幾天」記到出貨明細上；不儲存獨立資料列，沒有自帶 PK、FK、DEFAULT 或索引。
+
+| View 欄位 | 中文說明 | PostgreSQL 型別 | 資料來源 |
+| --- | --- | --- | --- |
+| order_line_id | 訂單明細識別碼 | UUID | order_lines.id |
+| order_id | 訂單識別碼 | UUID | order_lines.order_id |
+| min_remaining_days | 出貨時至少還要剩幾天；沒有效期的商品為空 | INTEGER，可 NULL | order_lines.min_remaining_days |
+
+<a id="short_dated_product_sources"></a>
+
+### 7-11 快到期清單要用的商品設定檢視 `short_dated_product_sources`
+
+普通 View，Inventory 列出快到期的貨時用它讀商品設定；只列出有效期的商品，不儲存獨立資料列，沒有自帶 PK、FK、DEFAULT 或索引。
+
+| View 欄位 | 中文說明 | PostgreSQL 型別 | 資料來源 |
+| --- | --- | --- | --- |
+| owner_id | 貨主識別碼 | UUID | skus.owner_id |
+| sku_code | 貨主範圍內的商品規格代碼 | VARCHAR(64) | skus.sku_code |
 | min_remaining_days | 出貨時至少還要剩幾天 | INTEGER | products.min_remaining_days |
 
 <a id="inbound"></a>

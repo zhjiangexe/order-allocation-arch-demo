@@ -14,6 +14,8 @@ import com.flowzati.archone.inventory.allocation.application.result.StockOperati
 import com.flowzati.archone.inventory.allocation.application.service.StockAssignmentService;
 import com.flowzati.archone.inventory.allocation.application.service.StockReservationService;
 import com.flowzati.archone.inventory.allocation.application.store.OwnerAllocationPolicyStore;
+import com.flowzati.archone.inventory.allocation.application.usecase.ReservedStockCheckInteractor;
+import com.flowzati.archone.inventory.allocation.application.usecase.ReturnShortReservationUsecase;
 import com.flowzati.archone.inventory.allocation.domain.enums.AllocationSequencePolicy;
 import com.flowzati.archone.inventory.allocation.domain.service.ShipCompleteFefoStockAllocationPlanner;
 import com.flowzati.archone.inventory.allocation.infrastructure.messaging.StockOperationAssignedIntegrationEventAdapter;
@@ -97,6 +99,8 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
     StockReservationCandidateStoreAdapter.class,
     OwnerAllocationPolicyStoreAdapter.class,
     StockAssignmentService.class,
+    ReturnShortReservationUsecase.class,
+    ReservedStockCheckInteractor.class,
     CommittableStockStoreAdapter.class,
     ShipCompleteFefoStockAllocationPlanner.class,
     StockReservationService.class,
@@ -129,6 +133,9 @@ class StockOperationAssignmentPersistenceIntegrationTest {
 
     @Autowired
     private StockAssignmentService stockAssignmentService;
+
+    @Autowired
+    private ReservedStockCheckInteractor reservedStockCheckInteractor;
 
     @MockitoBean
     private BusinessClock businessClock;
@@ -492,6 +499,63 @@ class StockOperationAssignmentPersistenceIntegrationTest {
                 .isEqualTo(StockAssignmentOutcome.ASSIGNED);
         entityManager.flush();
         assertThat(operationState()).isEqualTo("ASSIGNED");
+    }
+
+    @Test
+    @DisplayName("每天檢查：貨不夠新鮮時只退回排最後面的單，前面的單照樣保留；夠的時候不動")
+    void dailyCheckReturnsOnlyTheLastReservationThatIsShort() {
+        assertThat(reserve()).isTrue();
+        UUID laterOperation = uuid(2);
+        jdbcTemplate.update("""
+                INSERT INTO stock_operations
+                    (id, stock_operation_type_id, direction, owner_id, source_type, source_id, allocation_unit_key,
+                     policy_code, enqueued_at, from_location_id, to_location_id, dispatch_by, release_priority, state,
+                     version)
+                SELECT ?, stock_operation_type_id, direction, owner_id, source_type, ?, allocation_unit_key, policy_code,
+                       enqueued_at + INTERVAL '1 hour', from_location_id, to_location_id, dispatch_by, release_priority,
+                       'RESERVED', 0
+                  FROM stock_operations WHERE id = ?
+                """, laterOperation, uuid(53).toString(), STOCK_OPERATION_ID);
+        jdbcTemplate.update("""
+                INSERT INTO stock_moves
+                    (id, stock_operation_id, owner_id, sku_code, from_location_id, to_location_id, source_line_id,
+                     line_sequence, demand_quantity, state, created_at, version, min_remaining_days, min_expiry_date)
+                SELECT ?, ?, owner_id, sku_code, from_location_id, to_location_id, ?, 1, 2, 'RESERVED', created_at, 0,
+                       30, DATE '2026-09-26'
+                  FROM stock_moves WHERE id = ?
+                """, uuid(13), laterOperation, uuid(54).toString(), MOVE_1);
+        entityManager.clear();
+
+        reservedStockCheckInteractor.execute();
+        entityManager.flush();
+        assertThat(states(STOCK_OPERATION_ID, laterOperation))
+                .as("8 件夠給 6 + 2 件")
+                .containsExactly("RESERVED", "RESERVED");
+
+        // 換了一天：較新的那一批效期 2026-10-01，只剩 29 天，不夠後面那張單要的 30 天；前面那張還是收。
+        when(businessClock.today()).thenReturn(LocalDate.parse("2026-09-02"));
+        insertQuant(uuid(25), LocalDate.parse("2026-09-20"), 5);
+        reservedStockCheckInteractor.execute();
+        entityManager.flush();
+        jdbcTemplate.execute("SET CONSTRAINTS ALL IMMEDIATE");
+
+        assertThat(states(STOCK_OPERATION_ID, laterOperation)).containsExactly("RESERVED", "CONFIRMED");
+        assertThat(publishedEvents())
+                .filteredOn(OrderStockReservationLostIntegrationEvent.class::isInstance)
+                .singleElement()
+                .satisfies(
+                        event -> assertThat(((OrderStockReservationLostIntegrationEvent) event).getStockOperationId())
+                                .isEqualTo(laterOperation));
+        assertThat(jdbcTemplate.queryForObject(
+                        "SELECT count(*) FROM stock_operation_records WHERE type = 'RESERVATION_LOST'", Integer.class))
+                .isOne();
+    }
+
+    private List<String> states(UUID... stockOperationIds) {
+        return java.util.Arrays.stream(stockOperationIds)
+                .map(id -> jdbcTemplate.queryForObject(
+                        "SELECT state FROM stock_operations WHERE id = ?", String.class, id))
+                .toList();
     }
 
     private boolean reserve() {

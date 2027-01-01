@@ -117,6 +117,7 @@ erDiagram
     inbound_arrival_lines ||--o{ inbound_putaways : puts_away
     inbound_arrival_lines ||--o{ inbound_quantity_adjustments : adjusted
     outbound_shipments ||--o{ outbound_shipment_records : recorded
+    outbound_shipments ||--o{ outbound_short_dated_acceptances : accepted
     inbound_orders ||--o{ inbound_order_records : recorded
     inbound_order_records ||--o{ inbound_order_record_changes : changed
     outbound_shipments {
@@ -196,7 +197,7 @@ View 的逐欄型別與來源見 [資料字典：stock_order_movement_sources](0
 
 `stock_order_movement_sources` 是普通 view，僅排除 `orders.cancelled_at IS NOT NULL` 的訂單，不是另一個儲存的需求狀態，也沒有自帶 PK／索引。
 
-`shipment_order_sources` 是 Ordering → Outbound 的唯讀來源 view：Outbound 建立出貨單時讀一次貨主單號、怎麼送與物流商，記在 `outbound_shipments` 的 `external_order_no`、`delivery_method`、`carrier_id`、`ship_to_zone`、`ship_to_address`，之後畫面、揀貨與箱號標籤都用出貨單自己的這幾欄，不再向訂單查。`packing_carrier_sources` 是 Logistics Data → Outbound 的唯讀來源 view，列出每一家物流商對包裝的要求（要不要填重量、能不能共用物流單號），包裝時用它檢查，見 [資料字典：packing_carrier_sources](04_DATA_DICTIONARY.md#packing_carrier_sources)。`order_carrier_sources` 是 Logistics Data → Ordering 的唯讀來源 view，只列沒有停用的物流商；Ordering 收單時用它檢查訂單指定的物流商，見 [資料字典：order_carrier_sources](04_DATA_DICTIONARY.md#order_carrier_sources)。逐欄來源見 [資料字典：shipment_order_sources](04_DATA_DICTIONARY.md#shipment_order_sources)。
+`shipment_order_sources` 是 Ordering → Outbound 的唯讀來源 view：Outbound 建立出貨單時讀一次貨主單號、怎麼送與物流商，記在 `outbound_shipments` 的 `external_order_no`、`delivery_method`、`carrier_id`、`ship_to_zone`、`ship_to_address`，之後畫面、揀貨與箱號標籤都用出貨單自己的這幾欄，不再向訂單查。每一行「出貨時至少剩幾天」同時從 `shipment_order_line_sources` 讀一次，記在 `outbound_shipment_lines.min_remaining_days`，上車與交接前用它檢查貨夠不夠新鮮；貨主同意照出的批次記在只能新增的 `outbound_short_dated_acceptances`。`short_dated_product_sources` 是 Logistics Data → Inventory 的唯讀來源 view，列出快到期的貨時讀商品設定的天數。`packing_carrier_sources` 是 Logistics Data → Outbound 的唯讀來源 view，列出每一家物流商對包裝的要求（要不要填重量、能不能共用物流單號），包裝時用它檢查，見 [資料字典：packing_carrier_sources](04_DATA_DICTIONARY.md#packing_carrier_sources)。`order_carrier_sources` 是 Logistics Data → Ordering 的唯讀來源 view，只列沒有停用的物流商；Ordering 收單時用它檢查訂單指定的物流商，見 [資料字典：order_carrier_sources](04_DATA_DICTIONARY.md#order_carrier_sources)。逐欄來源見 [資料字典：shipment_order_sources](04_DATA_DICTIONARY.md#shipment_order_sources)。
 
 | 防呆條件 | 實作位置 | 失敗處置 |
 | --- | --- | --- |
@@ -264,7 +265,7 @@ View 的逐欄型別與來源見 [資料字典：stock_order_movement_sources](0
 | `CREATE INDEX idx_stock_operation_records_operation ON stock_operation_records (stock_operation_id, id);` | `stock_operation_records` |
 | `CREATE INDEX idx_stock_operation_record_lines_record ON stock_operation_record_lines (record_id, id);` | `stock_operation_record_lines` |
 | `CREATE INDEX idx_outbound_shipment_records_shipment ON outbound_shipment_records (shipment_id, id);` | `outbound_shipment_records` |
-| `CREATE UNIQUE INDEX ux_outbound_shipment_records_once ON outbound_shipment_records (shipment_id, type) WHERE type NOT IN ('RELEASED', 'UNRELEASED');` | `outbound_shipment_records` |
+| `CREATE UNIQUE INDEX ux_outbound_shipment_records_once ON outbound_shipment_records (shipment_id, type) WHERE type NOT IN ('RELEASED', 'UNRELEASED', 'PICKING_TAKEN_OVER', 'PICK_NOT_FOUND', 'PICK_DAMAGED', 'PICKING_PAUSED', 'PICKING_RESUMED', 'SHORT_DATED_ACCEPTED');` | `outbound_shipment_records` |
 | `CREATE INDEX idx_order_cancellation_records_order ON order_cancellation_records (order_id, id);` | `order_cancellation_records` |
 | `CREATE INDEX idx_inbound_order_record_changes_record ON inbound_order_record_changes (record_id, id);` | `inbound_order_record_changes` |
 | `CREATE UNIQUE INDEX ux_cancellation_process_active_order ON cancellation_processes (order_id) WHERE state IN ('WAITING_OUTBOUND', 'WAITING_ORDERING');` | `cancellation_processes` |

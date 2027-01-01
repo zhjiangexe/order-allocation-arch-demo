@@ -3,6 +3,7 @@ package com.flowzati.archone.outbound.shipment.application.usecase;
 import com.flowzati.archone.foundation.error.ApplicationConflictException;
 import com.flowzati.archone.outbound.shipment.application.enums.ShipmentApplicationErrorCode;
 import com.flowzati.archone.outbound.shipment.application.invocation.CreateShipmentCommand;
+import com.flowzati.archone.outbound.shipment.application.invocation.MovementLine;
 import com.flowzati.archone.outbound.shipment.application.result.CreateShipmentResult;
 import com.flowzati.archone.outbound.shipment.application.result.ShipmentOrderSource;
 import com.flowzati.archone.outbound.shipment.application.store.ShipmentOrderSourceStore;
@@ -14,7 +15,10 @@ import com.flowzati.archone.outbound.shipment.domain.valueobject.ShipTo;
 import com.flowzati.archone.outbound.shipment.domain.valueobject.ShipmentLine;
 import com.flowzati.archone.outbound.shipment.domain.valueobject.ShipmentRecord;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -56,11 +60,13 @@ public class CreateShipmentUsecase {
     }
 
     private Shipment requireSameSnapshot(Shipment existing, CreateShipmentCommand command) {
-        List<ShipmentLine> expectedLines = shipmentLines(command);
+        Set<MovementLine> existingLines = existing.lines().stream()
+                .map(line -> new MovementLine(line.orderLineId(), line.moveId(), line.skuCode(), line.quantity()))
+                .collect(Collectors.toSet());
         boolean same = existing.orderId().equals(command.orderId())
                 && existing.ownerId().equals(command.ownerId())
                 && existing.facilityId().equals(command.facilityId())
-                && Set.copyOf(existing.lines()).equals(Set.copyOf(expectedLines))
+                && existingLines.equals(Set.copyOf(command.lines()))
                 && existing.dispatchBy().equals(command.dispatchBy())
                 && existing.releasePriority() == command.releasePriority();
         if (!same) {
@@ -72,7 +78,6 @@ public class CreateShipmentUsecase {
     }
 
     private Shipment create(CreateShipmentCommand command) {
-        List<ShipmentLine> lines = shipmentLines(command);
         ShipmentOrderSource order = shipmentOrderSourceStore
                 .findByOrderId(command.orderId())
                 .orElseThrow(() -> new IllegalStateException("Order not found for Shipment: " + command.orderId()));
@@ -87,7 +92,7 @@ public class CreateShipmentUsecase {
                 new ShipTo(order.shipToZone(), order.shipToAddress()),
                 command.ownerId(),
                 command.facilityId(),
-                lines,
+                shipmentLines(command, order.minRemainingDays()),
                 command.dispatchBy(),
                 command.releasePriority(),
                 command.createdAt());
@@ -96,9 +101,15 @@ public class CreateShipmentUsecase {
         return shipment;
     }
 
-    private static List<ShipmentLine> shipmentLines(CreateShipmentCommand command) {
+    private static List<ShipmentLine> shipmentLines(
+            CreateShipmentCommand command, Map<UUID, Integer> minRemainingDays) {
         return command.lines().stream()
-                .map(line -> new ShipmentLine(line.orderLineId(), line.moveId(), line.skuCode(), line.quantity()))
+                .map(line -> new ShipmentLine(
+                        line.orderLineId(),
+                        line.moveId(),
+                        line.skuCode(),
+                        line.quantity(),
+                        minRemainingDays.get(line.orderLineId())))
                 .toList();
     }
 }

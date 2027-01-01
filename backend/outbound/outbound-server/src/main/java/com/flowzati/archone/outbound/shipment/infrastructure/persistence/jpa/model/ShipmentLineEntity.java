@@ -23,13 +23,21 @@ public class ShipmentLineEntity {
     @Column(nullable = false)
     private int quantity;
 
+    @Column(name = "min_remaining_days", updatable = false)
+    private Integer minRemainingDays;
+
     protected ShipmentLineEntity() {}
 
-    public ShipmentLineEntity(UUID orderLineId, UUID moveId, String skuCode, int quantity) {
+    public ShipmentLineEntity(UUID orderLineId, UUID moveId, String skuCode, int quantity, Integer minRemainingDays) {
         this.orderLineId = orderLineId;
         this.moveId = moveId;
         this.skuCode = skuCode;
         this.quantity = quantity;
+        this.minRemainingDays = minRemainingDays;
+    }
+
+    public Integer getMinRemainingDays() {
+        return minRemainingDays;
     }
 
     public UUID getOrderLineId() {

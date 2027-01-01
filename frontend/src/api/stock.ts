@@ -11,6 +11,24 @@ export function listCommittableStock(ownerId: string, facilityId: string, signal
   return request(`/committable-stock?${new URLSearchParams({ ownerId, facilityId }).toString()}`, signal ? { signal } : {});
 }
 
+/** 已經低於、或 7 天內會低於商品設定的一批貨；`remainingDays` 是負數就是已經過期。 */
+export interface ShortDatedStock {
+  stockQuantId: string;
+  facilityId: string;
+  locationId: string;
+  sku: string;
+  expiryDate: string;
+  remainingDays: number;
+  minRemainingDays: number;
+  onHandQuantity: number;
+  reservedQuantity: number;
+}
+
+/** 一個貨主在全部倉庫裡快到期的貨，先到期的排前面。 */
+export function listShortDatedStock(ownerId: string, signal?: AbortSignal): Promise<ShortDatedStock[]> {
+  return request(`/short-dated-stock?${new URLSearchParams({ ownerId }).toString()}`, signal ? { signal } : {});
+}
+
 /** 由新到舊。 */
 export function listStockRecords(ownerId: string, facilityId: string, signal?: AbortSignal): Promise<StockRecordView[]> {
   return request(`/stock-records?${new URLSearchParams({ ownerId, facilityId }).toString()}`, signal ? { signal } : {});

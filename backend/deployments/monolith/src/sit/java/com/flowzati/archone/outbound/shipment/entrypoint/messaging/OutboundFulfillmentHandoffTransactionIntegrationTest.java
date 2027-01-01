@@ -52,6 +52,7 @@ import com.flowzati.archone.testsupport.PostgreSQLTestConfiguration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
@@ -99,7 +100,7 @@ class OutboundFulfillmentHandoffTransactionIntegrationTest {
     void provideOrderNumbers() {
         when(shipmentOrderSourceStore.findByOrderId(any()))
                 .thenAnswer(call -> Optional.of(new ShipmentOrderSource(
-                        "SO-" + call.getArgument(0), DeliveryMethod.OWN_FLEET, null, "100", "台北市測試路 1 號")));
+                        "SO-" + call.getArgument(0), DeliveryMethod.OWN_FLEET, null, "100", "台北市測試路 1 號", Map.of())));
     }
 
     @Autowired

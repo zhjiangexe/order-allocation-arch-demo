@@ -27,6 +27,7 @@ import com.flowzati.archone.orchestration.contract.workflow.order.invocation.Shi
 import com.flowzati.archone.orchestration.contract.workflow.order.invocation.ShipmentHandedOverToCarrierInput;
 import com.flowzati.archone.orchestration.contract.workflow.order.invocation.ShipmentReleasedInput;
 import com.flowzati.archone.orchestration.contract.workflow.order.invocation.ShipmentUnreleasedInput;
+import com.flowzati.archone.orchestration.contract.workflow.order.invocation.StockReservationLostInput;
 import com.flowzati.archone.orchestration.contract.workflow.order.invocation.StockReservedInput;
 import com.flowzati.archone.orchestration.contract.workflow.order.result.CancellationRequestResult;
 import com.flowzati.archone.orchestration.contract.workflow.order.result.CancellationRequestStatus;
@@ -156,6 +157,7 @@ public final class OrderFulfillmentWorkflowImpl implements OrderFulfillmentWorkf
             ReleaseToWarehouseActivityResult created =
                     shipmentActivities.releaseToWarehouse(new ReleaseToWarehouseActivityInput(processId, reservation));
             shipmentState.recordCreated(created.shipmentId());
+            shipmentState.ignoreReleasesBefore(reservation.reservedAt());
 
             if (!releaseUntilStockRunsOut(processId, reservation)) {
                 return;
@@ -171,13 +173,19 @@ public final class OrderFulfillmentWorkflowImpl implements OrderFulfillmentWorkf
     /**
      * 每放行一次就指定儲位並產生揀貨工作；還沒開始揀就被收回時拿掉儲位，等下一次放行。
      *
-     * @return {@code true} 表示指定時貨不夠，要等重新保留；{@code false} 表示已交運或收到取消要求
+     * @return {@code true} 表示指定時或每天檢查時貨不夠，要等重新保留；{@code false} 表示已交運或收到取消要求
      */
     private boolean releaseUntilStockRunsOut(String processId, StockReservedInput reservation) {
         while (true) {
-            Workflow.await(() -> cancellationState.isRequested() || shipmentState.hasPendingRelease());
+            Workflow.await(() -> cancellationState.isRequested()
+                    || shipmentState.hasPendingRelease()
+                    || !reservationState.isReserved());
             if (cancellationState.isRequested()) {
                 return false;
+            }
+            if (!shipmentState.hasPendingRelease()) {
+                holdShipmentForStock(processId, reservation);
+                return true;
             }
             ShipmentState.Release release = shipmentState.takePendingRelease();
 
@@ -189,9 +197,8 @@ public final class OrderFulfillmentWorkflowImpl implements OrderFulfillmentWorkf
                     shipmentActivities.createPickingWork(new CreatePickingWorkActivityInput(
                             processId, reservation.stockOperationId(), release.waveId(), assignment.moves()));
                 case WAITING_FOR_STOCK -> {
-                    reservationState.markLost(reservation);
-                    shipmentActivities.holdShipmentForStock(
-                            new HoldShipmentForStockActivityInput(processId, reservation.stockOperationId()));
+                    reservationState.markLost(reservation.reservedAt());
+                    holdShipmentForStock(processId, reservation);
                     return true;
                 }
                 case CLOSED ->
@@ -207,6 +214,18 @@ public final class OrderFulfillmentWorkflowImpl implements OrderFulfillmentWorkf
             }
             inventoryAllocationActivities.unassignStockLocations(
                     new UnassignStockLocationsActivityInput(processId, reservation.stockOperationId()));
+        }
+    }
+
+    private void holdShipmentForStock(String processId, StockReservedInput reservation) {
+        shipmentActivities.holdShipmentForStock(
+                new HoldShipmentForStockActivityInput(processId, reservation.stockOperationId()));
+    }
+
+    @Override
+    public void stockReservationLost(StockReservationLostInput loss) {
+        if (workflowInput.orderId().equals(loss.orderId())) {
+            reservationState.markLost(loss.lostAt());
         }
     }
 

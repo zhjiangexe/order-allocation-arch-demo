@@ -63,6 +63,25 @@ class CommittableStockTest {
     }
 
     @Test
+    @DisplayName("找出貨不夠的單：要求嚴的先不夠；鬆的單還拿得到舊貨就不算；等補貨的本來就沒有貨，也不算")
+    void findsWhichPromisesAreShort() {
+        assertThat(stock.withPromised(TODAY, 20).withWaitingShortage(TODAY, 5).shortFrom())
+                .isEmpty();
+        assertThat(CommittableStock.none(TODAY)
+                        .withUnassigned(IN_5_DAYS, 10)
+                        .withPromised(IN_30_DAYS, 4)
+                        .withPromised(TODAY, 6)
+                        .shortFrom())
+                .contains(IN_30_DAYS);
+        assertThat(CommittableStock.none(TODAY)
+                        .withUnassigned(IN_30_DAYS, 4)
+                        .withPromised(IN_30_DAYS, 4)
+                        .withPromised(TODAY, 6)
+                        .shortFrom())
+                .contains(TODAY);
+    }
+
+    @Test
     @DisplayName("只看比較舊的貨時，不能害已經答應的單改去拿新鮮的")
     void olderStockAlreadyPromisedIsNotAvailable() {
         CommittableStock older = stock.withPromised(TODAY, 7).olderThan(IN_30_DAYS);

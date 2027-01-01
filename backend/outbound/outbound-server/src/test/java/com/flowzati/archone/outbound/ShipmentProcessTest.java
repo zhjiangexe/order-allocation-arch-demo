@@ -210,7 +210,8 @@ class ShipmentProcessTest {
                         nextCarrierId == null ? DeliveryMethod.OWN_FLEET : DeliveryMethod.CARRIER,
                         nextCarrierId,
                         "100",
-                        "台北市測試路 1 號")));
+                        "台北市測試路 1 號",
+                        Map.of())));
         holdShipment = new HoldShipmentForStockUsecase(shipmentRepository);
         createPickingWork = new CreatePickingWorkUsecase(shipmentRepository, pickingWorkStore);
         var shipmentHandedOverPublisher = new ShipmentHandedOverIntegrationEventAdapter(publications::add);

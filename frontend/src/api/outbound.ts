@@ -63,6 +63,36 @@ export interface ShipmentActionResult {
   changed: boolean;
 }
 
+/** 貨已經揀好、但現在出貨不夠新鮮的出貨單；`requiredExpiryDate` 是今天出貨的話效期至少要到哪一天。 */
+export interface ShortDatedShipment {
+  shipmentId: string;
+  orderId: string;
+  externalOrderNo: string;
+  facilityId: string;
+  status: string;
+  dispatchBy: string;
+  goods: ShortDatedGoods[];
+}
+
+export interface ShortDatedGoods {
+  skuCode: string;
+  quantity: number;
+  expiryDate: string;
+  requiredExpiryDate: string;
+}
+
+/** 在等這個貨主決定要不要照出的出貨單，出貨期限早的排前面。 */
+export function listShortDatedShipments(ownerId: string, signal?: AbortSignal): Promise<ShortDatedShipment[]> {
+  return request(`/short-dated-shipments?${new URLSearchParams({ ownerId }).toString()}`, signal ? { signal } : {});
+}
+
+/** 只同意畫面上列出的那幾批；`changed` 為 false 表示已經沒有要決定的。 */
+export function acceptShortDatedGoods(shipment: ShortDatedShipment, reason: string): Promise<ShipmentActionResult> {
+  const batches = shipment.goods.map(({ skuCode, expiryDate }) => ({ skuCode, expiryDate }));
+  return request(`/shipments/${encodeURIComponent(shipment.shipmentId)}/short-dated-acceptances`,
+    { method: 'POST', body: JSON.stringify({ batches, reason }) });
+}
+
 /** 一座倉庫從待放行到包裝中，以及包好還沒排進班車的出貨單，依處理順序排列。 */
 export function listReleaseQueue(facilityId: string, ownerId: string, signal?: AbortSignal): Promise<ReleaseQueueEntry[]> {
   const parameters = new URLSearchParams({ facilityId });
@@ -421,12 +451,14 @@ export function stageCarton(facilityId: string, cartonNo: string, scannedDockDoo
 
 /** 一張單不能上車或交接的原因。 */
 export interface LoadingProblem {
-  type: 'CANCELLED' | 'NOT_PACKED' | 'QUANTITY_MISMATCH' | 'EXPIRED' | 'TRACKING_NO_DUPLICATED' | 'CARTONS_NOT_AT_DOOR' | 'CARTONS_NOT_LOADED';
+  type: 'CANCELLED' | 'NOT_PACKED' | 'QUANTITY_MISMATCH' | 'EXPIRED' | 'SHORT_DATED' | 'TRACKING_NO_DUPLICATED' | 'CARTONS_NOT_AT_DOOR' | 'CARTONS_NOT_LOADED';
   skuCode: string | null;
   /** 應該有幾件或幾箱；只有數量與箱數的問題有值。 */
   expected: number | null;
   actual: number | null;
   expiryDate: string | null;
+  /** 今天出貨的話，效期至少要到哪一天；只有不夠新鮮的問題有值。 */
+  requiredExpiryDate: string | null;
   trackingNo: string | null;
 }
 

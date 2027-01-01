@@ -12,6 +12,7 @@ import com.flowzati.archone.fulfillment.application.invocation.RecordShipmentCan
 import com.flowzati.archone.fulfillment.application.invocation.RecordShipmentHandedOverCommand;
 import com.flowzati.archone.fulfillment.application.invocation.RecordShipmentReleasedCommand;
 import com.flowzati.archone.fulfillment.application.invocation.RecordShipmentUnreleasedCommand;
+import com.flowzati.archone.fulfillment.application.invocation.RecordStockReservationLostCommand;
 import com.flowzati.archone.fulfillment.application.invocation.RecordStockReservedCommand;
 import com.flowzati.archone.fulfillment.application.invocation.ReservedStockMoveLine;
 import com.flowzati.archone.orchestration.contract.workflow.order.OrderFulfillmentWorkflow;
@@ -20,6 +21,7 @@ import com.flowzati.archone.orchestration.contract.workflow.order.invocation.Shi
 import com.flowzati.archone.orchestration.contract.workflow.order.invocation.ShipmentHandedOverToCarrierInput;
 import com.flowzati.archone.orchestration.contract.workflow.order.invocation.ShipmentReleasedInput;
 import com.flowzati.archone.orchestration.contract.workflow.order.invocation.ShipmentUnreleasedInput;
+import com.flowzati.archone.orchestration.contract.workflow.order.invocation.StockReservationLostInput;
 import com.flowzati.archone.orchestration.contract.workflow.order.invocation.StockReservedInput;
 import io.temporal.client.WorkflowClient;
 import io.temporal.client.WorkflowOptions;
@@ -88,6 +90,16 @@ class TemporalOrderFulfillmentWorkflowAdapterTest {
         adapter.shipmentReleased(new RecordShipmentReleasedCommand(ORDER_ID, shipmentId, waveId, AT));
 
         verify(workflow).shipmentReleased(new ShipmentReleasedInput(ORDER_ID, shipmentId, waveId, AT));
+    }
+
+    @Test
+    void signalsALostReservation() {
+        givenWorkflow();
+        UUID stockOperationId = IdGenerator.nextId();
+
+        adapter.stockReservationLost(new RecordStockReservationLostCommand(stockOperationId, ORDER_ID, AT));
+
+        verify(workflow).stockReservationLost(new StockReservationLostInput(stockOperationId, ORDER_ID, AT));
     }
 
     @Test

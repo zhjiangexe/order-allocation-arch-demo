@@ -68,6 +68,7 @@ import com.flowzati.archone.testsupport.PostgreSQLTestConfiguration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -181,7 +182,8 @@ class PackingIntegrationTest {
                         nextCarrierId == null ? DeliveryMethod.OWN_FLEET : DeliveryMethod.CARRIER,
                         nextCarrierId,
                         "100",
-                        "台北市測試路 1 號")));
+                        "台北市測試路 1 號",
+                        Map.of())));
     }
 
     @AfterEach

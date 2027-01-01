@@ -5,6 +5,7 @@ import com.flowzati.archone.outbound.packing.domain.valueobject.PackingLine;
 import com.flowzati.archone.outbound.picking.domain.entity.PickTask;
 import com.flowzati.archone.outbound.process.application.enums.LoadingProblemType;
 import com.flowzati.archone.outbound.process.application.result.LoadingProblem;
+import com.flowzati.archone.outbound.process.application.result.ShortDatedGoods;
 import com.flowzati.archone.outbound.shipment.domain.aggregate.Shipment;
 import com.flowzati.archone.outbound.shipment.domain.enums.ShipmentStatus;
 import java.time.LocalDate;
@@ -17,7 +18,7 @@ import java.util.function.Predicate;
 import java.util.stream.Stream;
 
 /**
- * 一張單能不能上車與交接。取消、數量、效期、單號重複、箱數各自檢查，全部跑完，一次列出所有問題。
+ * 一張單能不能上車與交接。取消、數量、過期、不夠新鮮、單號重複、箱數各自檢查，全部跑完，一次列出所有問題。
  *
  * <p>三個時間點用同一組檢查，只差在箱數：上車前看箱子是不是都到了門口，停止加箱與交接時看是不是都在車上。
  */
@@ -28,6 +29,7 @@ public final class LoadingCheckPolicy {
             LoadingCheckPolicy::packing,
             LoadingCheckPolicy::quantity,
             LoadingCheckPolicy::expiry,
+            LoadingCheckPolicy::shortDated,
             LoadingCheckPolicy::trackingNo);
 
     private LoadingCheckPolicy() {}
@@ -85,6 +87,12 @@ public final class LoadingCheckPolicy {
                 .toList();
     }
 
+    private static List<LoadingProblem> shortDated(Subject subject) {
+        return subject.shortDatedGoods().stream()
+                .map(LoadingProblem::shortDated)
+                .toList();
+    }
+
     private static List<LoadingProblem> trackingNo(Subject subject) {
         return subject.trackingNosUsedByOtherShipments().stream()
                 .map(LoadingProblem::trackingNoDuplicated)
@@ -119,6 +127,7 @@ public final class LoadingCheckPolicy {
      * @param dockDoorId 這班車現在的門口
      * @param cartons 這張單還在的箱子，不含移除的
      * @param pickedLines 包裝開始時記下的揀貨數量
+     * @param shortDatedGoods 不夠新鮮、貨主還沒同意照出的貨
      * @param today 營運日期；效期早於這一天就是過期
      */
     public record Subject(
@@ -127,6 +136,7 @@ public final class LoadingCheckPolicy {
             List<Carton> cartons,
             List<PackingLine> pickedLines,
             List<PickTask> pickTasks,
+            List<ShortDatedGoods> shortDatedGoods,
             List<String> trackingNosUsedByOtherShipments,
             LocalDate today) {
 
@@ -134,6 +144,7 @@ public final class LoadingCheckPolicy {
             cartons = List.copyOf(cartons);
             pickedLines = List.copyOf(pickedLines);
             pickTasks = List.copyOf(pickTasks);
+            shortDatedGoods = List.copyOf(shortDatedGoods);
             trackingNosUsedByOtherShipments = List.copyOf(trackingNosUsedByOtherShipments);
         }
 

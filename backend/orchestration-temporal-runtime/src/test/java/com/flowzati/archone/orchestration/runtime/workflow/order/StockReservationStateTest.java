@@ -62,7 +62,7 @@ class StockReservationStateTest {
     void waitsAgainAfterTheReservationIsLost() {
         state.markRequested();
         state.recordReserved(FIRST);
-        state.markLost(FIRST);
+        state.markLost(FIRST.reservedAt());
         assertThat(state.isReserved()).isFalse();
         assertThat(state.state()).isEqualTo(OrderFulfillmentAllocationState.REQUESTED);
 
@@ -78,7 +78,7 @@ class StockReservationStateTest {
     void keepsALaterReservationThatArrivedBeforeTheLossWasKnown() {
         state.recordReserved(FIRST);
         state.recordReserved(LATER);
-        state.markLost(FIRST);
+        state.markLost(FIRST.reservedAt());
 
         assertThat(state.isReserved()).isTrue();
         state.recordReserved(FIRST);

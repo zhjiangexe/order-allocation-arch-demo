@@ -4,6 +4,7 @@ import com.flowzati.archone.fulfillment.application.invocation.RecordShipmentCan
 import com.flowzati.archone.fulfillment.application.invocation.RecordShipmentHandedOverCommand;
 import com.flowzati.archone.fulfillment.application.invocation.RecordShipmentReleasedCommand;
 import com.flowzati.archone.fulfillment.application.invocation.RecordShipmentUnreleasedCommand;
+import com.flowzati.archone.fulfillment.application.invocation.RecordStockReservationLostCommand;
 import com.flowzati.archone.fulfillment.application.invocation.RecordStockReservedCommand;
 import com.flowzati.archone.fulfillment.application.invocation.StartOrderFulfillmentCommand;
 
@@ -14,6 +15,8 @@ public interface OrderFulfillmentWorkflowPort {
     void start(StartOrderFulfillmentCommand command);
 
     void stockReserved(RecordStockReservedCommand command);
+
+    void stockReservationLost(RecordStockReservationLostCommand command);
 
     void shipmentReleased(RecordShipmentReleasedCommand command);
 

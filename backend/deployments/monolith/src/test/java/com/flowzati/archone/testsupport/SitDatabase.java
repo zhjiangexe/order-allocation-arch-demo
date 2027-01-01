@@ -32,6 +32,7 @@ public final class SitDatabase {
                         + " facility_records, owner_records, stock_location_records, carrier_records,"
                         + " order_records, order_cancellation_records, stock_operation_record_lines,"
                         + " stock_operation_records, outbound_shipment_records, outbound_carton_records,"
+                        + " outbound_short_dated_acceptances,"
                         + " outbound_wave_shipments, outbound_waves,"
                         + " outbound_dock_door_records, outbound_facility_settings_records,"
                         + " outbound_load_records, outbound_putback_records,"

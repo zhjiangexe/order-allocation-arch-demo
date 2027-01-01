@@ -7,7 +7,7 @@ import java.time.Instant;
 import java.util.Objects;
 import java.util.UUID;
 
-/** 要指定儲位時貨已不夠，整張單退回等待；重新保留後會再收到 {@link OrderStockReservedIntegrationEvent}。 */
+/** 要指定儲位或每天檢查時貨已不夠，整張單退回等待；重新保留後會再收到 {@link OrderStockReservedIntegrationEvent}。 */
 public final class OrderStockReservationLostIntegrationEvent extends IntegrationEvent {
     public static final String EVENT_TYPE = "OrderStockReservationLostIntegrationEvent";
     public static final int CONTRACT_VERSION = 1;

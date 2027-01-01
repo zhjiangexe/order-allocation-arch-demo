@@ -470,6 +470,33 @@ paths:
                   $ref: "#/components/schemas/CommittableStockResponse"
         "400":
           $ref: "#/components/responses/Problem"
+  /short-dated-stock:
+    get:
+      operationId: listShortDatedStock
+      summary: 查詢一個貨主快到期的貨
+      description: 已經低於、或 7 天內會低於商品設定「出貨時至少剩幾天」的貨，包含已過期的；涵蓋全部倉庫。
+      tags:
+        - Inventory
+      parameters:
+        - name: ownerId
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: 先到期的排前面；沒有時是空陣列。
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ShortDatedStockResponse"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
   /stock-operations:
     get:
       operationId: listConfirmedStockOperations
@@ -639,6 +666,68 @@ paths:
         "404":
           $ref: "#/components/responses/Problem"
         "409":
+          $ref: "#/components/responses/Problem"
+  /short-dated-shipments:
+    get:
+      operationId: listShortDatedShipments
+      summary: 查詢在等貨主決定要不要照出的出貨單
+      description: 貨已經揀好，但過了出貨期限還沒出、剩下的天數低於訂單要求。決定之前不能上車與交接。
+      tags:
+        - Outbound
+      parameters:
+        - name: ownerId
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: 出貨期限早的排前面；沒有時是空陣列。
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ShortDatedShipmentResponse"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+  /shipments/{shipmentId}/short-dated-acceptances:
+    post:
+      operationId: acceptShortDatedGoods
+      summary: 貨主同意照出不夠新鮮的貨
+      description: >-
+        只有貨主人員可以。只同意 batches 列出的那幾批；已經同意過、或沒有符合的批次時不做任何事，changed 為 false。
+        過期的貨不能同意。
+      tags:
+        - Outbound
+      parameters:
+        - name: shipmentId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AcceptShortDatedGoodsRequest"
+      responses:
+        "200":
+          description: 成功。
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ShipmentActionResponse"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
           $ref: "#/components/responses/Problem"
   /picking-works/start:
     post:
@@ -3101,6 +3190,7 @@ components:
         - expected
         - actual
         - expiryDate
+        - requiredExpiryDate
         - trackingNo
       properties:
         type:
@@ -3110,6 +3200,7 @@ components:
             - NOT_PACKED
             - QUANTITY_MISMATCH
             - EXPIRED
+            - SHORT_DATED
             - TRACKING_NO_DUPLICATED
             - CARTONS_NOT_AT_DOOR
             - CARTONS_NOT_LOADED
@@ -3117,7 +3208,7 @@ components:
           type:
             - string
             - "null"
-          description: 數量不符或過期的商品。
+          description: 數量不符、過期或不夠新鮮的商品。
         expected:
           type:
             - integer
@@ -3135,7 +3226,13 @@ components:
             - string
             - "null"
           format: date
-          description: 過期商品的效期。
+          description: 過期或不夠新鮮的商品的效期。
+        requiredExpiryDate:
+          type:
+            - string
+            - "null"
+          format: date
+          description: 今天出貨的話，效期至少要到哪一天；只有 SHORT_DATED 有值。
         trackingNo:
           type:
             - string
@@ -4616,7 +4713,7 @@ components:
             ORDER：PLACED、CANCELLED、CANCELLATION_REJECTED、FULFILLED。
             CANCELLATION：REQUESTED、REJECTED。
             STOCK：RESERVED、LOCATIONS_ASSIGNED、LOCATIONS_UNASSIGNED、RESERVATION_LOST、UNRESERVED、HELD_FOR_PUTBACK、PUT_BACK、UNRETURNED、PICK_SHORTAGE、LOCATIONS_REASSIGNED。
-            SHIPMENT：CREATED、RELEASED、UNRELEASED、EXPEDITED、PICKING_STARTED、PICKING_TAKEN_OVER、PICK_NOT_FOUND、PICK_DAMAGED、PICKING_PAUSED（reason 記的是已揀的貨放在哪裡）、PICKING_RESUMED、PICKED、PACKING_STARTED、PACKED、STAGED、HANDED_OVER、CANCELLATION_STARTED、GOODS_FOUND、CANCELLED、CANCELLATION_REJECTED、GOODS_PUT_BACK。
+            SHIPMENT：CREATED、RELEASED、UNRELEASED、EXPEDITED、PICKING_STARTED、PICKING_TAKEN_OVER、PICK_NOT_FOUND、PICK_DAMAGED、PICKING_PAUSED（reason 記的是已揀的貨放在哪裡）、PICKING_RESUMED、PICKED、PACKING_STARTED、PACKED、STAGED、HANDED_OVER、CANCELLATION_STARTED、GOODS_FOUND、CANCELLED、CANCELLATION_REJECTED、GOODS_PUT_BACK、SHORT_DATED_ACCEPTED。
         at:
           type: string
           format: date-time
@@ -5711,6 +5808,106 @@ components:
         changed:
           type: boolean
           description: 這次呼叫是否改變了出貨單；重送或本來就是這個狀態時為 false。
+    ShortDatedStockResponse:
+      type: object
+      required: [stockQuantId, facilityId, locationId, sku, expiryDate, remainingDays, minRemainingDays, onHandQuantity, reservedQuantity]
+      properties:
+        stockQuantId:
+          type: string
+          format: uuid
+        facilityId:
+          type: string
+          format: uuid
+        locationId:
+          type: string
+          format: uuid
+        sku:
+          type: string
+        expiryDate:
+          type: string
+          format: date
+        remainingDays:
+          type: integer
+          format: int32
+          description: 今天算起還剩幾天；已過期是負數。
+        minRemainingDays:
+          type: integer
+          format: int32
+          minimum: 0
+          description: 商品設定的出貨時至少剩幾天；remainingDays 比它小就是已經低於設定。
+        onHandQuantity:
+          type: integer
+          format: int32
+          minimum: 1
+        reservedQuantity:
+          type: integer
+          format: int32
+          minimum: 0
+          description: 已指定給訂單的數量。
+    ShortDatedShipmentResponse:
+      type: object
+      required: [shipmentId, orderId, externalOrderNo, facilityId, status, dispatchBy, goods]
+      properties:
+        shipmentId:
+          type: string
+          format: uuid
+        orderId:
+          type: string
+          format: uuid
+        externalOrderNo:
+          type: string
+        facilityId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [PICKING, PICKED, PACKING, PACKED, STAGED]
+        dispatchBy:
+          type: string
+          format: date-time
+        goods:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            required: [skuCode, quantity, expiryDate, requiredExpiryDate]
+            properties:
+              skuCode:
+                type: string
+              quantity:
+                type: integer
+                format: int32
+                minimum: 1
+              expiryDate:
+                type: string
+                format: date
+              requiredExpiryDate:
+                type: string
+                format: date
+                description: 今天出貨的話，效期至少要到哪一天。
+    AcceptShortDatedGoodsRequest:
+      type: object
+      required: [batches, reason]
+      properties:
+        batches:
+          type: array
+          minItems: 1
+          maxItems: 500
+          items:
+            type: object
+            required: [skuCode, expiryDate]
+            properties:
+              skuCode:
+                type: string
+                minLength: 1
+              expiryDate:
+                type: string
+                format: date
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 512
+          pattern: \S
     CommittableStockResponse:
       type: object
       required:

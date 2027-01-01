@@ -8,6 +8,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.flowzati.archone.contracts.inventory.v1.OrderStockReservationLostIntegrationEvent;
 import com.flowzati.archone.contracts.inventory.v1.OrderStockReservedIntegrationEvent;
 import com.flowzati.archone.contracts.ordering.v1.OrderPlacedIntegrationEvent;
 import com.flowzati.archone.contracts.outbound.v1.ShipmentCancelledIntegrationEvent;
@@ -19,6 +20,7 @@ import com.flowzati.archone.fulfillment.application.invocation.RecordShipmentCan
 import com.flowzati.archone.fulfillment.application.invocation.RecordShipmentHandedOverCommand;
 import com.flowzati.archone.fulfillment.application.invocation.RecordShipmentReleasedCommand;
 import com.flowzati.archone.fulfillment.application.invocation.RecordShipmentUnreleasedCommand;
+import com.flowzati.archone.fulfillment.application.invocation.RecordStockReservationLostCommand;
 import com.flowzati.archone.fulfillment.application.invocation.RecordStockReservedCommand;
 import com.flowzati.archone.fulfillment.application.invocation.ReservedStockMoveLine;
 import com.flowzati.archone.fulfillment.application.invocation.StartOrderFulfillmentCommand;
@@ -28,6 +30,7 @@ import com.flowzati.archone.fulfillment.application.usecase.RecordShipmentCancel
 import com.flowzati.archone.fulfillment.application.usecase.RecordShipmentHandedOverUsecase;
 import com.flowzati.archone.fulfillment.application.usecase.RecordShipmentReleasedUsecase;
 import com.flowzati.archone.fulfillment.application.usecase.RecordShipmentUnreleasedUsecase;
+import com.flowzati.archone.fulfillment.application.usecase.RecordStockReservationLostUsecase;
 import com.flowzati.archone.fulfillment.application.usecase.RecordStockReservedUsecase;
 import com.flowzati.archone.fulfillment.application.usecase.StartOrderFulfillmentUsecase;
 import com.flowzati.archone.messaging.events.IntegrationEventDispatcher;
@@ -62,6 +65,7 @@ class FulfillmentEventConsumersTest {
                 .withBean(IntegrationEventDispatcherFactory.class, () -> factory)
                 .withBean(StartOrderFulfillmentUsecase.class, () -> mock(StartOrderFulfillmentUsecase.class))
                 .withBean(RecordStockReservedUsecase.class, () -> mock(RecordStockReservedUsecase.class))
+                .withBean(RecordStockReservationLostUsecase.class, () -> mock(RecordStockReservationLostUsecase.class))
                 .withBean(RecordShipmentUnreleasedUsecase.class, () -> mock(RecordShipmentUnreleasedUsecase.class))
                 .withBean(RecordShipmentReleasedUsecase.class, () -> mock(RecordShipmentReleasedUsecase.class))
                 .withBean(RecordShipmentHandedOverUsecase.class, () -> mock(RecordShipmentHandedOverUsecase.class))
@@ -108,6 +112,18 @@ class FulfillmentEventConsumersTest {
     }
 
     @Test
+    void lostReservationIsRecorded() {
+        RecordStockReservationLostUsecase usecase = mock(RecordStockReservationLostUsecase.class);
+        UUID stockOperationId = IdGenerator.nextId();
+
+        new TemporalStockReservedEventConsumer(mock(RecordStockReservedUsecase.class), usecase)
+                .onStockReservationLost(new OrderStockReservationLostIntegrationEvent(
+                        IdGenerator.nextId(), stockOperationId, ORDER_ID, AT));
+
+        verify(usecase).execute(new RecordStockReservationLostCommand(stockOperationId, ORDER_ID, AT));
+    }
+
+    @Test
     void stockReservationIsRecorded() {
         RecordStockReservedUsecase usecase = mock(RecordStockReservedUsecase.class);
         UUID stockOperationId = IdGenerator.nextId();
@@ -116,7 +132,7 @@ class FulfillmentEventConsumersTest {
         UUID orderLineId = IdGenerator.nextId();
         UUID moveId = IdGenerator.nextId();
 
-        new TemporalStockReservedEventConsumer(usecase)
+        new TemporalStockReservedEventConsumer(usecase, mock(RecordStockReservationLostUsecase.class))
                 .onStockReserved(new OrderStockReservedIntegrationEvent(
                         IdGenerator.nextId(),
                         stockOperationId,

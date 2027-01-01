@@ -101,6 +101,8 @@ Access Token 只放簽發者、使用者 ID、簽發時間與到期時間，有�
 | `POST /stock-receipts` | 可 | 不可 | 不可 |
 | `GET /shipments` | 可 | 只列出有權限 Owner 的出貨單，且限於這些 Owner 使用的 Facility | 可 |
 | `POST /waves`、`POST /shipments/{shipmentId}/unrelease`、`POST /shipments/{shipmentId}/expedite` | 可 | 不可 | 不可 |
+| `GET /short-dated-stock`、`GET /short-dated-shipments` | 可 | 只限有權限的 `ownerId` | 可 |
+| `POST /shipments/{shipmentId}/short-dated-acceptances` | 不可；倉庫不能替貨主放寬要求 | 只限有權限 Owner 的出貨單；記下登入的人 | 不可 |
 | `POST /picking-works/start`、`GET /picking-works/current`、`POST /pick-tasks/{pickTaskId}/confirm`、`POST /picking-works/{pickingWorkId}/pause`、`POST /picking-works/{pickingWorkId}/takeover` | 可；領到的單記在登入的人名下 | 不可 | 不可 |
 | `GET /facilities/{facilityId}/putback-works`、`POST /putback-works/{putbackWorkId}/found`、`/putbacks`、`/unreturned-goods` | 可；找到與放回記在登入的人名下 | 不可 | 不可 |
 | `GET /shipments/{shipmentId}/packing`、`POST /shipments/{shipmentId}/packing/**`、`PUT /shipments/{shipmentId}/packing/cartons/{cartonId}/shipping-details` | 可；開始、建箱、修改、移除與完成都記下登入的人 | 不可 | 不可 |

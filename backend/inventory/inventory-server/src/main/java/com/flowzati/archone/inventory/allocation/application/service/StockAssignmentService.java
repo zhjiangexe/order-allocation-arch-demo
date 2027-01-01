@@ -33,6 +33,7 @@ import com.flowzati.archone.inventory.movement.domain.entity.StockOperationType;
 import com.flowzati.archone.inventory.movement.domain.enums.MoveState;
 import com.flowzati.archone.inventory.movement.domain.enums.StockOperationRecordType;
 import com.flowzati.archone.inventory.movement.domain.enums.StockOperationState;
+import com.flowzati.archone.inventory.movement.domain.valueobject.CommittableStock;
 import com.flowzati.archone.inventory.movement.domain.valueobject.StockOperationRecord;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -121,13 +122,7 @@ public class StockAssignmentService {
                 demand,
                 stockAllocationSupplyStore.findBySku(demand.ownerId(), demand.facilityId(), demand.skuCodes(), today));
         if (!proposal.isReady()) {
-            operationComposite.moves().forEach(StockMove::unreserve);
-            stockMoveStore.saveAll(operationComposite.moves());
-            operationComposite.operation().unreserve();
-            stockOperationStore.save(operationComposite.operation());
-            stockOperationRecordStore.save(StockOperationRecord.of(
-                    stockOperationId(operationComposite), StockOperationRecordType.RESERVATION_LOST));
-            return waiting(operationComposite, occurredAt);
+            return loseReservation(operationComposite, occurredAt);
         }
         MoveQuantAllocationSet allocationSet = allocationSetOf(proposal);
         List<StockQuant> stockQuants = allocationSet.validateAndOrder(
@@ -137,6 +132,41 @@ public class StockAssignmentService {
                 createAssignmentResult(
                         operationComposite.operation(), operationComposite.moves(), moveLines, stockQuants, occurredAt),
                 releaseId);
+    }
+
+    /**
+     * 放著等放行的期間，貨過期或變得不夠新鮮，已經不夠給全部的單時，把這張單退回等待；還夠就不動。
+     *
+     * @return 是否由這次呼叫退回等待
+     */
+    public boolean loseReservationIfShort(UUID stockOperationId, LocalDate today, Instant occurredAt) {
+        StockOperationComposite operationComposite = loadOperationCompositeForUpdate(stockOperationId);
+        if (operationComposite.operation().state() != StockOperationState.RESERVED) {
+            return false;
+        }
+        StockOperationDemand demand = demandOf(operationComposite, today);
+        Map<String, CommittableStock> stocks =
+                committableStockStore.lockAndFind(demand.ownerId(), demand.facilityId(), demand.skuCodes(), today);
+        boolean shortOfStock = demand.moves().stream()
+                .anyMatch(move -> stocks.get(move.skuCode())
+                        .shortFrom()
+                        .filter(threshold -> !move.earliestExpiry().isBefore(threshold))
+                        .isPresent());
+        if (!shortOfStock) {
+            return false;
+        }
+        loseReservation(operationComposite, occurredAt);
+        return true;
+    }
+
+    private StockLocationAssignment loseReservation(StockOperationComposite operationComposite, Instant occurredAt) {
+        operationComposite.moves().forEach(StockMove::unreserve);
+        stockMoveStore.saveAll(operationComposite.moves());
+        operationComposite.operation().unreserve();
+        stockOperationStore.save(operationComposite.operation());
+        stockOperationRecordStore.save(StockOperationRecord.of(
+                stockOperationId(operationComposite), StockOperationRecordType.RESERVATION_LOST));
+        return waiting(operationComposite, occurredAt);
     }
 
     private StockLocationAssignment published(StockOperationAssignmentResult result, UUID releaseId) {

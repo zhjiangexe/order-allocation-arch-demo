@@ -701,6 +701,18 @@ Feature: 兩種模式的人員揀貨
     # 出貨那天只剩 19 天的貨 10 件。
     * call read('support/receive-stock-expiring.feature') { expiryDate: '2099-01-20', quantity: 10 }
 
+    # 今天只剩 10 天的貨 2 件：列在快到期清單；其他批不在裡面。日期照台北時間（UTC+8）算。
+    * def nearExpiry = new Date(Date.now() + (10 * 24 + 8) * 3600000).toISOString().substring(0, 10)
+    * call read('support/receive-stock-expiring.feature') { expiryDate: '#(nearExpiry)', quantity: 2 }
+    Given url inventoryUrl
+    And path 'short-dated-stock'
+    And param ownerId = ownerId
+    When method get
+    Then status 200
+    * def listed = karate.filter(response, function(stock){ return stock.sku == sku })
+    And match listed == '#[1]'
+    And match listed[0] contains { expiryDate: '#(nearExpiry)', remainingDays: 10, minRemainingDays: 30, onHandQuantity: 2, reservedQuantity: 0 }
+
     # 第一張照商品設定，要剩 30 天：等貨。第二張自己指定 0 天：不用等第一張。
     * def strict = call read('support/place-order-with-remaining-days.feature') { line: { skuCode: '#(sku)', quantity: 4 }, operationState: 'CONFIRMED' }
     And match strict.placed.lines == [{ lineNo: 1, skuCode: '#(sku)', quantity: 4, minRemainingDays: 30, status: 'PENDING' }]

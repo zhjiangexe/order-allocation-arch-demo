@@ -17,6 +17,7 @@ import com.flowzati.archone.outbound.process.application.policy.LoadingCheckPoli
 import com.flowzati.archone.outbound.process.application.policy.LoadingCheckPolicy.Subject;
 import com.flowzati.archone.outbound.process.application.result.LoadingProblem;
 import com.flowzati.archone.outbound.process.application.result.ShipmentLoadingProblems;
+import com.flowzati.archone.outbound.process.application.store.ShortDatedGoodsStore;
 import com.flowzati.archone.outbound.shipment.domain.aggregate.Shipment;
 import com.flowzati.archone.outbound.shipment.domain.enums.ShipmentStatus;
 import java.util.Comparator;
@@ -34,6 +35,7 @@ public class LoadingService {
     private final PickingWorkStore pickingWorkStore;
     private final PackingWorkStore packingWorkStore;
     private final CartonStore cartonStore;
+    private final ShortDatedGoodsStore shortDatedGoodsStore;
     private final BusinessClock clock;
 
     public LoadingService(
@@ -42,12 +44,14 @@ public class LoadingService {
             PickingWorkStore pickingWorkStore,
             PackingWorkStore packingWorkStore,
             CartonStore cartonStore,
+            ShortDatedGoodsStore shortDatedGoodsStore,
             BusinessClock clock) {
         this.packingService = packingService;
         this.outboundLoadStore = outboundLoadStore;
         this.pickingWorkStore = pickingWorkStore;
         this.packingWorkStore = packingWorkStore;
         this.cartonStore = cartonStore;
+        this.shortDatedGoodsStore = shortDatedGoodsStore;
         this.clock = clock;
     }
 
@@ -102,6 +106,7 @@ public class LoadingService {
                         .findByShipmentId(shipment.id())
                         .map(PickingWork::pickTasks)
                         .orElse(List.of()),
+                shortDatedGoodsStore.findAwaitingOwner(shipment.id(), clock.today()),
                 cartonStore.findTrackingNosUsedByOtherShipments(shipment.id()),
                 clock.today());
     }

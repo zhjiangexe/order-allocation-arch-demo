@@ -20,6 +20,8 @@ export function usePermissions() {
     confirmCounts: role === 'WAREHOUSE_STAFF' || role === 'OWNER_STAFF',
     placeOrder: role === 'WAREHOUSE_STAFF' || role === 'OWNER_STAFF',
     cancelOrder: role === 'WAREHOUSE_STAFF' || role === 'OWNER_STAFF',
+    /** 貨不夠新鮮時決定要不要照出；倉庫不能替貨主決定。 */
+    acceptShortDatedGoods: role === 'OWNER_STAFF',
     /** 到倉、驗收、上架等倉庫內的操作。 */
     handleInbound: role === 'WAREHOUSE_STAFF',
     createInboundOrder: role === 'WAREHOUSE_STAFF' || role === 'OWNER_STAFF',

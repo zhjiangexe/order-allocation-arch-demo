@@ -40,6 +40,7 @@ import com.flowzati.archone.orchestration.contract.workflow.order.invocation.Shi
 import com.flowzati.archone.orchestration.contract.workflow.order.invocation.ShipmentHandedOverToCarrierInput;
 import com.flowzati.archone.orchestration.contract.workflow.order.invocation.ShipmentReleasedInput;
 import com.flowzati.archone.orchestration.contract.workflow.order.invocation.ShipmentUnreleasedInput;
+import com.flowzati.archone.orchestration.contract.workflow.order.invocation.StockReservationLostInput;
 import com.flowzati.archone.orchestration.contract.workflow.order.invocation.StockReservedInput;
 import com.flowzati.archone.orchestration.contract.workflow.order.result.CancellationRequestResult;
 import com.flowzati.archone.orchestration.contract.workflow.order.result.CancellationRequestStatus;
@@ -1080,6 +1081,54 @@ public class OrderFulfillmentWorkflowTest {
 
         assertThat(workflow.state().outcome()).isEqualTo(ORDER_CANCELLED);
         assertThat(recording.calls).doesNotContain("createPickingWork");
+        replay(orderId);
+    }
+
+    /** 每天檢查時貨不夠：還沒放行就停下來；重新保留以前送出、晚到的放行不算，之後放行照常進行。 */
+    @Test
+    protected void holdsAnUnreleasedShipmentWhenItsReservationIsLost() throws Exception {
+        UUID orderId = IdGenerator.nextId();
+        Instant now = now();
+        OrderFulfillmentWorkflow workflow = newWorkflow(orderId);
+        CompletableFuture<Void> result =
+                WorkflowClient.execute(workflow::execute, new OrderFulfillmentInput(orderId, now));
+        awaitAllocationRequest();
+        StockReservedInput first = stockReservation(orderId, now, now.plus(Duration.ofDays(1)));
+        workflow.stockReserved(first);
+        awaitShipmentCreation();
+
+        workflow.stockReservationLost(
+                new StockReservationLostInput(first.stockOperationId(), orderId, now.plusSeconds(10)));
+        awaitCall("holdShipmentForStock");
+        assertThat(workflow.state().allocationState()).isEqualTo(OrderFulfillmentAllocationState.REQUESTED);
+
+        release(workflow, orderId, now.plusSeconds(9));
+        workflow.stockReserved(new StockReservedInput(
+                first.stockOperationId(),
+                orderId,
+                first.ownerId(),
+                first.facilityId(),
+                first.moves(),
+                first.dispatchBy(),
+                first.releasePriority(),
+                now.plusSeconds(60)));
+        awaitCalls("createShipment", 2);
+        environment.sleep(Duration.ofHours(1));
+        assertThat(recording.calls).doesNotContain("assignStockLocations");
+
+        // 同一次失效的通知晚到，不影響重新保留的結果。
+        workflow.stockReservationLost(
+                new StockReservationLostInput(first.stockOperationId(), orderId, now.plusSeconds(10)));
+        release(workflow, orderId, now.plusSeconds(70));
+        awaitCall("createPickingWork");
+        workflow.shipmentHandedOverToCarrier(
+                new ShipmentHandedOverToCarrierInput(orderId, recording.shipmentId, now.plusSeconds(80)));
+        result.get(5, TimeUnit.SECONDS);
+
+        assertThat(recording.pickingWorks)
+                .extracting(CreatePickingWorkActivityInput::waveId)
+                .containsExactly(waveId(now.plusSeconds(70)));
+        assertThat(recording.calls).containsOnlyOnce("holdShipmentForStock", "assignStockLocations");
         replay(orderId);
     }
 

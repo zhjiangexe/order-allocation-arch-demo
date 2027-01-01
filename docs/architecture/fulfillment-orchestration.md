@@ -106,7 +106,7 @@ Order placed
 ```
 
 - 缺貨時 operation 維持 confirmed，等待可用量增加後重新保留。
-- 放行後才發現貨不夠時，operation 退回 confirmed，Shipment 改為 `WAITING_FOR_STOCK`；重新保留後沿用同一張 Shipment，再等一次放行。
+- 放行後，或放行前的每小時檢查發現貨不夠（過期、不夠新鮮）時，operation 退回 confirmed，Shipment 改為 `WAITING_FOR_STOCK`；重新保留後沿用同一張 Shipment，再等一次放行。
 - 放行與取消同時發生時，以 Shipment 先提交的結果為準；取消後才送到的放行不會指定儲位。
 - 已放行、還沒開始揀的 Shipment 可以收回：Inventory 拿掉儲位、operation 回到 reserved，再等下一次放行。放行與指定儲位的結果都帶
   波次編號，收回後才送到的舊結果會被略過（[ADR-0008](../adr/0008-waves-record-releases.md)）。

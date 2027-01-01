@@ -6,6 +6,7 @@ import com.flowzati.archone.orchestration.contract.workflow.order.invocation.Shi
 import com.flowzati.archone.orchestration.contract.workflow.order.invocation.ShipmentHandedOverToCarrierInput;
 import com.flowzati.archone.orchestration.contract.workflow.order.invocation.ShipmentReleasedInput;
 import com.flowzati.archone.orchestration.contract.workflow.order.invocation.ShipmentUnreleasedInput;
+import com.flowzati.archone.orchestration.contract.workflow.order.invocation.StockReservationLostInput;
 import com.flowzati.archone.orchestration.contract.workflow.order.invocation.StockReservedInput;
 import com.flowzati.archone.orchestration.contract.workflow.order.result.CancellationRequestResult;
 import com.flowzati.archone.orchestration.contract.workflow.order.result.OrderFulfillmentSnapshot;
@@ -42,6 +43,10 @@ public interface OrderFulfillmentWorkflow {
     /** 庫存已保留整張訂單的數量，可以建立出貨單；退回等待後重新保留會再收到。 */
     @SignalMethod(name = "stockReserved")
     void stockReserved(StockReservedInput reservation);
+
+    /** 每天檢查時發現保留的貨不夠新鮮或數量不夠：還沒放行的出貨單停下來等貨。 */
+    @SignalMethod(name = "stockReservationLost")
+    void stockReservationLost(StockReservationLostInput loss);
 
     /** 出貨單已放行，可以決定從哪些儲位拿貨。 */
     @SignalMethod(name = "shipmentReleased")

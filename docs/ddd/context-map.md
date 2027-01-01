@@ -50,10 +50,11 @@ flowchart LR
 | Ordering → Inventory | Published Language | 已受理 Order 成為 source-neutral movement intent |
 | Inventory → Ordering | Published Language | committed allocation 與 completed outbound movement |
 | Inventory → Outbound | Customer–Supplier | committed assignment snapshot 成為 Shipment input；每一筆帶上要拿的效期 |
-| Ordering → Outbound | 唯讀來源 View | 出貨單建立時從 `shipment_order_sources` 讀一次貨主單號、怎麼送、物流商與收件資料並記下，之後不再向 Ordering 查 |
+| Ordering → Outbound | 唯讀來源 View | 出貨單建立時從 `shipment_order_sources` 與 `shipment_order_line_sources` 讀一次貨主單號、怎麼送、物流商、收件資料與每一行出貨時至少剩幾天並記下，之後不再向 Ordering 查 |
 | Logistics Data → Ordering | 唯讀來源 View | 收單時從 `order_carrier_sources` 確認訂單指定的物流商存在而且沒有停用 |
 | Logistics Data → Ordering | 唯讀來源 View | 收單時從 `order_product_sources` 取得商品有沒有效期、出貨時至少剩幾天，固定在訂單明細上 |
 | Logistics Data → Outbound | 唯讀來源 View | 包裝時從 `packing_carrier_sources` 讀出貨單那家物流商的要求：每一箱要不要填重量、同一張出貨單的箱子能不能共用物流單號 |
+| Logistics Data → Inventory | 唯讀來源 View | 列出快到期的貨時，從 `short_dated_product_sources` 讀商品設定的出貨時至少剩幾天 |
 | Outbound → Inventory | Published Language | handover 使 Inventory 可以完成 outbound movement |
 | Fulfillment → Outbound／Ordering | Process Manager | Events commands 或 Temporal Activities；兩種 driver 委派相同 use cases |
 | Outbound／Ordering → Fulfillment | Process feedback | outcome events 或 Temporal Signals；Fulfillment 只擁有協調狀態 |

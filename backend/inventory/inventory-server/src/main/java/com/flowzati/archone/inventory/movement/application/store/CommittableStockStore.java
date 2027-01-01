@@ -23,6 +23,9 @@ public interface CommittableStockStore {
     Map<String, CommittableStock> lockAndFind(
             UUID ownerId, UUID facilityId, Collection<String> skuCodes, LocalDate today);
 
+    /** 不鎖定，只用來找出哪些商品要處理；要改動之前必須用 {@link #lockAndFind} 重算。 */
+    Map<String, CommittableStock> findAll(UUID ownerId, UUID facilityId, LocalDate today);
+
     /**
      * 鎖住和這一列同貨主、同倉庫、同商品的全部庫存列。更正要在鎖單一列之前先呼叫，鎖定順序才會和保留、指定一致。
      */

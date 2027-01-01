@@ -93,6 +93,9 @@ public class ApiSecurityConfiguration {
                                 "/inbound-orders/*/cancellation",
                                 "/owners/*/products/**")
                         .hasAnyRole(Role.WAREHOUSE_STAFF.name(), Role.OWNER_STAFF.name())
+                        // 貨主要求的天數，只有貨主能同意放寬。
+                        .requestMatchers(HttpMethod.POST, "/shipments/*/short-dated-acceptances")
+                        .hasRole(Role.OWNER_STAFF.name())
                         .requestMatchers(HttpMethod.PUT, "/owners/*/products/**")
                         .hasAnyRole(Role.WAREHOUSE_STAFF.name(), Role.OWNER_STAFF.name())
                         .requestMatchers(
@@ -120,6 +123,8 @@ public class ApiSecurityConfiguration {
                                 "/stock-quants",
                                 "/committable-stock",
                                 "/stock-records",
+                                "/short-dated-stock",
+                                "/short-dated-shipments",
                                 "/recounts",
                                 "/shipments",
                                 "/owners/**",

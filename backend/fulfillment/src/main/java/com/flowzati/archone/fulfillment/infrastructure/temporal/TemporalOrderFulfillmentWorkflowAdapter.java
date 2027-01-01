@@ -7,6 +7,7 @@ import com.flowzati.archone.fulfillment.application.invocation.RecordShipmentCan
 import com.flowzati.archone.fulfillment.application.invocation.RecordShipmentHandedOverCommand;
 import com.flowzati.archone.fulfillment.application.invocation.RecordShipmentReleasedCommand;
 import com.flowzati.archone.fulfillment.application.invocation.RecordShipmentUnreleasedCommand;
+import com.flowzati.archone.fulfillment.application.invocation.RecordStockReservationLostCommand;
 import com.flowzati.archone.fulfillment.application.invocation.RecordStockReservedCommand;
 import com.flowzati.archone.fulfillment.application.invocation.StartOrderFulfillmentCommand;
 import com.flowzati.archone.fulfillment.application.port.OrderFulfillmentWorkflowPort;
@@ -17,6 +18,7 @@ import com.flowzati.archone.orchestration.contract.workflow.order.invocation.Shi
 import com.flowzati.archone.orchestration.contract.workflow.order.invocation.ShipmentHandedOverToCarrierInput;
 import com.flowzati.archone.orchestration.contract.workflow.order.invocation.ShipmentReleasedInput;
 import com.flowzati.archone.orchestration.contract.workflow.order.invocation.ShipmentUnreleasedInput;
+import com.flowzati.archone.orchestration.contract.workflow.order.invocation.StockReservationLostInput;
 import com.flowzati.archone.orchestration.contract.workflow.order.invocation.StockReservedInput;
 import io.temporal.client.WorkflowClient;
 import io.temporal.client.WorkflowExecutionAlreadyStarted;
@@ -68,6 +70,13 @@ public class TemporalOrderFulfillmentWorkflowAdapter implements OrderFulfillment
                         command.dispatchBy(),
                         command.releasePriority(),
                         command.reservedAt()));
+    }
+
+    @Override
+    public void stockReservationLost(RecordStockReservationLostCommand command) {
+        workflow(command.orderId())
+                .stockReservationLost(
+                        new StockReservationLostInput(command.stockOperationId(), command.orderId(), command.lostAt()));
     }
 
     @Override

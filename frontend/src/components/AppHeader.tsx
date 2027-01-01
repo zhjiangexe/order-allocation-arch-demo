@@ -52,6 +52,9 @@ export function AppHeader() {
         <NavLink to="/stock" className={linkClass}>
           庫存
         </NavLink>
+        <NavLink to="/short-dated" className={linkClass}>
+          快到期
+        </NavLink>
         <NavLink to="/recounts" className={linkClass}>
           複查
         </NavLink>

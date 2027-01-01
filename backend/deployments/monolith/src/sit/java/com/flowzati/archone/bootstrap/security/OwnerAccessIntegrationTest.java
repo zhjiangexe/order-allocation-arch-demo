@@ -317,6 +317,61 @@ class OwnerAccessIntegrationTest {
     }
 
     @Test
+    @DisplayName("快到期：貨主只看得到自己的；不夠新鮮的貨只有貨主人員能同意照出；沒低於設定、沒效期或賣完的不列出")
+    void onlyOwnerStaffAcceptsShortDatedGoods() {
+        UUID shipmentA = createShipment(OWNER_A);
+        jdbcTemplate.update(
+                "UPDATE products SET has_expiry_date = TRUE, min_remaining_days = 30 WHERE owner_id = ?", OWNER_A);
+        insertStock(OWNER_A, "2026-08-26", 1);
+        insertStock(OWNER_A, "2026-09-25", 2);
+        insertStock(OWNER_A, "2026-10-02", 3);
+        insertStock(OWNER_A, "2026-10-03", 4);
+        insertStock(OWNER_A, "2026-08-28", 0);
+
+        JsonNode stock = json(get(ownerStaffA, "/short-dated-stock?ownerId=" + OWNER_A));
+        assertThat(StreamSupport.stream(stock.spliterator(), false)
+                        .map(item -> item.get("onHandQuantity").asInt() + ":"
+                                + item.get("remainingDays").asInt()))
+                .containsExactly("1:-1", "2:29", "3:36");
+        assertThat(stock.get(0).get("minRemainingDays").asInt()).isEqualTo(30);
+        assertThat(status(get(ownerStaffA, "/short-dated-stock?ownerId=" + OWNER_B)))
+                .isEqualTo(403);
+        assertThat(status(get(warehouse, "/short-dated-stock?ownerId=" + OWNER_A)))
+                .isEqualTo(200);
+
+        assertThat(values(get(ownerStaffA, "/short-dated-shipments?ownerId=" + OWNER_A), "shipmentId"))
+                .isEmpty();
+        assertThat(status(get(ownerStaffA, "/short-dated-shipments?ownerId=" + OWNER_B)))
+                .isEqualTo(403);
+
+        String accept = "/shipments/" + shipmentA + "/short-dated-acceptances";
+        String body = """
+                {"batches": [{"skuCode": "SKU-1", "expiryDate": "2026-09-10"}], "reason": "客戶說可以"}
+                """;
+        assertThat(status(post(warehouse, accept, body))).as("倉庫不能替貨主決定").isEqualTo(403);
+        assertThat(status(post(support, accept, body))).isEqualTo(403);
+        assertThat(json(post(ownerStaffA, accept, body)).get("changed").asBoolean())
+                .as("沒有不夠新鮮的貨")
+                .isFalse();
+        assertThat(status(post(ownerStaffA, accept, body.replace("客戶說可以", " "))))
+                .isEqualTo(400);
+        assertThat(status(
+                        post(ownerStaffA, "/shipments/" + createShipment(OWNER_B) + "/short-dated-acceptances", body)))
+                .isEqualTo(403);
+    }
+
+    private void insertStock(UUID ownerId, String expiryDate, int onHand) {
+        jdbcTemplate.update(
+                "INSERT INTO stock_quants (id, owner_id, location_id, sku_code, in_date, expiry_date, on_hand_quantity,"
+                        + " reserved_quantity, version) VALUES (?, ?, ?, 'SKU-1', DATE '2026-08-01', CAST(? AS DATE), ?, 0, 0)",
+                IdGenerator.nextId(),
+                ownerId,
+                OrderFixtures.LOCATION_ID,
+                expiryDate,
+                onHand);
+    }
+
+    @Test
     @DisplayName("揀貨：只有倉庫人員能領單、確認與接手；領到的單記在自己名下，另一個人要接手才能繼續")
     void onlyWarehouseStaffPicks() {
         UUID shipmentId = createShipment(OWNER_A);

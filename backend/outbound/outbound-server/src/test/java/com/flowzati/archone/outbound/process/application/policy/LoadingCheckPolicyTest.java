@@ -118,6 +118,7 @@ class LoadingCheckPolicyTest {
                 List.of(cartons),
                 List.of(new PackingLine(SKU, 4)),
                 List.of(task),
+                List.of(),
                 duplicatedTrackingNos,
                 TODAY);
     }
@@ -160,7 +161,7 @@ class LoadingCheckPolicyTest {
                 new ShipTo("100", "台北市測試路 1 號"),
                 IdGenerator.nextId(),
                 IdGenerator.nextId(),
-                List.of(new ShipmentLine(IdGenerator.nextId(), IdGenerator.nextId(), SKU, 4)),
+                List.of(new ShipmentLine(IdGenerator.nextId(), IdGenerator.nextId(), SKU, 4, null)),
                 NOW.plusSeconds(3600),
                 50,
                 NOW);

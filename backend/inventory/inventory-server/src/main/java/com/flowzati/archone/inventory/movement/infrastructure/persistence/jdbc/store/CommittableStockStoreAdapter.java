@@ -96,6 +96,11 @@ public class CommittableStockStoreAdapter implements CommittableStockStore {
     }
 
     @Override
+    public Map<String, CommittableStock> findAll(UUID ownerId, UUID facilityId, LocalDate today) {
+        return find(COMMITTABLE_IN_FACILITY, ownerId, facilityId, Set.of(), today);
+    }
+
+    @Override
     public void lockSameSkuInFacility(UUID stockQuantId) {
         jdbcClient
                 .sql(LOCK_SAME_SKU)
@@ -106,7 +111,7 @@ public class CommittableStockStoreAdapter implements CommittableStockStore {
 
     @Override
     public List<CommittableStockView> findInFacility(UUID ownerId, UUID facilityId, LocalDate today) {
-        return find(COMMITTABLE_IN_FACILITY, ownerId, facilityId, Set.of(), today).entrySet().stream()
+        return findAll(ownerId, facilityId, today).entrySet().stream()
                 .map(stock -> new CommittableStockView(
                         stock.getKey(),
                         stock.getValue().promisedQuantity(),

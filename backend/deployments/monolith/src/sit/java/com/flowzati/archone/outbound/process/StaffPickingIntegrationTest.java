@@ -64,6 +64,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -168,7 +169,7 @@ class StaffPickingIntegrationTest {
     void provideOrderNumbers() {
         when(shipmentOrderSourceStore.findByOrderId(any()))
                 .thenAnswer(call -> Optional.of(new ShipmentOrderSource(
-                        "SO-" + call.getArgument(0), DeliveryMethod.OWN_FLEET, null, "100", "台北市測試路 1 號")));
+                        "SO-" + call.getArgument(0), DeliveryMethod.OWN_FLEET, null, "100", "台北市測試路 1 號", Map.of())));
     }
 
     @AfterEach
