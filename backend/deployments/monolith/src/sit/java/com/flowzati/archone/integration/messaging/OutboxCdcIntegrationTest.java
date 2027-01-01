@@ -98,7 +98,8 @@ class OutboxCdcIntegrationTest {
                     "{\"eventId\":\"first\",\"orderId\":\"order-1\"}");
             ConsumerRecord<String, String> firstRecord = awaitEvent(consumer, firstEventId);
             assertThat(firstRecord.key()).isEqualTo("order-1");
-            assertThat(firstRecord.value()).contains("\"eventId\":\"first\"");
+            assertThat(JSON.readTree(firstRecord.value()).path("eventId").asText())
+                    .isEqualTo("first");
             assertThat(header(firstRecord, "id")).isEqualTo(firstEventId.toString());
             assertThat(header(firstRecord, "eventType")).isEqualTo("OrderPlacedIntegrationEvent");
             assertThat(JSON.readTree(header(firstRecord, "messageHeaders"))).isEqualTo(JSON.createObjectNode());
@@ -128,10 +129,29 @@ class OutboxCdcIntegrationTest {
 
                 ConsumerRecord<String, String> replayedFirstRecord = awaitEvent(consumer, firstEventId);
                 assertThat(header(replayedFirstRecord, "id")).isEqualTo(firstEventId.toString());
-                assertThat(replayedFirstRecord.value()).contains("\"eventId\":\"first\"");
+                assertThat(JSON.readTree(replayedFirstRecord.value())
+                                .path("eventId")
+                                .asText())
+                        .isEqualTo("first");
             } finally {
                 replayConnector.stop();
             }
+        }
+    }
+
+    @Test
+    @DisplayName("事件內容原樣送到 Kafka：空清單還在，同一份清單裡一筆是 null 時其他筆的值也還在")
+    void shouldRelayThePayloadUnchanged() throws Exception {
+        try (KafkaConsumer<String, String> consumer = consumer()) {
+            consumer.subscribe(List.of(ORDER_EVENTS_TOPIC));
+            String payload = """
+                    {"orderId":"order-raw","empty":[],
+                     "lines":[{"sku":"DATED","expiryDate":"2099-12-31"},{"sku":"PLAIN","expiryDate":null}]}
+                    """;
+
+            UUID eventId = appendOutboxEvent("OrderPlacedIntegrationEvent", ORDER_EVENTS_TOPIC, payload);
+
+            assertThat(JSON.readTree(awaitEvent(consumer, eventId).value())).isEqualTo(JSON.readTree(payload));
         }
     }
 
@@ -245,11 +265,10 @@ class OutboxCdcIntegrationTest {
         configuration.put("transforms.outbox.route.by.field", "route");
         configuration.put("transforms.outbox.route.topic.replacement", topicReplacement);
         configuration.put("transforms.outbox.table.field.event.key", "partition_key");
-        configuration.put("transforms.outbox.table.expand.json.payload", true);
+        configuration.put("transforms.outbox.table.expand.json.payload", false);
         configuration.put("transforms.outbox.table.fields.additional.placement", additionalPlacement);
         configuration.put("key.converter", "org.apache.kafka.connect.storage.StringConverter");
-        configuration.put("value.converter", "org.apache.kafka.connect.json.JsonConverter");
-        configuration.put("value.converter.schemas.enable", false);
+        configuration.put("value.converter", "org.apache.kafka.connect.storage.StringConverter");
         post(connect, "/connectors", Map.of("name", name, "config", configuration));
     }
 

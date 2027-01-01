@@ -39,6 +39,9 @@ business transaction
 Connector name、`topic.prefix`、`slot.name`、publication、captured table、Connect internal topics 與 SMT mapping 都是
 持久資料 identity。變更它們需要 migration／cutover plan，不是普通 restart。
 
+Connector 把 Outbox 的 `payload` 原樣送到 Kafka（`expand.json.payload=false`、value 用 `StringConverter`）。不要打開展開：
+展開時會丟掉空清單，清單裡有一筆是 null 時，其他筆的同一欄也會不見。`OutboxCdcIntegrationTest` 會檢查內容不變。
+
 ## Deployment order
 
 契約或 header 變更採 expand-and-contract：

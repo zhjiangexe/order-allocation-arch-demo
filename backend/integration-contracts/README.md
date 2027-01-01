@@ -30,3 +30,5 @@ Payload 範例位於 [`src/test/resources/contracts`](src/test/resources/contrac
 [`OrderPlaced` AsyncAPI demo](src/test/resources/asyncapi/order-placed-v1.json) 只描述一個 v1 事件，方便在 Registry 中試用；它不改變 Java 契約或 Kafka 訊息格式。測試會核對它的 topic、event type 與 payload 範例。此檔不代表 `ordering.order-events` 上的所有事件。
 
 Topic、partition key、headers 與 replay 的維運規則見 [`Messaging operations`](../../docs/operations/messaging.md)。
+
+Outbox 的內容原樣送到 Kafka，不讓 Debezium 展開 JSON：展開時會丟掉空清單，清單裡有一筆是 null 時，其他筆的同一欄也會不見。
