@@ -11,12 +11,12 @@ import styles from './AppHeader.module.css';
 export function AppHeader() {
   const session = useOwnerSession();
   const user = useCurrentUser();
-  const { viewDeadLetters, viewWarehouseSetup, viewShipments, pickShipments, packShipments, stageCartons, loadCartons } = usePermissions();
+  const { viewDeadLetters, viewWarehouseSetup, viewShipments, pickShipments, packShipments, stageCartons, loadCartons, putBackGoods } = usePermissions();
   const location = useLocation();
   const navigate = useNavigate();
   const needsAttention = useInboundCounts()?.needsAttention ?? 0;
   // 這些頁面不只看一個貨主，選了也沒有作用。
-  const showsOwner = !['/dead-letters', '/inbound', '/shipments', '/picking', '/packing', '/staging', '/load-cartons', '/warehouses', '/owners', '/carriers'].some(path => location.pathname.startsWith(path));
+  const showsOwner = !['/dead-letters', '/inbound', '/shipments', '/picking', '/packing', '/staging', '/load-cartons', '/putback', '/warehouses', '/owners', '/carriers'].some(path => location.pathname.startsWith(path));
   useEffect(() => { void refreshInboundCounts(); }, [location.pathname]);
   return (
     <header className={styles.header}>
@@ -45,6 +45,9 @@ export function AppHeader() {
         </NavLink> : null}
         {loadCartons ? <NavLink to="/load-cartons" className={linkClass}>
           上車
+        </NavLink> : null}
+        {putBackGoods ? <NavLink to="/putback" className={linkClass}>
+          放回
         </NavLink> : null}
         <NavLink to="/stock" className={linkClass}>
           庫存

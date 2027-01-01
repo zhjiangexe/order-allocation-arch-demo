@@ -7,8 +7,8 @@ import com.flowzati.archone.ArchoneApplication;
 import com.flowzati.archone.contracts.inventory.v1.OrderStockReservedIntegrationEvent;
 import com.flowzati.archone.contracts.inventory.v1.StockAvailabilityIncreasedIntegrationEvent;
 import com.flowzati.archone.contracts.inventory.v1.StockReceiptConfirmedIntegrationEvent;
-import com.flowzati.archone.contracts.ordering.v1.OrderCancelledIntegrationEvent;
 import com.flowzati.archone.contracts.ordering.v1.OrderPlacedIntegrationEvent;
+import com.flowzati.archone.contracts.outbound.v1.ShipmentCancelledIntegrationEvent;
 import com.flowzati.archone.foundation.error.ApplicationConflictException;
 import com.flowzati.archone.foundation.identity.IdGenerator;
 import com.flowzati.archone.inventory.allocation.entrypoint.messaging.AllocationEventSubscriptions;
@@ -16,6 +16,7 @@ import com.flowzati.archone.inventory.balance.application.store.StockQuantStore;
 import com.flowzati.archone.inventory.movement.application.enums.StockMovementErrorCode;
 import com.flowzati.archone.inventory.movement.application.invocation.ConfirmStockReceiptCommand;
 import com.flowzati.archone.inventory.movement.application.usecase.ConfirmStockReceiptUsecase;
+import com.flowzati.archone.inventory.movement.entrypoint.messaging.MovementEventSubscriptions;
 import com.flowzati.archone.inventory.position.onhand.testsupport.StockFixtures;
 import com.flowzati.archone.ordering.application.store.OrderStore;
 import com.flowzati.archone.ordering.domain.aggregate.Order;
@@ -26,6 +27,7 @@ import com.flowzati.archone.testsupport.OrderFixtures;
 import com.flowzati.archone.testsupport.PostgreSQLTestConfiguration;
 import com.flowzati.archone.testsupport.SitDatabase;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -141,7 +143,7 @@ class InboundEntrypointTransactionIntegrationTest {
     }
 
     @Test
-    @DisplayName("釋放失敗時應回滾 Inbox 與庫存，鎖住的量原封不動")
+    @DisplayName("倉庫回報出貨單已取消、釋放卻失敗時，應回滾 Inbox 與庫存，鎖住的量原封不動")
     void shouldRollBackInboxClaimWhenUnreserveFails() {
         UUID orderId = IdGenerator.nextId();
         UUID stockQuantId = IdGenerator.nextId();
@@ -152,19 +154,29 @@ class InboundEntrypointTransactionIntegrationTest {
         stockQuantStore.save(StockFixtures.unexpiredBatch(stockQuantId, "SKU-1", 10, 0));
         MovementFixtures.seedAssignedPicking(jdbcTemplate, order, stockQuantId, 3);
 
+        UUID stockOperationId = jdbcTemplate.queryForObject(
+                "SELECT id FROM stock_operations WHERE source_id = ?", UUID.class, orderId.toString());
+
         // 以合法且一致的 assigned group 起始，再拒絕 quant 的 unreserve update，驗證整個取消交易回滾。
         jdbcTemplate.execute(
                 "ALTER TABLE stock_quants ADD CONSTRAINT ck_test_reject_unreserve CHECK (reserved_quantity >= 3) NOT VALID");
         try {
-            assertThatThrownBy(() -> consumeOrderingEvent(
-                            new OrderCancelledIntegrationEvent(eventId, orderId, PostgreSQLTestConfiguration.NOW),
-                            orderId))
+            assertThatThrownBy(() -> allocationConsumer.consume(new ShipmentCancelledIntegrationEvent(
+                            eventId,
+                            IdGenerator.nextId(),
+                            stockOperationId,
+                            orderId,
+                            IdGenerator.nextId(),
+                            allocatedAt,
+                            "客戶取消",
+                            PostgreSQLTestConfiguration.NOW,
+                            List.of())))
                     .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
         } finally {
             jdbcTemplate.execute("ALTER TABLE stock_quants DROP CONSTRAINT ck_test_reject_unreserve");
         }
 
-        assertThat(inboxClaimExists(AllocationEventSubscriptions.ORDER_PLACEMENT, eventId))
+        assertThat(inboxClaimExists(MovementEventSubscriptions.SHIPMENT_CANCELLATIONS, eventId))
                 .isFalse();
         assertThat(stockQuantStore.findById(stockQuantId))
                 .hasValueSatisfying(
@@ -331,13 +343,6 @@ class InboundEntrypointTransactionIntegrationTest {
     }
 
     private void consumeOrderingEvent(OrderPlacedIntegrationEvent event, UUID orderId) {
-        if (!event.getOrderId().equals(orderId)) {
-            throw new IllegalArgumentException("Order event does not match the requested order");
-        }
-        allocationConsumer.consume(event);
-    }
-
-    private void consumeOrderingEvent(OrderCancelledIntegrationEvent event, UUID orderId) {
         if (!event.getOrderId().equals(orderId)) {
             throw new IllegalArgumentException("Order event does not match the requested order");
         }

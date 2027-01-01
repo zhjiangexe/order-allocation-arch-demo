@@ -146,9 +146,9 @@ NOT_CANCELLABLE／跨模組矛盾需要核對來源狀態。此類異常須由�
 | 取消完成但預留尚存在 | 等待並追查圖 06 與事件處理 | cancellation process 終態不等於庫存完成 |
 | 取消與交運競態 | 由 owner state、交易與重複處理規則決定合法終態 | 不以「收到取消請求」提前釋放庫存 |
 | 缺貨等待超時 | 沒有新增 timer 行為 | 未實作 SLA／逾時自動取消 |
-| Outbound 實體 recovery | 現有取消完成機制 | 不能宣稱已具備實際現場復原驗證 |
+| 取消時已經揀走的貨 | 倉庫人員先回報找到貨，訂單才取消完成；再放回儲位後才能賣 | 找不到或壞掉的數量繼續占住，複查還沒做 |
 
-取消補償順序為：Outbound 安全終態 → OrderCancelled → Inventory 釋放，由業務命令與事件推進。
+取消補償順序為：Outbound 安全終態 → OrderCancelled → Inventory 釋放沒揀的部分；已揀的等人放回儲位後才釋放。由業務命令與事件推進。
 
 Boundary Event 的使用範圍與例外對照見 [圖集第 3 節](../02_BPMN_PROCESS_MODELS.md#3-例外處理與邊界事件)。
 

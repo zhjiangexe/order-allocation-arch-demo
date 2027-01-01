@@ -31,6 +31,7 @@ public class InventoryOperationQueryRpcRest implements InventoryOperationQueryAp
                 .map(entry -> new InventoryOperationRecordView(
                         entry.type().name(),
                         entry.at(),
+                        entry.userId(),
                         entry.lines().stream()
                                 .map(line -> new InventoryOperationRecordView.Line(
                                         line.locationId(), line.skuCode(), line.quantity()))

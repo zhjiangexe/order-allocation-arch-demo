@@ -143,7 +143,7 @@ paths:
       summary: 提出不可變取消請求
       tags:
         - Fulfillment
-      description: events／temporal 同路徑不同 Controller。Events 首次受理後須查 process；已交運的拒絕可能非同步發生。
+      description: 已經揀了貨的單，要等倉庫人員回報找到貨後才會取消完成。events／temporal 同路徑不同 Controller。Events 首次受理後須查 process；已交運的拒絕可能非同步發生。
       parameters:
         - name: orderId
           in: path
@@ -2028,6 +2028,137 @@ paths:
           $ref: "#/components/responses/Problem"
         "409":
           $ref: "#/components/responses/Problem"
+  /facilities/{facilityId}/putback-works:
+    get:
+      operationId: listPutbackWorks
+      summary: 列出這座倉庫取消後還沒放回的單
+      description: 只列出取消時已經拿了貨、還沒處理完的單。沒有權限的倉庫回傳空的清單。
+      tags:
+        - Outbound
+      parameters:
+        - name: facilityId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: 成功。
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/PutbackWorkResponse"
+  /putback-works/{putbackWorkId}/found:
+    post:
+      operationId: confirmGoodsFound
+      summary: 回報取消的貨找到了幾件
+      description: >-
+        每一筆揀走的貨都要列出；找到的比較少時要寫原因，否則回 422。送出後訂單就取消完成，但貨放回儲位前仍然不能賣。相同內容重送不會再算一次；已經有人回報不同的數量時回 409。
+      tags:
+        - Outbound
+      parameters:
+        - name: putbackWorkId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConfirmGoodsFoundRequest"
+      responses:
+        "200":
+          description: 成功；回傳這張單的最新內容。
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PutbackWorkResponse"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+  /putback-works/{putbackWorkId}/putbacks:
+    post:
+      operationId: putBackGoods
+      summary: 把找到的貨放回一個儲位
+      description: >-
+        放回後這個數量才能再賣。儲位可以不是原來那一格，但要在同一座倉庫；商品掃不了時改填 unscannableReason。同一個 putbackId 重送不會再算一次，內容不同時回 409；還沒回報找到貨也回 409；商品不符、儲位不在這座倉庫或超過還沒放回的數量時回 422。
+      tags:
+        - Outbound
+      parameters:
+        - name: putbackWorkId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PutBackGoodsRequest"
+      responses:
+        "200":
+          description: 成功；回傳這張單的最新內容。
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PutbackWorkResponse"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+  /putback-works/{putbackWorkId}/unreturned-goods:
+    post:
+      operationId: reportUnreturnedGoods
+      summary: 回報找到了但放不回去的貨
+      description: >-
+        例如搬回來才發現壞了，要寫原因；這個數量繼續不能賣，等複查。同一個 reportId 重送不會再算一次。
+      tags:
+        - Outbound
+      parameters:
+        - name: putbackWorkId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReportUnreturnedGoodsRequest"
+      responses:
+        "200":
+          description: 成功；回傳這張單的最新內容。
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PutbackWorkResponse"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
   /carriers:
     get:
       operationId: listCarriers
@@ -2972,6 +3103,204 @@ components:
             - "null"
           format: int32
           description: 重量，單位是公克。
+    PutbackWorkResponse:
+      type: object
+      required:
+        - putbackWorkId
+        - shipmentId
+        - orderId
+        - externalOrderNo
+        - ownerId
+        - facilityId
+        - status
+        - cancellationRequestedAt
+        - cancellationReason
+        - lines
+        - cartons
+      properties:
+        putbackWorkId:
+          type: string
+          format: uuid
+        shipmentId:
+          type: string
+          format: uuid
+        orderId:
+          type: string
+          format: uuid
+        externalOrderNo:
+          type: string
+        ownerId:
+          type: string
+          format: uuid
+        facilityId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum:
+            - FINDING
+            - PUTTING_BACK
+            - COMPLETED
+          description: FINDING 等人找到貨；PUTTING_BACK 等人放回；COMPLETED 處理完。
+        cancellationRequestedAt:
+          type:
+            - string
+            - "null"
+          format: date-time
+        cancellationReason:
+          type:
+            - string
+            - "null"
+        lines:
+          type: array
+          items:
+            type: object
+            required:
+              - pickTaskId
+              - skuCode
+              - sourceLocationId
+              - expiryDate
+              - pickedQuantity
+              - foundQuantity
+              - putBackQuantity
+              - unreturnedQuantity
+              - pickedBy
+              - pickedAt
+            properties:
+              pickTaskId:
+                type: string
+                format: uuid
+              skuCode:
+                type: string
+              sourceLocationId:
+                type: string
+                format: uuid
+                description: 原本拿貨的儲位。
+              expiryDate:
+                type:
+                  - string
+                  - "null"
+                format: date
+              pickedQuantity:
+                type: integer
+              foundQuantity:
+                type:
+                  - integer
+                  - "null"
+                description: 還沒回報找到貨時為 null。
+              putBackQuantity:
+                type: integer
+              unreturnedQuantity:
+                type: integer
+              pickedBy:
+                type:
+                  - string
+                  - "null"
+                format: uuid
+              pickedAt:
+                type:
+                  - string
+                  - "null"
+                format: date-time
+        cartons:
+          type: array
+          items:
+            type: object
+            required:
+              - cartonNo
+              - dockDoorCode
+              - loaded
+            properties:
+              cartonNo:
+                type: string
+              dockDoorCode:
+                type:
+                  - string
+                  - "null"
+                description: 還在包裝區時為 null。
+              loaded:
+                type: boolean
+          description: 已經裝箱的貨在哪些箱子裡；只有還沒找到貨時才有。
+    ConfirmGoodsFoundRequest:
+      type: object
+      required:
+        - lines
+      properties:
+        lines:
+          type: array
+          minItems: 1
+          maxItems: 1000
+          items:
+            type: object
+            required:
+              - pickTaskId
+              - quantity
+            properties:
+              pickTaskId:
+                type: string
+                format: uuid
+              quantity:
+                type: integer
+                minimum: 0
+              reason:
+                type:
+                  - string
+                  - "null"
+                description: 找到的比揀走的少時必填。
+                maxLength: 512
+    PutBackGoodsRequest:
+      type: object
+      required:
+        - putbackId
+        - pickTaskId
+        - locationId
+        - quantity
+      properties:
+        putbackId:
+          type: string
+          format: uuid
+          description: 由畫面產生，重送時用同一個。
+        pickTaskId:
+          type: string
+          format: uuid
+        locationId:
+          type: string
+          format: uuid
+        scannedSkuCode:
+          type:
+            - string
+            - "null"
+          maxLength: 64
+        quantity:
+          type: integer
+          minimum: 1
+        unscannableReason:
+          type:
+            - string
+            - "null"
+          maxLength: 512
+    ReportUnreturnedGoodsRequest:
+      type: object
+      required:
+        - reportId
+        - pickTaskId
+        - quantity
+        - reason
+      properties:
+        reportId:
+          type: string
+          format: uuid
+          description: 由畫面產生，重送時用同一個。
+        pickTaskId:
+          type: string
+          format: uuid
+        quantity:
+          type: integer
+          minimum: 1
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 512
     CartonStagingResponse:
       type: object
       required:
@@ -3759,8 +4088,8 @@ components:
           description: >-
             ORDER：PLACED、CANCELLED、CANCELLATION_REJECTED、FULFILLED。
             CANCELLATION：REQUESTED、REJECTED。
-            STOCK：RESERVED、LOCATIONS_ASSIGNED、LOCATIONS_UNASSIGNED、RESERVATION_LOST、UNRESERVED。
-            SHIPMENT：CREATED、RELEASED、UNRELEASED、EXPEDITED、PICKING_STARTED、PICKING_TAKEN_OVER、PICKED、PACKING_STARTED、PACKED、STAGED、HANDED_OVER、CANCELLED、CANCELLATION_REJECTED。
+            STOCK：RESERVED、LOCATIONS_ASSIGNED、LOCATIONS_UNASSIGNED、RESERVATION_LOST、UNRESERVED、HELD_FOR_PUTBACK、PUT_BACK。
+            SHIPMENT：CREATED、RELEASED、UNRELEASED、EXPEDITED、PICKING_STARTED、PICKING_TAKEN_OVER、PICKED、PACKING_STARTED、PACKED、STAGED、HANDED_OVER、CANCELLATION_STARTED、GOODS_FOUND、CANCELLED、CANCELLATION_REJECTED、GOODS_PUT_BACK。
         at:
           type: string
           format: date-time

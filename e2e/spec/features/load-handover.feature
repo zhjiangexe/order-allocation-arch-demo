@@ -119,7 +119,7 @@ Feature: 兩種模式的上車與交接
     And match waiting[*].shipmentId == ['#(incomplete.shipmentId)']
 
     # 訂單取消後保留的數量回來，在手的數量不變；重送的交接沒有多扣。
-    * call read('support/cancel-order.feature') { orderId: '#(incomplete.orderId)' }
+    * call read('support/cancel-picked-order.feature') { orderId: '#(incomplete.orderId)' }
     * call read('support/assert-stock-balance.feature') { onHand: 8, reserved: 0, available: 8 }
 
   # case-id: LOAD-004
@@ -139,7 +139,7 @@ Feature: 兩種模式的上車與交接
     When method post
     Then status 200
     And match response.completed == true
-    * call read('support/cancel-order.feature') { orderId: '#(cancelled.orderId)' }
+    * call read('support/cancel-picked-order.feature') { orderId: '#(cancelled.orderId)' }
 
     Given url outboundUrl
     And path 'facilities', facilityId, 'outbound-loads', load.loadId, 'handover'
@@ -211,4 +211,4 @@ Feature: 兩種模式的上車與交接
     Then status 200
     And match response[*].type == ['CANCELLED', 'SHIPMENT_REMOVED', 'SHIPMENT_ADDED', 'OPENED']
     And match response[0].reason == '司機沒來'
-    * call read('support/cancel-order.feature') { orderId: '#(planned.orderId)' }
+    * call read('support/cancel-picked-order.feature') { orderId: '#(planned.orderId)' }

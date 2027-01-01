@@ -21,8 +21,8 @@ public class StockMoveEntity {
     @Column(name = "stock_operation_id")
     private UUID stockOperationId;
 
-    @Column(name = "correction_id")
-    private UUID correctionId;
+    @Column(name = "reference_id")
+    private UUID referenceId;
 
     @Column(name = "owner_id", nullable = false)
     private UUID ownerId;
@@ -63,7 +63,7 @@ public class StockMoveEntity {
     public StockMoveEntity(
             UUID id,
             UUID stockOperationId,
-            UUID correctionId,
+            UUID referenceId,
             UUID ownerId,
             String skuCode,
             UUID fromLocationId,
@@ -77,7 +77,7 @@ public class StockMoveEntity {
             Long version) {
         this.id = id;
         this.stockOperationId = stockOperationId;
-        this.correctionId = correctionId;
+        this.referenceId = referenceId;
         this.ownerId = ownerId;
         this.skuCode = skuCode;
         this.fromLocationId = fromLocationId;
@@ -99,8 +99,8 @@ public class StockMoveEntity {
         return stockOperationId;
     }
 
-    public UUID getCorrectionId() {
-        return correctionId;
+    public UUID getReferenceId() {
+        return referenceId;
     }
 
     public UUID getOwnerId() {

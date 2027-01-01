@@ -64,6 +64,11 @@ inventory.allocation-events
   （收回：POST /shipments/{id}/unrelease → UnreleaseShipmentUsecase 刪除還沒開始的 PickingWork、Shipment 回到 CREATED，
     並發布 ShipmentUnreleased 請 Inventory 拿掉儲位；開始揀貨後不能收回）
   （取消完成時：ShipmentCancellationCompleted → CloseCancelledShipmentWorkUsecase 收掉 PickingWork、PackingWork 與還在的 Carton）
+  （取消時已經拿了貨：ShipmentCancellationStarted → StopCancellingShipmentUsecase 停掉揀貨並建立 PutbackWork，Shipment 停在 CANCELLING；
+    1. 找到貨 POST /putback-works/{id}/found → ConfirmGoodsFoundUsecase：完成取消，ShipmentCancelled 帶上已揀的貨，Inventory 繼續占住
+    2. 放回 POST /putback-works/{id}/putbacks → PutBackGoodsUsecase：掃儲位與商品，發布 PutbackConfirmed，Inventory 才空出來；可以分幾次、放別的儲位
+       放不回去 POST /putback-works/{id}/unreturned-goods → ReportUnreturnedGoodsUsecase：寫原因，這些數量繼續占住
+    重送時同一個編號不會再算一次；一件都還沒拿的單直接取消，不會有 PutbackWork）
 ```
 
 `Wave`、`PickingWork`、`PackingWork`、`Carton`、`OutboundLoad` 各自擁有狀態與資料表；`Shipment` 不再內嵌現場揀貨、包裝細節，
@@ -87,12 +92,9 @@ archone.outbound.simulation.enabled=false
 archone.outbound.simulation.processing-delay=10s
 archone.outbound.simulation.scheduler-delay-ms=1000
 archone.outbound.simulation.batch-limit=100
-archone.outbound.automatic-putback.enabled=true
-archone.outbound.automatic-putback.batch-limit=100
 ```
 
-`automatic-putback` 是另一個開關，不跟著模擬關閉：已經揀了貨的出貨單被取消時，由 `AutomaticPutbackScheduler` 當作貨已放回原儲位，
-完成取消並釋放庫存。人員放回的畫面完成後才會關掉它；現在關掉的話，這些單會停在「取消中」，沒有畫面能結束。
+模擬打開時，已經揀了貨的出貨單被取消，也由系統當作貨全部找到並放回原儲位。模擬關閉時一律由倉庫人員在「放回」頁處理。
 
 模擬與人員操作最後都發布同一個 handover event，Inventory 出庫完成與 Ordering 履約完成的部分相同。模擬的線路以
 `SimulatedWarehouseOperationsScheduler` 與其測試為準。

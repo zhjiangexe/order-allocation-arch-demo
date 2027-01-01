@@ -194,7 +194,7 @@ class PickingWorkTest {
     void stopsAcceptingPicksOnceCancelled() {
         work.start(ANN, T0);
         work.confirmPick(tea.id(), scanned(ANN, tea));
-        work.completeCancellationRecovery();
+        work.stopForCancellation();
 
         assertRejected(() -> work.confirmPick(dumpling.id(), scanned(ANN, dumpling)), PickingErrorCode.CLOSED);
         assertThat(dumpling.status()).isEqualTo(PickTaskStatus.CANCELLED);

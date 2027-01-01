@@ -8,7 +8,7 @@ import java.util.Optional;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** 重新整理揀貨畫面時，找回這個人手上還沒揀完的工作。 */
+/** 重新整理揀貨畫面時，找回這個人手上還沒揀完的工作；沒有的話，找揀到一半被取消、貨還沒交出來的那一張。 */
 @Service
 public class GetCurrentPickingWorkUsecase {
 
@@ -25,6 +25,7 @@ public class GetCurrentPickingWorkUsecase {
     public Optional<PickingWorkView> find(GetCurrentPickingWorkQuery query) {
         return pickingQueueStore
                 .findUnfinishedWorkId(query.pickerId(), query.facilityId())
+                .or(() -> pickingQueueStore.findStoppedWorkId(query.pickerId(), query.facilityId()))
                 .map(pickingWorkViewService::view);
     }
 }

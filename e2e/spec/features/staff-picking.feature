@@ -213,9 +213,94 @@ Feature: 兩種模式的人員揀貨
     Then status 200
     And match response == { work: null }
 
-    # 已經揀好的單取消後，系統自動放回：兩種效期的庫存都回到原本的數量，沒有任何保留。
-    * call read('support/cancel-order.feature') { orderId: '#(orderIds[0])' }
+    # 已經揀好的單取消後，訂單停在取消中，等人找到貨；還沒找到不能放回。
+    Given url fulfillmentUrl
+    And path 'orders', orderIds[0], 'cancellation-requests'
+    And request { requestId: '#(newId())', requestedAt: '#(now())', reason: '客戶買錯了' }
+    When method post
+    Then status 202
+    Given url outboundUrl
+    And path 'facilities', facilityId, 'putback-works'
+    And retry until response.filter(x => x.orderId == orderIds[0]).length == 1
+    When method get
+    Then status 200
+    # 第二張一件都沒拿，不會出現在這裡。
+    And match response[*].orderId !contains orderIds[1]
+    * def putback = response.filter(x => x.orderId == orderIds[0])[0]
+    And match putback contains { shipmentId: '#(shipmentIds[0])', status: 'FINDING', cancellationReason: '客戶買錯了', cartons: [] }
+    And match putback.lines == '#[2]'
+    And match each putback.lines contains { skuCode: '#(sku)', sourceLocationId: '#(locationId)', foundQuantity: null, putBackQuantity: 0 }
+    * assert (putback.lines[0].pickedBy != null) == signedIn
+    * def firstPutback = { putbackId: '#(newId())', pickTaskId: '#(early.pickTaskId)', locationId: '#(locationId)', scannedSkuCode: '#(sku)', quantity: 3 }
+    Given url outboundUrl
+    And path 'putback-works', putback.putbackWorkId, 'putbacks'
+    And request firstPutback
+    When method post
+    Then status 409
+    And match response.code == 'OUTBOUND_PUTBACK_GOODS_NOT_FOUND_YET'
+    Given url outboundUrl
+    And path 'putback-works', putback.putbackWorkId, 'found'
+    And request { lines: [{ pickTaskId: '#(early.pickTaskId)', quantity: 2 }, { pickTaskId: '#(late.pickTaskId)', quantity: 2 }] }
+    When method post
+    Then status 422
+    And match response.code == 'OUTBOUND_PUTBACK_REASON_REQUIRED'
+    * call read('support/find-picked-goods.feature') { orderId: '#(orderIds[0])' }
+
+    # 找到貨後訂單取消完成，但貨還沒回到儲位，5 件繼續占住。
+    Given url fulfillmentUrl
+    And path 'demo', 'orders', orderIds[0], 'fulfillment'
+    And retry until response.order.status == 'CANCELLED' && response.stockOperation.operation.state == 'CANCELLED' && response.shipments[0].status == 'CANCELLED'
+    When method get
+    Then status 200
     * def total = function(batches, field) { return batches.reduce((sum, x) => sum + x[field], 0) }
+    Given url inventoryUrl
+    And path 'stock-quants'
+    And param ownerId = ownerId
+    And param locationId = locationId
+    When method get
+    Then status 200
+    * def held = response.skus.filter(x => x.sku == sku)[0]
+    * assert total(held.batches, 'onHandQuantity') == 8
+    * assert total(held.batches, 'reservedQuantity') == 5
+
+    # 別座倉庫的儲位、別的商品都擋下；放回後重送同一筆不會再算一次。
+    Given url outboundUrl
+    And path 'putback-works', putback.putbackWorkId, 'putbacks'
+    And request karate.merge(firstPutback, { locationId: isolationLocationId })
+    When method post
+    Then status 422
+    And match response.code == 'OUTBOUND_PUTBACK_LOCATION_NOT_IN_FACILITY'
+    Given url outboundUrl
+    And path 'putback-works', putback.putbackWorkId, 'putbacks'
+    And request karate.merge(firstPutback, { scannedSkuCode: 'E2E-NOT-THIS-ONE' })
+    When method post
+    Then status 422
+    And match response.code == 'OUTBOUND_PUTBACK_WRONG_SKU'
+    Given url outboundUrl
+    And path 'putback-works', putback.putbackWorkId, 'putbacks'
+    And request firstPutback
+    When method post
+    Then status 200
+    Given url outboundUrl
+    And path 'putback-works', putback.putbackWorkId, 'putbacks'
+    And request firstPutback
+    When method post
+    Then status 200
+    And match response.status == 'PUTTING_BACK'
+    And match response.lines.filter(x => x.pickTaskId == early.pickTaskId)[0].putBackQuantity == 3
+    Given url outboundUrl
+    And path 'putback-works', putback.putbackWorkId, 'putbacks'
+    And request { putbackId: '#(newId())', pickTaskId: '#(late.pickTaskId)', locationId: '#(locationId)', quantity: 2, unscannableReason: '標籤破損' }
+    When method post
+    Then status 200
+    And match response.status == 'COMPLETED'
+
+    # 全部放回後不再列出，兩種效期的庫存都沒有任何保留。
+    Given url outboundUrl
+    And path 'facilities', facilityId, 'putback-works'
+    When method get
+    Then status 200
+    And match response[*].orderId !contains orderIds[0]
     Given url inventoryUrl
     And path 'stock-quants'
     And param ownerId = ownerId
@@ -223,3 +308,12 @@ Feature: 兩種模式的人員揀貨
     And retry until responseStatus == 200 && response.skus.some(x => x.sku == sku && total(x.batches, 'onHandQuantity') == 8 && total(x.batches, 'reservedQuantity') == 0)
     When method get
     Then status 200
+    Given url fulfillmentUrl
+    And path 'orders', orderIds[0], 'records'
+    And retry until response.filter(x => x.source == 'STOCK' && x.type == 'PUT_BACK').length == 2
+    When method get
+    Then status 200
+    * assert response.filter(x => x.source == 'STOCK' && x.type == 'PUT_BACK').every(x => (x.userId != null) == signedIn)
+    * def putbackRecords = response.filter(x => x.type == 'CANCELLATION_STARTED' || x.type == 'GOODS_FOUND' || x.type == 'GOODS_PUT_BACK' || x.type == 'HELD_FOR_PUTBACK')
+    And match putbackRecords == '#[4]'
+    * assert (putbackRecords.filter(x => x.type == 'GOODS_FOUND')[0].userId != null) == signedIn

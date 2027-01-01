@@ -15,6 +15,11 @@ public enum ShipmentRecordType {
     PACKED,
     STAGED,
     HANDED_OVER,
+    /** 已經拿了貨才取消：現場停下，等人找到貨。 */
+    CANCELLATION_STARTED,
+    GOODS_FOUND,
     CANCELLED,
-    CANCELLATION_REJECTED
+    CANCELLATION_REJECTED,
+    /** 取消的單拿走的貨都放回儲位了，放不回去的也都回報了。 */
+    GOODS_PUT_BACK
 }

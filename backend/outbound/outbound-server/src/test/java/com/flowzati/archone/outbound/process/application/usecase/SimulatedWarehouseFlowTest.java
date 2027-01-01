@@ -2,19 +2,28 @@ package com.flowzati.archone.outbound.process.application.usecase;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.flowzati.archone.contracts.outbound.v1.PutbackConfirmedIntegrationEvent;
 import com.flowzati.archone.contracts.outbound.v1.ShipmentHandedOverIntegrationEvent;
 import com.flowzati.archone.foundation.identity.IdGenerator;
 import com.flowzati.archone.messaging.events.IntegrationEventPublication;
 import com.flowzati.archone.outbound.packing.domain.valueobject.CartonLine;
+import com.flowzati.archone.outbound.picking.application.invocation.ConfirmPickCommand;
+import com.flowzati.archone.outbound.picking.application.invocation.StartPickingWorkCommand;
 import com.flowzati.archone.outbound.picking.application.usecase.ConfirmPickUsecase;
 import com.flowzati.archone.outbound.picking.application.usecase.StartPickingWorkUsecase;
+import com.flowzati.archone.outbound.picking.domain.aggregate.PickingWork;
 import com.flowzati.archone.outbound.picking.domain.enums.PickTaskStatus;
 import com.flowzati.archone.outbound.process.application.invocation.CreatePickingWorkCommand;
 import com.flowzati.archone.outbound.process.application.invocation.SimulatePickingToHandoverCommand;
+import com.flowzati.archone.outbound.process.application.invocation.SimulatePutbackCommand;
 import com.flowzati.archone.outbound.process.application.invocation.SimulateWaveReleaseCommand;
 import com.flowzati.archone.outbound.process.application.service.PackingService;
+import com.flowzati.archone.outbound.process.application.service.PutbackService;
+import com.flowzati.archone.outbound.putback.infrastructure.messaging.PutbackConfirmedIntegrationEventAdapter;
+import com.flowzati.archone.outbound.shipment.application.event.ShipmentCancellationStarted;
 import com.flowzati.archone.outbound.shipment.application.event.ShipmentReleased;
 import com.flowzati.archone.outbound.shipment.application.store.ShipmentStore;
+import com.flowzati.archone.outbound.shipment.application.usecase.CompleteShipmentCancellationUsecase;
 import com.flowzati.archone.outbound.shipment.application.usecase.HandOverShipmentUsecase;
 import com.flowzati.archone.outbound.shipment.application.usecase.StageShipmentUsecase;
 import com.flowzati.archone.outbound.shipment.domain.aggregate.Shipment;
@@ -22,10 +31,12 @@ import com.flowzati.archone.outbound.shipment.domain.enums.DeliveryMethod;
 import com.flowzati.archone.outbound.shipment.domain.enums.ShipmentStatus;
 import com.flowzati.archone.outbound.shipment.domain.valueobject.ShipTo;
 import com.flowzati.archone.outbound.shipment.domain.valueobject.ShipmentLine;
+import com.flowzati.archone.outbound.shipment.infrastructure.messaging.ShipmentCancelledIntegrationEventAdapter;
 import com.flowzati.archone.outbound.shipment.infrastructure.messaging.ShipmentHandedOverIntegrationEventAdapter;
 import com.flowzati.archone.outbound.testsupport.InMemoryOutboundSettingsStore;
 import com.flowzati.archone.outbound.testsupport.InMemoryPackingStores;
 import com.flowzati.archone.outbound.testsupport.InMemoryPickingWorkStore;
+import com.flowzati.archone.outbound.testsupport.InMemoryPutbackStores;
 import com.flowzati.archone.outbound.testsupport.InMemoryShipmentRecordStore;
 import com.flowzati.archone.outbound.testsupport.SynchronousOutboundDomainEvents;
 import com.flowzati.archone.outbound.wave.application.store.WaveStore;
@@ -51,6 +62,7 @@ class SimulatedWarehouseFlowTest {
     private final InMemoryWaveStore waveRepository = new InMemoryWaveStore();
     private final InMemoryPickingWorkStore pickingWorkStore = new InMemoryPickingWorkStore();
     private final InMemoryPackingStores packingStores = new InMemoryPackingStores();
+    private final InMemoryPutbackStores putbackStores = new InMemoryPutbackStores();
     private final InMemoryShipmentRecordStore records = new InMemoryShipmentRecordStore();
     private final List<IntegrationEventPublication> publications = new java.util.ArrayList<>();
     private final List<ShipmentReleased> released = new java.util.ArrayList<>();
@@ -60,6 +72,8 @@ class SimulatedWarehouseFlowTest {
             records,
             pickingWorkStore,
             packingStores,
+            putbackStores,
+            new ShipmentCancelledIntegrationEventAdapter(publications::add),
             released::add);
     private final ReleaseWaveUsecase releaseWaveUsecase =
             new ReleaseWaveUsecase(waveRepository, shipmentRepository, domainEvents);
@@ -87,6 +101,28 @@ class SimulatedWarehouseFlowTest {
                     packingService, packingStores.works(), packingStores.cartons(), shipmentRepository, records),
             stageShipmentUsecase,
             handOverShipmentUsecase);
+    private final PutbackService putbackService =
+            new PutbackService(putbackStores.works(), putbackStores.recordStore(), shipmentRepository, records);
+    private final SimulatePutbackUsecase putbackSimulation = new SimulatePutbackUsecase(
+            putbackStores.works(),
+            putbackService,
+            new ConfirmGoodsFoundUsecase(
+                    putbackService,
+                    putbackStores.works(),
+                    putbackStores.recordStore(),
+                    pickingWorkStore,
+                    records,
+                    new CompleteShipmentCancellationUsecase(
+                            shipmentRepository,
+                            records,
+                            new ShipmentCancelledIntegrationEventAdapter(publications::add),
+                            domainEvents),
+                    putbackStores.views()),
+            new PutBackGoodsUsecase(
+                    putbackService,
+                    (facilityId, locationId) -> true,
+                    new PutbackConfirmedIntegrationEventAdapter(publications::add),
+                    putbackStores.views()));
 
     @Test
     void stopsAfterReleaseUntilLocationsAreAssigned() {
@@ -148,6 +184,44 @@ class SimulatedWarehouseFlowTest {
 
         assertThat(release(cancelled)).isFalse();
         assertThat(cancelled.status()).isEqualTo(ShipmentStatus.CANCELLED);
+    }
+
+    @Test
+    void putsEverythingBackWhereItCameFromWhenPickingWasInterrupted() {
+        Shipment shipment = createdShipment();
+        shipmentRepository.save(shipment);
+        release(shipment);
+        assignLocations(shipment);
+        PickingWork work = pickingWorkStore.findByShipmentId(shipment.id()).orElseThrow();
+        new StartPickingWorkUsecase(pickingWorkStore, domainEvents)
+                .handle(new StartPickingWorkCommand(work.id(), null, PROCESSED_AT));
+        var picked = work.pickTasks().getFirst();
+        confirmPickUsecase.handle(new ConfirmPickCommand(
+                picked.id(),
+                null,
+                picked.sourceLocationId(),
+                picked.skuCode(),
+                picked.requestedQuantity(),
+                true,
+                null,
+                null,
+                PROCESSED_AT));
+        shipment.cancel(IdGenerator.nextId(), PROCESSED_AT, "customer request", PROCESSED_AT);
+        domainEvents.publish(
+                new ShipmentCancellationStarted(shipment.id(), shipment.cancellationRequestId(), PROCESSED_AT));
+
+        putbackSimulation.handle(new SimulatePutbackCommand(shipment.id(), PROCESSED_AT));
+
+        assertThat(shipment.status()).isEqualTo(ShipmentStatus.CANCELLED);
+        assertThat(putbackStores.workOf(shipment.id()))
+                .hasValueSatisfying(
+                        finished -> assertThat(finished.isCompleted()).isTrue());
+        assertThat(publications.getLast().event())
+                .isInstanceOfSatisfying(PutbackConfirmedIntegrationEvent.class, event -> {
+                    assertThat(event.getLocationId()).isEqualTo(picked.sourceLocationId());
+                    assertThat(event.getQuantity()).isEqualTo(picked.requestedQuantity());
+                    assertThat(event.getPutBackBy()).isNull();
+                });
     }
 
     private boolean release(Shipment shipment) {

@@ -39,7 +39,8 @@ export function fulfillmentProgress(view: OrderFulfillmentView): FulfillmentProg
     return result('cancelled', !holdsStock, holdsStock ? '訂單已取消，保留的貨還沒釋放' : '訂單已取消');
   }
   if (operation?.state === 'CANCELLED' || related.some(s => s.status === 'CANCELLED' || s.status === 'CANCELLING')) {
-    return result('cancelling', false, '取消處理中，現場已停止作業');
+    return result('cancelling', false, related.some(s => s.status === 'CANCELLING')
+      ? '取消處理中，等倉庫找到已經拿走的貨' : '取消處理中，現場已停止作業');
   }
   if (!orderStates.includes(order.status ?? '')
     || (operation && !operationStates.includes(operation.state ?? ''))

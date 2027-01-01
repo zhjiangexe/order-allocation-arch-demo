@@ -4,8 +4,11 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
-/** @param lines 指定儲位時各儲位拿多少；其他動作為空 */
-public record InventoryOperationRecordView(String type, Instant at, List<Line> lines) {
+/**
+ * @param userId 操作的人；系統執行的動作為 {@code null}
+ * @param lines 每個儲位各多少；只有保留數量或拿掉儲位這類動作為空
+ */
+public record InventoryOperationRecordView(String type, Instant at, UUID userId, List<Line> lines) {
 
     public record Line(UUID locationId, String skuCode, int quantity) {}
 }

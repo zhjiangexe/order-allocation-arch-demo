@@ -21,8 +21,8 @@ import org.springframework.transaction.annotation.Transactional;
 public class StockOperationRecordStoreAdapter implements StockOperationRecordStore {
 
     private static final String INSERT_RECORD = """
-      INSERT INTO stock_operation_records (stock_operation_id, type)
-      VALUES (:stockOperationId, :type)
+      INSERT INTO stock_operation_records (stock_operation_id, type, recorded_by)
+      VALUES (:stockOperationId, :type, :userId)
       RETURNING id
       """;
 
@@ -33,7 +33,7 @@ public class StockOperationRecordStoreAdapter implements StockOperationRecordSto
 
     // 同一儲位的不同批次合成一行；要看批次時，資料庫裡仍有每一列庫存的明細。
     private static final String BY_SOURCE = """
-      SELECT record.id, record.type, record.recorded_at, quant.location_id, quant.sku_code,
+      SELECT record.id, record.type, record.recorded_at, record.recorded_by, quant.location_id, quant.sku_code,
              SUM(line.quantity) AS quantity
         FROM stock_operations operation
         JOIN stock_operation_records record ON record.stock_operation_id = operation.id
@@ -42,7 +42,7 @@ public class StockOperationRecordStoreAdapter implements StockOperationRecordSto
        WHERE operation.source_type = :sourceType
          AND operation.source_id = :sourceId
          AND operation.allocation_unit_key = :allocationUnitKey
-       GROUP BY record.id, record.type, record.recorded_at, quant.location_id, quant.sku_code
+       GROUP BY record.id, record.type, record.recorded_at, record.recorded_by, quant.location_id, quant.sku_code
        ORDER BY record.id, MIN(line.id)
       """;
 
@@ -59,6 +59,7 @@ public class StockOperationRecordStoreAdapter implements StockOperationRecordSto
                 .sql(INSERT_RECORD)
                 .param("stockOperationId", stockOperationRecord.stockOperationId())
                 .param("type", stockOperationRecord.type().name())
+                .param("userId", stockOperationRecord.userId())
                 .query(Long.class)
                 .single();
         for (StockOperationRecord.Line line : stockOperationRecord.lines()) {
@@ -89,7 +90,7 @@ public class StockOperationRecordStoreAdapter implements StockOperationRecordSto
             StockOperationRecordView existing, StockOperationRecordView next) {
         List<StockOperationRecordView.Line> lines = new ArrayList<>(existing.lines());
         lines.addAll(next.lines());
-        return new StockOperationRecordView(existing.type(), existing.at(), lines);
+        return new StockOperationRecordView(existing.type(), existing.at(), existing.userId(), lines);
     }
 
     private static StockOperationRecordView toView(ResultSet row) throws SQLException {
@@ -97,6 +98,7 @@ public class StockOperationRecordStoreAdapter implements StockOperationRecordSto
         return new StockOperationRecordView(
                 StockOperationRecordType.valueOf(row.getString("type")),
                 row.getTimestamp("recorded_at").toInstant(),
+                row.getObject("recorded_by", UUID.class),
                 locationId == null
                         ? List.of()
                         : List.of(new StockOperationRecordView.Line(

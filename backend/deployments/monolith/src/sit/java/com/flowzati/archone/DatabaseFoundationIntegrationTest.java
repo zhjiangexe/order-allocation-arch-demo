@@ -61,7 +61,7 @@ class DatabaseFoundationIntegrationTest {
     void exposesOnlyCanonicalStockOperationMetadata() {
         assertThat(tableExists(jdbcTemplate, "stock_operation_types")).isTrue();
         assertThat(tableExists(jdbcTemplate, "stock_operations")).isTrue();
-        assertThat(tableExists(jdbcTemplate, "stock_operation_cancellations")).isTrue();
+        assertThat(tableExists(jdbcTemplate, "stock_putback_holds")).isTrue();
         assertThat(tableExists(jdbcTemplate, "stock_picking_types")).isFalse();
         assertThat(tableExists(jdbcTemplate, "stock_pickings")).isFalse();
         assertThat(tableExists(jdbcTemplate, "stock_picking_cancellation_operations"))
@@ -70,9 +70,7 @@ class DatabaseFoundationIntegrationTest {
                 .isTrue();
         assertThat(columnExists(jdbcTemplate, "stock_moves", "stock_operation_id"))
                 .isTrue();
-        assertThat(columnExists(jdbcTemplate, "stock_operation_cancellations", "stock_operation_id"))
-                .isTrue();
-        assertThat(columnExists(jdbcTemplate, "stock_operation_cancellations", "cancellation_operation_id"))
+        assertThat(columnExists(jdbcTemplate, "stock_putback_holds", "stock_operation_id"))
                 .isTrue();
         assertThat(columnExists(jdbcTemplate, "outbound_shipments", "stock_operation_id"))
                 .isTrue();
@@ -83,14 +81,14 @@ class DatabaseFoundationIntegrationTest {
           JOIN pg_class table_metadata ON table_metadata.oid = constraint_metadata.conrelid
          WHERE table_metadata.relname IN (
              'stock_operation_types', 'stock_operations', 'stock_moves',
-             'stock_operation_cancellations', 'outbound_shipments')
+             'outbound_shipments')
         UNION ALL
         SELECT indexname
           FROM pg_indexes
          WHERE schemaname = current_schema()
            AND tablename IN (
                'stock_operation_types', 'stock_operations', 'stock_moves',
-               'stock_operation_cancellations', 'outbound_shipments')
+               'outbound_shipments')
         """, String.class);
         assertThat(relationshipMetadata).noneMatch(name -> name.contains("picking"));
 

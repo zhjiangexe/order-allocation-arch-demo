@@ -189,7 +189,7 @@ public class StockCorrectionService {
             StockQuant quant,
             int quantity,
             Instant now) {
-        StockMove move = StockMove.completedCorrection(
+        StockMove move = StockMove.completedWithoutOperation(
                 IdGenerator.nextId(),
                 details.correctionId(),
                 quant.getOwnerId(),

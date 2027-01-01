@@ -17,6 +17,7 @@ import { PackingPage } from './pages/PackingPage';
 import { PackingWorkPage } from './pages/PackingWorkPage';
 import { PickingPage } from './pages/PickingPage';
 import { ProductsPage } from './pages/ProductsPage';
+import { PutbackPage } from './pages/PutbackPage';
 import { ShipmentsPage } from './pages/ShipmentsPage';
 import { StagingPage } from './pages/StagingPage';
 import { StockPage } from './pages/StockPage';
@@ -29,7 +30,7 @@ export function App() {
 }
 
 function Workspace() {
-  const { viewDeadLetters, viewWarehouseSetup, viewShipments, pickShipments, packShipments, stageCartons, loadCartons } = usePermissions();
+  const { viewDeadLetters, viewWarehouseSetup, viewShipments, pickShipments, packShipments, stageCartons, loadCartons, putBackGoods } = usePermissions();
   return (
     <>
       <AppHeader />
@@ -48,6 +49,7 @@ function Workspace() {
           </> : null}
           {stageCartons ? <Route path="/staging" element={<StagingPage />} /> : null}
           {loadCartons ? <Route path="/load-cartons" element={<LoadCartonsPage />} /> : null}
+          {putBackGoods ? <Route path="/putback" element={<PutbackPage />} /> : null}
           {viewWarehouseSetup ? <>
             <Route path="/warehouses" element={<WarehousesPage />} />
             <Route path="/warehouses/:facilityId" element={<WarehousePage />} />

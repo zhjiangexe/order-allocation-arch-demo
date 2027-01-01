@@ -17,6 +17,7 @@ import com.flowzati.archone.contracts.ordering.v1.OrderPlacedIntegrationEvent;
 import com.flowzati.archone.contracts.ordering.v1.OrderingCancellationRequestResolvedIntegrationEvent;
 import com.flowzati.archone.contracts.ordering.v1.OrderingEventDestinations;
 import com.flowzati.archone.contracts.outbound.v1.OutboundCancellationRequestResolvedIntegrationEvent;
+import com.flowzati.archone.contracts.outbound.v1.PutbackConfirmedIntegrationEvent;
 import com.flowzati.archone.contracts.outbound.v1.ShipmentCancelledIntegrationEvent;
 import com.flowzati.archone.contracts.outbound.v1.ShipmentHandedOverIntegrationEvent;
 import com.flowzati.archone.contracts.outbound.v1.ShipmentReleasedIntegrationEvent;
@@ -25,6 +26,7 @@ import com.flowzati.archone.messaging.events.IntegrationEvent;
 import java.io.InputStream;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.UUID;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
@@ -50,6 +52,9 @@ class IntegrationEventJsonContractTest {
     private static final UUID STOCK_QUANT_ID = UUID.fromString("00000000-0000-0000-0000-000000000014");
     private static final UUID PICKING_TYPE_ID = UUID.fromString("00000000-0000-0000-0000-000000000015");
     private static final UUID DESTINATION_ID = UUID.fromString("00000000-0000-0000-0000-000000000016");
+    private static final UUID PICK_TASK_ID = UUID.fromString("00000000-0000-0000-0000-000000000017");
+    private static final UUID PUTBACK_ID = UUID.fromString("00000000-0000-0000-0000-000000000018");
+    private static final UUID PUT_BACK_BY = UUID.fromString("00000000-0000-0000-0000-000000000019");
     private static final Instant OCCURRED_AT = Instant.parse("2026-08-07T00:00:00Z");
 
     private final ObjectMapper objectMapper = new ObjectMapper()
@@ -236,8 +241,24 @@ class IntegrationEventJsonContractTest {
                                 CANCELLATION_REQUEST_ID,
                                 OCCURRED_AT,
                                 "customer request",
-                                OCCURRED_AT.plusSeconds(30)),
+                                OCCURRED_AT.plusSeconds(30),
+                                List.of(new ShipmentCancelledIntegrationEvent.PickedGoods(
+                                        PICK_TASK_ID, MOVE_ID, LOCATION_ID, LocalDate.parse("2027-01-31"), 2))),
                         ShipmentCancelledIntegrationEvent.class),
+                Arguments.of(
+                        "putback-confirmed-v1.json",
+                        new PutbackConfirmedIntegrationEvent(
+                                EVENT_ID,
+                                PUTBACK_ID,
+                                SHIPMENT_ID,
+                                ALLOCATION_ID,
+                                ORDER_ID,
+                                PICK_TASK_ID,
+                                LOCATION_ID,
+                                2,
+                                OCCURRED_AT,
+                                PUT_BACK_BY),
+                        PutbackConfirmedIntegrationEvent.class),
                 Arguments.of(
                         "outbound-cancellation-requested-v1.json",
                         new OutboundCancellationRequestedIntegrationEvent(

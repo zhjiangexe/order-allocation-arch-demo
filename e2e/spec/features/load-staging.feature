@@ -131,7 +131,7 @@ Feature: 兩種模式的班車與集貨掃描
     When method get
     Then status 200
     * assert (response.filter(x => x.source == 'SHIPMENT' && x.type == 'STAGED')[0].userId != null) == signedIn
-    * call read('support/cancel-order.feature') { orderId: '#(placed.orderId)' }
+    * call read('support/cancel-picked-order.feature') { orderId: '#(placed.orderId)' }
 
   # case-id: LOAD-002
   Scenario: 排錯的單可以移出班車；訂單取消後箱子還在門口的單留著提醒，拿走後才移出
@@ -166,7 +166,7 @@ Feature: 兩種模式的班車與集貨掃描
     * def removal = { shipmentId: '#(stays.shipmentId)', reason: '箱子已經拿走' }
 
     # 訂單取消後，箱子還在門口的單留在班車上提醒現場，拿走後才移出。
-    * call read('support/cancel-order.feature') { orderId: '#(stays.orderId)' }
+    * call read('support/cancel-picked-order.feature') { orderId: '#(stays.orderId)' }
     Given url outboundUrl
     And path 'facilities', facilityId, 'outbound-loads'
     When method get
@@ -190,4 +190,4 @@ Feature: 兩種模式的班車與集貨掃描
     Then status 200
     And match response[*].type == ['SHIPMENT_REMOVED', 'SHIPMENT_REMOVED', 'SHIPMENT_ADDED', 'SHIPMENT_ADDED', 'OPENED']
     And match response[1] contains { externalOrderNo: '#(misplaced.externalOrderNo)', reason: '排錯車' }
-    * call read('support/cancel-order.feature') { orderId: '#(misplaced.orderId)' }
+    * call read('support/cancel-picked-order.feature') { orderId: '#(misplaced.orderId)' }

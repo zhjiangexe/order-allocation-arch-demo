@@ -4,10 +4,13 @@ import com.flowzati.archone.outbound.picking.application.event.PickingWorkStatus
 import com.flowzati.archone.outbound.process.application.invocation.CloseCancelledShipmentWorkCommand;
 import com.flowzati.archone.outbound.process.application.invocation.RecordPickingProgressCommand;
 import com.flowzati.archone.outbound.process.application.invocation.ReleaseShipmentsCommand;
+import com.flowzati.archone.outbound.process.application.invocation.StopCancellingShipmentCommand;
 import com.flowzati.archone.outbound.process.application.usecase.CloseCancelledShipmentWorkUsecase;
 import com.flowzati.archone.outbound.process.application.usecase.RecordPickingProgressUsecase;
 import com.flowzati.archone.outbound.process.application.usecase.ReleaseShipmentsUsecase;
+import com.flowzati.archone.outbound.process.application.usecase.StopCancellingShipmentUsecase;
 import com.flowzati.archone.outbound.shipment.application.event.ShipmentCancellationCompleted;
+import com.flowzati.archone.outbound.shipment.application.event.ShipmentCancellationStarted;
 import com.flowzati.archone.outbound.wave.application.event.WaveReleased;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
@@ -23,14 +26,17 @@ public class WarehouseProcessEventListener {
 
     private final ReleaseShipmentsUsecase releaseShipmentsUsecase;
     private final RecordPickingProgressUsecase recordPickingProgressUsecase;
+    private final StopCancellingShipmentUsecase stopCancellingShipmentUsecase;
     private final CloseCancelledShipmentWorkUsecase closeCancelledShipmentWorkUsecase;
 
     public WarehouseProcessEventListener(
             ReleaseShipmentsUsecase releaseShipmentsUsecase,
             RecordPickingProgressUsecase recordPickingProgressUsecase,
+            StopCancellingShipmentUsecase stopCancellingShipmentUsecase,
             CloseCancelledShipmentWorkUsecase closeCancelledShipmentWorkUsecase) {
         this.releaseShipmentsUsecase = releaseShipmentsUsecase;
         this.recordPickingProgressUsecase = recordPickingProgressUsecase;
+        this.stopCancellingShipmentUsecase = stopCancellingShipmentUsecase;
         this.closeCancelledShipmentWorkUsecase = closeCancelledShipmentWorkUsecase;
     }
 
@@ -44,6 +50,12 @@ public class WarehouseProcessEventListener {
     public void on(PickingWorkStatusChanged event) {
         recordPickingProgressUsecase.execute(new RecordPickingProgressCommand(
                 event.shipmentId(), event.status(), event.occurredAt(), event.changedBy()));
+    }
+
+    @EventListener
+    public void on(ShipmentCancellationStarted event) {
+        stopCancellingShipmentUsecase.execute(new StopCancellingShipmentCommand(
+                event.shipmentId(), event.cancellationRequestId(), event.startedAt()));
     }
 
     @EventListener

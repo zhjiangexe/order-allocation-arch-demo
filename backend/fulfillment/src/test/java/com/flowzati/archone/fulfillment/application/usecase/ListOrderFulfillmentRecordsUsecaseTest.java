@@ -46,10 +46,11 @@ class ListOrderFulfillmentRecordsUsecaseTest {
                         new OrderRecordQueryView("CANCELLED", T0.plusSeconds(50), null)));
         when(operations.findPrimaryOrderRecords(orderId))
                 .thenReturn(List.of(
-                        new InventoryOperationRecordView("RESERVED", T0.plusSeconds(10), List.of()),
+                        new InventoryOperationRecordView("RESERVED", T0.plusSeconds(10), null, List.of()),
                         new InventoryOperationRecordView(
                                 "LOCATIONS_ASSIGNED",
                                 T0.plusSeconds(30),
+                                null,
                                 List.of(new InventoryOperationRecordView.Line(locationId, "SKU-A", 6)))));
         when(shipments.findRecordsByOrderId(orderId))
                 .thenReturn(List.of(

@@ -6,5 +6,14 @@
   "cancellationRequestId": "00000000-0000-0000-0000-000000000010",
   "cancellationRequestedAt": "2026-08-07T00:00:00Z",
   "cancellationReason": "customer request",
-  "cancelledAt": "2026-08-07T00:00:30Z"
+  "cancelledAt": "2026-08-07T00:00:30Z",
+  "pickedGoods": [
+    {
+      "pickTaskId": "00000000-0000-0000-0000-000000000017",
+      "stockMoveId": "00000000-0000-0000-0000-000000000008",
+      "sourceLocationId": "00000000-0000-0000-0000-000000000005",
+      "expiryDate": "2027-01-31",
+      "quantity": 2
+    }
+  ]
 }

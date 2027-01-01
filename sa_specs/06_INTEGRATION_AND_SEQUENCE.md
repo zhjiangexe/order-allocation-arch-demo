@@ -86,14 +86,19 @@ sequenceDiagram
             K->>F: REJECTED／MULTIPLE_SHIPMENTS
             F->>DB: SELECT FOR UPDATE；REJECTED／CONFLICT
         else 可取消或 NO_SHIPMENT
-            W->>K: 倉內取消完成結果（必要時先等待 CANCELLING）
+            Note over W: 已經拿了貨的單停在 CANCELLING，等倉庫人員回報找到貨
+            W->>K: 倉內取消完成結果（附上已揀的貨）
             K->>F: SHIPMENT_CANCELLED／NO_SHIPMENT
             F->>DB: SELECT FOR UPDATE；WAITING_ORDERING + Outbox
             K->>O: OrderingCancellationRequestedIntegrationEvent
             O->>K: OrderingCancellationRequestResolvedIntegrationEvent
             K->>F: SUCCEEDED → COMPLETED；REJECTED → CONFLICT
             O->>K: 成功時 OrderCancelledIntegrationEvent
-            K->>I: 取消 operation／moves，釋放預留
+            K->>I: 取消 operation／moves，釋放沒揀的；已揀的繼續占住
+            opt 有已揀的貨
+                W->>K: 倉庫人員放回儲位後 PutbackConfirmedIntegrationEvent
+                K->>I: 空出放回的數量，可以再賣
+            end
         end
     end
     opt 超時或只收到 ACCEPTED
@@ -191,6 +196,6 @@ flowchart LR
 | `outbound.handover-events` | `ShipmentHandedOverIntegrationEvent` |
 | `inventory.outbound-movement-events` | `OutboundMovementsCompletedIntegrationEvent` |
 | `fulfillment.cancellation-requests` | `OutboundCancellationRequestedIntegrationEvent` |
-| `outbound.shipment-events` | `ShipmentReleasedIntegrationEvent`、`ShipmentUnreleasedIntegrationEvent`、`ShipmentCancelledIntegrationEvent`、`OutboundCancellationRequestResolvedIntegrationEvent` |
+| `outbound.shipment-events` | `ShipmentReleasedIntegrationEvent`、`ShipmentUnreleasedIntegrationEvent`、`ShipmentCancelledIntegrationEvent`、`PutbackConfirmedIntegrationEvent`、`OutboundCancellationRequestResolvedIntegrationEvent` |
 | `fulfillment.ordering-cancellation-requests` | `OrderingCancellationRequestedIntegrationEvent` |
 | `ordering.cancellation-results` | `OrderingCancellationRequestResolvedIntegrationEvent` |

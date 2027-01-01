@@ -17,15 +17,15 @@ import java.util.UUID;
  *
  * <p>來源文件的行只留下 source-neutral {@code sourceLineId + lineSequence} trace；Inventory core
  * 不知道 order line。Inbound move 沒有 source line，但收貨與出貨的 moves 都屬於一張 operation，讓群組狀態與
- * move-line coverage 能由資料庫完整約束。更正庫存的 move 沒有 operation，改記更正編號。
+ * move-line coverage 能由資料庫完整約束。更正庫存與放回到別的儲位的 move 沒有 operation，改記那次動作的編號。
  */
 public class StockMove {
 
     private final UUID id;
-    /** 更正庫存的搬運為 {@code null}。 */
+    /** 更正庫存或放回到別的儲位的搬運為 {@code null}。 */
     private final UUID stockOperationId;
-    /** 更正庫存的搬運才有；與 {@code stockOperationId} 恰好有一個。 */
-    private final UUID correctionId;
+    /** 那次更正或放回的編號；與 {@code stockOperationId} 恰好有一個。 */
+    private final UUID referenceId;
 
     private final UUID ownerId;
     private final String skuCode;
@@ -45,7 +45,7 @@ public class StockMove {
     public StockMove(
             UUID id,
             UUID stockOperationId,
-            UUID correctionId,
+            UUID referenceId,
             UUID ownerId,
             String skuCode,
             UUID fromLocationId,
@@ -63,11 +63,11 @@ public class StockMove {
         if (sourceLineId != null && (sourceLineId.isBlank() || lineSequence <= 0)) {
             throw new IllegalArgumentException("Source line must be non-blank and line sequence must be positive");
         }
-        validateOrigin(stockOperationId, correctionId, state);
+        validateOrigin(stockOperationId, referenceId, state);
         validateCore(id, ownerId, skuCode, fromLocationId, toLocationId, demandQuantity, state, createdAt, assignedAt);
         this.id = id;
         this.stockOperationId = stockOperationId;
-        this.correctionId = correctionId;
+        this.referenceId = referenceId;
         this.ownerId = ownerId;
         this.skuCode = skuCode;
         this.fromLocationId = fromLocationId;
@@ -81,12 +81,12 @@ public class StockMove {
         this.version = version;
     }
 
-    private static void validateOrigin(UUID stockOperationId, UUID correctionId, MoveState state) {
-        if ((stockOperationId == null) == (correctionId == null)) {
-            throw new IllegalArgumentException("A movement requires either a stock operation ID or a correction ID");
+    private static void validateOrigin(UUID stockOperationId, UUID referenceId, MoveState state) {
+        if ((stockOperationId == null) == (referenceId == null)) {
+            throw new IllegalArgumentException("A movement requires either a stock operation ID or a reference ID");
         }
-        if (correctionId != null && state != MoveState.DONE) {
-            throw new IllegalArgumentException("A correction movement must already be done");
+        if (referenceId != null && state != MoveState.DONE) {
+            throw new IllegalArgumentException("A movement without a stock operation must already be done");
         }
     }
 
@@ -186,10 +186,10 @@ public class StockMove {
                 null);
     }
 
-    /** 更正庫存的搬運：貨早已在那裡，只是紀錄補上，因此建立時就已完成。 */
-    public static StockMove completedCorrection(
+    /** 更正庫存或放回到別的儲位：貨已經在那裡，只是把紀錄補上，因此建立時就已完成。 */
+    public static StockMove completedWithoutOperation(
             UUID id,
-            UUID correctionId,
+            UUID referenceId,
             UUID ownerId,
             String skuCode,
             UUID fromLocationId,
@@ -199,7 +199,7 @@ public class StockMove {
         return new StockMove(
                 id,
                 null,
-                correctionId,
+                referenceId,
                 ownerId,
                 skuCode,
                 fromLocationId,
@@ -342,8 +342,8 @@ public class StockMove {
         return stockOperationId;
     }
 
-    public UUID getCorrectionId() {
-        return correctionId;
+    public UUID getReferenceId() {
+        return referenceId;
     }
 
     public UUID getOwnerId() {

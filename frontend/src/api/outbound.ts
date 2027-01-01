@@ -473,3 +473,60 @@ export function handOverLoad(facilityId: string, loadId: string, receiverName: s
 export function cancelLoad(facilityId: string, loadId: string, reason: string): Promise<LoadActionResult> {
   return request(`${loadPath(facilityId, loadId)}/cancellation`, { method: 'POST', body: JSON.stringify({ reason }) });
 }
+
+export interface PutbackLine {
+  pickTaskId: string;
+  skuCode: string;
+  sourceLocationId: string;
+  expiryDate: string | null;
+  pickedQuantity: number;
+  /** 還沒回報找到貨時是 null。 */
+  foundQuantity: number | null;
+  putBackQuantity: number;
+  /** 放不回儲位的數量，等複查。 */
+  unreturnedQuantity: number;
+  /** 系統模擬揀的是 null。 */
+  pickedBy: string | null;
+  pickedAt: string;
+}
+
+/** 一張取消的訂單已經被拿走的貨。 */
+export interface PutbackWork {
+  putbackWorkId: string;
+  shipmentId: string;
+  orderId: string;
+  externalOrderNo: string;
+  ownerId: string;
+  facilityId: string;
+  /** FINDING：還沒找到貨；PUTTING_BACK：等人放回儲位；COMPLETED：處理完。 */
+  status: 'FINDING' | 'PUTTING_BACK' | 'COMPLETED';
+  cancellationRequestedAt: string;
+  cancellationReason: string;
+  lines: PutbackLine[];
+  /** 已經裝箱的貨在哪些箱子裡；只有還沒找到貨時才有。 */
+  cartons: Array<{ cartonNo: string; dockDoorCode: string | null; loaded: boolean }>;
+}
+
+export function listPutbackWorks(facilityId: string, signal?: AbortSignal): Promise<PutbackWork[]> {
+  return request(`/facilities/${encodeURIComponent(facilityId)}/putback-works`, signal ? { signal } : {});
+}
+
+/** 一次說完整張單每一筆各找到幾件；比揀走的少時要寫原因。 */
+export function confirmGoodsFound(
+  putbackWorkId: string, lines: Array<{ pickTaskId: string; quantity: number; reason?: string }>,
+): Promise<PutbackWork> {
+  return request(`/putback-works/${encodeURIComponent(putbackWorkId)}/found`, { method: 'POST', body: JSON.stringify({ lines }) });
+}
+
+/** putbackId 由畫面產生，重送時用同一個，不會重複計數。 */
+export function putBackGoods(putbackWorkId: string, putback: {
+  putbackId: string; pickTaskId: string; locationId: string; scannedSkuCode?: string; quantity: number; unscannableReason?: string;
+}): Promise<PutbackWork> {
+  return request(`/putback-works/${encodeURIComponent(putbackWorkId)}/putbacks`, { method: 'POST', body: JSON.stringify(putback) });
+}
+
+export function reportUnreturnedGoods(
+  putbackWorkId: string, report: { reportId: string; pickTaskId: string; quantity: number; reason: string },
+): Promise<PutbackWork> {
+  return request(`/putback-works/${encodeURIComponent(putbackWorkId)}/unreturned-goods`, { method: 'POST', body: JSON.stringify(report) });
+}

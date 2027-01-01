@@ -12,19 +12,31 @@ import com.flowzati.archone.foundation.identity.IdGenerator;
 import com.flowzati.archone.outbound.picking.application.result.PickTaskView;
 import com.flowzati.archone.outbound.picking.domain.enums.PickingErrorCode;
 import com.flowzati.archone.outbound.process.application.enums.PickingProcessErrorCode;
+import com.flowzati.archone.outbound.process.application.invocation.ConfirmGoodsFoundCommand;
 import com.flowzati.archone.outbound.process.application.invocation.ConfirmScannedPickCommand;
 import com.flowzati.archone.outbound.process.application.invocation.CreatePickingWorkCommand;
 import com.flowzati.archone.outbound.process.application.invocation.GetCurrentPickingWorkQuery;
+import com.flowzati.archone.outbound.process.application.invocation.ListPutbackWorksQuery;
+import com.flowzati.archone.outbound.process.application.invocation.PutBackGoodsCommand;
+import com.flowzati.archone.outbound.process.application.invocation.ReportUnreturnedGoodsCommand;
 import com.flowzati.archone.outbound.process.application.invocation.StartNextPickingWorkCommand;
 import com.flowzati.archone.outbound.process.application.invocation.TakeOverPickingWorkCommand;
 import com.flowzati.archone.outbound.process.application.invocation.UnreleaseShipmentCommand;
 import com.flowzati.archone.outbound.process.application.result.PickingWorkView;
+import com.flowzati.archone.outbound.process.application.result.PutbackWorkView;
+import com.flowzati.archone.outbound.process.application.usecase.ConfirmGoodsFoundUsecase;
 import com.flowzati.archone.outbound.process.application.usecase.ConfirmScannedPickUsecase;
 import com.flowzati.archone.outbound.process.application.usecase.CreatePickingWorkUsecase;
 import com.flowzati.archone.outbound.process.application.usecase.GetCurrentPickingWorkUsecase;
+import com.flowzati.archone.outbound.process.application.usecase.ListPutbackWorksUsecase;
+import com.flowzati.archone.outbound.process.application.usecase.PutBackGoodsUsecase;
+import com.flowzati.archone.outbound.process.application.usecase.ReportUnreturnedGoodsUsecase;
 import com.flowzati.archone.outbound.process.application.usecase.StartNextPickingWorkUsecase;
 import com.flowzati.archone.outbound.process.application.usecase.TakeOverPickingWorkUsecase;
 import com.flowzati.archone.outbound.process.application.usecase.UnreleaseShipmentUsecase;
+import com.flowzati.archone.outbound.putback.domain.enums.PutbackErrorCode;
+import com.flowzati.archone.outbound.putback.domain.valueobject.FoundGoods;
+import com.flowzati.archone.outbound.shipment.application.invocation.CancelShipmentCommand;
 import com.flowzati.archone.outbound.shipment.application.invocation.CreateShipmentCommand;
 import com.flowzati.archone.outbound.shipment.application.invocation.ExpediteShipmentCommand;
 import com.flowzati.archone.outbound.shipment.application.invocation.ListReleaseQueueQuery;
@@ -32,6 +44,7 @@ import com.flowzati.archone.outbound.shipment.application.invocation.MovementLin
 import com.flowzati.archone.outbound.shipment.application.result.ReleaseQueueEntry;
 import com.flowzati.archone.outbound.shipment.application.result.ShipmentOrderSource;
 import com.flowzati.archone.outbound.shipment.application.store.ShipmentOrderSourceStore;
+import com.flowzati.archone.outbound.shipment.application.usecase.CancelShipmentUsecase;
 import com.flowzati.archone.outbound.shipment.application.usecase.CreateShipmentUsecase;
 import com.flowzati.archone.outbound.shipment.application.usecase.ExpediteShipmentUsecase;
 import com.flowzati.archone.outbound.shipment.application.usecase.ListReleaseQueueUsecase;
@@ -49,6 +62,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -60,6 +74,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -112,6 +127,21 @@ class StaffPickingIntegrationTest {
     private TakeOverPickingWorkUsecase takeOverPickingWorkUsecase;
 
     @Autowired
+    private ListPutbackWorksUsecase listPutbackWorksUsecase;
+
+    @Autowired
+    private ConfirmGoodsFoundUsecase confirmGoodsFoundUsecase;
+
+    @Autowired
+    private PutBackGoodsUsecase putBackGoodsUsecase;
+
+    @Autowired
+    private ReportUnreturnedGoodsUsecase reportUnreturnedGoodsUsecase;
+
+    @Autowired
+    private CancelShipmentUsecase cancelShipmentUsecase;
+
+    @Autowired
     private JdbcTemplate jdbcTemplate;
 
     /** 這裡的出貨單沒有對應的訂單；讀取訂單的部分由收單到出貨的整合測試驗證。 */
@@ -131,6 +161,9 @@ class StaffPickingIntegrationTest {
         jdbcTemplate.execute("TRUNCATE outbound_carton_records");
         jdbcTemplate.update("DELETE FROM outbound_cartons");
         jdbcTemplate.update("DELETE FROM outbound_packing_works");
+        jdbcTemplate.execute("TRUNCATE outbound_putback_records");
+        jdbcTemplate.update("DELETE FROM outbound_putback_lines");
+        jdbcTemplate.update("DELETE FROM outbound_putback_works");
         jdbcTemplate.update("DELETE FROM outbound_pick_tasks");
         jdbcTemplate.update("DELETE FROM outbound_picking_works");
         jdbcTemplate.update("DELETE FROM outbound_shipment_lines");
@@ -291,6 +324,201 @@ class StaffPickingIntegrationTest {
                 .containsExactly("PICKING_STARTED:true", "PICKED:true");
         assertThat(getCurrentPickingWorkUsecase.find(new GetCurrentPickingWorkQuery(FACILITY_ID, picker)))
                 .isEmpty();
+    }
+
+    @Test
+    @DisplayName("揀到一半訂單取消：放回頁列出拿走的貨，找到、放回、放不回去都留下紀錄，做完就不再列出")
+    void putsBackWhatWasPickedBeforeTheOrderWasCancelled() {
+        createPutbackLocation();
+        try {
+            UUID shipmentId = releasedWithLocations(OWNER_ID, 50, true);
+            UUID picker = IdGenerator.nextId();
+            PickTaskView dated = start(picker, AccessibleOwners.all()).orElseThrow().pickTasks().stream()
+                    .filter(task -> task.expiryDate() != null)
+                    .findFirst()
+                    .orElseThrow();
+            confirmScannedPickUsecase.handle(confirm(picker, dated, LOCATION_ID, "SKU-1", true, EXPIRY, null));
+
+            cancelShipmentUsecase.handle(new CancelShipmentCommand(IdGenerator.nextId(), shipmentId, NOW, "客戶取消"));
+
+            assertThat(getCurrentPickingWorkUsecase.find(new GetCurrentPickingWorkQuery(FACILITY_ID, picker)))
+                    .as("回到揀貨畫面時說明這張單已取消")
+                    .hasValueSatisfying(
+                            work -> assertThat(work.stoppedByCancellation()).isTrue());
+            assertThat(putbackWorks(AccessibleOwners.only(Set.of(OTHER_OWNER_ID))))
+                    .isEmpty();
+            PutbackWorkView work = putbackWorks(AccessibleOwners.all()).getFirst();
+            assertThat(work.cancellationReason()).isEqualTo("客戶取消");
+            assertThat(work.lines()).singleElement().satisfies(line -> {
+                assertThat(line.pickTaskId()).isEqualTo(dated.pickTaskId());
+                assertThat(line.pickedQuantity()).isEqualTo(2);
+                assertThat(line.foundQuantity()).isNull();
+                assertThat(line.pickedBy()).isEqualTo(picker);
+            });
+
+            confirmGoodsFoundUsecase.handle(new ConfirmGoodsFoundCommand(
+                    work.putbackWorkId(),
+                    AccessibleOwners.all(),
+                    STAFF_ID,
+                    List.of(new FoundGoods(dated.pickTaskId(), 2, null)),
+                    NOW));
+            assertThat(getCurrentPickingWorkUsecase.find(new GetCurrentPickingWorkQuery(FACILITY_ID, picker)))
+                    .isEmpty();
+            PutBackGoodsCommand putback = new PutBackGoodsCommand(
+                    work.putbackWorkId(),
+                    AccessibleOwners.all(),
+                    STAFF_ID,
+                    IdGenerator.nextId(),
+                    dated.pickTaskId(),
+                    LOCATION_ID,
+                    null,
+                    1,
+                    "條碼破損",
+                    NOW);
+            putBackGoodsUsecase.handle(putback);
+            assertThat(putBackGoodsUsecase.handle(putback).lines().getFirst().putBackQuantity())
+                    .as("重送不重複計數")
+                    .isOne();
+            reportUnreturnedGoodsUsecase.handle(new ReportUnreturnedGoodsCommand(
+                    work.putbackWorkId(),
+                    AccessibleOwners.all(),
+                    STAFF_ID,
+                    IdGenerator.nextId(),
+                    dated.pickTaskId(),
+                    1,
+                    "外盒破了",
+                    NOW));
+
+            assertThat(putbackWorks(AccessibleOwners.all())).isEmpty();
+            assertThat(jdbcTemplate.queryForList(
+                            "SELECT type || ':' || quantity || ':' || coalesce(reason, unscannable_reason, '')"
+                                    + " FROM outbound_putback_records WHERE recorded_by = ? ORDER BY id",
+                            String.class,
+                            STAFF_ID))
+                    .containsExactly("FOUND:2:", "PUT_BACK:1:條碼破損", "UNRETURNED:1:外盒破了");
+            assertThatThrownBy(() -> jdbcTemplate.update("DELETE FROM outbound_putback_records"))
+                    .isInstanceOf(DataAccessException.class);
+            assertThat(jdbcTemplate.queryForList(
+                            "SELECT type FROM outbound_shipment_records WHERE shipment_id = ? ORDER BY id DESC LIMIT 4",
+                            String.class,
+                            shipmentId))
+                    .containsExactly("GOODS_PUT_BACK", "CANCELLED", "GOODS_FOUND", "CANCELLATION_STARTED");
+        } finally {
+            removePutbackLocation();
+        }
+    }
+
+    private void createPutbackLocation() {
+        jdbcTemplate.update("INSERT INTO facilities (id, code, name) VALUES (?, 'WH-PUTBACK', '放回測試倉')", FACILITY_ID);
+        jdbcTemplate.update(
+                "INSERT INTO stock_locations (id, facility_id, code, name, usage) VALUES (?, ?, 'WH-PUTBACK/A', 'A', 'INTERNAL')",
+                LOCATION_ID,
+                FACILITY_ID);
+    }
+
+    private void removePutbackLocation() {
+        jdbcTemplate.update("DELETE FROM stock_locations WHERE id = ?", LOCATION_ID);
+        jdbcTemplate.update("DELETE FROM facilities WHERE id = ?", FACILITY_ID);
+    }
+
+    @Test
+    @DisplayName("兩個人同時回報找到的數量、同時放回同一筆，都只有一個成功，不會放回超過揀走的；重複多輪結果都一樣")
+    void twoPeoplePuttingBackTheSameGoodsLeaveOneWinner() throws Exception {
+        createPutbackLocation();
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        try {
+            for (int round = 0; round < 8; round++) {
+                UUID shipmentId = releasedWithLocations(OWNER_ID, 50, true);
+                UUID picker = IdGenerator.nextId();
+                PickTaskView dated = start(picker, AccessibleOwners.all()).orElseThrow().pickTasks().stream()
+                        .filter(task -> task.expiryDate() != null)
+                        .findFirst()
+                        .orElseThrow();
+                confirmScannedPickUsecase.handle(confirm(picker, dated, LOCATION_ID, "SKU-1", true, EXPIRY, null));
+                cancelShipmentUsecase.handle(new CancelShipmentCommand(IdGenerator.nextId(), shipmentId, NOW, "客戶取消"));
+                UUID workId = putbackWorks(AccessibleOwners.all()).getFirst().putbackWorkId();
+
+                assertThat(rejectionsOfRace(
+                                executor,
+                                List.of(
+                                        () -> confirmGoodsFoundUsecase.handle(found(workId, dated, 2, null)),
+                                        () -> confirmGoodsFoundUsecase.handle(found(workId, dated, 1, "少一件")))))
+                        .as("第 %d 輪：回報的數量不同，後到的那一個被擋下", round + 1)
+                        .containsExactly(PutbackErrorCode.ALREADY_FOUND.value());
+                int foundQuantity = putbackWorks(AccessibleOwners.all())
+                        .getFirst()
+                        .lines()
+                        .getFirst()
+                        .foundQuantity();
+
+                assertThat(rejectionsOfRace(
+                                executor,
+                                List.of(
+                                        () -> putBackGoodsUsecase.handle(putBackAll(workId, dated, foundQuantity)),
+                                        () -> putBackGoodsUsecase.handle(putBackAll(workId, dated, foundQuantity)))))
+                        .as("第 %d 輪：已經放回的不能再放一次", round + 1)
+                        .hasSize(1);
+                assertThat(jdbcTemplate.queryForObject(
+                                "SELECT sum(quantity) FROM outbound_putback_records WHERE type = 'PUT_BACK'",
+                                Integer.class))
+                        .isEqualTo(foundQuantity);
+                clearDatabase();
+            }
+        } finally {
+            executor.shutdownNow();
+            clearDatabase();
+            removePutbackLocation();
+        }
+    }
+
+    private static List<String> rejectionsOfRace(ExecutorService executor, List<Callable<PutbackWorkView>> attempts)
+            throws Exception {
+        CyclicBarrier together = new CyclicBarrier(attempts.size());
+        List<Future<PutbackWorkView>> running = new ArrayList<>();
+        for (Callable<PutbackWorkView> attempt : attempts) {
+            running.add(executor.submit(() -> {
+                together.await(10, TimeUnit.SECONDS);
+                return attempt.call();
+            }));
+        }
+        List<String> rejections = new ArrayList<>();
+        for (Future<PutbackWorkView> attempt : running) {
+            try {
+                attempt.get(30, TimeUnit.SECONDS);
+            } catch (ExecutionException exception) {
+                assertThat(exception.getCause()).isInstanceOf(BusinessException.class);
+                rejections.add(
+                        ((BusinessException) exception.getCause()).errorCode().value());
+            }
+        }
+        return rejections;
+    }
+
+    private static ConfirmGoodsFoundCommand found(UUID workId, PickTaskView task, int quantity, String reason) {
+        return new ConfirmGoodsFoundCommand(
+                workId,
+                AccessibleOwners.all(),
+                STAFF_ID,
+                List.of(new FoundGoods(task.pickTaskId(), quantity, reason)),
+                NOW);
+    }
+
+    private static PutBackGoodsCommand putBackAll(UUID workId, PickTaskView task, int quantity) {
+        return new PutBackGoodsCommand(
+                workId,
+                AccessibleOwners.all(),
+                STAFF_ID,
+                IdGenerator.nextId(),
+                task.pickTaskId(),
+                LOCATION_ID,
+                "SKU-1",
+                quantity,
+                null,
+                NOW);
+    }
+
+    private List<PutbackWorkView> putbackWorks(AccessibleOwners owners) {
+        return listPutbackWorksUsecase.list(new ListPutbackWorksQuery(FACILITY_ID, owners));
     }
 
     @Test

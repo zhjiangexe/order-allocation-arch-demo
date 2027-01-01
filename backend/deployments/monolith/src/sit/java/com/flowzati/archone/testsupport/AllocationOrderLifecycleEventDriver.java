@@ -4,6 +4,9 @@ import com.flowzati.archone.contracts.ordering.v1.OrderCancelledIntegrationEvent
 import com.flowzati.archone.contracts.ordering.v1.OrderPlacedIntegrationEvent;
 import com.flowzati.archone.contracts.ordering.v1.OrderingAggregateTypes;
 import com.flowzati.archone.contracts.ordering.v1.OrderingEventDestinations;
+import com.flowzati.archone.contracts.outbound.v1.OutboundEventDestinations;
+import com.flowzati.archone.contracts.outbound.v1.PutbackConfirmedIntegrationEvent;
+import com.flowzati.archone.contracts.outbound.v1.ShipmentCancelledIntegrationEvent;
 import com.flowzati.archone.inventory.allocation.entrypoint.messaging.AllocationEventSubscriptions;
 import com.flowzati.archone.inventory.movement.entrypoint.messaging.MovementEventSubscriptions;
 import com.flowzati.archone.messaging.api.ChannelMapping;
@@ -16,6 +19,7 @@ import com.flowzati.archone.messaging.events.IntegrationEventSerializer;
 import com.flowzati.archone.messaging.events.PublicationTarget;
 import com.flowzati.archone.messaging.testsupport.ControllableMessageConsumerImplementation;
 import java.time.Instant;
+import java.util.UUID;
 import org.springframework.stereotype.Component;
 
 /**
@@ -29,7 +33,7 @@ public class AllocationOrderLifecycleEventDriver {
 
     private final IntegrationEventMessageMapper messageMapper;
     private final ControllableMessageConsumerImplementation transport;
-    private final String physicalDestination;
+    private final ChannelMapping channelMapping;
 
     public AllocationOrderLifecycleEventDriver(
             IntegrationEventSerializer serializer,
@@ -38,26 +42,52 @@ public class AllocationOrderLifecycleEventDriver {
             ControllableMessageConsumerImplementation transport) {
         this.messageMapper = new IntegrationEventMessageMapper(serializer, nameMapping);
         this.transport = transport;
-        this.physicalDestination = channelMapping.transform(OrderingEventDestinations.ORDER_EVENTS);
+        this.channelMapping = channelMapping;
     }
 
     public void consume(OrderPlacedIntegrationEvent event) {
-        consume(event, event.getOrderId().toString(), event.getReceivedAt());
+        emit(
+                event,
+                AllocationEventSubscriptions.ORDER_PLACEMENT,
+                OrderingEventDestinations.ORDER_EVENTS,
+                event.getOrderId(),
+                event.getReceivedAt());
     }
 
     public void consume(OrderCancelledIntegrationEvent event) {
-        consume(event, event.getOrderId().toString(), event.getCancelledAt());
+        emit(
+                event,
+                MovementEventSubscriptions.ORDER_CANCELLATIONS,
+                OrderingEventDestinations.ORDER_EVENTS,
+                event.getOrderId(),
+                event.getCancelledAt());
     }
 
-    private void consume(IntegrationEvent event, String orderId, Instant occurredAt) {
+    public void consume(ShipmentCancelledIntegrationEvent event) {
+        emit(
+                event,
+                MovementEventSubscriptions.SHIPMENT_CANCELLATIONS,
+                OutboundEventDestinations.SHIPMENT_EVENTS,
+                event.getOrderId(),
+                event.getCancelledAt());
+    }
+
+    public void consume(PutbackConfirmedIntegrationEvent event) {
+        emit(
+                event,
+                MovementEventSubscriptions.SHIPMENT_CANCELLATIONS,
+                OutboundEventDestinations.SHIPMENT_EVENTS,
+                event.getOrderId(),
+                event.getPutBackAt());
+    }
+
+    private void emit(
+            IntegrationEvent event, String subscriberId, String destination, UUID orderId, Instant occurredAt) {
         IntegrationEventPublication publication = new IntegrationEventPublication(
                 event,
-                new AggregateReference(OrderingAggregateTypes.ORDER, orderId),
-                new PublicationTarget(OrderingEventDestinations.ORDER_EVENTS, orderId),
+                new AggregateReference(OrderingAggregateTypes.ORDER, orderId.toString()),
+                new PublicationTarget(destination, orderId.toString()),
                 occurredAt);
-        String subscriberId = event instanceof OrderCancelledIntegrationEvent
-                ? MovementEventSubscriptions.ORDER_CANCELLATIONS
-                : AllocationEventSubscriptions.ORDER_PLACEMENT;
-        transport.emit(subscriberId, physicalDestination, messageMapper.toMessage(publication), 1);
+        transport.emit(subscriberId, channelMapping.transform(destination), messageMapper.toMessage(publication), 1);
     }
 }

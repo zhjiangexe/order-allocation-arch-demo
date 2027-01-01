@@ -114,6 +114,6 @@ Feature: 兩種模式的門口建檔與集貨開關
     Then status 200
     And match response.filter(x => x.source == 'SHIPMENT' && x.type == 'STAGED') == []
 
-    # 已集貨但還沒交運的單仍然可以取消，貨自動放回。
-    * call read('support/cancel-order.feature') { orderId: '#(releasedAfter.orderId)' }
-    * call read('support/cancel-order.feature') { orderId: '#(releasedBefore.orderId)' }
+    # 已集貨但還沒交運的單仍然可以取消，由倉庫人員放回儲位。
+    * call read('support/cancel-picked-order.feature') { orderId: '#(releasedAfter.orderId)' }
+    * call read('support/cancel-picked-order.feature') { orderId: '#(releasedBefore.orderId)' }

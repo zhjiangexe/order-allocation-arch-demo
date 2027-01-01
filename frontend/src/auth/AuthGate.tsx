@@ -24,6 +24,8 @@ export function usePermissions() {
     releaseShipments: role === 'WAREHOUSE_STAFF',
     /** 領單、掃描確認與接手。 */
     pickShipments: role === 'WAREHOUSE_STAFF',
+    /** 把取消的訂單已經拿走的貨放回儲位。 */
+    putBackGoods: role === 'WAREHOUSE_STAFF',
     /** 建箱、填物流單號與重量、完成包裝。 */
     packShipments: role === 'WAREHOUSE_STAFF',
     /** 開班車、換門口、把出貨單排進班車。 */

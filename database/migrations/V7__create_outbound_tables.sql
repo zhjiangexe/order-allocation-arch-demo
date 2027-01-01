@@ -451,6 +451,70 @@ CREATE INDEX idx_outbound_load_records_load
     ON outbound_load_records (load_id, id);
 
 -- 出貨單的操作紀錄；系統做的不填人。收回、調到最前面與換人接手一定要有原因。
+-- 訂單取消時已經拿了貨的出貨單：先找到貨，再放回儲位。
+CREATE TABLE outbound_putback_works (
+    id UUID NOT NULL,
+    shipment_id UUID NOT NULL,
+    status VARCHAR(32) NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL,
+    CONSTRAINT ck_outbound_putback_works_status CHECK (status IN ('FINDING', 'PUTTING_BACK', 'COMPLETED')),
+    CONSTRAINT outbound_putback_works_pkey PRIMARY KEY (id),
+    CONSTRAINT uq_outbound_putback_works_shipment UNIQUE (shipment_id),
+    CONSTRAINT fk_outbound_putback_works_shipment FOREIGN KEY (shipment_id) REFERENCES outbound_shipments(id)
+);
+
+CREATE INDEX idx_outbound_putback_works_unfinished
+    ON outbound_putback_works (created_at, id)
+    WHERE status <> 'COMPLETED';
+
+-- 一筆揀貨任務一行。找到的比揀走的少、或有貨放不回去時，差額繼續占住庫存，等複查。
+CREATE TABLE outbound_putback_lines (
+    pick_task_id UUID NOT NULL,
+    work_id UUID NOT NULL,
+    sku_code VARCHAR(64) NOT NULL,
+    source_location_id UUID NOT NULL,
+    expiry_date DATE,
+    picked_quantity INTEGER NOT NULL,
+    -- 還沒回報「找到貨」之前是空的。
+    found_quantity INTEGER,
+    put_back_quantity INTEGER DEFAULT 0 NOT NULL,
+    unreturned_quantity INTEGER DEFAULT 0 NOT NULL,
+    CONSTRAINT ck_outbound_putback_lines_quantities CHECK (
+        picked_quantity > 0
+        AND (found_quantity IS NULL OR found_quantity BETWEEN 0 AND picked_quantity)
+        AND put_back_quantity >= 0
+        AND unreturned_quantity >= 0
+        AND put_back_quantity + unreturned_quantity <= COALESCE(found_quantity, 0)),
+    CONSTRAINT outbound_putback_lines_pkey PRIMARY KEY (pick_task_id),
+    CONSTRAINT fk_outbound_putback_lines_work FOREIGN KEY (work_id) REFERENCES outbound_putback_works(id)
+);
+
+CREATE INDEX idx_outbound_putback_lines_work
+    ON outbound_putback_lines (work_id);
+
+-- 找到幾件、放回哪裡幾件、幾件放不回去，各記一筆；編號由畫面產生，重送時認得出是同一筆。
+CREATE TABLE outbound_putback_records (
+    id UUID NOT NULL,
+    pick_task_id UUID NOT NULL,
+    type VARCHAR(32) NOT NULL,
+    quantity INTEGER NOT NULL,
+    location_id UUID,
+    reason VARCHAR(512),
+    unscannable_reason VARCHAR(512),
+    recorded_at TIMESTAMPTZ NOT NULL,
+    recorded_by UUID,
+    CONSTRAINT ck_outbound_putback_records_location CHECK ((type = 'PUT_BACK') = (location_id IS NOT NULL)),
+    CONSTRAINT ck_outbound_putback_records_quantity CHECK (quantity > 0 OR (type = 'FOUND' AND quantity = 0)),
+    CONSTRAINT ck_outbound_putback_records_reason CHECK (
+        type <> 'UNRETURNED' OR COALESCE(btrim(reason), '') <> ''),
+    CONSTRAINT ck_outbound_putback_records_type CHECK (type IN ('FOUND', 'PUT_BACK', 'UNRETURNED')),
+    CONSTRAINT outbound_putback_records_pkey PRIMARY KEY (id),
+    CONSTRAINT fk_outbound_putback_records_line FOREIGN KEY (pick_task_id) REFERENCES outbound_putback_lines(pick_task_id)
+);
+
+CREATE INDEX idx_outbound_putback_records_line
+    ON outbound_putback_records (pick_task_id, recorded_at);
+
 CREATE TABLE outbound_shipment_records (
     id BIGINT GENERATED ALWAYS AS IDENTITY,
     shipment_id UUID NOT NULL,
@@ -460,12 +524,13 @@ CREATE TABLE outbound_shipment_records (
     recorded_by UUID,
     reason VARCHAR(512),
     CONSTRAINT ck_outbound_shipment_records_cancellation_request CHECK (
-        (type IN ('CANCELLED', 'CANCELLATION_REJECTED')) = (cancellation_request_id IS NOT NULL)),
+        (type IN ('CANCELLATION_STARTED', 'CANCELLED', 'CANCELLATION_REJECTED')) = (cancellation_request_id IS NOT NULL)),
     CONSTRAINT ck_outbound_shipment_records_reason CHECK (
         type NOT IN ('UNRELEASED', 'EXPEDITED', 'PICKING_TAKEN_OVER') OR (reason IS NOT NULL AND btrim(reason) <> '')),
     CONSTRAINT ck_outbound_shipment_records_type CHECK (
         type IN ('CREATED', 'RELEASED', 'UNRELEASED', 'EXPEDITED', 'PICKING_STARTED', 'PICKING_TAKEN_OVER', 'PICKED',
-                 'PACKING_STARTED', 'PACKED', 'STAGED', 'HANDED_OVER', 'CANCELLED', 'CANCELLATION_REJECTED')),
+                 'PACKING_STARTED', 'PACKED', 'STAGED', 'HANDED_OVER', 'CANCELLATION_STARTED', 'GOODS_FOUND', 'CANCELLED',
+                 'CANCELLATION_REJECTED', 'GOODS_PUT_BACK')),
     CONSTRAINT outbound_shipment_records_pkey PRIMARY KEY (id),
     CONSTRAINT fk_outbound_shipment_records_shipment FOREIGN KEY (shipment_id) REFERENCES outbound_shipments(id) DEFERRABLE INITIALLY DEFERRED
 );
@@ -498,6 +563,10 @@ CREATE TRIGGER trg_outbound_load_records_append_only
     BEFORE DELETE OR UPDATE ON outbound_load_records
     FOR EACH ROW EXECUTE FUNCTION reject_record_change();
 
+CREATE TRIGGER trg_outbound_putback_records_append_only
+    BEFORE DELETE OR UPDATE ON outbound_putback_records
+    FOR EACH ROW EXECUTE FUNCTION reject_record_change();
+
 CREATE TRIGGER trg_outbound_waves_append_only
     BEFORE DELETE OR UPDATE ON outbound_waves
     FOR EACH ROW EXECUTE FUNCTION reject_record_change();
@@ -516,3 +585,9 @@ SELECT o.id AS order_id, o.external_order_no, o.delivery_method, o.carrier_id, o
 CREATE VIEW packing_carrier_sources AS
 SELECT c.id AS carrier_id, c.weight_required, c.shared_tracking_no_allowed
   FROM carriers c;
+
+-- Inventory → Outbound 的唯讀來源 View：放回時確認掃到的儲位屬於這座倉庫。
+CREATE VIEW putback_location_sources AS
+SELECT location.id AS location_id, location.facility_id
+  FROM stock_locations location
+ WHERE location.usage = 'INTERNAL';

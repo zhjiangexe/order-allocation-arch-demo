@@ -35,7 +35,7 @@ public class CloseCancelledShipmentWorkUsecase {
     @Transactional(propagation = Propagation.MANDATORY)
     public void execute(CloseCancelledShipmentWorkCommand command) {
         pickingWorkStore.findByShipmentId(command.shipmentId()).ifPresent(work -> {
-            work.completeCancellationRecovery();
+            work.stopForCancellation();
             pickingWorkStore.save(work);
         });
         packingWorkStore.lockByShipmentId(command.shipmentId()).ifPresent(work -> {

@@ -142,6 +142,9 @@ class OutboundFulfillmentHandoffTransactionIntegrationTest {
         jdbcTemplate.execute("TRUNCATE outbound_carton_records");
         jdbcTemplate.update("DELETE FROM outbound_cartons");
         jdbcTemplate.update("DELETE FROM outbound_packing_works");
+        jdbcTemplate.execute("TRUNCATE outbound_putback_records");
+        jdbcTemplate.update("DELETE FROM outbound_putback_lines");
+        jdbcTemplate.update("DELETE FROM outbound_putback_works");
         jdbcTemplate.update("DELETE FROM outbound_pick_tasks");
         jdbcTemplate.update("DELETE FROM outbound_picking_works");
         jdbcTemplate.update("DELETE FROM outbound_shipment_lines");

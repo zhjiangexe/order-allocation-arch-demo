@@ -135,7 +135,7 @@ class StockCorrectionApiIntegrationTest {
         assertThat(stockRecords.get(1).get("referenceId").asString()).isEqualTo(first.toString());
 
         assertThat(jdbcTemplate.queryForObject(
-                        "SELECT demand_quantity FROM stock_moves WHERE correction_id = ? AND to_location_id = ?",
+                        "SELECT demand_quantity FROM stock_moves WHERE reference_id = ? AND to_location_id = ?",
                         Integer.class,
                         first,
                         ADJUSTMENT_LOCATION_ID))

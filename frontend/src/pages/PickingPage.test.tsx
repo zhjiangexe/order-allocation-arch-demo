@@ -1,5 +1,6 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiError } from '../api/client';
@@ -50,8 +51,8 @@ beforeEach(() => {
 });
 
 function open() {
-  render(<AsWarehouseStaff><OwnerSessionContext.Provider value={{ owners: [OWNER], owner: OWNER, loading: false, error: null, retry: () => undefined }}>
-    <PickingPage /></OwnerSessionContext.Provider></AsWarehouseStaff>);
+  render(<MemoryRouter><AsWarehouseStaff><OwnerSessionContext.Provider value={{ owners: [OWNER], owner: OWNER, loading: false, error: null, retry: () => undefined }}>
+    <PickingPage /></OwnerSessionContext.Provider></AsWarehouseStaff></MemoryRouter>);
 }
 
 const nextTask = () => screen.findByRole('group', { name: '下一筆' });
@@ -146,7 +147,9 @@ describe('PickingPage', () => {
   it('訂單取消後要求停止揀貨，不再顯示確認欄位', async () => {
     vi.mocked(outbound.getCurrentPickingWork).mockResolvedValue(work({ stoppedByCancellation: true }));
     open();
-    expect(await screen.findByText('這張訂單已經取消，請停止揀貨，把已經拿的貨放回原來的儲位。')).toBeInTheDocument();
+    expect(await screen.findByText(/這張訂單已經取消，請停止揀貨/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '「放回」' })).toHaveAttribute('href', '/putback');
+    expect(screen.getByRole('button', { name: '領下一張' })).toBeEnabled();
     expect(screen.queryByRole('group', { name: '下一筆' })).not.toBeInTheDocument();
   });
 });

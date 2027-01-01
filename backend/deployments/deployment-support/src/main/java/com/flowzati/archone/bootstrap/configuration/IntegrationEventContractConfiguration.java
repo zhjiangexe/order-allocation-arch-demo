@@ -14,6 +14,7 @@ import com.flowzati.archone.contracts.ordering.v1.OrderCancelledIntegrationEvent
 import com.flowzati.archone.contracts.ordering.v1.OrderPlacedIntegrationEvent;
 import com.flowzati.archone.contracts.ordering.v1.OrderingCancellationRequestResolvedIntegrationEvent;
 import com.flowzati.archone.contracts.outbound.v1.OutboundCancellationRequestResolvedIntegrationEvent;
+import com.flowzati.archone.contracts.outbound.v1.PutbackConfirmedIntegrationEvent;
 import com.flowzati.archone.contracts.outbound.v1.ShipmentCancelledIntegrationEvent;
 import com.flowzati.archone.contracts.outbound.v1.ShipmentHandedOverIntegrationEvent;
 import com.flowzati.archone.contracts.outbound.v1.ShipmentReleasedIntegrationEvent;
@@ -102,6 +103,10 @@ public class IntegrationEventContractConfiguration {
                         ShipmentUnreleasedIntegrationEvent.class,
                         ShipmentUnreleasedIntegrationEvent.EVENT_TYPE,
                         ShipmentUnreleasedIntegrationEvent.CONTRACT_VERSION)
+                .map(
+                        PutbackConfirmedIntegrationEvent.class,
+                        PutbackConfirmedIntegrationEvent.EVENT_TYPE,
+                        PutbackConfirmedIntegrationEvent.CONTRACT_VERSION)
                 .build();
     }
 }

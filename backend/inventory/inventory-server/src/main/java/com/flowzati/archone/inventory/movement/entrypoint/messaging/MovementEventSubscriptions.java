@@ -13,5 +13,7 @@ public final class MovementEventSubscriptions {
 
     public static final String PUTAWAYS = "inventory-putaways";
 
+    public static final String SHIPMENT_CANCELLATIONS = "inventory-shipment-cancellations";
+
     private MovementEventSubscriptions() {}
 }

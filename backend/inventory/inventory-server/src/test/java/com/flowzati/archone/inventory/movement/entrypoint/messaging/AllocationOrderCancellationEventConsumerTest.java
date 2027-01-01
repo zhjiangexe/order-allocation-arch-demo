@@ -26,7 +26,6 @@ class AllocationOrderCancellationEventConsumerTest {
                 cancellationEventId, orderId, Instant.parse("2026-08-10T02:00:00Z")));
 
         verify(cancelMovementsUsecase)
-                .execute(new CancelSourceStockMovementsCommand(
-                        StockOperationSource.primaryOrder(orderId.toString()), cancellationEventId));
+                .execute(new CancelSourceStockMovementsCommand(StockOperationSource.primaryOrder(orderId.toString())));
     }
 }

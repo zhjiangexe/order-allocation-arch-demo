@@ -170,18 +170,18 @@ CREATE TABLE stock_moves (
     version BIGINT DEFAULT 0 NOT NULL,
     source_line_id VARCHAR(255),
     line_sequence INTEGER,
-    -- 更正庫存的搬運不屬於任何作業單，改以更正編號說明來源；更正當下就已完成。
-    correction_id UUID,
+    -- 更正與放回到別的儲位不屬於任何作業單，改記那次動作的編號（與 stock_records.reference_id 相同）；建立時就已完成。
+    reference_id UUID,
     CONSTRAINT ck_stock_moves_assigned_at CHECK (
             (state IN ('CONFIRMED', 'RESERVED') AND assigned_at IS NULL)
             OR (state IN ('ASSIGNED', 'DONE') AND assigned_at IS NOT NULL)
             OR state = 'CANCELLED'
         ),
-    CONSTRAINT ck_stock_moves_correction_done CHECK (
-        correction_id IS NULL OR state = 'DONE'),
+    CONSTRAINT ck_stock_moves_reference_done CHECK (
+        reference_id IS NULL OR state = 'DONE'),
     CONSTRAINT ck_stock_moves_demand_quantity_positive CHECK (demand_quantity > 0),
     CONSTRAINT ck_stock_moves_origin CHECK (
-        num_nonnulls(stock_operation_id, correction_id) = 1),
+        num_nonnulls(stock_operation_id, reference_id) = 1),
     CONSTRAINT ck_stock_moves_source_line_identity CHECK (
             (source_line_id IS NULL AND line_sequence IS NULL)
             OR (btrim(source_line_id) <> '' AND line_sequence > 0)
@@ -198,9 +198,9 @@ CREATE INDEX idx_stock_moves_confirmed_operation_sku
     ON stock_moves (stock_operation_id, sku_code)
     WHERE state = 'CONFIRMED';
 
-CREATE INDEX idx_stock_moves_correction
-    ON stock_moves (correction_id)
-    WHERE correction_id IS NOT NULL;
+CREATE INDEX idx_stock_moves_reference
+    ON stock_moves (reference_id)
+    WHERE reference_id IS NOT NULL;
 
 CREATE INDEX idx_stock_moves_operation_ordered
     ON stock_moves (stock_operation_id, line_sequence, id);
@@ -233,19 +233,26 @@ CREATE TABLE stock_move_lines (
 CREATE INDEX idx_stock_move_lines_stock_quant
     ON stock_move_lines (stock_quant_id);
 
-CREATE TABLE stock_operation_cancellations (
-    cancellation_operation_id UUID NOT NULL,
-    state VARCHAR(32) NOT NULL,
-    started_at TIMESTAMPTZ NOT NULL,
-    updated_at TIMESTAMPTZ NOT NULL,
-    version BIGINT DEFAULT 0 NOT NULL,
+-- 訂單取消時已經揀走的貨：放回儲位之前繼續占住，不能賣。一筆揀貨任務可能橫跨同效期、不同入庫日的庫存列，因此每列一筆。
+CREATE TABLE stock_putback_holds (
+    pick_task_id UUID NOT NULL,
+    stock_quant_id UUID NOT NULL,
     stock_operation_id UUID NOT NULL,
-    CONSTRAINT ck_stock_operation_cancellations_state CHECK (
-            state IN ('STARTED', 'EXTERNAL_REJECTED', 'EXTERNAL_CONFIRMED', 'COMPLETED')
-        ),
-    CONSTRAINT stock_operation_cancellations_pkey PRIMARY KEY (stock_operation_id, cancellation_operation_id),
-    CONSTRAINT fk_stock_operation_cancellations_stock_operation FOREIGN KEY (stock_operation_id) REFERENCES stock_operations(id)
+    held_quantity INTEGER NOT NULL,
+    put_back_quantity INTEGER DEFAULT 0 NOT NULL,
+    held_at TIMESTAMPTZ NOT NULL,
+    CONSTRAINT ck_stock_putback_holds_quantities CHECK (
+        held_quantity > 0 AND put_back_quantity BETWEEN 0 AND held_quantity),
+    CONSTRAINT stock_putback_holds_pkey PRIMARY KEY (pick_task_id, stock_quant_id),
+    CONSTRAINT fk_stock_putback_holds_operation FOREIGN KEY (stock_operation_id) REFERENCES stock_operations(id),
+    CONSTRAINT fk_stock_putback_holds_quant FOREIGN KEY (stock_quant_id) REFERENCES stock_quants(id)
 );
+
+CREATE INDEX idx_stock_putback_holds_operation
+    ON stock_putback_holds (stock_operation_id);
+
+CREATE INDEX idx_stock_putback_holds_quant
+    ON stock_putback_holds (stock_quant_id);
 
 CREATE TABLE stock_receipt_requests (
     receipt_id UUID NOT NULL,
@@ -261,15 +268,19 @@ CREATE TABLE stock_receipt_requests (
     CONSTRAINT stock_receipt_requests_pkey PRIMARY KEY (receipt_id)
 );
 
--- 保留、指定儲位與取消保留的紀錄。保留與指定目前都由系統執行，因此沒有操作的人。
+-- 保留、指定儲位、取消保留與放回的紀錄。
 CREATE TABLE stock_operation_records (
     id BIGINT GENERATED ALWAYS AS IDENTITY,
     stock_operation_id UUID NOT NULL,
     type VARCHAR(32) NOT NULL,
     recorded_at TIMESTAMPTZ DEFAULT clock_timestamp() NOT NULL,
+    -- 只有放回儲位是人做的；其他動作由系統執行，沒有操作的人。
+    recorded_by UUID,
     -- 出貨單被收回時只拿掉儲位（LOCATIONS_UNASSIGNED），數量仍然保留。
+    -- 訂單取消時，沒揀的放掉（UNRESERVED），已揀的等待放回（HELD_FOR_PUTBACK），放回後才空出來（PUT_BACK）。
     CONSTRAINT ck_stock_operation_records_type CHECK (
-        type IN ('RESERVED', 'LOCATIONS_ASSIGNED', 'LOCATIONS_UNASSIGNED', 'RESERVATION_LOST', 'UNRESERVED')),
+        type IN ('RESERVED', 'LOCATIONS_ASSIGNED', 'LOCATIONS_UNASSIGNED', 'RESERVATION_LOST', 'UNRESERVED',
+                 'HELD_FOR_PUTBACK', 'PUT_BACK')),
     CONSTRAINT stock_operation_records_pkey PRIMARY KEY (id),
     CONSTRAINT fk_stock_operation_records_operation FOREIGN KEY (stock_operation_id) REFERENCES stock_operations(id) DEFERRABLE INITIALLY DEFERRED
 );
@@ -285,7 +296,8 @@ CREATE TABLE stock_operation_record_lines (
     quantity INTEGER NOT NULL,
     CONSTRAINT ck_stock_operation_record_lines_quantity CHECK (quantity > 0),
     CONSTRAINT stock_operation_record_lines_pkey PRIMARY KEY (id),
-    CONSTRAINT fk_stock_operation_record_lines_quant FOREIGN KEY (stock_quant_id) REFERENCES stock_quants(id),
+    -- 放回到新開的庫存列時，那一列在同一交易內稍後才寫入。
+    CONSTRAINT fk_stock_operation_record_lines_quant FOREIGN KEY (stock_quant_id) REFERENCES stock_quants(id) DEFERRABLE INITIALLY DEFERRED,
     CONSTRAINT fk_stock_operation_record_lines_record FOREIGN KEY (record_id) REFERENCES stock_operation_records(id)
 );
 
@@ -304,11 +316,11 @@ CREATE TABLE stock_records (
     recorded_at TIMESTAMPTZ NOT NULL,
     recorded_by UUID,
     CONSTRAINT ck_stock_records_correction_reason CHECK (
-        type IN ('RECEIVED', 'SHIPPED') OR COALESCE(btrim(reason), '') <> ''),
+        type IN ('RECEIVED', 'SHIPPED', 'PUT_BACK') OR COALESCE(btrim(reason), '') <> ''),
     CONSTRAINT ck_stock_records_type CHECK (
-        type IN ('RECEIVED', 'SHIPPED', 'QUANTITY_CORRECTED', 'LOCATION_CORRECTED', 'EXPIRY_CORRECTED')),
+        type IN ('RECEIVED', 'SHIPPED', 'PUT_BACK', 'QUANTITY_CORRECTED', 'LOCATION_CORRECTED', 'EXPIRY_CORRECTED')),
     CONSTRAINT stock_records_pkey PRIMARY KEY (id),
-    -- 收貨、出貨或更正的編號；同一次動作只會有一筆紀錄。
+    -- 收貨、出貨、放回或更正的編號；同一次動作只會有一筆紀錄。
     CONSTRAINT uq_stock_records_reference UNIQUE (reference_id),
     CONSTRAINT fk_stock_records_facility FOREIGN KEY (facility_id) REFERENCES facilities(id),
     CONSTRAINT fk_stock_records_owner FOREIGN KEY (owner_id) REFERENCES owners(id)
@@ -478,10 +490,15 @@ BEGIN
      WHERE move_line.stock_quant_id = target_stock_quant_id
        AND move.state = 'ASSIGNED';
 
+    SELECT derived_quantity + COALESCE(SUM(held_quantity - put_back_quantity), 0)
+      INTO derived_quantity
+      FROM stock_putback_holds
+     WHERE stock_quant_id = target_stock_quant_id;
+
     IF stored_quantity <> derived_quantity THEN
         RAISE EXCEPTION USING
             ERRCODE = 'check_violation',
-            MESSAGE = 'stock quant reserved quantity must equal assigned move-line quantity';
+            MESSAGE = 'stock quant reserved quantity must equal assigned move-line and putback-hold quantity';
     END IF;
 END $$;
 
@@ -494,7 +511,7 @@ DECLARE
 BEGIN
     IF TG_TABLE_NAME = 'stock_quants' THEN
         PERFORM assert_stock_quant_reservation(COALESCE(NEW.id, OLD.id));
-    ELSIF TG_TABLE_NAME = 'stock_move_lines' THEN
+    ELSIF TG_TABLE_NAME IN ('stock_move_lines', 'stock_putback_holds') THEN
         IF TG_OP <> 'INSERT' THEN
             PERFORM assert_stock_quant_reservation(OLD.stock_quant_id);
         END IF;
@@ -517,6 +534,11 @@ END $$;
 
 CREATE CONSTRAINT TRIGGER ck_stock_move_lines_reserved_quant
     AFTER INSERT OR DELETE OR UPDATE ON stock_move_lines
+    DEFERRABLE INITIALLY DEFERRED
+    FOR EACH ROW EXECUTE FUNCTION enforce_stock_quant_reservation();
+
+CREATE CONSTRAINT TRIGGER ck_stock_putback_holds_reserved_quant
+    AFTER INSERT OR DELETE OR UPDATE ON stock_putback_holds
     DEFERRABLE INITIALLY DEFERRED
     FOR EACH ROW EXECUTE FUNCTION enforce_stock_quant_reservation();
 

@@ -20,7 +20,8 @@ erDiagram
     stock_operations |o--o{ stock_moves : groups
     stock_moves ||--o{ stock_move_lines : assigned_batches
     stock_quants ||--o{ stock_move_lines : references
-    stock_operations ||--o{ stock_operation_cancellations : cancellation_history
+    stock_operations ||--o{ stock_putback_holds : waiting_putback
+    stock_quants ||--o{ stock_putback_holds : held_from
     stock_records ||--|{ stock_record_changes : changed
     orders ||--o{ order_records : recorded
     stock_operations ||--o{ stock_operation_records : recorded
@@ -78,7 +79,7 @@ erDiagram
 | 關聯讀法 | 意義 |
 | --- | --- |
 | 圖中實線 | 已存在 DB FK；此圖選取核心關聯，完整 FK 見 [資料字典](04_DATA_DICTIONARY.md) 各表約束 |
-| `stock_moves.stock_operation_id` | 更正庫存的移動沒有作業，改記 `correction_id`；兩者恰好有一個 |
+| `stock_moves.stock_operation_id` | 更正，或放回到別的儲位的移動沒有作業，改記 `reference_id`；兩者恰好有一個 |
 | 跨 context correlation | `stock_operations.source_id`、`outbound_shipments.order_id`、`outbound_shipments.stock_operation_id`、`orders.fulfilled_by_shipment_id`、`cancellation_processes.order_id` 沒有相應跨 context DB FK；不能在 ERD 冒稱有實體 FK |
 | 批次唯一身分 | owner + location + SKU + in_date + expiry_date；相同 SKU 在不同貨主或庫位完全分開；沒有效期的商品 expiry_date 為 NULL，同一天入庫視為同一批（`NULLS NOT DISTINCT`） |
 | 可承諾量 | Domain／API 的 `availableToPromise` 為 `on_hand_quantity - reserved_quantity`，過期批也保留此差額；配貨 SQL 另以 `expiry_date IS NULL OR expiry_date >= today` 排除過期批。讀取端須同看 `expired`，不存第三個可變餘額 |
@@ -161,10 +162,12 @@ erDiagram
 | owner_allocation_policies | Inventory 配貨設定 | 缺省使用 `DISPATCH_DATE_FIRST` |
 | stock_records、stock_record_changes | Inventory 庫存異動紀錄，只能新增 | 收貨帶入入庫單與上架的人；更正由倉庫人員提出 |
 | order_records、stock_operation_records、stock_operation_record_lines、outbound_shipment_records、order_cancellation_records | 訂單從建立到交運的操作紀錄，只能新增；Ordering、Inventory、Outbound、Fulfillment 各記自己的事，查詢時由 Fulfillment 合併 | 建立訂單與申請取消的人來自登入身分；事件觸發的動作沒有操作的人 |
-| stock_receipt_requests、stock_operation_cancellations | Inventory 冪等與取消協調紀錄 | receiptId／取消 correlation 由呼叫端或流程傳入 |
+| stock_receipt_requests | Inventory 收貨冪等紀錄 | receiptId 由呼叫端或流程傳入 |
+| stock_putback_holds | Inventory 訂單取消後還沒放回儲位的貨，繼續占住不能賣 | 揀走的數量由 Outbound 的取消事件帶來；放回後由放回事件扣掉 |
 | outbound_* | Outbound 倉內執行 | 已保留事實建立 Shipment，已指定儲位後建立揀貨工作，揀完後由人員包裝、集貨、上車並確認交接 |
 | outbound_carton_records | Outbound 箱子的紀錄，只能新增 | 建箱、修改物流單號或重量、放到門口、上車、搬下車、移除的人來自登入身分；訂單取消後的作廢沒有操作的人 |
 | outbound_load_records | Outbound 班車的紀錄，只能新增 | 開班車、換門口或改時間、加入與移出出貨單、停止加箱、確認交接與取消的人來自登入身分 |
+| outbound_putback_works、outbound_putback_lines、outbound_putback_records | Outbound 取消後的放回工作、每一筆貨與紀錄；紀錄只能新增 | 找到與放回的人來自登入身分；掃到的儲位由 `putback_location_sources` view 檢查是否屬於這座倉庫 |
 | cancellation_processes | Fulfillment（Events 模式） | 外部不可變 request、Outbound 與 Ordering outcome |
 | event_outbox、event_inbox | 共用 messaging infrastructure | publication／subscriber 消費事實；不是另一份可人工編輯的業務狀態 |
 
@@ -190,7 +193,7 @@ View 的逐欄型別與來源見 [資料字典：stock_order_movement_sources](0
 | --- | --- | --- |
 | operation 至少一個 move，所有 move state 與 operation 一致 | 作業一致性延遲約束 | deferred constraint trigger 在交易結束時拋 `check_violation` |
 | CONFIRMED／RESERVED／CANCELLED 不可有 move lines；ASSIGNED／DONE 的 line 總量等於 demand | 同上 | 整筆交易回滾 |
-| pool.reserved = 引用該批的 ASSIGNED move lines 數量加總 | 預留守恆延遲約束 | 整筆回滾，不能只改 pool 數字 |
+| pool.reserved = 引用該批的 ASSIGNED move lines 數量加總，加上還沒放回的 `stock_putback_holds` 數量 | 預留守恆延遲約束 | 整筆回滾，不能只改 pool 數字 |
 | reserved 介於 0 與 on-hand | 庫存批次 CHECK 與餘額規則 | DB CHECK 或領域檢核拒絕 |
 | 取消／履約時間與 correlation 合法 | 訂單狀態規則與部分資料庫關聯 CHECK | Domain 拒絕；不可假設 DB 已限制 orders.status 全部列舉 |
 | Outbound state 與取消 metadata 一致 | 資料庫 CHECK 與出貨單狀態規則 | 無效 status／timestamps 回滾 |
@@ -217,7 +220,9 @@ View 的逐欄型別與來源見 [資料字典：stock_order_movement_sources](0
 | `CREATE INDEX idx_stock_moves_reserved_sku ON stock_moves (owner_id, sku_code, stock_operation_id) WHERE state = 'RESERVED';` | `stock_moves` |
 | `CREATE UNIQUE INDEX uq_stock_moves_operation_line_sequence ON stock_moves (stock_operation_id, line_sequence) WHERE (line_sequence IS NOT NULL);` | `stock_moves` |
 | `CREATE UNIQUE INDEX uq_stock_moves_operation_source_line ON stock_moves (stock_operation_id, source_line_id) WHERE (source_line_id IS NOT NULL);` | `stock_moves` |
-| `CREATE INDEX idx_stock_moves_correction ON stock_moves (correction_id) WHERE correction_id IS NOT NULL;` | `stock_moves` |
+| `CREATE INDEX idx_stock_moves_reference ON stock_moves (reference_id) WHERE reference_id IS NOT NULL;` | `stock_moves` |
+| `CREATE INDEX idx_stock_putback_holds_operation ON stock_putback_holds (stock_operation_id);` | `stock_putback_holds` |
+| `CREATE INDEX idx_stock_putback_holds_quant ON stock_putback_holds (stock_quant_id);` | `stock_putback_holds` |
 | `CREATE INDEX idx_stock_records_facility ON stock_records (facility_id, id);` | `stock_records` |
 | `CREATE INDEX idx_stock_record_changes_record ON stock_record_changes (record_id, id);` | `stock_record_changes` |
 | `CREATE INDEX idx_stock_record_changes_quant ON stock_record_changes (stock_quant_id);` | `stock_record_changes` |
@@ -229,6 +234,9 @@ View 的逐欄型別與來源見 [資料字典：stock_order_movement_sources](0
 | `CREATE INDEX idx_outbound_shipments_release_queue ON outbound_shipments (facility_id, status, expedited_at, release_priority DESC, dispatch_by, created_at, id) WHERE status IN ('CREATED', 'WAITING_FOR_STOCK', 'RELEASED');` | `outbound_shipments` |
 | `CREATE INDEX idx_outbound_wave_shipments_shipment ON outbound_wave_shipments (shipment_id);` | `outbound_wave_shipments` |
 | `CREATE INDEX idx_outbound_shipment_lines_shipment ON outbound_shipment_lines (shipment_id, order_line_id);` | `outbound_shipment_lines` |
+| `CREATE INDEX idx_outbound_putback_works_unfinished ON outbound_putback_works (created_at, id) WHERE status <> 'COMPLETED';` | `outbound_putback_works` |
+| `CREATE INDEX idx_outbound_putback_lines_work ON outbound_putback_lines (work_id);` | `outbound_putback_lines` |
+| `CREATE INDEX idx_outbound_putback_records_line ON outbound_putback_records (pick_task_id, recorded_at);` | `outbound_putback_records` |
 | `CREATE INDEX idx_outbound_picking_works_open ON outbound_picking_works (id) WHERE status = 'OPEN';` | `outbound_picking_works` |
 | `CREATE INDEX idx_outbound_pick_tasks_work ON outbound_pick_tasks (work_id, id);` | `outbound_pick_tasks` |
 | `CREATE INDEX idx_inbound_orders_recent ON inbound_orders (created_at DESC, id DESC);` | `inbound_orders` |

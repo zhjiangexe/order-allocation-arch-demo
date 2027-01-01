@@ -1,11 +1,17 @@
 package com.flowzati.archone.outbound.shipment.application.event;
 
 import com.flowzati.archone.outbound.shipment.domain.aggregate.Shipment;
+import com.flowzati.archone.outbound.shipment.domain.valueobject.PickedGoods;
 import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 
-/** Application event stating that Outbound completed a Shipment cancellation. */
+/**
+ * Application event stating that Outbound completed a Shipment cancellation.
+ *
+ * @param pickedGoods 已經從儲位拿走、還沒放回的貨
+ */
 public record ShipmentCancelled(
         UUID shipmentId,
         UUID stockOperationId,
@@ -13,7 +19,8 @@ public record ShipmentCancelled(
         UUID cancellationRequestId,
         Instant cancellationRequestedAt,
         String cancellationReason,
-        Instant cancelledAt) {
+        Instant cancelledAt,
+        List<PickedGoods> pickedGoods) {
 
     public ShipmentCancelled {
         Objects.requireNonNull(shipmentId, "Cancelled shipment ID is required");
@@ -25,9 +32,10 @@ public record ShipmentCancelled(
         if (cancellationReason == null || cancellationReason.isBlank()) {
             throw new IllegalArgumentException("Shipment cancellation reason is required");
         }
+        pickedGoods = List.copyOf(pickedGoods);
     }
 
-    public static ShipmentCancelled from(Shipment shipment) {
+    public static ShipmentCancelled from(Shipment shipment, List<PickedGoods> pickedGoods) {
         Objects.requireNonNull(shipment, "Cancelled shipment is required");
         return new ShipmentCancelled(
                 shipment.id(),
@@ -36,6 +44,7 @@ public record ShipmentCancelled(
                 shipment.cancellationRequestId(),
                 shipment.cancellationRequestedAt(),
                 shipment.cancellationReason(),
-                shipment.cancelledAt());
+                shipment.cancelledAt(),
+                pickedGoods);
     }
 }

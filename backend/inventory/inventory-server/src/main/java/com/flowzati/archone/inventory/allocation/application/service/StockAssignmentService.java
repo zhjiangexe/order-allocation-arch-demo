@@ -238,8 +238,9 @@ public class StockAssignmentService {
         stockMoveStore.saveAll(operationComposite.moves());
         operationComposite.operation().assign();
         stockOperationStore.save(operationComposite.operation());
-        stockOperationRecordStore.save(StockOperationRecord.locationsAssigned(
+        stockOperationRecordStore.save(StockOperationRecord.withLines(
                 stockOperationId(operationComposite),
+                StockOperationRecordType.LOCATIONS_ASSIGNED,
                 moveLines.stream()
                         .map(line -> new StockOperationRecord.Line(line.stockQuantId(), line.quantity()))
                         .toList()));

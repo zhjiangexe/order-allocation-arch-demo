@@ -23,20 +23,16 @@ import com.flowzati.archone.inventory.balance.infrastructure.persistence.jpa.rep
 import com.flowzati.archone.inventory.balance.infrastructure.persistence.jpa.store.StockQuantStoreAdapter;
 import com.flowzati.archone.inventory.movement.application.enums.StockMovementErrorCode;
 import com.flowzati.archone.inventory.movement.application.service.StockOperationRegistrationService;
-import com.flowzati.archone.inventory.movement.domain.aggregate.StockOperationCancellation;
 import com.flowzati.archone.inventory.movement.domain.enums.MovementAssignmentPolicy;
-import com.flowzati.archone.inventory.movement.domain.enums.StockOperationCancellationState;
 import com.flowzati.archone.inventory.movement.domain.valueobject.StockOperationSource;
 import com.flowzati.archone.inventory.movement.infrastructure.persistence.jdbc.store.CommittableStockStoreAdapter;
 import com.flowzati.archone.inventory.movement.infrastructure.persistence.jdbc.store.StockOperationRecordStoreAdapter;
 import com.flowzati.archone.inventory.movement.infrastructure.persistence.jpa.repository.JpaStockMoveLineRepository;
 import com.flowzati.archone.inventory.movement.infrastructure.persistence.jpa.repository.JpaStockMoveRepository;
-import com.flowzati.archone.inventory.movement.infrastructure.persistence.jpa.repository.JpaStockOperationCancellationRepository;
 import com.flowzati.archone.inventory.movement.infrastructure.persistence.jpa.repository.JpaStockOperationRepository;
 import com.flowzati.archone.inventory.movement.infrastructure.persistence.jpa.repository.JpaStockOperationTypeRepository;
 import com.flowzati.archone.inventory.movement.infrastructure.persistence.jpa.store.StockMoveLineStoreAdapter;
 import com.flowzati.archone.inventory.movement.infrastructure.persistence.jpa.store.StockMoveStoreAdapter;
-import com.flowzati.archone.inventory.movement.infrastructure.persistence.jpa.store.StockOperationCancellationStoreAdapter;
 import com.flowzati.archone.inventory.movement.infrastructure.persistence.jpa.store.StockOperationStoreAdapter;
 import com.flowzati.archone.inventory.movement.infrastructure.persistence.jpa.store.StockOperationTypeStoreAdapter;
 import com.flowzati.archone.messaging.events.IntegrationEventPublication;
@@ -89,7 +85,6 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
     StockReservedIntegrationEventAdapter.class,
     StockReservationCoordinator.class,
     AllocateOrderUsecase.class,
-    StockOperationCancellationStoreAdapter.class,
     StockMovementRegistrationPersistenceIntegrationTest.RepositoryConfiguration.class
 })
 @DisplayName("Stock movement registration PostgreSQL transaction")
@@ -110,9 +105,6 @@ class StockMovementRegistrationPersistenceIntegrationTest {
 
     @Autowired
     private AllocateOrderUsecase allocateOrder;
-
-    @Autowired
-    private StockOperationCancellationStoreAdapter stockOperationCancellationStoreAdapter;
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
@@ -288,36 +280,6 @@ class StockMovementRegistrationPersistenceIntegrationTest {
     }
 
     @Test
-    @DisplayName("operation cancellation checkpoint round-trips by operation and operation identity")
-    void persistsPickingCancellationCheckpoint() {
-        UUID stockOperationId = registrar
-                .register(orderSource.find(ORDER_ID).orElseThrow())
-                .operation()
-                .id();
-        UUID operationId = uuid(30);
-        StockOperationCancellation operation =
-                StockOperationCancellation.start(stockOperationId, operationId, RECEIVED_AT.plusSeconds(2));
-        operation.confirmExternally(RECEIVED_AT.plusSeconds(3));
-
-        stockOperationCancellationStoreAdapter.save(operation);
-        entityManager.flush();
-        entityManager.clear();
-
-        StockOperationCancellation restored = stockOperationCancellationStoreAdapter
-                .find(stockOperationId, operationId)
-                .orElseThrow();
-        assertThat(restored.stockOperationId()).isEqualTo(stockOperationId);
-        assertThat(restored.state()).isEqualTo(StockOperationCancellationState.EXTERNAL_CONFIRMED);
-        assertThat(jdbcTemplate.queryForObject(
-                        "SELECT COUNT(*) FROM stock_operation_cancellations "
-                                + "WHERE stock_operation_id = ? AND cancellation_operation_id = ?",
-                        Integer.class,
-                        stockOperationId,
-                        operationId))
-                .isEqualTo(1);
-    }
-
-    @Test
     void replaysAllocationEntrypointWithoutReservingOrPublishingTwice() {
         for (String sku : java.util.List.of("SKU-A", "SKU-B")) {
             jdbcTemplate.update(
@@ -366,8 +328,7 @@ class StockMovementRegistrationPersistenceIntegrationTest {
                 JpaStockMoveRepository.class,
                 JpaStockMoveLineRepository.class,
                 JpaStockQuantRepository.class,
-                JpaStockOperationTypeRepository.class,
-                JpaStockOperationCancellationRepository.class
+                JpaStockOperationTypeRepository.class
             })
     static class RepositoryConfiguration {}
 }

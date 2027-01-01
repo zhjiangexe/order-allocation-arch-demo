@@ -231,8 +231,8 @@ Feature: 兩種模式的人員包裝
     And match waitingForLoad == '#[2]'
     And match each waitingForLoad contains { status: 'PACKED', loadId: null }
 
-    # 包好的單取消：箱子跟著作廢並留下紀錄，貨自動放回。
-    * call read('support/cancel-order.feature') { orderId: '#(small.orderId)' }
+    # 包好的單取消：箱子跟著作廢並留下紀錄，倉庫人員把貨放回儲位。
+    * call read('support/cancel-picked-order.feature') { orderId: '#(small.orderId)' }
     Given url outboundUrl
     And path 'shipments', small.shipmentId, 'packing'
     When method get
@@ -252,7 +252,7 @@ Feature: 兩種模式的人員包裝
     Then status 200
     And match response.shipments[0].cartons == '#[1]'
     And match response.shipments[0].cartons[0].status == 'CANCELLED'
-    * call read('support/cancel-order.feature') { orderId: '#(big.orderId)' }
+    * call read('support/cancel-picked-order.feature') { orderId: '#(big.orderId)' }
     * def total = function(batches, field) { return batches.reduce((sum, x) => sum + x[field], 0) }
     Given url inventoryUrl
     And path 'stock-quants'

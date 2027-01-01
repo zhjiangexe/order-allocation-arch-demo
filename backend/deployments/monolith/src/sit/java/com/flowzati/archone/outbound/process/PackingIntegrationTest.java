@@ -25,25 +25,30 @@ import com.flowzati.archone.outbound.picking.application.usecase.StartPickingWor
 import com.flowzati.archone.outbound.picking.domain.aggregate.PickingWork;
 import com.flowzati.archone.outbound.process.application.invocation.ChangeCartonShippingDetailsCommand;
 import com.flowzati.archone.outbound.process.application.invocation.CompletePackingCommand;
+import com.flowzati.archone.outbound.process.application.invocation.ConfirmGoodsFoundCommand;
 import com.flowzati.archone.outbound.process.application.invocation.CreatePickingWorkCommand;
 import com.flowzati.archone.outbound.process.application.invocation.GetPackingQuery;
+import com.flowzati.archone.outbound.process.application.invocation.ListPutbackWorksQuery;
 import com.flowzati.archone.outbound.process.application.invocation.PackCartonsCommand;
 import com.flowzati.archone.outbound.process.application.invocation.RemoveCartonsCommand;
 import com.flowzati.archone.outbound.process.application.invocation.StartPackingCommand;
 import com.flowzati.archone.outbound.process.application.result.PackingView;
+import com.flowzati.archone.outbound.process.application.result.PutbackWorkView;
 import com.flowzati.archone.outbound.process.application.usecase.ChangeCartonShippingDetailsUsecase;
 import com.flowzati.archone.outbound.process.application.usecase.CompletePackingUsecase;
+import com.flowzati.archone.outbound.process.application.usecase.ConfirmGoodsFoundUsecase;
 import com.flowzati.archone.outbound.process.application.usecase.CreatePickingWorkUsecase;
 import com.flowzati.archone.outbound.process.application.usecase.GetPackingUsecase;
 import com.flowzati.archone.outbound.process.application.usecase.ListCartonRecordsUsecase;
+import com.flowzati.archone.outbound.process.application.usecase.ListPutbackWorksUsecase;
 import com.flowzati.archone.outbound.process.application.usecase.PackCartonsUsecase;
 import com.flowzati.archone.outbound.process.application.usecase.RemoveCartonsUsecase;
 import com.flowzati.archone.outbound.process.application.usecase.StartPackingUsecase;
+import com.flowzati.archone.outbound.putback.domain.valueobject.FoundGoods;
 import com.flowzati.archone.outbound.settings.application.invocation.UpdateOutboundSettingsCommand;
 import com.flowzati.archone.outbound.settings.application.usecase.UpdateOutboundSettingsUsecase;
 import com.flowzati.archone.outbound.settings.domain.valueobject.OutboundSettings;
 import com.flowzati.archone.outbound.shipment.application.invocation.CancelShipmentCommand;
-import com.flowzati.archone.outbound.shipment.application.invocation.CompleteShipmentCancellationCommand;
 import com.flowzati.archone.outbound.shipment.application.invocation.CreateShipmentCommand;
 import com.flowzati.archone.outbound.shipment.application.invocation.ListReleaseQueueQuery;
 import com.flowzati.archone.outbound.shipment.application.invocation.MovementLine;
@@ -52,7 +57,6 @@ import com.flowzati.archone.outbound.shipment.application.result.ShipmentOrderSo
 import com.flowzati.archone.outbound.shipment.application.result.ShipmentView;
 import com.flowzati.archone.outbound.shipment.application.store.ShipmentOrderSourceStore;
 import com.flowzati.archone.outbound.shipment.application.usecase.CancelShipmentUsecase;
-import com.flowzati.archone.outbound.shipment.application.usecase.CompleteShipmentCancellationUsecase;
 import com.flowzati.archone.outbound.shipment.application.usecase.CreateShipmentUsecase;
 import com.flowzati.archone.outbound.shipment.application.usecase.GetOrderShipmentsUsecase;
 import com.flowzati.archone.outbound.shipment.application.usecase.ListReleaseQueueUsecase;
@@ -151,7 +155,10 @@ class PackingIntegrationTest {
     private CancelShipmentUsecase cancelShipmentUsecase;
 
     @Autowired
-    private CompleteShipmentCancellationUsecase completeShipmentCancellationUsecase;
+    private ListPutbackWorksUsecase listPutbackWorksUsecase;
+
+    @Autowired
+    private ConfirmGoodsFoundUsecase confirmGoodsFoundUsecase;
 
     @Autowired
     private UpdateOutboundSettingsUsecase updateOutboundSettingsUsecase;
@@ -184,6 +191,9 @@ class PackingIntegrationTest {
         jdbcTemplate.execute("TRUNCATE outbound_carton_records");
         jdbcTemplate.update("DELETE FROM outbound_cartons");
         jdbcTemplate.update("DELETE FROM outbound_packing_works");
+        jdbcTemplate.execute("TRUNCATE outbound_putback_records");
+        jdbcTemplate.update("DELETE FROM outbound_putback_lines");
+        jdbcTemplate.update("DELETE FROM outbound_putback_works");
         jdbcTemplate.update("DELETE FROM outbound_pick_tasks");
         jdbcTemplate.update("DELETE FROM outbound_picking_works");
         jdbcTemplate.update("DELETE FROM outbound_shipment_lines");
@@ -464,7 +474,14 @@ class PackingIntegrationTest {
                 () -> packCartonsUsecase.handle(pack(picked, 1, 2, null, null)),
                 "OUTBOUND_PACKING_STOPPED_BY_CANCELLATION");
 
-        completeShipmentCancellationUsecase.execute(new CompleteShipmentCancellationCommand(picked.shipmentId(), NOW));
+        assertThat(listPutbackWorksUsecase.list(new ListPutbackWorksQuery(FACILITY_ID, AccessibleOwners.all())))
+                .singleElement()
+                .satisfies(work -> assertThat(work.cartons())
+                        .as("還沒找到貨時，告訴人貨在哪個箱子裡")
+                        .extracting(PutbackWorkView.PackedCarton::cartonNo, PutbackWorkView.PackedCarton::loaded)
+                        .containsExactly(
+                                tuple(packing(picked).cartons().getFirst().cartonNo(), false)));
+        findGoods(picked.shipmentId());
 
         PackingView cancelled = packing(picked);
         assertThat(cancelled.status()).isEqualTo("CANCELLED");
@@ -626,4 +643,20 @@ class PackingIntegrationTest {
     }
 
     private record Picked(UUID shipmentId, UUID orderId) {}
+
+    private void findGoods(UUID shipmentId) {
+        PutbackWorkView work =
+                listPutbackWorksUsecase.list(new ListPutbackWorksQuery(FACILITY_ID, AccessibleOwners.all())).stream()
+                        .filter(candidate -> candidate.shipmentId().equals(shipmentId))
+                        .findFirst()
+                        .orElseThrow();
+        confirmGoodsFoundUsecase.handle(new ConfirmGoodsFoundCommand(
+                work.putbackWorkId(),
+                AccessibleOwners.all(),
+                STAFF_ID,
+                work.lines().stream()
+                        .map(line -> new FoundGoods(line.pickTaskId(), line.pickedQuantity(), null))
+                        .toList(),
+                NOW));
+    }
 }

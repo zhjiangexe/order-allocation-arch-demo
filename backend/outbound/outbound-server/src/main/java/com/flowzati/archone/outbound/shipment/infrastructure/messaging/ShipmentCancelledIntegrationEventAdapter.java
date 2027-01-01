@@ -32,7 +32,15 @@ public class ShipmentCancelledIntegrationEventAdapter implements ShipmentCancell
                         event.cancellationRequestId(),
                         event.cancellationRequestedAt(),
                         event.cancellationReason(),
-                        event.cancelledAt()),
+                        event.cancelledAt(),
+                        event.pickedGoods().stream()
+                                .map(goods -> new ShipmentCancelledIntegrationEvent.PickedGoods(
+                                        goods.pickTaskId(),
+                                        goods.moveId(),
+                                        goods.sourceLocationId(),
+                                        goods.expiryDate(),
+                                        goods.quantity()))
+                                .toList()),
                 new AggregateReference(
                         OutboundAggregateTypes.SHIPMENT, event.shipmentId().toString()),
                 new PublicationTarget(

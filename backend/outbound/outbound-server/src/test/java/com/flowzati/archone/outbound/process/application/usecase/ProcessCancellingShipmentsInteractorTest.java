@@ -7,9 +7,8 @@ import static org.mockito.Mockito.when;
 
 import com.flowzati.archone.foundation.identity.IdGenerator;
 import com.flowzati.archone.foundation.time.BusinessClock;
-import com.flowzati.archone.outbound.shipment.application.invocation.CompleteShipmentCancellationCommand;
+import com.flowzati.archone.outbound.process.application.invocation.SimulatePutbackCommand;
 import com.flowzati.archone.outbound.shipment.application.store.ShipmentStore;
-import com.flowzati.archone.outbound.shipment.application.usecase.CompleteShipmentCancellationUsecase;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -20,7 +19,7 @@ class ProcessCancellingShipmentsInteractorTest {
     private static final Instant NOW = Instant.parse("2026-08-20T01:00:10Z");
 
     private final ShipmentStore shipmentStore = mock(ShipmentStore.class);
-    private final CompleteShipmentCancellationUsecase completion = mock(CompleteShipmentCancellationUsecase.class);
+    private final SimulatePutbackUsecase simulatePutback = mock(SimulatePutbackUsecase.class);
     private final BusinessClock appClock = mock(BusinessClock.class);
 
     @Test
@@ -32,8 +31,8 @@ class ProcessCancellingShipmentsInteractorTest {
 
         usecase().execute();
 
-        verify(completion).execute(new CompleteShipmentCancellationCommand(first, NOW));
-        verify(completion).execute(new CompleteShipmentCancellationCommand(second, NOW));
+        verify(simulatePutback).handle(new SimulatePutbackCommand(first, NOW));
+        verify(simulatePutback).handle(new SimulatePutbackCommand(second, NOW));
     }
 
     @Test
@@ -43,15 +42,15 @@ class ProcessCancellingShipmentsInteractorTest {
         when(appClock.instant()).thenReturn(NOW);
         when(shipmentStore.findCancelling(25)).thenReturn(List.of(failed, following));
         doThrow(new IllegalStateException("conflict"))
-                .when(completion)
-                .execute(new CompleteShipmentCancellationCommand(failed, NOW));
+                .when(simulatePutback)
+                .handle(new SimulatePutbackCommand(failed, NOW));
 
         usecase().execute();
 
-        verify(completion).execute(new CompleteShipmentCancellationCommand(following, NOW));
+        verify(simulatePutback).handle(new SimulatePutbackCommand(following, NOW));
     }
 
     private ProcessCancellingShipmentsInteractor usecase() {
-        return new ProcessCancellingShipmentsInteractor(shipmentStore, completion, appClock, 25);
+        return new ProcessCancellingShipmentsInteractor(shipmentStore, simulatePutback, appClock, 25);
     }
 }

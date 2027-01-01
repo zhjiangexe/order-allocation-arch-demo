@@ -33,6 +33,21 @@ public class PickingQueueStoreAdapter implements PickingQueueStore {
        LIMIT 1
       """;
 
+    /** 有任務因取消而沒揀，才是揀到一半被取消；揀完才取消的貨已經交給包裝。 */
+    private static final String STOPPED = """
+      SELECT work.id
+        FROM outbound_picking_works work
+        JOIN outbound_shipments shipment ON shipment.id = work.shipment_id
+       WHERE work.picker_id IS NOT DISTINCT FROM CAST(:pickerId AS UUID)
+         AND work.status = 'CANCELLED'
+         AND shipment.status = 'CANCELLING'
+         AND shipment.facility_id = :facilityId
+         AND EXISTS (
+               SELECT 1 FROM outbound_pick_tasks task WHERE task.work_id = work.id AND task.status = 'CANCELLED')
+       ORDER BY work.started_at DESC, work.id DESC
+       LIMIT 1
+      """;
+
     /** 排序與 ShipmentQueueViewStoreAdapter 相同：畫面最上面那一張就是下一張被領走的。 */
     private static final String LOCK_NEXT = """
       SELECT work.id
@@ -82,6 +97,16 @@ public class PickingQueueStoreAdapter implements PickingQueueStore {
         return jdbcClient
                 .sql(UNFINISHED_OF_PICKER)
                 .param("pickerId", pickerId)
+                .query(UUID.class)
+                .optional();
+    }
+
+    @Override
+    public Optional<UUID> findStoppedWorkId(UUID pickerId, UUID facilityId) {
+        return jdbcClient
+                .sql(STOPPED)
+                .param("pickerId", pickerId)
+                .param("facilityId", facilityId)
                 .query(UUID.class)
                 .optional();
     }

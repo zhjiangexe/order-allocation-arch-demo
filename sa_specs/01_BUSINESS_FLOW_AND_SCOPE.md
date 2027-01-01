@@ -149,7 +149,7 @@ stateDiagram-v2
     ASSIGNED --> DONE: Shipment 交運後完成出庫
     CONFIRMED --> CANCELLED: 取消等待中的需求
     RESERVED --> CANCELLED: 取消並空出數量
-    ASSIGNED --> CANCELLED: 外部取消確認後釋放預留
+    ASSIGNED --> CANCELLED: 倉庫停下後釋放沒揀的，已揀的占住到放回
     DONE --> [*]
     CANCELLED --> [*]
 ```
@@ -157,10 +157,10 @@ stateDiagram-v2
 | 庫存／倉儲事實 | 說明與防呆 |
 | --- | --- |
 | StockOperation 與 StockMove | 均使用 `CONFIRMED / RESERVED / ASSIGNED / DONE / CANCELLED`；同 operation 的 moves 狀態須一致 |
-| 保留與實扣 | `RESERVED` 只答應數量，還不決定儲位；`ASSIGNED` 才增加批次的 reserved；交運後 `DONE` 扣減 on-hand 並結清 reserved；取消釋放預留，不能當成已出庫退貨 |
+| 保留與實扣 | `RESERVED` 只答應數量，還不決定儲位；`ASSIGNED` 才增加批次的 reserved；交運後 `DONE` 扣減 on-hand 並結清 reserved；取消時釋放沒揀的預留，已揀的繼續占住，放回儲位後才釋放，不能當成已出庫退貨 |
 | 一段式收貨 | 在同一交易建立並完成 inbound operation／move／批次，增加 on-hand；不等待 outbound 配貨完成才回應 |
 | Shipment 正常路徑 | `CREATED → RELEASED → PICKING → PICKED → PACKING → PACKED → STAGED → HANDED_OVER_TO_CARRIER`；實作也允許 `RELEASED → PICKED`。放行時倉庫關閉集貨的單，包裝完成就直接變成 `STAGED` |
 | Shipment 等待補貨 | 放行後貨已不夠時為 `WAITING_FOR_STOCK`；補貨並重新保留後，沿用同一張 Shipment 回到待放行，由下一次放行帶走 |
 | Shipment 收回 | 已放行、還沒開始揀的 Shipment 可以收回成 `CREATED`：儲位取消，數量仍保留；之後可再放行 |
-| Shipment 取消 | 尚未交運時可能直接 `CANCELLED`，或經 `CANCELLING` 等待倉內確認；交運後拒絕 |
+| Shipment 取消 | 尚未交運時可能直接 `CANCELLED`，已經拿了貨時停在 `CANCELLING`，等倉庫人員回報找到貨；交運後拒絕 |
 | 缺貨 | 維持 `PENDING`／`CONFIRMED`；沒有自行新增的 `SHORTAGE` 或 `FAILED` 狀態 |

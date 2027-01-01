@@ -53,7 +53,7 @@ public class ListOrderFulfillmentRecordsUsecase {
                         OrderRecordSource.STOCK,
                         entry.type(),
                         entry.at(),
-                        null,
+                        entry.userId(),
                         null,
                         entry.lines().stream()
                                 .map(line ->

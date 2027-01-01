@@ -197,7 +197,7 @@ describe('PackingWorkPage', () => {
     vi.spyOn(outbound, 'getPacking').mockResolvedValue(packing({ stoppedByCancellation: true, deliveryMethod: 'OWN_FLEET', carrierId: null,
       weightRequired: false, sharedTrackingNoAllowed: true, cartons: [carton()] }));
     open();
-    expect(await screen.findByText('這張訂單已經取消，請停止包裝。')).toBeInTheDocument();
+    expect(await screen.findByText(/這張訂單已經取消，請停止包裝/)).toBeInTheDocument();
     expect(screen.getByText('訂單已取消')).toBeInTheDocument();
     expect(screen.queryByRole('group', { name: '建箱' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: '完成包裝' })).toBeDisabled();

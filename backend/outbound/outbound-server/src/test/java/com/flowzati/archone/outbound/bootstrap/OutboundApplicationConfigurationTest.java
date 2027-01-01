@@ -22,17 +22,22 @@ import com.flowzati.archone.outbound.process.application.usecase.CancelLoadUseca
 import com.flowzati.archone.outbound.process.application.usecase.ChangeCartonShippingDetailsUsecase;
 import com.flowzati.archone.outbound.process.application.usecase.CloseLoadingUsecase;
 import com.flowzati.archone.outbound.process.application.usecase.CompletePackingUsecase;
+import com.flowzati.archone.outbound.process.application.usecase.ConfirmGoodsFoundUsecase;
 import com.flowzati.archone.outbound.process.application.usecase.CreatePickingWorkUsecase;
 import com.flowzati.archone.outbound.process.application.usecase.GetHandoverManifestUsecase;
 import com.flowzati.archone.outbound.process.application.usecase.HandOverLoadUsecase;
+import com.flowzati.archone.outbound.process.application.usecase.ListPutbackWorksUsecase;
 import com.flowzati.archone.outbound.process.application.usecase.LoadCartonUsecase;
 import com.flowzati.archone.outbound.process.application.usecase.PackCartonsUsecase;
 import com.flowzati.archone.outbound.process.application.usecase.ProcessCancellingShipmentsInteractor;
 import com.flowzati.archone.outbound.process.application.usecase.ProcessDueShipmentsInteractor;
 import com.flowzati.archone.outbound.process.application.usecase.ProcessOpenPickingWorksInteractor;
+import com.flowzati.archone.outbound.process.application.usecase.PutBackGoodsUsecase;
 import com.flowzati.archone.outbound.process.application.usecase.RemoveCartonsUsecase;
 import com.flowzati.archone.outbound.process.application.usecase.RemoveShipmentFromLoadUsecase;
+import com.flowzati.archone.outbound.process.application.usecase.ReportUnreturnedGoodsUsecase;
 import com.flowzati.archone.outbound.process.application.usecase.SimulatePickingToHandoverUsecase;
+import com.flowzati.archone.outbound.process.application.usecase.SimulatePutbackUsecase;
 import com.flowzati.archone.outbound.process.application.usecase.SimulateWaveReleaseUsecase;
 import com.flowzati.archone.outbound.process.application.usecase.StageCartonUsecase;
 import com.flowzati.archone.outbound.process.application.usecase.StartPackingUsecase;
@@ -109,6 +114,11 @@ class OutboundApplicationConfigurationTest {
             assertThat(context).hasSingleBean(SimulatePickingToHandoverUsecase.class);
             assertThat(context).hasSingleBean(ProcessOpenPickingWorksInteractor.class);
             assertThat(context).hasSingleBean(ProcessDueShipmentsInteractor.class);
+            assertThat(context).hasSingleBean(ListPutbackWorksUsecase.class);
+            assertThat(context).hasSingleBean(ConfirmGoodsFoundUsecase.class);
+            assertThat(context).hasSingleBean(PutBackGoodsUsecase.class);
+            assertThat(context).hasSingleBean(ReportUnreturnedGoodsUsecase.class);
+            assertThat(context).hasSingleBean(SimulatePutbackUsecase.class);
             assertThat(context).hasSingleBean(ProcessCancellingShipmentsInteractor.class);
         });
     }

@@ -1,41 +1,51 @@
 package com.flowzati.archone.inventory.movement.application.service;
 
+import com.flowzati.archone.inventory.balance.application.store.StockQuantStore;
+import com.flowzati.archone.inventory.balance.domain.aggregate.StockQuant;
 import com.flowzati.archone.inventory.movement.application.enums.StockOperationCancellationStatus;
 import com.flowzati.archone.inventory.movement.application.event.StockOperationLifecycleChanged;
 import com.flowzati.archone.inventory.movement.application.event.StockOperationLifecycleSnapshot;
+import com.flowzati.archone.inventory.movement.application.invocation.CancelStockOperationCommand.PickedGoods;
 import com.flowzati.archone.inventory.movement.application.port.StockOperationLifecycleChangedPublisher;
-import com.flowzati.archone.inventory.movement.application.result.StockOperationCancellationCheckpoint;
-import com.flowzati.archone.inventory.movement.application.result.StockOperationCancellationPreparation;
+import com.flowzati.archone.inventory.movement.application.state.MoveQuantAllocationSet;
 import com.flowzati.archone.inventory.movement.application.state.StockOperationComposite;
+import com.flowzati.archone.inventory.movement.application.store.PutbackHoldStore;
 import com.flowzati.archone.inventory.movement.application.store.StockMoveLineStore;
 import com.flowzati.archone.inventory.movement.application.store.StockMoveStore;
-import com.flowzati.archone.inventory.movement.application.store.StockOperationCancellationStore;
 import com.flowzati.archone.inventory.movement.application.store.StockOperationRecordStore;
 import com.flowzati.archone.inventory.movement.application.store.StockOperationStore;
 import com.flowzati.archone.inventory.movement.domain.aggregate.StockMove;
 import com.flowzati.archone.inventory.movement.domain.aggregate.StockOperation;
-import com.flowzati.archone.inventory.movement.domain.aggregate.StockOperationCancellation;
+import com.flowzati.archone.inventory.movement.domain.entity.StockMoveLine;
 import com.flowzati.archone.inventory.movement.domain.enums.MoveState;
-import com.flowzati.archone.inventory.movement.domain.enums.StockOperationCancellationState;
 import com.flowzati.archone.inventory.movement.domain.enums.StockOperationRecordType;
 import com.flowzati.archone.inventory.movement.domain.enums.StockOperationState;
+import com.flowzati.archone.inventory.movement.domain.valueobject.PutbackHold;
 import com.flowzati.archone.inventory.movement.domain.valueobject.StockOperationRecord;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Propagation;
-import org.springframework.transaction.annotation.Transactional;
 
-/** Durable local transactions for an externally confirmed stock-operation cancellation. */
+/**
+ * 取消一張庫存作業。在呼叫端 Usecase 的交易內執行；重送時結果相同。
+ *
+ * <p>還沒指定儲位的單可以直接取消。已指定儲位的單，貨可能已經被拿走，要等倉庫回報哪些揀走了：沒揀的立刻放掉，
+ * 揀走的繼續占住，放回儲位後才空出來。
+ */
 @Component
 public class StockOperationCancellationService {
 
     private final StockOperationStore stockOperationStore;
     private final StockMoveStore stockMoveStore;
     private final StockMoveLineStore stockMoveLineStore;
-    private final StockOperationCancellationStore stockOperationCancellationStore;
-    private final StockOperationUnreserveService stockOperationUnreserveService;
+    private final StockQuantStore stockQuantStore;
+    private final PutbackHoldStore putbackHoldStore;
     private final StockOperationRecordStore stockOperationRecordStore;
     private final StockOperationLifecycleChangedPublisher lifecyclePublisher;
 
@@ -43,135 +53,140 @@ public class StockOperationCancellationService {
             StockOperationStore stockOperationStore,
             StockMoveStore stockMoveStore,
             StockMoveLineStore stockMoveLineStore,
-            StockOperationCancellationStore stockOperationCancellationStore,
-            StockOperationUnreserveService stockOperationUnreserveService,
+            StockQuantStore stockQuantStore,
+            PutbackHoldStore putbackHoldStore,
             StockOperationRecordStore stockOperationRecordStore,
             StockOperationLifecycleChangedPublisher lifecyclePublisher) {
         this.stockOperationStore = stockOperationStore;
         this.stockMoveStore = stockMoveStore;
         this.stockMoveLineStore = stockMoveLineStore;
-        this.stockOperationCancellationStore = stockOperationCancellationStore;
-        this.stockOperationUnreserveService = stockOperationUnreserveService;
+        this.stockQuantStore = stockQuantStore;
+        this.putbackHoldStore = putbackHoldStore;
         this.stockOperationRecordStore = stockOperationRecordStore;
         this.lifecyclePublisher = lifecyclePublisher;
     }
 
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public StockOperationCancellationPreparation prepare(
-            UUID stockOperationId, UUID cancellationOperationId, Instant now) {
+    /** 訂單取消了，但倉庫還沒回報：只取消還沒指定儲位的單。 */
+    public StockOperationCancellationStatus cancelIfUnassigned(UUID stockOperationId, Instant now) {
         StockOperationComposite operationComposite = loadOperationCompositeForUpdate(stockOperationId);
-        StockOperation stockOperation = operationComposite.operation();
-
-        if (stockOperation.state() == StockOperationState.CANCELLED) {
-            operationComposite.requireHomogeneous(
-                    StockOperationState.CANCELLED,
-                    MoveState.CANCELLED,
-                    "Cancelled stock operation requires every stock move to be cancelled");
-            operationComposite.requireNoMoveLines("Cancelled stock operation must not retain move lines");
-            return new StockOperationCancellationPreparation.Terminal(StockOperationCancellationStatus.COMPLETED);
-        }
-        if (stockOperation.state() == StockOperationState.DONE) {
-            operationComposite.requireHomogeneous(
-                    StockOperationState.DONE,
-                    MoveState.DONE,
-                    "Completed stock operation requires every stock move to be done");
-            return new StockOperationCancellationPreparation.Terminal(StockOperationCancellationStatus.NOT_CANCELLABLE);
-        }
-        // 還沒指定儲位的單沒有現場作業要收回，取消後保留的數量立刻空出來。
-        if (stockOperation.state() == StockOperationState.CONFIRMED
-                || stockOperation.state() == StockOperationState.RESERVED) {
-            operationComposite.requireHomogeneous(
-                    stockOperation.state(),
-                    MoveState.valueOf(stockOperation.state().name()),
-                    "Stock operation and stock moves must share one state");
-            operationComposite.requireNoMoveLines("Stock operation without locations must not retain move lines");
-            StockOperationLifecycleSnapshot snapshot = operationComposite.lifecycleSnapshot(now);
-            boolean heldStock = stockOperation.state() == StockOperationState.RESERVED;
-            operationComposite.moves().forEach(StockMove::cancel);
-            stockMoveStore.saveAll(operationComposite.moves());
-            stockOperation.cancel();
-            stockOperationStore.save(stockOperation);
-            if (heldStock) {
-                stockOperationRecordStore.save(
-                        StockOperationRecord.of(stockOperation.id(), StockOperationRecordType.UNRESERVED));
-            }
-            publishCancellation(snapshot);
-            return new StockOperationCancellationPreparation.Terminal(StockOperationCancellationStatus.COMPLETED);
-        }
-
-        operationComposite.requireHomogeneous(
-                StockOperationState.ASSIGNED,
-                MoveState.ASSIGNED,
-                "Assigned stock operation requires every stock move to be assigned");
-        operationComposite.requireExactCoverage("Assigned operation requires exact move-line coverage");
-        StockOperationCancellation cancellation = stockOperationCancellationStore
-                .find(stockOperationId, cancellationOperationId)
-                .orElseGet(() -> stockOperationCancellationStore.save(
-                        StockOperationCancellation.start(stockOperationId, cancellationOperationId, now)));
-        return new StockOperationCancellationPreparation.Continue(
-                new StockOperationCancellationCheckpoint(cancellation.state()));
+        return operationComposite.operation().state() == StockOperationState.ASSIGNED
+                ? StockOperationCancellationStatus.AWAITING_WAREHOUSE
+                : cancel(operationComposite, List.of(), now);
     }
 
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public StockOperationCancellationCheckpoint confirmWarehouseCancellation(
-            UUID stockOperationId, UUID cancellationOperationId, Instant now) {
-        StockOperationCancellation cancellation = stockOperationCancellationStore
-                .find(stockOperationId, cancellationOperationId)
-                .orElseThrow(() -> new IllegalStateException("Stock operation cancellation was not started"));
-        if (cancellation.state() == StockOperationCancellationState.STARTED) {
-            cancellation.confirmExternally(now);
-            cancellation = stockOperationCancellationStore.save(cancellation);
-        }
-        return new StockOperationCancellationCheckpoint(cancellation.state());
+    /** 倉庫已停下這張單，並說明哪些貨已經揀走。 */
+    public StockOperationCancellationStatus cancel(UUID stockOperationId, List<PickedGoods> pickedGoods, Instant now) {
+        return cancel(loadOperationCompositeForUpdate(stockOperationId), pickedGoods, now);
     }
 
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public StockOperationCancellationStatus complete(UUID stockOperationId, UUID cancellationOperationId, Instant now) {
-        StockOperationCancellation cancellation = stockOperationCancellationStore
-                .find(stockOperationId, cancellationOperationId)
-                .orElseThrow(() -> new IllegalStateException("Stock operation cancellation was not started"));
-        if (cancellation.state() == StockOperationCancellationState.COMPLETED) {
-            return StockOperationCancellationStatus.COMPLETED;
+    private StockOperationCancellationStatus cancel(
+            StockOperationComposite operationComposite, List<PickedGoods> pickedGoods, Instant now) {
+        StockOperation operation = operationComposite.operation();
+        if (operation.state() == StockOperationState.CANCELLED) {
+            return StockOperationCancellationStatus.CANCELLED;
         }
-        if (cancellation.state() == StockOperationCancellationState.EXTERNAL_REJECTED) {
+        if (operation.state() == StockOperationState.DONE) {
             return StockOperationCancellationStatus.NOT_CANCELLABLE;
         }
-        if (cancellation.state() != StockOperationCancellationState.EXTERNAL_CONFIRMED) {
-            throw new IllegalStateException("Local cancellation requires durable warehouse confirmation");
-        }
-
-        StockOperationComposite operationComposite = loadOperationCompositeForUpdate(stockOperationId);
-        StockOperation stockOperation = operationComposite.operation();
-        StockOperationLifecycleSnapshot snapshot = null;
-        if (stockOperation.state() == StockOperationState.DONE) {
-            throw new IllegalStateException("A completed operation cannot be cancelled");
-        }
-        if (stockOperation.state() == StockOperationState.RESERVED
-                || stockOperation.state() == StockOperationState.ASSIGNED) {
-            snapshot = stockOperationUnreserveService
-                    .unreserve(stockOperationId, now)
-                    .orElseThrow(
-                            () -> new IllegalStateException("Assigned operation unreserve produced no before-image"));
-            operationComposite = loadOperationCompositeForUpdate(stockOperationId);
-            stockOperation = operationComposite.operation();
-        }
         operationComposite.requireHomogeneous(
-                StockOperationState.CONFIRMED,
-                MoveState.CONFIRMED,
-                "Unreserved stock operation requires every stock move to be confirmed");
-        operationComposite.requireNoMoveLines("Unreserved stock operation must not retain move lines");
-        if (snapshot == null) {
-            snapshot = operationComposite.lifecycleSnapshot(now);
+                operation.state(),
+                MoveState.valueOf(operation.state().name()),
+                "Stock operation and stock moves must share one state");
+        StockOperationLifecycleSnapshot snapshot = operationComposite.lifecycleSnapshot(now);
+        if (operation.state() == StockOperationState.ASSIGNED) {
+            releaseUnpickedStock(operationComposite, pickedGoods);
+        } else {
+            if (!pickedGoods.isEmpty()) {
+                throw new IllegalStateException(
+                        "Goods cannot be picked before locations are assigned: " + operation.id());
+            }
+            operationComposite.requireNoMoveLines("Stock operation without locations must not retain move lines");
+            // 還在等貨的單沒有占用庫存，取消時沒有東西可以放掉。
+            if (operation.state() == StockOperationState.RESERVED) {
+                stockOperationRecordStore.save(
+                        StockOperationRecord.of(operation.id(), StockOperationRecordType.UNRESERVED));
+            }
         }
         operationComposite.moves().forEach(StockMove::cancel);
         stockMoveStore.saveAll(operationComposite.moves());
-        stockOperation.cancel();
-        stockOperationStore.save(stockOperation);
+        operation.cancel();
+        stockOperationStore.save(operation);
+        lifecyclePublisher.publish(StockOperationLifecycleChanged.cancelled(snapshot));
+        return StockOperationCancellationStatus.CANCELLED;
+    }
 
-        cancellation.completeLocally(now);
-        stockOperationCancellationStore.save(cancellation);
-        publishCancellation(snapshot);
-        return StockOperationCancellationStatus.COMPLETED;
+    private void releaseUnpickedStock(StockOperationComposite operationComposite, List<PickedGoods> pickedGoods) {
+        operationComposite.requireExactCoverage("Assigned move lines must exactly cover every stock move");
+        UUID stockOperationId = operationComposite.operation().id();
+        MoveQuantAllocationSet allocationSet = MoveQuantAllocationSet.fromMoveLines(operationComposite.lines());
+        List<StockQuant> stockQuants = allocationSet.validateAndOrder(
+                stockQuantStore.lockByIds(allocationSet.stockQuantIds()), operationComposite);
+
+        List<PutbackHold> holds = holdsOf(stockOperationId, pickedGoods, operationComposite.lines(), stockQuants);
+        Map<UUID, Integer> heldByQuant = new LinkedHashMap<>();
+        holds.forEach(hold -> heldByQuant.merge(hold.stockQuantId(), hold.heldQuantity(), Math::addExact));
+
+        boolean released = false;
+        for (StockQuant stockQuant : stockQuants) {
+            int unpicked = allocationSet.quantityForStockQuant(stockQuant.getId())
+                    - heldByQuant.getOrDefault(stockQuant.getId(), 0);
+            if (unpicked > 0) {
+                stockQuant.unreserve(unpicked);
+                stockQuantStore.save(stockQuant);
+                released = true;
+            }
+        }
+        stockMoveLineStore.deleteByMoveIds(operationComposite.moveIds());
+        if (released) {
+            stockOperationRecordStore.save(
+                    StockOperationRecord.of(stockOperationId, StockOperationRecordType.UNRESERVED));
+        }
+        if (!holds.isEmpty()) {
+            putbackHoldStore.saveAll(holds);
+            stockOperationRecordStore.save(StockOperationRecord.withLines(
+                    stockOperationId,
+                    StockOperationRecordType.HELD_FOR_PUTBACK,
+                    heldByQuant.entrySet().stream()
+                            .map(held -> new StockOperationRecord.Line(held.getKey(), held.getValue()))
+                            .toList()));
+        }
+    }
+
+    /** 倉庫只知道儲位與效期；同一格同效期有好幾個入庫日時，從早的開始算。 */
+    private static List<PutbackHold> holdsOf(
+            UUID stockOperationId,
+            List<PickedGoods> pickedGoods,
+            List<StockMoveLine> lines,
+            List<StockQuant> orderedStockQuants) {
+        Map<UUID, Integer> remainingByLine = new HashMap<>();
+        lines.forEach(line -> remainingByLine.put(line.id(), line.quantity()));
+        List<PutbackHold> holds = new ArrayList<>();
+        for (PickedGoods picked : pickedGoods) {
+            int uncovered = picked.quantity();
+            for (StockQuant stockQuant : orderedStockQuants) {
+                if (!stockQuant.getLocationId().equals(picked.sourceLocationId())
+                        || !Objects.equals(stockQuant.getExpiryDate(), picked.expiryDate())) {
+                    continue;
+                }
+                for (StockMoveLine line : lines) {
+                    if (!line.moveId().equals(picked.stockMoveId())
+                            || !line.stockQuantId().equals(stockQuant.getId())) {
+                        continue;
+                    }
+                    int quantity = Math.min(uncovered, remainingByLine.get(line.id()));
+                    if (quantity > 0) {
+                        holds.add(PutbackHold.of(picked.pickTaskId(), stockQuant.getId(), stockOperationId, quantity));
+                        remainingByLine.merge(line.id(), -quantity, Integer::sum);
+                        uncovered -= quantity;
+                    }
+                }
+            }
+            if (uncovered > 0) {
+                throw new IllegalStateException(
+                        "Picked goods exceed what was assigned to the pick task: " + picked.pickTaskId());
+            }
+        }
+        return holds;
     }
 
     private StockOperationComposite loadOperationCompositeForUpdate(UUID stockOperationId) {
@@ -184,9 +199,5 @@ public class StockOperationCancellationService {
                 moves,
                 stockMoveLineStore.findByMoveIds(
                         moves.stream().map(StockMove::getId).toList()));
-    }
-
-    private void publishCancellation(StockOperationLifecycleSnapshot snapshot) {
-        lifecyclePublisher.publish(StockOperationLifecycleChanged.cancelled(snapshot));
     }
 }

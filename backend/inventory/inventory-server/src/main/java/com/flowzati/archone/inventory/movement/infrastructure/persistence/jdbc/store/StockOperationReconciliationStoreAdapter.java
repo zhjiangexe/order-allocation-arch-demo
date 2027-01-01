@@ -71,6 +71,11 @@ public class StockOperationReconciliationStoreAdapter implements StockOperationR
                         WHERE move_line.stock_quant_id = stock_quant.id
                           AND move.state = 'ASSIGNED'
                    ), 0)
+                   + COALESCE((
+                       SELECT SUM(hold.held_quantity - hold.put_back_quantity)
+                         FROM stock_putback_holds hold
+                        WHERE hold.stock_quant_id = stock_quant.id
+                   ), 0)
                  ORDER BY stock_quant.id
                  LIMIT ?
                 """).param(sampleLimit).query(UUID.class).list();

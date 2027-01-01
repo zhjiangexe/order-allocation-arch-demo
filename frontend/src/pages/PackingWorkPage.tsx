@@ -118,7 +118,7 @@ function Work({ packing, onChanged, onReload }: { packing: Packing; onChanged: (
       </div>
       <p className={styles.shipTo}>送到：{packing.shipToZone} {packing.shipToAddress}</p>
       {catalogError ? <p role="alert">商品資料載入失敗，暫時只能顯示編碼：{catalogError}</p> : null}
-      {packing.stoppedByCancellation ? <p role="alert" className={inbound.bad}>這張訂單已經取消，請停止包裝。</p> : null}
+      {packing.stoppedByCancellation ? <p role="alert" className={inbound.bad}>這張訂單已經取消，請停止包裝，貨請到<Link to="/putback">「放回」</Link>頁處理。</p> : null}
       {packing.status === 'NOT_STARTED' && !packing.stoppedByCancellation ? <>
         <div className={inbound.row}>
           <button type="button" className={inbound.main} disabled={starting.status === 'pending'}

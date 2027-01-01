@@ -1,18 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
+import { Link } from 'react-router';
 
 import { confirmPick, getCurrentPickingWork, startPicking, type PickConfirmation, type PickTask, type PickingWork } from '../api/outbound';
-import type { OwnerView } from '../api/types';
 import { DataTable } from '../components/DataTable';
 import { Field, ReasonField } from '../components/Field';
 import { Select, SelectOption } from '../components/Select';
 import { useAsyncAction } from '../hooks/useAsyncAction';
 import { useCatalogState } from '../hooks/useCatalog';
+import { useOwner } from '../hooks/useOwner';
 import { useUserNames } from '../hooks/useUserNames';
 import { useWarehouses, type Warehouse } from '../hooks/useWarehouses';
 import { errorLabel } from '../i18n/labels';
 import styles from '../inbound/Inbound.module.css';
-import { useOwnerSession } from '../owner/OwnerSession';
 
 /** 揀貨：一次領一張出貨單，照畫面走到儲位、掃儲位和商品、確認數量，整張揀完再領下一張。 */
 export function PickingPage() {
@@ -68,8 +68,8 @@ function Picking({ warehouse }: { warehouse: Warehouse }) {
   return <>
     {error ? <p role="alert">揀貨工作載入失敗：{error} <button type="button" onClick={reload}>重試</button></p> : null}
     <Work work={work} warehouse={warehouse} onChanged={show} onReload={reload} />
-    {work.status === 'COMPLETED' ? <section className={styles.box}>
-      <p className={styles.big}>{work.externalOrderNo} 揀完了。</p>
+    {work.status === 'COMPLETED' || work.stoppedByCancellation ? <section className={styles.box}>
+      {work.stoppedByCancellation ? null : <p className={styles.big}>{work.externalOrderNo} 揀完了。</p>}
       <div className={styles.row}>{startButton('領下一張')}</div>
       {startResult}
     </section> : null}
@@ -92,7 +92,7 @@ function Work({ work, warehouse, onChanged, onReload }: {
   const tasks = [...work.pickTasks].sort((left, right) =>
     locationCode(left.sourceLocationId).localeCompare(locationCode(right.sourceLocationId)) || left.skuCode.localeCompare(right.skuCode));
   const next = tasks.find(task => task.status === 'PENDING');
-  const confirmed = tasks.filter(task => task.status !== 'PENDING').length;
+  const confirmed = tasks.filter(task => task.confirmedAt !== null).length;
 
   return <section className={styles.box}>
     <div className={styles.row}>
@@ -104,7 +104,7 @@ function Work({ work, warehouse, onChanged, onReload }: {
     </div>
     {catalogError ? <p role="alert">商品資料載入失敗，暫時只能顯示編碼，條碼也要改掃規格編碼：{catalogError}</p> : null}
     {work.stoppedByCancellation
-      ? <p role="alert" className={styles.bad}>這張訂單已經取消，請停止揀貨，把已經拿的貨放回原來的儲位。</p>
+      ? <p role="alert" className={styles.bad}>這張訂單已經取消，請停止揀貨。已經拿的貨請到<Link to="/putback">「放回」</Link>頁處理。</p>
       : next ? <ConfirmForm key={next.pickTaskId} task={next} locationCode={locationCode(next.sourceLocationId)}
         productName={productName(next.skuCode)} onConfirmed={onChanged}
         resolveLocation={code => warehouse.locations.find(location => sameCode(location.code, code))?.locationId}
@@ -114,8 +114,8 @@ function Work({ work, warehouse, onChanged, onReload }: {
         key: task.pickTaskId,
         cells: [
           locationCode(task.sourceLocationId), productName(task.skuCode), task.expiryDate ?? '無', `${task.requestedQuantity} 件`,
-          task.status === 'PENDING' ? '待揀' : <span className={styles.ok}>已揀{task.unscannableReason ? '（沒有掃描）' : ''}</span>,
-          task.status === 'PENDING' ? '' : userName(task.pickedBy),
+          task.status === 'PENDING' ? '待揀' : task.status === 'CANCELLED' ? '不用揀了' : <span className={styles.ok}>已揀{task.unscannableReason ? '（沒有掃描）' : ''}</span>,
+          task.confirmedAt === null ? '' : userName(task.pickedBy),
         ],
       }))} />
   </section>;
@@ -202,13 +202,6 @@ function sameCode(left: string, right: string) {
 
 function formatTime(value: string) {
   return new Date(value).toLocaleString('zh-TW', { hour12: false, dateStyle: 'short', timeStyle: 'short' });
-}
-
-/** 倉庫人員看得到所有貨主；清單還沒載入或查不到時先用編號，物件保持同一個才不會重複載入商品。 */
-function useOwner(ownerId: string): OwnerView {
-  const owners = useOwnerSession()?.owners;
-  return useMemo(
-    () => owners?.find(owner => owner.ownerId === ownerId) ?? { ownerId, code: ownerId, name: ownerId }, [owners, ownerId]);
 }
 
 /** 手上的那一張。重新整理後找回同一張；重新讀取時保留原本的內容，畫面不閃動。 */

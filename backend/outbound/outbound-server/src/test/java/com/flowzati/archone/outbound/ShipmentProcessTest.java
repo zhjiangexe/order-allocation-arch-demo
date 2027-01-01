@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
+import com.flowzati.archone.contracts.outbound.v1.PutbackConfirmedIntegrationEvent;
 import com.flowzati.archone.contracts.outbound.v1.ShipmentCancelledIntegrationEvent;
 import com.flowzati.archone.contracts.outbound.v1.ShipmentHandedOverIntegrationEvent;
 import com.flowzati.archone.foundation.access.AccessibleOwners;
@@ -33,13 +34,17 @@ import com.flowzati.archone.outbound.picking.domain.enums.PickingErrorCode;
 import com.flowzati.archone.outbound.picking.domain.enums.PickingWorkStatus;
 import com.flowzati.archone.outbound.process.application.enums.PackingProcessErrorCode;
 import com.flowzati.archone.outbound.process.application.enums.PickingProcessErrorCode;
+import com.flowzati.archone.outbound.process.application.enums.PutbackProcessErrorCode;
 import com.flowzati.archone.outbound.process.application.invocation.ChangeCartonShippingDetailsCommand;
 import com.flowzati.archone.outbound.process.application.invocation.CompletePackingCommand;
+import com.flowzati.archone.outbound.process.application.invocation.ConfirmGoodsFoundCommand;
 import com.flowzati.archone.outbound.process.application.invocation.ConfirmScannedPickCommand;
 import com.flowzati.archone.outbound.process.application.invocation.CreatePickingWorkCommand;
 import com.flowzati.archone.outbound.process.application.invocation.GetCurrentPickingWorkQuery;
 import com.flowzati.archone.outbound.process.application.invocation.PackCartonsCommand;
+import com.flowzati.archone.outbound.process.application.invocation.PutBackGoodsCommand;
 import com.flowzati.archone.outbound.process.application.invocation.RemoveCartonsCommand;
+import com.flowzati.archone.outbound.process.application.invocation.ReportUnreturnedGoodsCommand;
 import com.flowzati.archone.outbound.process.application.invocation.StartNextPickingWorkCommand;
 import com.flowzati.archone.outbound.process.application.invocation.StartPackingCommand;
 import com.flowzati.archone.outbound.process.application.invocation.TakeOverPickingWorkCommand;
@@ -48,25 +53,35 @@ import com.flowzati.archone.outbound.process.application.result.PackingView;
 import com.flowzati.archone.outbound.process.application.result.PickingWorkView;
 import com.flowzati.archone.outbound.process.application.service.PackingService;
 import com.flowzati.archone.outbound.process.application.service.PickingWorkViewService;
+import com.flowzati.archone.outbound.process.application.service.PutbackService;
 import com.flowzati.archone.outbound.process.application.store.PickingQueueStore;
 import com.flowzati.archone.outbound.process.application.usecase.ChangeCartonShippingDetailsUsecase;
 import com.flowzati.archone.outbound.process.application.usecase.CompletePackingUsecase;
+import com.flowzati.archone.outbound.process.application.usecase.ConfirmGoodsFoundUsecase;
 import com.flowzati.archone.outbound.process.application.usecase.ConfirmScannedPickUsecase;
 import com.flowzati.archone.outbound.process.application.usecase.CreatePickingWorkUsecase;
 import com.flowzati.archone.outbound.process.application.usecase.GetCurrentPickingWorkUsecase;
 import com.flowzati.archone.outbound.process.application.usecase.PackCartonsUsecase;
+import com.flowzati.archone.outbound.process.application.usecase.PutBackGoodsUsecase;
 import com.flowzati.archone.outbound.process.application.usecase.RemoveCartonsUsecase;
+import com.flowzati.archone.outbound.process.application.usecase.ReportUnreturnedGoodsUsecase;
 import com.flowzati.archone.outbound.process.application.usecase.StartNextPickingWorkUsecase;
 import com.flowzati.archone.outbound.process.application.usecase.StartPackingUsecase;
 import com.flowzati.archone.outbound.process.application.usecase.TakeOverPickingWorkUsecase;
 import com.flowzati.archone.outbound.process.application.usecase.UnreleaseShipmentUsecase;
+import com.flowzati.archone.outbound.putback.domain.aggregate.PutbackWork;
+import com.flowzati.archone.outbound.putback.domain.entity.PutbackLine;
+import com.flowzati.archone.outbound.putback.domain.enums.PutbackErrorCode;
+import com.flowzati.archone.outbound.putback.domain.enums.PutbackRecordType;
+import com.flowzati.archone.outbound.putback.domain.valueobject.FoundGoods;
+import com.flowzati.archone.outbound.putback.domain.valueobject.PutbackRecord;
+import com.flowzati.archone.outbound.putback.infrastructure.messaging.PutbackConfirmedIntegrationEventAdapter;
 import com.flowzati.archone.outbound.settings.application.invocation.UpdateOutboundSettingsCommand;
 import com.flowzati.archone.outbound.settings.application.usecase.UpdateOutboundSettingsUsecase;
 import com.flowzati.archone.outbound.settings.domain.valueobject.OutboundSettings;
 import com.flowzati.archone.outbound.shipment.application.event.ShipmentReleased;
 import com.flowzati.archone.outbound.shipment.application.event.ShipmentUnreleased;
 import com.flowzati.archone.outbound.shipment.application.invocation.CancelShipmentCommand;
-import com.flowzati.archone.outbound.shipment.application.invocation.CompleteShipmentCancellationCommand;
 import com.flowzati.archone.outbound.shipment.application.invocation.CreateShipmentCommand;
 import com.flowzati.archone.outbound.shipment.application.invocation.ExpediteShipmentCommand;
 import com.flowzati.archone.outbound.shipment.application.invocation.HandOverShipmentCommand;
@@ -97,6 +112,7 @@ import com.flowzati.archone.outbound.shipment.infrastructure.messaging.ShipmentH
 import com.flowzati.archone.outbound.testsupport.InMemoryOutboundSettingsStore;
 import com.flowzati.archone.outbound.testsupport.InMemoryPackingStores;
 import com.flowzati.archone.outbound.testsupport.InMemoryPickingWorkStore;
+import com.flowzati.archone.outbound.testsupport.InMemoryPutbackStores;
 import com.flowzati.archone.outbound.testsupport.InMemoryShipmentRecordStore;
 import com.flowzati.archone.outbound.testsupport.SynchronousOutboundDomainEvents;
 import com.flowzati.archone.outbound.wave.application.enums.WaveApplicationErrorCode;
@@ -110,9 +126,11 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -139,6 +157,10 @@ class ShipmentProcessTest {
     private final InMemoryPickingWorkStore pickingWorkStore = new InMemoryPickingWorkStore();
     private final InMemoryOutboundSettingsStore outboundSettingsStore = new InMemoryOutboundSettingsStore();
     private final InMemoryPackingStores packingStores = new InMemoryPackingStores();
+    private final InMemoryPutbackStores putbackStores = new InMemoryPutbackStores();
+    /** 倉庫裡可以放貨的儲位；不在裡面的掃了會被拒絕。 */
+    private final Set<UUID> storageLocations = new HashSet<>();
+
     private final Map<UUID, CarrierRequirements> carrierRequirements = new HashMap<>();
     /** 下一張建立的出貨單交給哪一家物流商；{@code null} 表示用自己的車。 */
     private UUID nextCarrierId;
@@ -168,7 +190,9 @@ class ShipmentProcessTest {
     private StageShipmentUsecase stageShipment;
     private HandOverShipmentUsecase handOverShipment;
     private CancelShipmentUsecase cancelShipment;
-    private CompleteShipmentCancellationUsecase completeShipmentCancellation;
+    private ConfirmGoodsFoundUsecase confirmGoodsFound;
+    private PutBackGoodsUsecase putBackGoods;
+    private ReportUnreturnedGoodsUsecase reportUnreturnedGoods;
 
     @BeforeEach
     void setUp() {
@@ -186,7 +210,14 @@ class ShipmentProcessTest {
         var shipmentHandedOverPublisher = new ShipmentHandedOverIntegrationEventAdapter(publications::add);
         var shipmentCancelledPublisher = new ShipmentCancelledIntegrationEventAdapter(publications::add);
         var domainEvents = new SynchronousOutboundDomainEvents(
-                shipmentRepository, outboundSettingsStore, records, pickingWorkStore, packingStores, released::add);
+                shipmentRepository,
+                outboundSettingsStore,
+                records,
+                pickingWorkStore,
+                packingStores,
+                putbackStores,
+                shipmentCancelledPublisher,
+                released::add);
         releaseWave = new ReleaseWaveUsecase(waveRepository, shipmentRepository, domainEvents);
         unreleaseShipment =
                 new UnreleaseShipmentUsecase(shipmentRepository, pickingWorkStore, records, unreleased::add);
@@ -217,9 +248,24 @@ class ShipmentProcessTest {
                 packingService, packingStores.works(), packingStores.cartons(), shipmentRepository, records);
         handOverShipment = new HandOverShipmentUsecase(shipmentRepository, records, shipmentHandedOverPublisher);
         cancelShipment = new CancelShipmentUsecase(
-                shipmentRepository, records, shipmentCancelledPublisher, domainEvents, fixedClock());
-        completeShipmentCancellation = new CompleteShipmentCancellationUsecase(
-                shipmentRepository, records, shipmentCancelledPublisher, domainEvents);
+                shipmentRepository, records, shipmentCancelledPublisher, domainEvents, domainEvents, fixedClock());
+        var putbackService =
+                new PutbackService(putbackStores.works(), putbackStores.recordStore(), shipmentRepository, records);
+        confirmGoodsFound = new ConfirmGoodsFoundUsecase(
+                putbackService,
+                putbackStores.works(),
+                putbackStores.recordStore(),
+                pickingWorkStore,
+                records,
+                new CompleteShipmentCancellationUsecase(
+                        shipmentRepository, records, shipmentCancelledPublisher, domainEvents),
+                putbackStores.views());
+        putBackGoods = new PutBackGoodsUsecase(
+                putbackService,
+                (facilityId, locationId) -> FACILITY_ID.equals(facilityId) && storageLocations.contains(locationId),
+                new PutbackConfirmedIntegrationEventAdapter(publications::add),
+                putbackStores.views());
+        reportUnreturnedGoods = new ReportUnreturnedGoodsUsecase(putbackService, putbackStores.views());
     }
 
     @Test
@@ -859,6 +905,11 @@ class ShipmentProcessTest {
                         current -> assertThat(current.stoppedByCancellation()).isTrue());
         assertThat(confirmScannedPick.handle(scan(ANN, work.pickTasks().get(0))).stoppedByCancellation())
                 .isTrue();
+        Shipment next = createTwoLineShipment(70, T0.plusSeconds(3_600));
+        releaseWithLocations(next);
+        assertThat(startPicking(ANN))
+                .hasValueSatisfying(
+                        started -> assertThat(started.stoppedByCancellation()).isFalse());
         assertThatThrownBy(() -> takeOverPickingWork.execute(
                         new TakeOverPickingWorkCommand(work.pickingWorkId(), AccessibleOwners.all(), BEN, "換班")))
                 .isInstanceOf(ApplicationConflictException.class);
@@ -943,33 +994,131 @@ class ShipmentProcessTest {
     }
 
     @Test
-    void asksForPutbackAfterPhysicalPickingStarted() {
+    void cancelsAtOnceWhenThePickerHasNotTakenAnythingYet() {
+        Shipment shipment = createTwoLineShipment(70, T0.plusSeconds(3_600));
+        releaseWithLocations(shipment);
+        startPicking(ANN);
+
+        cancel(shipment, 30);
+
+        assertThat(shipment.status()).isEqualTo(ShipmentStatus.CANCELLED);
+        assertThat(putbackStores.workOf(shipment.id())).isEmpty();
+        assertThat(cancelledEvent().getPickedGoods()).isEmpty();
+        assertThat(currentPickingWork.find(new GetCurrentPickingWorkQuery(FACILITY_ID, ANN)))
+                .isEmpty();
+    }
+
+    @Test
+    void holdsPickedGoodsUntilSomeoneFindsThemAndPutsThemBack() {
         Shipment shipment = createTwoLineShipment(70, T0.plusSeconds(3_600));
         releaseWithLocations(shipment);
         var firstTask = pickingWork(shipment).pickTasks().getFirst();
         confirmPick.handle(pickCommand(firstTask, T0.plusSeconds(20)));
+        storageLocations.add(firstTask.sourceLocationId());
 
-        CancelShipmentStatus status = cancelShipment.handle(
-                new CancelShipmentCommand(nextId(), shipment.id(), T0.plusSeconds(30), "customer request"));
+        cancel(shipment, 30);
 
-        assertThat(status).isEqualTo(CancelShipmentStatus.ACCEPTED);
         assertThat(shipment.status()).isEqualTo(ShipmentStatus.CANCELLING);
-        assertThat(shipment.cancellationStateValue()).contains(ShipmentCancellationState.REQUESTED);
-        assertThat(shipmentRepository.findById(shipment.id())).contains(shipment);
         assertThat(publications).isEmpty();
+        PutbackWork work = putbackStores.workOf(shipment.id()).orElseThrow();
+        assertThat(work.lines()).singleElement().satisfies(line -> {
+            assertThat(line.pickTaskId()).isEqualTo(firstTask.id());
+            assertThat(line.pickedQuantity()).isEqualTo(3);
+        });
+        PutBackGoodsCommand putback = putBackCommand(work, firstTask.sourceLocationId(), 3);
+        assertThatThrownBy(() -> putBackGoods.handle(putback))
+                .isInstanceOfSatisfying(
+                        DomainConflictException.class,
+                        exception -> assertThat(exception.errorCode()).isEqualTo(PutbackErrorCode.GOODS_NOT_FOUND_YET));
 
-        Instant completedAt = T0.plusSeconds(40);
-        completeShipmentCancellation.execute(new CompleteShipmentCancellationCommand(shipment.id(), completedAt));
+        ConfirmGoodsFoundCommand found = foundCommand(work, 3, null);
+        confirmGoodsFound.handle(found);
+        confirmGoodsFound.handle(found);
 
         assertThat(shipment.status()).isEqualTo(ShipmentStatus.CANCELLED);
         assertThat(shipment.cancellationStateValue()).contains(ShipmentCancellationState.COMPLETED);
-        assertThat(shipment.cancelledAt()).isEqualTo(completedAt);
-        assertThat(firstTask.status()).isEqualTo(PickTaskStatus.PICKED);
-        assertThat(firstTask.pickedQuantity()).isEqualTo(firstTask.requestedQuantity());
-        assertThat(publications)
-                .singleElement()
-                .satisfies(publication ->
-                        assertThat(publication.event()).isInstanceOf(ShipmentCancelledIntegrationEvent.class));
+        assertThat(cancelledEvent().getPickedGoods())
+                .containsExactly(new ShipmentCancelledIntegrationEvent.PickedGoods(
+                        firstTask.id(), firstTask.moveId(), firstTask.sourceLocationId(), null, 3));
+
+        putBackGoods.handle(putback);
+        putBackGoods.handle(putback);
+
+        assertThat(work.isCompleted()).isTrue();
+        assertThat(publications).hasSize(2);
+        assertThat(publications.getLast().event())
+                .isInstanceOfSatisfying(PutbackConfirmedIntegrationEvent.class, event -> {
+                    assertThat(event.getPutbackId()).isEqualTo(putback.putbackId());
+                    assertThat(event.getQuantity()).isEqualTo(3);
+                    assertThat(event.getPutBackBy()).isEqualTo(STAFF_ID);
+                });
+        assertThat(records.typesOf(shipment.id()))
+                .endsWith(
+                        ShipmentRecordType.CANCELLATION_STARTED,
+                        ShipmentRecordType.GOODS_FOUND,
+                        ShipmentRecordType.CANCELLED,
+                        ShipmentRecordType.GOODS_PUT_BACK);
+    }
+
+    @Test
+    void acceptsFewerGoodsOrGoodsThatCannotGoBackOnlyWithAReason() {
+        Shipment shipment = createTwoLineShipment(70, T0.plusSeconds(3_600));
+        releaseWithLocations(shipment);
+        var firstTask = pickingWork(shipment).pickTasks().getFirst();
+        confirmPick.handle(pickCommand(firstTask, T0.plusSeconds(20)));
+        UUID otherLocation = nextId();
+        storageLocations.add(otherLocation);
+        cancel(shipment, 30);
+        PutbackWork work = putbackStores.workOf(shipment.id()).orElseThrow();
+
+        assertThatThrownBy(() -> confirmGoodsFound.handle(foundCommand(work, 2, " ")))
+                .isInstanceOfSatisfying(
+                        DomainRuleViolationException.class,
+                        exception -> assertThat(exception.errorCode()).isEqualTo(PutbackErrorCode.REASON_REQUIRED));
+        confirmGoodsFound.handle(foundCommand(work, 2, "少一件"));
+
+        assertThatThrownBy(() -> putBackGoods.handle(putBackCommand(work, nextId(), 1)))
+                .isInstanceOfSatisfying(
+                        ApplicationRuleViolationException.class,
+                        exception -> assertThat(exception.errorCode())
+                                .isEqualTo(PutbackProcessErrorCode.LOCATION_NOT_IN_FACILITY));
+        putBackGoods.handle(putBackCommand(work, otherLocation, 1));
+        assertThat(work.isCompleted()).isFalse();
+        assertThatThrownBy(() -> putBackGoods.handle(putBackCommand(work, otherLocation, 2)))
+                .isInstanceOfSatisfying(
+                        DomainRuleViolationException.class,
+                        exception -> assertThat(exception.errorCode()).isEqualTo(PutbackErrorCode.QUANTITY_EXCEEDED));
+
+        reportUnreturnedGoods.handle(new ReportUnreturnedGoodsCommand(
+                work.id(), AccessibleOwners.all(), STAFF_ID, nextId(), firstTask.id(), 1, "外盒破了", T0.plusSeconds(80)));
+
+        assertThat(work.isCompleted()).isTrue();
+        assertThat(putbackStores.records())
+                .extracting(PutbackRecord::type, PutbackRecord::quantity, PutbackRecord::reason)
+                .containsExactly(
+                        tuple(PutbackRecordType.FOUND, 2, "少一件"),
+                        tuple(PutbackRecordType.PUT_BACK, 1, null),
+                        tuple(PutbackRecordType.UNRETURNED, 1, "外盒破了"));
+        // 沒找到與放不回去的都不通知庫存放開，繼續占住等複查。
+        assertThat(publications).hasSize(2);
+    }
+
+    @Test
+    void refusesToHandleAnotherOwnersPutback() {
+        Shipment shipment = createTwoLineShipment(70, T0.plusSeconds(3_600));
+        releaseWithLocations(shipment);
+        confirmPick.handle(pickCommand(pickingWork(shipment).pickTasks().getFirst(), T0.plusSeconds(20)));
+        cancel(shipment, 30);
+        PutbackWork work = putbackStores.workOf(shipment.id()).orElseThrow();
+
+        assertThatThrownBy(() -> confirmGoodsFound.handle(new ConfirmGoodsFoundCommand(
+                        work.id(),
+                        AccessibleOwners.only(Set.of(new UUID(0, 11))),
+                        STAFF_ID,
+                        foundCommand(work, 3, null).foundGoods(),
+                        T0.plusSeconds(60))))
+                .isInstanceOf(BusinessAccessDeniedException.class);
+        assertThat(shipment.status()).isEqualTo(ShipmentStatus.CANCELLING);
     }
 
     @Test
@@ -981,8 +1130,7 @@ class ShipmentProcessTest {
 
         cancelShipment.handle(
                 new CancelShipmentCommand(nextId(), shipment.id(), T0.plusSeconds(50), "customer request"));
-        completeShipmentCancellation.execute(
-                new CompleteShipmentCancellationCommand(shipment.id(), T0.plusSeconds(60)));
+        findAllGoods(shipment);
 
         assertThat(shipment.status()).isEqualTo(ShipmentStatus.CANCELLED);
         assertThatThrownBy(
@@ -1269,8 +1417,7 @@ class ShipmentProcessTest {
         assertThatThrownBy(() -> completePacking.handle(completeCommand(shipment)))
                 .isInstanceOf(ApplicationConflictException.class);
 
-        completeShipmentCancellation.execute(
-                new CompleteShipmentCancellationCommand(shipment.id(), T0.plusSeconds(60)));
+        findAllGoods(shipment);
 
         PackingView cancelled = packingService.view(shipment);
         assertThat(cancelled.status()).isEqualTo("CANCELLED");
@@ -1634,6 +1781,57 @@ class ShipmentProcessTest {
     }
 
     /** 依建立順序領取；真正的排序與同時領取由資料庫查詢負責，在 SIT 驗證。 */
+    private void cancel(Shipment shipment, int seconds) {
+        cancelShipment.handle(
+                new CancelShipmentCommand(nextId(), shipment.id(), T0.plusSeconds(seconds), "customer request"));
+    }
+
+    private void findAllGoods(Shipment shipment) {
+        PutbackWork work = putbackStores.workOf(shipment.id()).orElseThrow();
+        confirmGoodsFound.handle(new ConfirmGoodsFoundCommand(
+                work.id(),
+                AccessibleOwners.all(),
+                STAFF_ID,
+                work.lines().stream()
+                        .map(line -> new FoundGoods(line.pickTaskId(), line.pickedQuantity(), null))
+                        .toList(),
+                T0.plusSeconds(60)));
+    }
+
+    private static ConfirmGoodsFoundCommand foundCommand(PutbackWork work, int quantity, String reason) {
+        return new ConfirmGoodsFoundCommand(
+                work.id(),
+                AccessibleOwners.all(),
+                STAFF_ID,
+                List.of(new FoundGoods(work.lines().getFirst().pickTaskId(), quantity, reason)),
+                T0.plusSeconds(60));
+    }
+
+    private PutBackGoodsCommand putBackCommand(PutbackWork work, UUID locationId, int quantity) {
+        PutbackLine line = work.lines().getFirst();
+        return new PutBackGoodsCommand(
+                work.id(),
+                AccessibleOwners.all(),
+                STAFF_ID,
+                nextId(),
+                line.pickTaskId(),
+                locationId,
+                line.skuCode(),
+                quantity,
+                null,
+                T0.plusSeconds(70));
+    }
+
+    private ShipmentCancelledIntegrationEvent cancelledEvent() {
+        List<ShipmentCancelledIntegrationEvent> events = publications.stream()
+                .map(IntegrationEventPublication::event)
+                .filter(ShipmentCancelledIntegrationEvent.class::isInstance)
+                .map(ShipmentCancelledIntegrationEvent.class::cast)
+                .toList();
+        assertThat(events).hasSize(1);
+        return events.getFirst();
+    }
+
     private final class InMemoryPickingQueueStore implements PickingQueueStore {
 
         @Override
@@ -1645,6 +1843,21 @@ class ShipmentProcessTest {
                     .filter(work -> work.status() == PickingWorkStatus.IN_PROGRESS
                             || work.status() == PickingWorkStatus.EXCEPTION)
                     .filter(work -> work.isHeldBy(pickerId))
+                    .map(PickingWork::id)
+                    .findFirst();
+        }
+
+        @Override
+        public Optional<UUID> findStoppedWorkId(UUID pickerId, UUID facilityId) {
+            return pickingWorkStore.all().stream()
+                    .filter(work -> work.status() == PickingWorkStatus.CANCELLED)
+                    .filter(work -> Objects.equals(work.pickerId(), pickerId))
+                    .filter(work ->
+                            work.pickTasks().stream().anyMatch(task -> task.status() == PickTaskStatus.CANCELLED))
+                    .filter(work -> shipmentRepository
+                            .findById(work.shipmentId())
+                            .filter(shipment -> shipment.status() == ShipmentStatus.CANCELLING)
+                            .isPresent())
                     .map(PickingWork::id)
                     .findFirst();
         }

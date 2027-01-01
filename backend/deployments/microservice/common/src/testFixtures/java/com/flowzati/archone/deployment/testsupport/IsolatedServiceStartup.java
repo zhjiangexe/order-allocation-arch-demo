@@ -41,8 +41,7 @@ public abstract class IsolatedServiceStartup {
                             "--spring.datasource.password=" + postgres.getPassword(),
                             "--spring.kafka.listener.auto-startup=false",
                             "--archone.allocation.reconciliation-scheduler-enabled=false",
-                            "--archone.outbound.simulation.enabled=false",
-                            "--archone.outbound.automatic-putback.enabled=false")) {
+                            "--archone.outbound.simulation.enabled=false")) {
                 int port =
                         ((WebServerApplicationContext) context).getWebServer().getPort();
                 String health = RestClient.create("http://localhost:" + port)

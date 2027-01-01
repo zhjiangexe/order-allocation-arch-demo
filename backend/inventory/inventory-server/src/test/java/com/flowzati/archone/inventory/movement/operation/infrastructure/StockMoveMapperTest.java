@@ -47,7 +47,7 @@ class StockMoveMapperTest {
     @Test
     @DisplayName("更正庫存的搬運沒有作業單，存回來仍記得是哪一次更正")
     void shouldRoundTripACorrectionMove() {
-        StockMove correction = StockMove.completedCorrection(
+        StockMove correction = StockMove.completedWithoutOperation(
                 IdGenerator.nextId(),
                 IdGenerator.nextId(),
                 IdGenerator.nextId(),
@@ -60,7 +60,7 @@ class StockMoveMapperTest {
         StockMove restored = StockMoveMapper.toDomain(StockMoveMapper.toEntity(correction));
 
         assertThat(restored.getStockOperationId()).isNull();
-        assertThat(restored.getCorrectionId()).isEqualTo(correction.getCorrectionId());
+        assertThat(restored.getReferenceId()).isEqualTo(correction.getReferenceId());
         assertThat(restored.getState()).isEqualTo(MoveState.DONE);
     }
 }

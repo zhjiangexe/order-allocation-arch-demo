@@ -118,8 +118,8 @@ public class PickingWork {
         status = PickingWorkStatus.CANCELLED;
     }
 
-    /** 實體 putback／recovery 已由現場完成；保留已確認 task 的歷史，只取消尚未開始的 task。 */
-    public void completeCancellationRecovery() {
+    /** 訂單取消，現場停下：還沒拿的不用再拿，已經拿的留著紀錄，之後要放回儲位。 */
+    public void stopForCancellation() {
         if (status == PickingWorkStatus.CANCELLED) {
             return;
         }

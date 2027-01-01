@@ -13,7 +13,7 @@ import com.flowzati.archone.messaging.events.IntegrationEventHandlersBuilder;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
-/** Order cancellation 在兩種 orchestration mode 都要釋放 Inventory reservation。 */
+/** 兩種模式都一樣：訂單取消後放掉還沒指定儲位的庫存；已指定儲位的由 {@link ShipmentCancellationEventConsumer} 處理。 */
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnIntegrationEventConsumption
 public class AllocationOrderCancellationEventConsumer {
@@ -36,6 +36,6 @@ public class AllocationOrderCancellationEventConsumer {
 
     void onOrderCancelled(OrderCancelledIntegrationEvent event) {
         cancelMovementsUsecase.execute(new CancelSourceStockMovementsCommand(
-                StockOperationSource.primaryOrder(event.getOrderId().toString()), event.getEventId()));
+                StockOperationSource.primaryOrder(event.getOrderId().toString())));
     }
 }

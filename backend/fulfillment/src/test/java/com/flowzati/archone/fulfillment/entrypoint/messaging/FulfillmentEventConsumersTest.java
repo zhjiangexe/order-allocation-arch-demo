@@ -198,7 +198,8 @@ class FulfillmentEventConsumersTest {
                         cancellationRequestId,
                         AT,
                         "customer request",
-                        AT.plusSeconds(30)));
+                        AT.plusSeconds(30),
+                        List.of()));
 
         verify(usecase)
                 .execute(new RecordShipmentCancelledCommand(

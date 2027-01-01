@@ -16,8 +16,8 @@ flowchart TD
 | --- | --- |
 | [Logistics Data｜主檔](#logistics-data) | [owners](#owners)、[products](#products)、[skus](#skus)、[product_records](#product_records)、[product_record_changes](#product_record_changes)、[facilities](#facilities)、[owner_facilities](#owner_facilities)、[facility_records](#facility_records)、[owner_records](#owner_records)、[carriers](#carriers)、[carrier_records](#carrier_records) |
 | [Ordering｜訂單](#ordering) | [orders](#orders)、[order_lines](#order_lines)、[order_records](#order_records) |
-| [Inventory｜庫位、庫存與移動](#inventory) | [stock_locations](#stock_locations)、[stock_quants](#stock_quants)、[owner_allocation_policies](#owner_allocation_policies)、[stock_operation_types](#stock_operation_types)、[stock_operations](#stock_operations)、[stock_moves](#stock_moves)、[stock_move_lines](#stock_move_lines)、[stock_operation_cancellations](#stock_operation_cancellations)、[stock_receipt_requests](#stock_receipt_requests)、[stock_records](#stock_records)、[stock_record_changes](#stock_record_changes)、[stock_location_records](#stock_location_records)、[stock_operation_records](#stock_operation_records)、[stock_operation_record_lines](#stock_operation_record_lines) |
-| [Outbound｜倉內作業](#outbound) | [outbound_shipments](#outbound_shipments)、[outbound_shipment_lines](#outbound_shipment_lines)、[outbound_waves](#outbound_waves)、[outbound_wave_shipments](#outbound_wave_shipments)、[outbound_picking_works](#outbound_picking_works)、[outbound_pick_tasks](#outbound_pick_tasks)、[outbound_packing_works](#outbound_packing_works)、[outbound_packing_lines](#outbound_packing_lines)、[outbound_cartons](#outbound_cartons)、[outbound_carton_lines](#outbound_carton_lines)、[outbound_carton_records](#outbound_carton_records)、[outbound_shipment_records](#outbound_shipment_records)、[outbound_facility_settings](#outbound_facility_settings)、[outbound_facility_settings_records](#outbound_facility_settings_records)、[outbound_dock_doors](#outbound_dock_doors)、[outbound_dock_door_records](#outbound_dock_door_records)、[outbound_loads](#outbound_loads)、[outbound_load_shipments](#outbound_load_shipments)、[outbound_load_records](#outbound_load_records) |
+| [Inventory｜庫位、庫存與移動](#inventory) | [stock_locations](#stock_locations)、[stock_quants](#stock_quants)、[owner_allocation_policies](#owner_allocation_policies)、[stock_operation_types](#stock_operation_types)、[stock_operations](#stock_operations)、[stock_moves](#stock_moves)、[stock_move_lines](#stock_move_lines)、[stock_putback_holds](#stock_putback_holds)、[stock_receipt_requests](#stock_receipt_requests)、[stock_records](#stock_records)、[stock_record_changes](#stock_record_changes)、[stock_location_records](#stock_location_records)、[stock_operation_records](#stock_operation_records)、[stock_operation_record_lines](#stock_operation_record_lines) |
+| [Outbound｜倉內作業](#outbound) | [outbound_shipments](#outbound_shipments)、[outbound_shipment_lines](#outbound_shipment_lines)、[outbound_waves](#outbound_waves)、[outbound_wave_shipments](#outbound_wave_shipments)、[outbound_picking_works](#outbound_picking_works)、[outbound_pick_tasks](#outbound_pick_tasks)、[outbound_packing_works](#outbound_packing_works)、[outbound_packing_lines](#outbound_packing_lines)、[outbound_cartons](#outbound_cartons)、[outbound_carton_lines](#outbound_carton_lines)、[outbound_carton_records](#outbound_carton_records)、[outbound_shipment_records](#outbound_shipment_records)、[outbound_facility_settings](#outbound_facility_settings)、[outbound_facility_settings_records](#outbound_facility_settings_records)、[outbound_dock_doors](#outbound_dock_doors)、[outbound_dock_door_records](#outbound_dock_door_records)、[outbound_loads](#outbound_loads)、[outbound_load_shipments](#outbound_load_shipments)、[outbound_load_records](#outbound_load_records)、[outbound_putback_works](#outbound_putback_works)、[outbound_putback_lines](#outbound_putback_lines)、[outbound_putback_records](#outbound_putback_records) |
 | [Inbound｜入庫](#inbound) | [inbound_orders](#inbound_orders)、[inbound_order_lines](#inbound_order_lines)、[inbound_arrivals](#inbound_arrivals)、[inbound_arrival_lines](#inbound_arrival_lines)、[inbound_putaways](#inbound_putaways)、[inbound_quantity_adjustments](#inbound_quantity_adjustments)、[inbound_order_records](#inbound_order_records)、[inbound_order_record_changes](#inbound_order_record_changes) |
 | [Fulfillment｜取消協調](#fulfillment) | [cancellation_processes](#cancellation_processes)、[order_cancellation_records](#order_cancellation_records) |
 | [Messaging｜事件基礎設施](#messaging) | [event_inbox](#event_inbox)、[event_outbox](#event_outbox) |
@@ -350,7 +350,7 @@ flowchart TD
 | --- | --- |
 | `order_records_pkey` | `PRIMARY KEY (id)` |
 | `ck_order_records_type` | `CHECK (type IN ('PLACED', 'CANCELLED', 'CANCELLATION_REJECTED', 'FULFILLED'))` |
-| `ck_order_records_cancellation_request` | `CHECK ((type IN ('CANCELLED', 'CANCELLATION_REJECTED')) = (cancellation_request_id IS NOT NULL))` |
+| `ck_order_records_cancellation_request` | `CHECK ((type IN ('CANCELLATION_STARTED', 'CANCELLED', 'CANCELLATION_REJECTED')) = (cancellation_request_id IS NOT NULL))` |
 | `fk_order_records_order` | `FOREIGN KEY (order_id) REFERENCES orders(id) DEFERRABLE INITIALLY DEFERRED` |
 | `ux_order_records_once` | `UNIQUE INDEX (order_id, type) WHERE type <> 'CANCELLATION_REJECTED'` |
 | `ux_order_records_rejected_request` | `UNIQUE INDEX (order_id, cancellation_request_id) WHERE type = 'CANCELLATION_REJECTED'` |
@@ -489,7 +489,7 @@ flowchart TD
 | 欄位 | 中文說明 | PostgreSQL 型別 | PK／FK | 允許 NULL | DEFAULT | Unique／Check／FK 約束 |
 | --- | --- | --- | --- | --- | --- | --- |
 | `id` | 庫存移動需求的唯一識別碼。 | `UUID` | PK | 否 | `無` | `stock_moves_pkey` |
-| `correction_id` | 更正庫存的編號；與 `stock_operation_id` 恰好有一個。 | `UUID` | — | 是 | `無` | `ck_stock_moves_origin`<br>`ck_stock_moves_correction_done` |
+| `reference_id` | 更正，或放回到別的儲位的編號，與 `stock_records.reference_id` 相同；與 `stock_operation_id` 恰好有一個。 | `UUID` | — | 是 | `無` | `ck_stock_moves_origin`<br>`ck_stock_moves_reference_done` |
 | `stock_operation_id` | 所屬的庫存作業識別碼；更正庫存時為空。 | `UUID` | FK | 是 | `無` | `ck_stock_moves_origin`<br>`fk_stock_moves_stock_operation`<br>`uq_stock_moves_operation_line_sequence`<br>`uq_stock_moves_operation_source_line` |
 | `owner_id` | 貨主識別碼，用於區分資料與庫存歸屬。 | `UUID` | FK（複合） | 否 | `無` | `fk_stock_moves_sku` |
 | `sku_code` | 貨主範圍內的商品規格代碼，用於配貨與庫存識別。 | `VARCHAR(64)` | FK（複合） | 否 | `無` | `fk_stock_moves_sku` |
@@ -507,8 +507,8 @@ flowchart TD
 | --- | --- |
 | `ck_stock_moves_assigned_at` | `CHECK ( (state IN ('CONFIRMED', 'RESERVED') AND assigned_at IS NULL) OR (state IN ('ASSIGNED', 'DONE') AND assigned_at IS NOT NULL) OR state = 'CANCELLED' )` |
 | `ck_stock_moves_demand_quantity_positive` | `CHECK (demand_quantity > 0)` |
-| `ck_stock_moves_origin` | `CHECK (num_nonnulls(stock_operation_id, correction_id) = 1)` |
-| `ck_stock_moves_correction_done` | `CHECK (correction_id IS NULL OR state = 'DONE')` |
+| `ck_stock_moves_origin` | `CHECK (num_nonnulls(stock_operation_id, reference_id) = 1)` |
+| `ck_stock_moves_reference_done` | `CHECK (reference_id IS NULL OR state = 'DONE')` |
 | `ck_stock_moves_source_line_identity` | `CHECK ( (source_line_id IS NULL AND line_sequence IS NULL) OR (btrim(source_line_id) <> '' AND line_sequence > 0) )` |
 | `ck_stock_moves_state` | `CHECK (state IN ('CONFIRMED', 'RESERVED', 'ASSIGNED', 'DONE', 'CANCELLED'))` |
 | `stock_moves_pkey` | `PRIMARY KEY (id)` |
@@ -536,24 +536,28 @@ flowchart TD
 | `fk_stock_move_lines_move` | `FOREIGN KEY (move_id) REFERENCES stock_moves(id)` |
 | `fk_stock_move_lines_stock_quant` | `FOREIGN KEY (stock_quant_id) REFERENCES stock_quants(id)` |
 
-<a id="stock_operation_cancellations"></a>
+<a id="stock_putback_holds"></a>
 
-### 3-8 庫存取消作業 `stock_operation_cancellations`
+### 3-8 等待放回的庫存 `stock_putback_holds`
+
+訂單取消時已經揀走的貨。放回儲位之前繼續占住，不能賣；`held_quantity - put_back_quantity` 計入該列庫存的 `reserved_quantity`。一筆揀貨任務可能橫跨同效期、不同入庫日的庫存列，因此每一列庫存一筆。放不回去的差額留在這裡，等複查處理。
 
 | 欄位 | 中文說明 | PostgreSQL 型別 | PK／FK | 允許 NULL | DEFAULT | Unique／Check／FK 約束 |
 | --- | --- | --- | --- | --- | --- | --- |
-| `cancellation_operation_id` | 庫存取消作業識別碼。 | `UUID` | PK（複合） | 否 | `無` | `stock_operation_cancellations_pkey` |
-| `state` | 庫存取消階段，記錄外部確認與庫存釋放進度。 | `VARCHAR(32)` | — | 否 | `無` | `ck_stock_operation_cancellations_state` |
-| `started_at` | 庫存取消作業開始時間。 | `TIMESTAMPTZ` | — | 否 | `無` | — |
-| `updated_at` | 此筆資料最後更新時間。 | `TIMESTAMPTZ` | — | 否 | `無` | — |
-| `version` | 樂觀鎖版本號，用於偵測並行更新衝突。 | `BIGINT` | — | 否 | `0` | — |
-| `stock_operation_id` | 所屬或關聯的庫存作業識別碼。 | `UUID` | PK（複合）、FK | 否 | `無` | `stock_operation_cancellations_pkey`<br>`fk_stock_operation_cancellations_stock_operation` |
+| `pick_task_id` | 揀走這些貨的揀貨任務。跨模組參照，沒有外鍵。 | `UUID` | PK（複合） | 否 | `無` | `stock_putback_holds_pkey` |
+| `stock_quant_id` | 貨原本所在的那一列庫存。 | `UUID` | PK（複合）、FK | 否 | `無` | `stock_putback_holds_pkey`<br>`fk_stock_putback_holds_quant` |
+| `stock_operation_id` | 被取消的庫存作業。 | `UUID` | FK | 否 | `無` | `fk_stock_putback_holds_operation` |
+| `held_quantity` | 取消時占住的數量。 | `INTEGER` | — | 否 | `無` | `ck_stock_putback_holds_quantities` |
+| `put_back_quantity` | 已經放回儲位的數量。 | `INTEGER` | — | 否 | `0` | `ck_stock_putback_holds_quantities` |
+| `held_at` | 開始占住的時間。 | `TIMESTAMPTZ` | — | 否 | `無` | — |
 
 | 約束 | 精確定義 |
 | --- | --- |
-| `ck_stock_operation_cancellations_state` | `CHECK ( state IN ('STARTED', 'EXTERNAL_REJECTED', 'EXTERNAL_CONFIRMED', 'COMPLETED') )` |
-| `stock_operation_cancellations_pkey` | `PRIMARY KEY (stock_operation_id, cancellation_operation_id)` |
-| `fk_stock_operation_cancellations_stock_operation` | `FOREIGN KEY (stock_operation_id) REFERENCES stock_operations(id)` |
+| `ck_stock_putback_holds_quantities` | `CHECK (held_quantity > 0 AND put_back_quantity BETWEEN 0 AND held_quantity)` |
+| `stock_putback_holds_pkey` | `PRIMARY KEY (pick_task_id, stock_quant_id)` |
+| `fk_stock_putback_holds_operation` | `FOREIGN KEY (stock_operation_id) REFERENCES stock_operations(id)` |
+| `fk_stock_putback_holds_quant` | `FOREIGN KEY (stock_quant_id) REFERENCES stock_quants(id)` |
+| `ck_stock_putback_holds_reserved_quant` | 交易結束時檢查：該列庫存的保留量等於移動明細加上等待放回的數量 |
 
 <a id="stock_receipt_requests"></a>
 
@@ -585,12 +589,12 @@ flowchart TD
 | 欄位 | 中文說明 | PostgreSQL 型別 | PK／FK | 允許 NULL | DEFAULT | Unique／Check／FK 約束 |
 | --- | --- | --- | --- | --- | --- | --- |
 | `id` | 遞增編號，同一時間的多筆仍分得出先後。 | `BIGINT` | PK | 否 | `GENERATED ALWAYS AS IDENTITY` | `stock_records_pkey` |
-| `type` | 收貨 RECEIVED、出貨 SHIPPED、更正數量 QUANTITY_CORRECTED、更正儲位 LOCATION_CORRECTED、更正效期 EXPIRY_CORRECTED。 | `VARCHAR(32)` | — | 否 | `無` | `ck_stock_records_type`<br>`ck_stock_records_correction_reason` |
-| `reference_id` | 收貨、出貨作業或更正的編號。 | `UUID` | — | 否 | `無` | `uq_stock_records_reference` |
+| `type` | 收貨 RECEIVED、出貨 SHIPPED、取消後放回 PUT_BACK、更正數量 QUANTITY_CORRECTED、更正儲位 LOCATION_CORRECTED、更正效期 EXPIRY_CORRECTED。 | `VARCHAR(32)` | — | 否 | `無` | `ck_stock_records_type`<br>`ck_stock_records_correction_reason` |
+| `reference_id` | 收貨、出貨作業、放回或更正的編號。 | `UUID` | — | 否 | `無` | `uq_stock_records_reference` |
 | `owner_id` | 貨主識別碼。 | `UUID` | FK | 否 | `無` | `fk_stock_records_owner` |
 | `facility_id` | 設施識別碼。 | `UUID` | FK | 否 | `無` | `fk_stock_records_facility` |
 | `inbound_order_id` | 由哪張入庫單上架；其他動作為空。跨模組參照，沒有外鍵。 | `UUID` | — | 是 | `無` | — |
-| `reason` | 更正的原因；收貨與出貨為空。 | `VARCHAR(512)` | — | 是 | `無` | `ck_stock_records_correction_reason` |
+| `reason` | 更正的原因；收貨、出貨與放回為空。 | `VARCHAR(512)` | — | 是 | `無` | `ck_stock_records_correction_reason` |
 | `recorded_at` | 發生時間。 | `TIMESTAMPTZ` | — | 否 | `無` | — |
 | `recorded_by` | 操作的使用者；系統執行時為空。 | `UUID` | — | 是 | `無` | — |
 
@@ -598,8 +602,8 @@ flowchart TD
 | --- | --- |
 | `stock_records_pkey` | `PRIMARY KEY (id)` |
 | `uq_stock_records_reference` | `UNIQUE (reference_id)` |
-| `ck_stock_records_type` | `CHECK (type IN ('RECEIVED', 'SHIPPED', 'QUANTITY_CORRECTED', 'LOCATION_CORRECTED', 'EXPIRY_CORRECTED'))` |
-| `ck_stock_records_correction_reason` | `CHECK (type IN ('RECEIVED', 'SHIPPED') OR COALESCE(btrim(reason), '') <> '')` |
+| `ck_stock_records_type` | `CHECK (type IN ('RECEIVED', 'SHIPPED', 'PUT_BACK', 'QUANTITY_CORRECTED', 'LOCATION_CORRECTED', 'EXPIRY_CORRECTED'))` |
+| `ck_stock_records_correction_reason` | `CHECK (type IN ('RECEIVED', 'SHIPPED', 'PUT_BACK') OR COALESCE(btrim(reason), '') <> '')` |
 | `fk_stock_records_owner` | `FOREIGN KEY (owner_id) REFERENCES owners(id)` |
 | `fk_stock_records_facility` | `FOREIGN KEY (facility_id) REFERENCES facilities(id)` |
 
@@ -653,27 +657,28 @@ flowchart TD
 
 ### 3-13 庫存作業操作紀錄 `stock_operation_records`
 
-只能新增；`trg_stock_operation_records_append_only` 會擋下修改與刪除。保留、指定與拿掉儲位都由系統執行，因此沒有操作的人。
+只能新增；`trg_stock_operation_records_append_only` 會擋下修改與刪除。保留、指定與拿掉儲位都由系統執行，沒有操作的人；放回儲位記下放的人。
 出貨扣庫存記在 [stock_records](#stock_records)，這裡不重複。
 
 | 欄位 | 中文說明 | PostgreSQL 型別 | PK／FK | 允許 NULL | DEFAULT | Unique／Check／FK 約束 |
 | --- | --- | --- | --- | --- | --- | --- |
 | `id` | 遞增編號，同一時間的多筆仍分得出先後。 | `BIGINT` | PK | 否 | `GENERATED ALWAYS AS IDENTITY` | `stock_operation_records_pkey` |
 | `stock_operation_id` | 庫存作業識別碼；交易結束時才檢查。 | `UUID` | FK | 否 | `無` | `fk_stock_operation_records_operation` |
-| `type` | 保留庫存 RESERVED、指定儲位 LOCATIONS_ASSIGNED、出貨單收回後拿掉儲位 LOCATIONS_UNASSIGNED、貨不夠退回等待 RESERVATION_LOST、釋放庫存 UNRESERVED。 | `VARCHAR(32)` | — | 否 | `無` | `ck_stock_operation_records_type` |
+| `type` | 保留庫存 RESERVED、指定儲位 LOCATIONS_ASSIGNED、出貨單收回後拿掉儲位 LOCATIONS_UNASSIGNED、貨不夠退回等待 RESERVATION_LOST、訂單取消時釋放沒揀的 UNRESERVED、占住已揀的 HELD_FOR_PUTBACK、放回後空出來 PUT_BACK。 | `VARCHAR(32)` | — | 否 | `無` | `ck_stock_operation_records_type` |
 | `recorded_at` | 寫入紀錄的時間，由資料庫填入；各模組的紀錄靠它合併出先後。 | `TIMESTAMPTZ` | — | 否 | `clock_timestamp()` | — |
+| `recorded_by` | 放回儲位的使用者；其他動作由系統執行，為空。 | `UUID` | — | 是 | `無` | — |
 
 | 約束 | 精確定義 |
 | --- | --- |
 | `stock_operation_records_pkey` | `PRIMARY KEY (id)` |
-| `ck_stock_operation_records_type` | `CHECK (type IN ('RESERVED', 'LOCATIONS_ASSIGNED', 'LOCATIONS_UNASSIGNED', 'RESERVATION_LOST', 'UNRESERVED'))` |
+| `ck_stock_operation_records_type` | `CHECK (type IN ('RESERVED', 'LOCATIONS_ASSIGNED', 'LOCATIONS_UNASSIGNED', 'RESERVATION_LOST', 'UNRESERVED', 'HELD_FOR_PUTBACK', 'PUT_BACK'))` |
 | `fk_stock_operation_records_operation` | `FOREIGN KEY (stock_operation_id) REFERENCES stock_operations(id) DEFERRABLE INITIALLY DEFERRED` |
 
 <a id="stock_operation_record_lines"></a>
 
 ### 3-14 指定儲位的明細 `stock_operation_record_lines`
 
-只能新增；`trg_stock_operation_record_lines_append_only` 會擋下修改與刪除。只有「指定儲位」的紀錄有明細。
+只能新增；`trg_stock_operation_record_lines_append_only` 會擋下修改與刪除。「指定儲位」、「占住已揀的」與「放回」的紀錄有明細。
 釋放庫存會刪掉 [stock_move_lines](#stock_move_lines)，當時從哪個儲位拿多少要靠這張表留下來。
 
 | 欄位 | 中文說明 | PostgreSQL 型別 | PK／FK | 允許 NULL | DEFAULT | Unique／Check／FK 約束 |
@@ -688,7 +693,7 @@ flowchart TD
 | `stock_operation_record_lines_pkey` | `PRIMARY KEY (id)` |
 | `ck_stock_operation_record_lines_quantity` | `CHECK (quantity > 0)` |
 | `fk_stock_operation_record_lines_record` | `FOREIGN KEY (record_id) REFERENCES stock_operation_records(id)` |
-| `fk_stock_operation_record_lines_quant` | `FOREIGN KEY (stock_quant_id) REFERENCES stock_quants(id)` |
+| `fk_stock_operation_record_lines_quant` | `FOREIGN KEY (stock_quant_id) REFERENCES stock_quants(id) DEFERRABLE INITIALLY DEFERRED` |
 
 <a id="outbound"></a>
 
@@ -981,13 +986,13 @@ flowchart TD
 
 ### 4-12 出貨單操作紀錄 `outbound_shipment_records`
 
-只能新增；`trg_outbound_shipment_records_append_only` 會擋下修改與刪除。人員放行、收回、調到最前面、開始揀貨、接手揀貨、揀貨完成、開始包裝、包裝完成有操作的人；模擬程式與事件觸發的沒有。
+只能新增；`trg_outbound_shipment_records_append_only` 會擋下修改與刪除。人員放行、收回、調到最前面、開始揀貨、接手揀貨、揀貨完成、開始包裝、包裝完成、找到貨與放回有操作的人；模擬程式與事件觸發的沒有。
 
 | 欄位 | 中文說明 | PostgreSQL 型別 | PK／FK | 允許 NULL | DEFAULT | Unique／Check／FK 約束 |
 | --- | --- | --- | --- | --- | --- | --- |
 | `id` | 遞增編號，同一時間的多筆仍分得出先後。 | `BIGINT` | PK | 否 | `GENERATED ALWAYS AS IDENTITY` | `outbound_shipment_records_pkey` |
 | `shipment_id` | 出貨單識別碼；交易結束時才檢查。 | `UUID` | FK | 否 | `無` | `fk_outbound_shipment_records_shipment`<br>`ux_outbound_shipment_records_once` |
-| `type` | 建立出貨單 CREATED、放行 RELEASED、收回 UNRELEASED、調到最前面 EXPEDITED、開始揀貨 PICKING_STARTED、接手揀貨 PICKING_TAKEN_OVER、揀貨完成 PICKED、開始包裝 PACKING_STARTED、包裝完成 PACKED、集貨完成 STAGED、交給物流商 HANDED_OVER、出貨單已取消 CANCELLED、出貨單無法取消 CANCELLATION_REJECTED。 | `VARCHAR(32)` | — | 否 | `無` | `ck_outbound_shipment_records_type`<br>`ck_outbound_shipment_records_cancellation_request`<br>`ck_outbound_shipment_records_reason`<br>`ux_outbound_shipment_records_once` |
+| `type` | 建立出貨單 CREATED、放行 RELEASED、收回 UNRELEASED、調到最前面 EXPEDITED、開始揀貨 PICKING_STARTED、接手揀貨 PICKING_TAKEN_OVER、揀貨完成 PICKED、開始包裝 PACKING_STARTED、包裝完成 PACKED、集貨完成 STAGED、交給物流商 HANDED_OVER、訂單取消後現場停止作業 CANCELLATION_STARTED、找到貨 GOODS_FOUND、出貨單已取消 CANCELLED、出貨單無法取消 CANCELLATION_REJECTED、貨都處理完 GOODS_PUT_BACK。 | `VARCHAR(32)` | — | 否 | `無` | `ck_outbound_shipment_records_type`<br>`ck_outbound_shipment_records_cancellation_request`<br>`ck_outbound_shipment_records_reason`<br>`ux_outbound_shipment_records_once` |
 | `cancellation_request_id` | 取消或拒絕的是哪一次申請；其他動作為空。 | `UUID` | — | 是 | `無` | `ck_outbound_shipment_records_cancellation_request` |
 | `recorded_by` | 操作的人；系統做的為空。 | `UUID` | — | 是 | `無` | — |
 | `reason` | 收回、調到最前面與接手揀貨的原因；其他動作為空。 | `VARCHAR(512)` | — | 是 | `無` | `ck_outbound_shipment_records_reason` |
@@ -996,9 +1001,9 @@ flowchart TD
 | 約束 | 精確定義 |
 | --- | --- |
 | `outbound_shipment_records_pkey` | `PRIMARY KEY (id)` |
-| `ck_outbound_shipment_records_type` | `CHECK (type IN ('CREATED', 'RELEASED', 'UNRELEASED', 'EXPEDITED', 'PICKING_STARTED', 'PICKING_TAKEN_OVER', 'PICKED', 'PACKING_STARTED', 'PACKED', 'STAGED', 'HANDED_OVER', 'CANCELLED', 'CANCELLATION_REJECTED'))` |
+| `ck_outbound_shipment_records_type` | `CHECK (type IN ('CREATED', 'RELEASED', 'UNRELEASED', 'EXPEDITED', 'PICKING_STARTED', 'PICKING_TAKEN_OVER', 'PICKED', 'PACKING_STARTED', 'PACKED', 'STAGED', 'HANDED_OVER', 'CANCELLATION_STARTED', 'GOODS_FOUND', 'CANCELLED', 'CANCELLATION_REJECTED', 'GOODS_PUT_BACK'))` |
 | `ck_outbound_shipment_records_reason` | `CHECK (type NOT IN ('UNRELEASED', 'EXPEDITED', 'PICKING_TAKEN_OVER') OR (reason IS NOT NULL AND btrim(reason) <> ''))` |
-| `ck_outbound_shipment_records_cancellation_request` | `CHECK ((type IN ('CANCELLED', 'CANCELLATION_REJECTED')) = (cancellation_request_id IS NOT NULL))` |
+| `ck_outbound_shipment_records_cancellation_request` | `CHECK ((type IN ('CANCELLATION_STARTED', 'CANCELLED', 'CANCELLATION_REJECTED')) = (cancellation_request_id IS NOT NULL))` |
 | `fk_outbound_shipment_records_shipment` | `FOREIGN KEY (shipment_id) REFERENCES outbound_shipments(id) DEFERRABLE INITIALLY DEFERRED` |
 | `ux_outbound_shipment_records_once` | `UNIQUE INDEX (shipment_id, type) WHERE type NOT IN ('RELEASED', 'UNRELEASED', 'PICKING_TAKEN_OVER')`；收回後可以再放行、再收回，貨不夠而退回等待的出貨單也會再放行一次，同一張單也可以換人接手不只一次，所以這三種不在內 |
 
@@ -1156,6 +1161,17 @@ View 篩選條件、用途與跨表一致性規則見 [資料模型與儲存](03
 | carrier_id | 物流商識別碼 | UUID | carriers.id |
 | weight_required | 每一箱都要填重量 | BOOLEAN | carriers.weight_required |
 | shared_tracking_no_allowed | 同一張出貨單的多個箱子可以共用一個物流單號 | BOOLEAN | carriers.shared_tracking_no_allowed |
+
+<a id="putback_location_sources"></a>
+
+### 7-5 放回時可用的儲位檢視 `putback_location_sources`
+
+普通 View，Outbound 放回時用它確認掃到的儲位屬於這座倉庫；不儲存獨立資料列，沒有自帶 PK、FK、DEFAULT 或索引。
+
+| View 欄位 | 中文說明 | PostgreSQL 型別 | 資料來源 |
+| --- | --- | --- | --- |
+| location_id | 倉庫內的儲位識別碼 | UUID | stock_locations.id（`usage = 'INTERNAL'`） |
+| facility_id | 儲位所屬的倉庫 | UUID | stock_locations.facility_id |
 
 <a id="outbound_facility_settings"></a>
 
@@ -1326,6 +1342,80 @@ View 篩選條件、用途與跨表一致性規則見 [資料模型與儲存](03
 | `fk_outbound_load_records_dock_door_before` | `FOREIGN KEY (dock_door_id_before) REFERENCES outbound_dock_doors(id)` |
 | `fk_outbound_load_records_shipment` | `FOREIGN KEY (shipment_id) REFERENCES outbound_shipments(id)` |
 | `idx_outbound_load_records_load` | `INDEX (load_id, id)` |
+
+<a id="outbound_putback_works"></a>
+
+### 4-20 放回工作 `outbound_putback_works`
+
+訂單取消時已經拿了貨的出貨單，一張單一筆；一件都還沒拿的單直接取消，不會有。狀態只往前走：`FINDING` 等人找到貨，`PUTTING_BACK` 等人放回儲位，`COMPLETED` 處理完。
+
+| 欄位 | 中文說明 | PostgreSQL 型別 | PK／FK | 允許 NULL | DEFAULT | Unique／Check／FK 約束 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `id` | 放回工作識別碼。 | `UUID` | PK | 否 | `無` | `outbound_putback_works_pkey` |
+| `shipment_id` | 被取消的出貨單。 | `UUID` | FK | 否 | `無` | `uq_outbound_putback_works_shipment`<br>`fk_outbound_putback_works_shipment` |
+| `status` | 找貨中 FINDING、放回中 PUTTING_BACK、處理完 COMPLETED。 | `VARCHAR(32)` | — | 否 | `無` | `ck_outbound_putback_works_status` |
+| `created_at` | 建立時間。 | `TIMESTAMPTZ` | — | 否 | `無` | — |
+
+| 約束 | 精確定義 |
+| --- | --- |
+| `outbound_putback_works_pkey` | `PRIMARY KEY (id)` |
+| `uq_outbound_putback_works_shipment` | `UNIQUE (shipment_id)` |
+| `ck_outbound_putback_works_status` | `CHECK (status IN ('FINDING', 'PUTTING_BACK', 'COMPLETED'))` |
+| `fk_outbound_putback_works_shipment` | `FOREIGN KEY (shipment_id) REFERENCES outbound_shipments(id)` |
+| `idx_outbound_putback_works_unfinished` | `INDEX (created_at, id) WHERE status <> 'COMPLETED'` |
+
+<a id="outbound_putback_lines"></a>
+
+### 4-21 要放回的貨 `outbound_putback_lines`
+
+一筆揀貨任務一行。找到的比揀走的少、或有貨放不回去時，差額繼續占住庫存，等複查。
+
+| 欄位 | 中文說明 | PostgreSQL 型別 | PK／FK | 允許 NULL | DEFAULT | Unique／Check／FK 約束 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `pick_task_id` | 揀走這些貨的揀貨任務。 | `UUID` | PK | 否 | `無` | `outbound_putback_lines_pkey` |
+| `work_id` | 所屬的放回工作。 | `UUID` | FK | 否 | `無` | `fk_outbound_putback_lines_work` |
+| `sku_code` | 商品規格編碼。 | `VARCHAR(64)` | — | 否 | `無` | — |
+| `source_location_id` | 原本拿貨的儲位。跨模組參照，沒有外鍵。 | `UUID` | — | 否 | `無` | — |
+| `expiry_date` | 效期；沒有效期的商品為空。 | `DATE` | — | 是 | `無` | — |
+| `picked_quantity` | 揀走的數量。 | `INTEGER` | — | 否 | `無` | `ck_outbound_putback_lines_quantities` |
+| `found_quantity` | 找到的數量；還沒回報為空。 | `INTEGER` | — | 是 | `無` | `ck_outbound_putback_lines_quantities` |
+| `put_back_quantity` | 已放回儲位的數量。 | `INTEGER` | — | 否 | `0` | `ck_outbound_putback_lines_quantities` |
+| `unreturned_quantity` | 找到了但放不回去的數量，例如壞了。 | `INTEGER` | — | 否 | `0` | `ck_outbound_putback_lines_quantities` |
+
+| 約束 | 精確定義 |
+| --- | --- |
+| `outbound_putback_lines_pkey` | `PRIMARY KEY (pick_task_id)` |
+| `ck_outbound_putback_lines_quantities` | `CHECK (picked_quantity > 0 AND (found_quantity IS NULL OR found_quantity BETWEEN 0 AND picked_quantity) AND put_back_quantity >= 0 AND unreturned_quantity >= 0 AND put_back_quantity + unreturned_quantity <= COALESCE(found_quantity, 0))` |
+| `fk_outbound_putback_lines_work` | `FOREIGN KEY (work_id) REFERENCES outbound_putback_works(id)` |
+| `idx_outbound_putback_lines_work` | `INDEX (work_id)` |
+
+<a id="outbound_putback_records"></a>
+
+### 4-22 放回的紀錄 `outbound_putback_records`
+
+只能新增；`trg_outbound_putback_records_append_only` 會擋下修改與刪除。找到幾件、放回哪裡幾件、幾件放不回去，各記一筆。放回與放不回去的編號由畫面產生，重送時認得出是同一筆。
+
+| 欄位 | 中文說明 | PostgreSQL 型別 | PK／FK | 允許 NULL | DEFAULT | Unique／Check／FK 約束 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `id` | 這一筆動作的識別碼。 | `UUID` | PK | 否 | `無` | `outbound_putback_records_pkey` |
+| `pick_task_id` | 哪一筆貨。 | `UUID` | FK | 否 | `無` | `fk_outbound_putback_records_line` |
+| `type` | 找到 FOUND、放回儲位 PUT_BACK、放不回去 UNRETURNED。 | `VARCHAR(32)` | — | 否 | `無` | `ck_outbound_putback_records_type` |
+| `quantity` | 數量；只有「找到」可以是 0。 | `INTEGER` | — | 否 | `無` | `ck_outbound_putback_records_quantity` |
+| `location_id` | 放回哪個儲位；其他動作為空。跨模組參照，沒有外鍵。 | `UUID` | — | 是 | `無` | `ck_outbound_putback_records_location` |
+| `reason` | 找到的比較少或放不回去的原因。 | `VARCHAR(512)` | — | 是 | `無` | `ck_outbound_putback_records_reason` |
+| `unscannable_reason` | 商品掃不了、改用手動確認的原因。 | `VARCHAR(512)` | — | 是 | `無` | — |
+| `recorded_at` | 發生時間。 | `TIMESTAMPTZ` | — | 否 | `無` | — |
+| `recorded_by` | 操作的使用者；系統模擬或沒有登入功能的部署為空。 | `UUID` | — | 是 | `無` | — |
+
+| 約束 | 精確定義 |
+| --- | --- |
+| `outbound_putback_records_pkey` | `PRIMARY KEY (id)` |
+| `ck_outbound_putback_records_type` | `CHECK (type IN ('FOUND', 'PUT_BACK', 'UNRETURNED'))` |
+| `ck_outbound_putback_records_quantity` | `CHECK (quantity > 0 OR (type = 'FOUND' AND quantity = 0))` |
+| `ck_outbound_putback_records_location` | `CHECK ((type = 'PUT_BACK') = (location_id IS NOT NULL))` |
+| `ck_outbound_putback_records_reason` | `CHECK (type <> 'UNRETURNED' OR COALESCE(btrim(reason), '') <> '')` |
+| `fk_outbound_putback_records_line` | `FOREIGN KEY (pick_task_id) REFERENCES outbound_putback_lines(pick_task_id)` |
+| `idx_outbound_putback_records_line` | `INDEX (pick_task_id, recorded_at)` |
 
 <a id="inbound"></a>
 

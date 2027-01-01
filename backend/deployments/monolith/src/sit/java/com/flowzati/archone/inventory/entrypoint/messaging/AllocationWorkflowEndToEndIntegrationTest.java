@@ -9,6 +9,8 @@ import com.flowzati.archone.contracts.inventory.v1.OrderStockReservedIntegration
 import com.flowzati.archone.contracts.inventory.v1.StockOperationLifecycleIntegrationEvent;
 import com.flowzati.archone.contracts.ordering.v1.OrderCancelledIntegrationEvent;
 import com.flowzati.archone.contracts.ordering.v1.OrderPlacedIntegrationEvent;
+import com.flowzati.archone.contracts.outbound.v1.PutbackConfirmedIntegrationEvent;
+import com.flowzati.archone.contracts.outbound.v1.ShipmentCancelledIntegrationEvent;
 import com.flowzati.archone.foundation.identity.IdGenerator;
 import com.flowzati.archone.foundation.time.BusinessClock;
 import com.flowzati.archone.inventory.allocation.application.enums.StockAssignmentOutcome;
@@ -34,6 +36,7 @@ import com.flowzati.archone.testsupport.OrderFixtures;
 import com.flowzati.archone.testsupport.PostgreSQLTestConfiguration;
 import com.flowzati.archone.testsupport.SitDatabase;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
@@ -173,8 +176,8 @@ class AllocationWorkflowEndToEndIntegrationTest {
     }
 
     @Test
-    @DisplayName("取消整合事件應釋放有效 Reservation 與 ATP")
-    void shouldUnreserveActiveReservationFromKafkaCancellationEvent() throws Exception {
+    @DisplayName("儲位已指定的單取消：等倉庫回報後放開沒揀的，已揀的占住到放回儲位為止")
+    void shouldHoldPickedStockUntilItIsPutBack() throws Exception {
         UUID orderId = IdGenerator.nextId();
         UUID stockQuantId = IdGenerator.nextId();
         Instant reservedAt = PostgreSQLTestConfiguration.NOW.minusSeconds(1);
@@ -184,34 +187,41 @@ class AllocationWorkflowEndToEndIntegrationTest {
         stockQuantStore.save(StockFixtures.unexpiredBatch(stockQuantId, "SKU-PARTIALLY-RESERVED", 10, 0));
         var scenario = MovementFixtures.seedAssignedPicking(jdbcTemplate, order, stockQuantId, 4);
 
-        OrderCancelledIntegrationEvent event =
+        OrderCancelledIntegrationEvent orderCancelled =
                 new OrderCancelledIntegrationEvent(IdGenerator.nextId(), orderId, PostgreSQLTestConfiguration.NOW);
-        consumer.consume(event);
-        // lost acknowledgement 後同一 event replay 必須由 Inbox 與 operation identity 共同維持 exactly-once。
-        consumer.consume(event);
+        consumer.consume(orderCancelled);
 
-        assertThat(inboxClaimExists(MovementEventSubscriptions.ORDER_CANCELLATIONS, event.getEventId()))
+        assertThat(inboxClaimExists(MovementEventSubscriptions.ORDER_CANCELLATIONS, orderCancelled.getEventId()))
                 .isTrue();
-        assertThat(stockQuantStore.findById(stockQuantId))
-                .hasValueSatisfying(
-                        pool -> assertThat(pool.getReservedQuantity()).isZero());
-        // Active move lines 被刪除；unreserved reservation history 不留在 stock tables。
+        assertThat(MovementFixtures.moveStatesOf(jdbcTemplate, orderId))
+                .as("倉庫還沒回報，不知道哪些貨已經被拿走")
+                .containsExactly("ASSIGNED");
+        assertStock(stockQuantId, 10, 4);
+
+        UUID pickTaskId = IdGenerator.nextId();
+        UUID shipmentId = IdGenerator.nextId();
+        ShipmentCancelledIntegrationEvent shipmentCancelled = new ShipmentCancelledIntegrationEvent(
+                IdGenerator.nextId(),
+                shipmentId,
+                scenario.stockOperationId(),
+                orderId,
+                IdGenerator.nextId(),
+                PostgreSQLTestConfiguration.NOW,
+                "客戶取消",
+                PostgreSQLTestConfiguration.NOW,
+                List.of(new ShipmentCancelledIntegrationEvent.PickedGoods(
+                        pickTaskId,
+                        scenario.movementId(),
+                        OrderFixtures.LOCATION_ID,
+                        stockQuantStore.findById(stockQuantId).orElseThrow().getExpiryDate(),
+                        3)));
+        consumer.consume(shipmentCancelled);
+        // 確認訊息遺失而重送同一則事件，結果不變。
+        consumer.consume(shipmentCancelled);
+
+        assertStock(stockQuantId, 10, 3);
         assertThat(heldBy(orderId)).isEmpty();
         assertThat(MovementFixtures.moveStatesOf(jdbcTemplate, orderId)).containsExactly("CANCELLED");
-        assertThat(jdbcTemplate.queryForObject("""
-                        SELECT COUNT(*)
-                          FROM stock_move_lines line
-                          JOIN stock_moves move ON move.id = line.move_id
-                         WHERE move.stock_operation_id = ?
-                        """, Integer.class, scenario.stockOperationId()))
-                .isZero();
-        assertThat(jdbcTemplate.queryForMap("""
-                        SELECT state, stock_operation_id
-                          FROM stock_operation_cancellations
-                         WHERE stock_operation_id = ?
-                        """, scenario.stockOperationId()))
-                .containsEntry("state", "COMPLETED")
-                .containsEntry("stock_operation_id", scenario.stockOperationId());
         assertThat(jdbcTemplate.queryForMap("""
                         SELECT route, aggregateid,
                                payload::jsonb ->> 'action' AS action,
@@ -225,6 +235,74 @@ class AllocationWorkflowEndToEndIntegrationTest {
                 .containsEntry("action", "CANCELLED")
                 .containsEntry("stock_quant_id", stockQuantId.toString())
                 .containsEntry("quantity", "4");
+
+        UUID otherLocationId = IdGenerator.nextId();
+        jdbcTemplate.update(
+                "INSERT INTO stock_locations (id, facility_id, code, name, usage) VALUES (?, ?, 'WH-TEST/B', '另一格', 'INTERNAL')",
+                otherLocationId,
+                OrderFixtures.FACILITY_ID);
+        UUID staffId = IdGenerator.nextId();
+        PutbackConfirmedIntegrationEvent original = putback(
+                shipmentId, scenario.stockOperationId(), orderId, pickTaskId, OrderFixtures.LOCATION_ID, 2, staffId);
+        consumer.consume(original);
+        consumer.consume(original);
+        assertStock(stockQuantId, 10, 1);
+
+        PutbackConfirmedIntegrationEvent elsewhere =
+                putback(shipmentId, scenario.stockOperationId(), orderId, pickTaskId, otherLocationId, 1, staffId);
+        consumer.consume(elsewhere);
+
+        assertStock(stockQuantId, 9, 0);
+        assertThat(jdbcTemplate.queryForObject(
+                        "SELECT on_hand_quantity FROM stock_quants WHERE location_id = ?",
+                        Integer.class,
+                        otherLocationId))
+                .isOne();
+        assertThat(jdbcTemplate.queryForList(
+                        "SELECT type FROM stock_operation_records WHERE stock_operation_id = ? ORDER BY id",
+                        String.class,
+                        scenario.stockOperationId()))
+                .containsExactly("UNRESERVED", "HELD_FOR_PUTBACK", "PUT_BACK", "PUT_BACK");
+        assertThat(jdbcTemplate.queryForObject(
+                        "SELECT count(*) FROM stock_operation_records WHERE type = 'PUT_BACK' AND recorded_by = ?",
+                        Integer.class,
+                        staffId))
+                .as("每一次放回都記下是誰")
+                .isEqualTo(2);
+        assertThat(jdbcTemplate.queryForObject(
+                        "SELECT count(*) FROM stock_records WHERE type = 'PUT_BACK' AND recorded_by = ?",
+                        Integer.class,
+                        staffId))
+                .as("只有放到別的儲位才改變每一格的現有數量")
+                .isOne();
+    }
+
+    private void assertStock(UUID stockQuantId, int onHand, int reserved) {
+        assertThat(stockQuantStore.findById(stockQuantId)).hasValueSatisfying(quant -> {
+            assertThat(quant.getOnHandQuantity()).isEqualTo(onHand);
+            assertThat(quant.getReservedQuantity()).isEqualTo(reserved);
+        });
+    }
+
+    private static PutbackConfirmedIntegrationEvent putback(
+            UUID shipmentId,
+            UUID stockOperationId,
+            UUID orderId,
+            UUID pickTaskId,
+            UUID locationId,
+            int quantity,
+            UUID staffId) {
+        return new PutbackConfirmedIntegrationEvent(
+                IdGenerator.nextId(),
+                IdGenerator.nextId(),
+                shipmentId,
+                stockOperationId,
+                orderId,
+                pickTaskId,
+                locationId,
+                quantity,
+                PostgreSQLTestConfiguration.NOW,
+                staffId);
     }
 
     @Test

@@ -42,9 +42,11 @@ import com.flowzati.archone.outbound.process.application.invocation.AddShipments
 import com.flowzati.archone.outbound.process.application.invocation.CancelLoadCommand;
 import com.flowzati.archone.outbound.process.application.invocation.CloseLoadingCommand;
 import com.flowzati.archone.outbound.process.application.invocation.CompletePackingCommand;
+import com.flowzati.archone.outbound.process.application.invocation.ConfirmGoodsFoundCommand;
 import com.flowzati.archone.outbound.process.application.invocation.CreatePickingWorkCommand;
 import com.flowzati.archone.outbound.process.application.invocation.GetCartonStagingQuery;
 import com.flowzati.archone.outbound.process.application.invocation.HandOverLoadCommand;
+import com.flowzati.archone.outbound.process.application.invocation.ListPutbackWorksQuery;
 import com.flowzati.archone.outbound.process.application.invocation.LoadCartonCommand;
 import com.flowzati.archone.outbound.process.application.invocation.PackCartonsCommand;
 import com.flowzati.archone.outbound.process.application.invocation.RemoveCartonsCommand;
@@ -59,28 +61,31 @@ import com.flowzati.archone.outbound.process.application.result.LoadDepartureRes
 import com.flowzati.archone.outbound.process.application.result.LoadingProblem;
 import com.flowzati.archone.outbound.process.application.result.OutboundLoadView;
 import com.flowzati.archone.outbound.process.application.result.PackingView;
+import com.flowzati.archone.outbound.process.application.result.PutbackWorkView;
 import com.flowzati.archone.outbound.process.application.result.ShipmentLoadingProblems;
 import com.flowzati.archone.outbound.process.application.usecase.AddShipmentsToLoadUsecase;
 import com.flowzati.archone.outbound.process.application.usecase.CancelLoadUsecase;
 import com.flowzati.archone.outbound.process.application.usecase.CloseLoadingUsecase;
 import com.flowzati.archone.outbound.process.application.usecase.CompletePackingUsecase;
+import com.flowzati.archone.outbound.process.application.usecase.ConfirmGoodsFoundUsecase;
 import com.flowzati.archone.outbound.process.application.usecase.CreatePickingWorkUsecase;
 import com.flowzati.archone.outbound.process.application.usecase.GetCartonStagingUsecase;
 import com.flowzati.archone.outbound.process.application.usecase.GetHandoverManifestUsecase;
 import com.flowzati.archone.outbound.process.application.usecase.HandOverLoadUsecase;
 import com.flowzati.archone.outbound.process.application.usecase.ListCartonRecordsUsecase;
 import com.flowzati.archone.outbound.process.application.usecase.ListOutboundLoadsUsecase;
+import com.flowzati.archone.outbound.process.application.usecase.ListPutbackWorksUsecase;
 import com.flowzati.archone.outbound.process.application.usecase.LoadCartonUsecase;
 import com.flowzati.archone.outbound.process.application.usecase.PackCartonsUsecase;
 import com.flowzati.archone.outbound.process.application.usecase.RemoveCartonsUsecase;
 import com.flowzati.archone.outbound.process.application.usecase.RemoveShipmentFromLoadUsecase;
 import com.flowzati.archone.outbound.process.application.usecase.StageCartonUsecase;
 import com.flowzati.archone.outbound.process.application.usecase.StartPackingUsecase;
+import com.flowzati.archone.outbound.putback.domain.valueobject.FoundGoods;
 import com.flowzati.archone.outbound.settings.application.invocation.UpdateOutboundSettingsCommand;
 import com.flowzati.archone.outbound.settings.application.usecase.UpdateOutboundSettingsUsecase;
 import com.flowzati.archone.outbound.settings.domain.valueobject.OutboundSettings;
 import com.flowzati.archone.outbound.shipment.application.invocation.CancelShipmentCommand;
-import com.flowzati.archone.outbound.shipment.application.invocation.CompleteShipmentCancellationCommand;
 import com.flowzati.archone.outbound.shipment.application.invocation.CreateShipmentCommand;
 import com.flowzati.archone.outbound.shipment.application.invocation.ListReleaseQueueQuery;
 import com.flowzati.archone.outbound.shipment.application.invocation.MovementLine;
@@ -89,7 +94,6 @@ import com.flowzati.archone.outbound.shipment.application.result.ShipmentLoadVie
 import com.flowzati.archone.outbound.shipment.application.result.ShipmentOrderSource;
 import com.flowzati.archone.outbound.shipment.application.store.ShipmentOrderSourceStore;
 import com.flowzati.archone.outbound.shipment.application.usecase.CancelShipmentUsecase;
-import com.flowzati.archone.outbound.shipment.application.usecase.CompleteShipmentCancellationUsecase;
 import com.flowzati.archone.outbound.shipment.application.usecase.CreateShipmentUsecase;
 import com.flowzati.archone.outbound.shipment.application.usecase.GetOrderShipmentsUsecase;
 import com.flowzati.archone.outbound.shipment.application.usecase.ListReleaseQueueUsecase;
@@ -217,7 +221,10 @@ class OutboundLoadIntegrationTest {
     private CancelShipmentUsecase cancelShipmentUsecase;
 
     @Autowired
-    private CompleteShipmentCancellationUsecase completeShipmentCancellationUsecase;
+    private ListPutbackWorksUsecase listPutbackWorksUsecase;
+
+    @Autowired
+    private ConfirmGoodsFoundUsecase confirmGoodsFoundUsecase;
 
     @Autowired
     private CreateShipmentUsecase createShipmentUsecase;
@@ -443,10 +450,7 @@ class OutboundLoadIntegrationTest {
                     new CancelShipmentCommand(IdGenerator.nextId(), picked.shipmentId(), NOW, "客戶取消"));
         }
         assertRejected(() -> stage(cartonNos.getLast(), door1), CartonStagingErrorCode.STOPPED_BY_CANCELLATION.value());
-        for (Picked picked : List.of(staged, untouched)) {
-            completeShipmentCancellationUsecase.execute(
-                    new CompleteShipmentCancellationCommand(picked.shipmentId(), NOW));
-        }
+        findGoods(staged.shipmentId());
 
         assertThat(loads().getFirst().shipments())
                 .extracting(OutboundLoadView.LoadShipment::shipmentId, OutboundLoadView.LoadShipment::progress)
@@ -642,8 +646,7 @@ class OutboundLoadIntegrationTest {
         assertThat(shipmentStatus(kept)).as("整班車都還沒交接").isEqualTo("STAGED");
         assertThat(handedOverEvents(kept)).isZero();
 
-        completeShipmentCancellationUsecase.execute(
-                new CompleteShipmentCancellationCommand(cancelled.shipmentId(), NOW));
+        findGoods(cancelled.shipmentId());
         assertThat(progress(cancelled)).as("箱子還在車上，要拿下來").isEqualTo(LoadShipmentProgress.CANCELLED);
         assertThat(handOver(loadId, "王司機").completed()).isFalse();
         remove(loadId, cancelled, "訂單取消，箱子已搬下車");
@@ -947,4 +950,20 @@ class OutboundLoadIntegrationTest {
     }
 
     private record Picked(UUID shipmentId, UUID orderId, UUID stockOperationId, UUID orderLineId, UUID moveId) {}
+
+    private void findGoods(UUID shipmentId) {
+        PutbackWorkView work =
+                listPutbackWorksUsecase.list(new ListPutbackWorksQuery(FACILITY_ID, AccessibleOwners.all())).stream()
+                        .filter(candidate -> candidate.shipmentId().equals(shipmentId))
+                        .findFirst()
+                        .orElseThrow();
+        confirmGoodsFoundUsecase.handle(new ConfirmGoodsFoundCommand(
+                work.putbackWorkId(),
+                AccessibleOwners.all(),
+                STAFF_ID,
+                work.lines().stream()
+                        .map(line -> new FoundGoods(line.pickTaskId(), line.pickedQuantity(), null))
+                        .toList(),
+                NOW));
+    }
 }
