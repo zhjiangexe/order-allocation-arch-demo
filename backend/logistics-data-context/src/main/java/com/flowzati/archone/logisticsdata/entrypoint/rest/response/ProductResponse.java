@@ -14,7 +14,8 @@ public record ProductResponse(
         String productCode,
         String name,
         TemperatureZoneType temperatureZone,
-        boolean hasExpiryDate) {
+        boolean hasExpiryDate,
+        Integer recountDifferenceLimit) {
 
     public static ProductResponse from(Product product) {
         return new ProductResponse(
@@ -23,6 +24,7 @@ public record ProductResponse(
                 product.getProductCode(),
                 product.getName(),
                 product.getTemperatureZone(),
-                product.hasExpiryDate());
+                product.hasExpiryDate(),
+                product.getRecountDifferenceLimit());
     }
 }

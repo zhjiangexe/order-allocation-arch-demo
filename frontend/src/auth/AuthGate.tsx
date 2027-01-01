@@ -14,6 +14,10 @@ export function usePermissions() {
   const role = useCurrentUser()?.role;
   return {
     correctStock: role === 'WAREHOUSE_STAFF',
+    /** 到架上重新數。 */
+    countStock: role === 'WAREHOUSE_STAFF',
+    /** 確認別人數到的結果，或要求重數。 */
+    confirmCounts: role === 'WAREHOUSE_STAFF' || role === 'OWNER_STAFF',
     placeOrder: role === 'WAREHOUSE_STAFF' || role === 'OWNER_STAFF',
     cancelOrder: role === 'WAREHOUSE_STAFF' || role === 'OWNER_STAFF',
     /** 到倉、驗收、上架等倉庫內的操作。 */

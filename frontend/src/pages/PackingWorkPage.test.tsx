@@ -38,7 +38,7 @@ beforeEach(() => {
   vi.spyOn(client, 'listFacilities').mockResolvedValue([{ facilityId: 'facility-1', code: 'WH-NORTH', name: '北部倉' }]);
   vi.spyOn(client, 'listStockLocations').mockResolvedValue([]);
   vi.spyOn(client, 'listProducts').mockResolvedValue([
-    { productId: 'product-1', ownerId: OWNER.ownerId, productCode: 'TEA', name: '烏龍茶', temperatureZone: 'AMBIENT', hasExpiryDate: false }]);
+    { productId: 'product-1', ownerId: OWNER.ownerId, productCode: 'TEA', name: '烏龍茶', temperatureZone: 'AMBIENT', hasExpiryDate: false, recountDifferenceLimit: null }]);
   vi.spyOn(client, 'listSkus').mockResolvedValue([
     { skuId: 'sku-1', ownerId: OWNER.ownerId, skuCode: 'TEA-01', productCode: 'TEA', specName: '罐裝', weightGram: 300, barcode: null }]);
   vi.spyOn(inbound, 'listUserNames').mockResolvedValue([{ userId: 'user', displayName: '倉庫人員' }]);

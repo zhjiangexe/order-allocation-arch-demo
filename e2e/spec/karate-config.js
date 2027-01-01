@@ -28,6 +28,7 @@ function fn() {
     orchestrationMode: System.getenv('E2E_ORCHESTRATION_MODE') || 'events',
     // 沒有登入的部署，操作紀錄上沒有操作的人。
     signedIn: !!accessToken,
+    anotherAccessToken: System.getenv('E2E_ANOTHER_ACCESS_TOKEN') || null,
     connectUrl: connectUrl,
     connectorName: connectorName,
     ownerId: ownerId,

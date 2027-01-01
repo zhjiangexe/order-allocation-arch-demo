@@ -5,7 +5,7 @@ import { getDeadLetter, listDeadLetters } from './deadLetters';
 afterEach(() => vi.unstubAllGlobals());
 
 it('encodes topic, consumer group and page in the read-only query', async () => {
-  const fetch = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ items: [] }) });
+  const fetch = vi.fn().mockResolvedValue(new Response('{"items":[]}'));
   vi.stubGlobal('fetch', fetch);
 
   await listDeadLetters({ topic: 'ordering.order-events', consumerGroup: 'group / a', page: 2 });
@@ -18,7 +18,7 @@ it('encodes topic, consumer group and page in the read-only query', async () => 
 });
 
 it('fetches one DLT location without a write request', async () => {
-  const fetch = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ record: {}, payload: '{}' }) });
+  const fetch = vi.fn().mockResolvedValue(new Response('{"record":{},"payload":"{}"}'));
   vi.stubGlobal('fetch', fetch);
 
   await getDeadLetter({ topic: 'ordering.order-events-dlt', partition: 1, offset: 42 } as Parameters<typeof getDeadLetter>[0]);

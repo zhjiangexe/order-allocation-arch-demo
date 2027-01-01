@@ -271,6 +271,175 @@ paths:
                 $ref: "#/components/schemas/StockQuantResponse"
         "400":
           $ref: "#/components/responses/Problem"
+  /stock-quants/{stockQuantId}/recount-requests:
+    post:
+      operationId: requestStockRecount
+      summary: 回報數量不對，要求複查
+      description: >-
+        這一格的這個商品先停用，不再配給新的訂單，等人重新數過。同一個 requestId 重送只記一次。
+      tags:
+        - Inventory
+      parameters:
+        - name: stockQuantId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RequestStockRecountRequest"
+      responses:
+        "200":
+          description: 成功。
+        "400":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+  /recounts:
+    get:
+      operationId: listStockRecounts
+      summary: 列出一座倉庫等複查的儲位
+      description: 還沒複查完的全部列出（等最久的在前），接著是最近完成的 20 筆。貨主人員只看得到自己的貨主。
+      tags:
+        - Inventory
+      parameters:
+        - name: facilityId
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: 成功。
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/StockRecountResponse"
+  /recounts/{recountId}/counts:
+    post:
+      operationId: countStock
+      summary: 送出架上數到的結果
+      description: >-
+        帳上有貨的效期每一種都要填，沒有就填 0。差得不多直接更正庫存並解開（APPLIED），差太多就等另一個人確認（AWAITING_CONFIRMATION）。同一個 countId 重送只更正一次；數的期間有人動過這一格、或已經在等別人確認時回 409；還有訂單要從這一格拿貨、剩下的不夠時回 422。
+      tags:
+        - Inventory
+      parameters:
+        - name: recountId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CountStockRequest"
+      responses:
+        "200":
+          description: 成功。
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StockCountResponse"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+  /recounts/{recountId}/counts/{countId}/confirmation:
+    post:
+      operationId: confirmStockCount
+      summary: 確認別人數到的結果
+      description: >-
+        確認後才更正庫存並解開這一格。不能確認自己數的，否則回 422；已經確認或退回過回 409。
+      tags:
+        - Inventory
+      parameters:
+        - name: recountId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: countId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: 成功。
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StockCountResponse"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+  /recounts/{recountId}/counts/{countId}/rejection:
+    post:
+      operationId: rejectStockCount
+      summary: 退回重數
+      description: >-
+        庫存不變，這一格繼續停用，等人重新數過。數的人也可以退回自己的。
+      tags:
+        - Inventory
+      parameters:
+        - name: recountId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: countId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RejectStockCountRequest"
+      responses:
+        "200":
+          description: 成功。
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StockCountResponse"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
   /committable-stock:
     get:
       operationId: listCommittableStock
@@ -3811,6 +3980,249 @@ components:
           type: integer
           format: int32
           minimum: 1
+    RequestStockRecountRequest:
+      type: object
+      required:
+        - requestId
+        - reason
+      properties:
+        requestId:
+          type: string
+          format: uuid
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 512
+          pattern: \S
+    CountStockRequest:
+      type: object
+      required:
+        - countId
+        - shelfVersion
+        - lines
+      properties:
+        countId:
+          type: string
+          format: uuid
+        shelfVersion:
+          type: string
+          description: 開始數之前從複查清單拿到的值；期間有人動過這一格就會不同。
+        lines:
+          type: array
+          items:
+            $ref: "#/components/schemas/CountedLine"
+        note:
+          type:
+            - string
+            - "null"
+          maxLength: 512
+    CountedLine:
+      type: object
+      required:
+        - goodQuantity
+        - damagedQuantity
+      properties:
+        expiryDate:
+          type:
+            - string
+            - "null"
+          format: date
+          description: 沒有效期的商品不填。
+        goodQuantity:
+          type: integer
+          format: int32
+          minimum: 0
+          description: 可以出的幾件。
+        damagedQuantity:
+          type: integer
+          format: int32
+          minimum: 0
+          description: 壞了的幾件，不包含在 goodQuantity 裡；確認後從庫存扣掉。
+    RejectStockCountRequest:
+      type: object
+      required:
+        - reason
+      properties:
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 512
+          pattern: \S
+    StockRecountResponse:
+      type: object
+      description: 還沒數之前不含帳上數量。
+      required:
+        - recountId
+        - ownerId
+        - locationId
+        - sku
+        - openedAt
+        - closedAt
+        - expiryDates
+        - shelfVersion
+        - reports
+        - counts
+      properties:
+        recountId:
+          type: string
+          format: uuid
+        ownerId:
+          type: string
+          format: uuid
+        locationId:
+          type: string
+          format: uuid
+        sku:
+          type: string
+        openedAt:
+          type: string
+          format: date-time
+        closedAt:
+          type:
+            - string
+            - "null"
+          format: date-time
+        expiryDates:
+          type: array
+          description: 要分開數哪幾種效期；沒有效期的商品是一個 null。
+          items:
+            type:
+              - string
+              - "null"
+            format: date
+        shelfVersion:
+          type: string
+        reports:
+          type: array
+          items:
+            $ref: "#/components/schemas/StockRecountReportResponse"
+        counts:
+          type: array
+          description: 由新到舊。
+          items:
+            $ref: "#/components/schemas/StockCountResponse"
+    StockRecountReportResponse:
+      type: object
+      required:
+        - cause
+        - quantity
+        - reason
+        - reportedAt
+        - reportedBy
+      properties:
+        cause:
+          type: string
+          enum:
+            - NOT_FOUND
+            - DAMAGED
+            - REQUESTED
+        quantity:
+          type:
+            - integer
+            - "null"
+          format: int32
+        reason:
+          type:
+            - string
+            - "null"
+        reportedAt:
+          type: string
+          format: date-time
+        reportedBy:
+          type:
+            - string
+            - "null"
+          format: uuid
+    StockCountResponse:
+      type: object
+      required:
+        - countId
+        - recountId
+        - status
+        - confirmationRequired
+        - lines
+        - note
+        - countedAt
+        - countedBy
+        - decidedAt
+        - decidedBy
+        - rejectionReason
+      properties:
+        countId:
+          type: string
+          format: uuid
+        recountId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum:
+            - AWAITING_CONFIRMATION
+            - APPLIED
+            - REJECTED
+        confirmationRequired:
+          type: boolean
+        lines:
+          type: array
+          items:
+            $ref: "#/components/schemas/StockCountLineResponse"
+        note:
+          type:
+            - string
+            - "null"
+        countedAt:
+          type: string
+          format: date-time
+        countedBy:
+          type:
+            - string
+            - "null"
+          format: uuid
+        decidedAt:
+          type:
+            - string
+            - "null"
+          format: date-time
+        decidedBy:
+          type:
+            - string
+            - "null"
+          format: uuid
+        rejectionReason:
+          type:
+            - string
+            - "null"
+    StockCountLineResponse:
+      type: object
+      required:
+        - expiryDate
+        - shelfQuantity
+        - goodQuantity
+        - damagedQuantity
+        - difference
+      properties:
+        expiryDate:
+          type:
+            - string
+            - "null"
+          format: date
+        shelfQuantity:
+          type: integer
+          format: int32
+          minimum: 0
+          description: 帳上應該在架上的數量；已揀走還沒出貨的不算。
+        goodQuantity:
+          type: integer
+          format: int32
+          minimum: 0
+        damagedQuantity:
+          type: integer
+          format: int32
+          minimum: 0
+        difference:
+          type: integer
+          format: int32
+          description: 庫存要加或減幾件。
     StockBatchResponse:
       type: object
       required:
@@ -3853,7 +4265,7 @@ components:
           description: expiryDate < 系統業務日期；效期當天仍可用。
         awaitingRecount:
           type: boolean
-          description: 揀貨時發現這一格的這個商品數量不對，複查完以前不能配給訂單。
+          description: 有人發現這一格的這個商品數量不對，複查完以前不能配給訂單。
     SkuStockResponse:
       type: object
       required:
@@ -3985,6 +4397,7 @@ components:
         - name
         - temperatureZone
         - hasExpiryDate
+        - recountDifferenceLimit
       properties:
         productId:
           type: string
@@ -4005,6 +4418,13 @@ components:
         hasExpiryDate:
           type: boolean
           description: 沒有效期的商品，上架時不填效期。
+        recountDifferenceLimit:
+          type:
+            - integer
+            - "null"
+          format: int32
+          minimum: 0
+          description: 複查時差幾件以內，數的人可以自己確認；null 表示用系統預設。
     CreateProductRequest:
       type: object
       required:
@@ -4031,6 +4451,13 @@ components:
         hasExpiryDate:
           type: boolean
           description: 沒有效期的商品，上架時不填效期。
+        recountDifferenceLimit:
+          type:
+            - integer
+            - "null"
+          format: int32
+          minimum: 0
+          description: 複查時差幾件以內，數的人可以自己確認；null 表示用系統預設。
         skus:
           type: array
           minItems: 1
@@ -4058,6 +4485,13 @@ components:
         hasExpiryDate:
           type: boolean
           description: 沒有效期的商品，上架時不填效期。
+        recountDifferenceLimit:
+          type:
+            - integer
+            - "null"
+          format: int32
+          minimum: 0
+          description: 複查時差幾件以內，數的人可以自己確認；null 表示用系統預設。
         reason:
           type: string
           minLength: 1

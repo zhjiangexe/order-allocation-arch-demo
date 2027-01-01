@@ -68,8 +68,7 @@ CREATE TABLE stock_quants (
 CREATE INDEX idx_stock_quants_fefo
     ON stock_quants (owner_id, sku_code, expiry_date, in_date, id);
 
--- 可選的覆寫；沒有資料時沿用 application 的 DISPATCH_DATE_FIRST。
--- 等複查的儲位：揀貨時找不到或發現壞掉，那一格的那個商品就不再配給別張單，複查完才解開。
+-- 等複查的儲位：揀貨時找不到、發現壞掉，或有人回報數量不對，那一格的那個商品就不再配給別張單，複查完才解開。
 -- 一格一個商品同時只有一筆還沒複查的。
 CREATE TABLE stock_recounts (
     id UUID NOT NULL,
@@ -87,6 +86,77 @@ CREATE TABLE stock_recounts (
 CREATE UNIQUE INDEX ux_stock_recounts_open ON stock_recounts (owner_id, location_id, sku_code)
     WHERE closed_at IS NULL;
 
+-- 為什麼要複查；同一格還沒複查完之前，可能有好幾個人回報。
+CREATE TABLE stock_recount_reports (
+    -- 揀貨時的回報用那一筆揀貨任務的編號，其他由畫面產生；重送時認得出是同一筆。
+    id UUID NOT NULL,
+    recount_id UUID NOT NULL,
+    cause VARCHAR(32) NOT NULL,
+    -- 揀貨時缺幾件；只是說數量不對時是空的。
+    quantity INTEGER,
+    reason VARCHAR(512),
+    reported_at TIMESTAMPTZ NOT NULL,
+    reported_by UUID,
+    CONSTRAINT ck_stock_recount_reports_cause CHECK (cause IN ('NOT_FOUND', 'DAMAGED', 'REQUESTED')),
+    CONSTRAINT ck_stock_recount_reports_quantity CHECK (
+        CASE WHEN cause = 'REQUESTED' THEN quantity IS NULL ELSE COALESCE(quantity, 0) > 0 END),
+    CONSTRAINT ck_stock_recount_reports_reason CHECK (cause <> 'REQUESTED' OR COALESCE(btrim(reason), '') <> ''),
+    CONSTRAINT stock_recount_reports_pkey PRIMARY KEY (id),
+    CONSTRAINT fk_stock_recount_reports_recount FOREIGN KEY (recount_id) REFERENCES stock_recounts(id)
+);
+
+CREATE INDEX idx_stock_recount_reports_recount ON stock_recount_reports (recount_id, reported_at);
+
+-- 每一次數到的結果。差太多時要由別人確認；別人也可以退回重數，所以一次複查可能數好幾次。
+CREATE TABLE stock_counts (
+    id UUID NOT NULL,
+    recount_id UUID NOT NULL,
+    status VARCHAR(32) NOT NULL,
+    confirmation_required BOOLEAN NOT NULL,
+    note VARCHAR(512),
+    counted_at TIMESTAMPTZ NOT NULL,
+    counted_by UUID,
+    -- 由別人確認或退回時才有。
+    decided_at TIMESTAMPTZ,
+    decided_by UUID,
+    rejection_reason VARCHAR(512),
+    CONSTRAINT ck_stock_counts_decided CHECK (
+        (decided_at IS NOT NULL) = (confirmation_required AND status <> 'AWAITING_CONFIRMATION')),
+    CONSTRAINT ck_stock_counts_another_person CHECK (status <> 'APPLIED' OR decided_by IS NULL OR decided_by <> counted_by),
+    CONSTRAINT ck_stock_counts_rejection_reason CHECK (
+        (status = 'REJECTED') = (COALESCE(btrim(rejection_reason), '') <> '')),
+    CONSTRAINT ck_stock_counts_status CHECK (
+        status = 'APPLIED' OR (confirmation_required AND status IN ('AWAITING_CONFIRMATION', 'REJECTED'))),
+    CONSTRAINT stock_counts_pkey PRIMARY KEY (id),
+    CONSTRAINT fk_stock_counts_recount FOREIGN KEY (recount_id) REFERENCES stock_recounts(id)
+);
+
+CREATE INDEX idx_stock_counts_recount ON stock_counts (recount_id, counted_at);
+CREATE INDEX idx_stock_counts_self_confirmed ON stock_counts (counted_by, counted_at)
+    WHERE NOT confirmation_required;
+CREATE UNIQUE INDEX ux_stock_counts_undecided ON stock_counts (recount_id)
+    WHERE status <> 'REJECTED';
+
+-- 一種效期一行。帳上的數量已經扣掉揀走、還沒出貨的，所以可以直接和架上數到的比。
+CREATE TABLE stock_count_lines (
+    count_id UUID NOT NULL,
+    expiry_date DATE,
+    shelf_quantity INTEGER NOT NULL,
+    -- 可以出的幾件；壞的不算在內，確認後從庫存扣掉。
+    good_quantity INTEGER NOT NULL,
+    damaged_quantity INTEGER NOT NULL,
+    CONSTRAINT ck_stock_count_lines_quantities CHECK (
+        shelf_quantity >= 0 AND good_quantity >= 0 AND damaged_quantity >= 0),
+    CONSTRAINT uq_stock_count_lines_expiry UNIQUE NULLS NOT DISTINCT (count_id, expiry_date),
+    CONSTRAINT fk_stock_count_lines_count FOREIGN KEY (count_id) REFERENCES stock_counts(id)
+);
+
+-- Logistics Data → Inventory 的唯讀來源 View：複查要用的商品設定，也就是是否有效期與另外設定的門檻。
+CREATE VIEW recount_product_sources AS
+SELECT sku.owner_id, sku.sku_code, product.has_expiry_date, product.recount_difference_limit
+  FROM skus sku
+  JOIN products product ON product.owner_id = sku.owner_id AND product.product_code = sku.product_code;
+
 -- 可以配給訂單的庫存：等複查的那幾格不算。效期由查詢的人依當天日期判斷。
 CREATE VIEW allocatable_stock_quants AS
 SELECT quant.id, quant.owner_id, location.facility_id, quant.location_id, quant.sku_code, quant.in_date,
@@ -101,6 +171,7 @@ SELECT quant.id, quant.owner_id, location.facility_id, quant.location_id, quant.
           AND recount.sku_code = quant.sku_code
           AND recount.closed_at IS NULL);
 
+-- 可選的覆寫；沒有資料時沿用 application 的 DISPATCH_DATE_FIRST。
 CREATE TABLE owner_allocation_policies (
     owner_id UUID NOT NULL,
     sequence_policy VARCHAR(32) DEFAULT 'DISPATCH_DATE_FIRST' NOT NULL,
@@ -377,9 +448,9 @@ CREATE TABLE stock_records (
     recorded_at TIMESTAMPTZ NOT NULL,
     recorded_by UUID,
     CONSTRAINT ck_stock_records_correction_reason CHECK (
-        type IN ('RECEIVED', 'SHIPPED', 'PUT_BACK') OR COALESCE(btrim(reason), '') <> ''),
+        type IN ('RECEIVED', 'SHIPPED', 'PUT_BACK', 'RECOUNTED') OR COALESCE(btrim(reason), '') <> ''),
     CONSTRAINT ck_stock_records_type CHECK (
-        type IN ('RECEIVED', 'SHIPPED', 'PUT_BACK', 'QUANTITY_CORRECTED', 'LOCATION_CORRECTED', 'EXPIRY_CORRECTED')),
+        type IN ('RECEIVED', 'SHIPPED', 'PUT_BACK', 'RECOUNTED', 'LOCATION_CORRECTED', 'EXPIRY_CORRECTED')),
     CONSTRAINT stock_records_pkey PRIMARY KEY (id),
     -- 收貨、出貨、放回或更正的編號；同一次動作只會有一筆紀錄。
     CONSTRAINT uq_stock_records_reference UNIQUE (reference_id),
@@ -634,6 +705,14 @@ CREATE TRIGGER trg_stock_operation_record_lines_append_only
 
 CREATE TRIGGER trg_stock_operation_records_append_only
     BEFORE DELETE OR UPDATE ON stock_operation_records
+    FOR EACH ROW EXECUTE FUNCTION reject_record_change();
+
+CREATE TRIGGER trg_stock_recount_reports_append_only
+    BEFORE DELETE OR UPDATE ON stock_recount_reports
+    FOR EACH ROW EXECUTE FUNCTION reject_record_change();
+
+CREATE TRIGGER trg_stock_count_lines_append_only
+    BEFORE DELETE OR UPDATE ON stock_count_lines
     FOR EACH ROW EXECUTE FUNCTION reject_record_change();
 
 CREATE TRIGGER trg_stock_record_changes_append_only

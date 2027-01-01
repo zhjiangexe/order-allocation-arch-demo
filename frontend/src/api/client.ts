@@ -43,7 +43,8 @@ export async function request<T>(path: string, init?: RequestInit): Promise<T> {
     const body = (await response.text()).trim();
     throw new ApiError(response.status, body === '' ? `HTTP ${response.status}` : body);
   }
-  return (await response.json()) as T;
+  const body = await response.text();
+  return (body === '' ? undefined : JSON.parse(body)) as T;
 }
 
 export function placeOrder(command: PlaceOrderCommand): Promise<OrderView> {

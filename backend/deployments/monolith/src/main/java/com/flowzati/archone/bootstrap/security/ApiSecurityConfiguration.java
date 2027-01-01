@@ -38,7 +38,8 @@ public class ApiSecurityConfiguration {
                         .requestMatchers(
                                 HttpMethod.POST,
                                 "/stock-receipts",
-                                "/stock-quants/*/quantity-correction",
+                                "/stock-quants/*/recount-requests",
+                                "/recounts/*/counts",
                                 "/stock-quants/*/location-correction",
                                 "/stock-quants/*/expiry-correction",
                                 "/inbound-orders/*/receiving-closure",
@@ -86,6 +87,8 @@ public class ApiSecurityConfiguration {
                                 HttpMethod.POST,
                                 "/orders",
                                 "/orders/*/cancellation-requests",
+                                "/recounts/*/counts/*/confirmation",
+                                "/recounts/*/counts/*/rejection",
                                 "/inbound-orders",
                                 "/inbound-orders/*/cancellation",
                                 "/owners/*/products/**")
@@ -117,6 +120,7 @@ public class ApiSecurityConfiguration {
                                 "/stock-quants",
                                 "/committable-stock",
                                 "/stock-records",
+                                "/recounts",
                                 "/shipments",
                                 "/owners/**",
                                 "/facilities/*/locations",

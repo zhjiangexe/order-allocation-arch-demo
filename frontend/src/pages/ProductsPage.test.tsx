@@ -44,7 +44,7 @@ describe('ProductsPage', () => {
         ownerId,
         productCode: 'P-TEA',
         name: ownerId === OWNER_A.ownerId ? '烏龍茶' : '麥茶',
-        temperatureZone: 'AMBIENT', hasExpiryDate: true,
+        temperatureZone: 'AMBIENT', hasExpiryDate: true, recountDifferenceLimit: null,
       },
     ]);
     vi.spyOn(client, 'listSkus').mockImplementation(async (ownerId) => [
@@ -104,7 +104,7 @@ describe('ProductsPage', () => {
 
   it('新增沒有效期的商品：溫層與是否有效期必須自己選，送出後重新載入', async () => {
     const create = vi.spyOn(client, 'createProduct').mockResolvedValue({
-      productId: 'p', ownerId: OWNER_A.ownerId, productCode: 'P-CUP', name: '馬克杯', temperatureZone: 'AMBIENT', hasExpiryDate: false,
+      productId: 'p', ownerId: OWNER_A.ownerId, productCode: 'P-CUP', name: '馬克杯', temperatureZone: 'AMBIENT', hasExpiryDate: false, recountDifferenceLimit: null,
     });
     render(<ProductsPage />, { wrapper: AsWarehouseStaff });
     const user = userEvent.setup();
@@ -126,7 +126,7 @@ describe('ProductsPage', () => {
     await user.click(within(dialog).getByRole('button', { name: '送出' }));
 
     expect(create).toHaveBeenCalledWith(OWNER_A.ownerId, {
-      productCode: 'P-CUP', name: '馬克杯', temperatureZone: 'AMBIENT', hasExpiryDate: false,
+      productCode: 'P-CUP', name: '馬克杯', temperatureZone: 'AMBIENT', hasExpiryDate: false, recountDifferenceLimit: null,
       skus: [{ skuCode: 'CUP-RED', specName: '紅色', weightGram: 350, barcode: null }],
     });
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());

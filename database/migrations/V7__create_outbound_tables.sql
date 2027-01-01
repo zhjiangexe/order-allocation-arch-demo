@@ -609,3 +609,9 @@ CREATE VIEW putback_location_sources AS
 SELECT location.id AS location_id, location.facility_id
   FROM stock_locations location
  WHERE location.usage = 'INTERNAL';
+
+-- Outbound → Inventory 的唯讀來源 View：已經從儲位拿走的貨。還沒出貨前帳上仍算在原本那一格，複查時要先扣掉。
+CREATE VIEW picked_stock_sources AS
+SELECT task.move_id, task.source_location_id AS location_id, task.expiry_date, task.picked_quantity
+  FROM outbound_pick_tasks task
+ WHERE task.picked_quantity > 0;

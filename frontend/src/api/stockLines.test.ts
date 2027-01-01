@@ -20,14 +20,14 @@ function catalog() {
           ownerId: OWNER_ID,
           productCode: 'P-TEA',
           name: '烏龍茶',
-          temperatureZone: 'AMBIENT' as const, hasExpiryDate: true,
+          temperatureZone: 'AMBIENT' as const, hasExpiryDate: true, recountDifferenceLimit: null,
         },
         {
           productId: 'p-coffee',
           ownerId: OWNER_ID,
           productCode: 'P-COFFEE',
           name: '黑咖啡',
-          temperatureZone: 'CHILLED' as const, hasExpiryDate: true,
+          temperatureZone: 'CHILLED' as const, hasExpiryDate: true, recountDifferenceLimit: null,
         },
       ],
       skus: [

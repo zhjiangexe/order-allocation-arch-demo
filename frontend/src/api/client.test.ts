@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { ApiError, getOrderFulfillment, listRecentOrders, listConfirmedStockOperations } from './client';
+import { requestRecount } from './stock';
 import samples from '../test/fixtures/fulfillment.json';
 
 afterEach(() => vi.unstubAllGlobals());
@@ -40,4 +41,9 @@ it('passes owner filters to both bounded list APIs', async () => {
   await listConfirmedStockOperations(200, undefined, ownerId);
   expect(fetch).toHaveBeenCalledWith(`/api/orders?limit=20&ownerId=${ownerId}`, expect.any(Object));
   expect(fetch).toHaveBeenCalledWith(`/api/stock-operations?state=CONFIRMED&limit=200&ownerId=${ownerId}`, expect.any(Object));
+});
+
+it('treats a success without a body as done', async () => {
+  vi.stubGlobal('fetch', vi.fn().mockImplementation(async () => new Response(null, { status: 200 })));
+  await expect(requestRecount('quant-1', { requestId: 'request-1', reason: '少了 1 件' })).resolves.toBeUndefined();
 });

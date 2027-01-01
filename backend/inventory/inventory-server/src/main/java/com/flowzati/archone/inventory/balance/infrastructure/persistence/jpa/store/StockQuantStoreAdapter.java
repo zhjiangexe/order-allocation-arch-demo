@@ -46,6 +46,15 @@ public class StockQuantStoreAdapter implements StockQuantStore {
     }
 
     @Override
+    public List<StockQuant> lockAtLocation(UUID ownerId, UUID locationId, String skuCode) {
+        return jpaStockQuantRepository
+                .findAllAtLocationInGlobalWriteOrderForUpdate(ownerId, locationId, skuCode)
+                .stream()
+                .map(StockQuantMapper::toDomain)
+                .toList();
+    }
+
+    @Override
     public Optional<StockQuant> findByIdentity(
             UUID ownerId, UUID locationId, String skuCode, LocalDate inDate, LocalDate expiryDate) {
         return jpaStockQuantRepository

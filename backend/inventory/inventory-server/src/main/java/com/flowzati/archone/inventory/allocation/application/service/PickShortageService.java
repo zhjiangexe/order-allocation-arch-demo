@@ -16,7 +16,6 @@ import com.flowzati.archone.inventory.allocation.domain.valueobject.StockAllocat
 import com.flowzati.archone.inventory.allocation.domain.valueobject.StockMoveDemand;
 import com.flowzati.archone.inventory.allocation.domain.valueobject.StockOperationDemand;
 import com.flowzati.archone.inventory.balance.application.store.StockQuantStore;
-import com.flowzati.archone.inventory.balance.application.store.StockRecountStore;
 import com.flowzati.archone.inventory.balance.domain.aggregate.StockQuant;
 import com.flowzati.archone.inventory.movement.application.store.CommittableStockStore;
 import com.flowzati.archone.inventory.movement.application.store.PickShortageStore;
@@ -25,13 +24,16 @@ import com.flowzati.archone.inventory.movement.application.store.StockMoveStore;
 import com.flowzati.archone.inventory.movement.application.store.StockOperationRecordStore;
 import com.flowzati.archone.inventory.movement.application.store.StockOperationStore;
 import com.flowzati.archone.inventory.movement.application.store.StockOperationTypeStore;
+import com.flowzati.archone.inventory.movement.application.store.StockRecountStore;
 import com.flowzati.archone.inventory.movement.domain.aggregate.StockMove;
 import com.flowzati.archone.inventory.movement.domain.aggregate.StockOperation;
 import com.flowzati.archone.inventory.movement.domain.entity.StockMoveLine;
 import com.flowzati.archone.inventory.movement.domain.enums.PickShortageStatus;
+import com.flowzati.archone.inventory.movement.domain.enums.RecountCause;
 import com.flowzati.archone.inventory.movement.domain.enums.StockOperationRecordType;
 import com.flowzati.archone.inventory.movement.domain.enums.StockOperationState;
 import com.flowzati.archone.inventory.movement.domain.valueobject.PickShortage;
+import com.flowzati.archone.inventory.movement.domain.valueobject.RecountReport;
 import com.flowzati.archone.inventory.movement.domain.valueobject.StockOperationRecord;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -117,8 +119,17 @@ public class PickShortageService {
         StockMove move = lockMove(operation, command.stockMoveId());
         UUID facilityId = facilityIdOf(operation);
         lockStock(operation, facilityId, move);
-        UUID recountId = stockRecountStore.openIfAbsent(
-                operation.ownerId(), command.locationId(), move.getSkuCode(), command.reportedAt());
+        UUID recountId = stockRecountStore.open(
+                operation.ownerId(),
+                command.locationId(),
+                move.getSkuCode(),
+                new RecountReport(
+                        command.pickTaskId(),
+                        RecountCause.valueOf(command.reason().name()),
+                        command.quantity(),
+                        null,
+                        command.reportedAt(),
+                        command.reportedBy()));
         PickShortage shortage = new PickShortage(
                 command.pickTaskId(),
                 operation.id(),

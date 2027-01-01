@@ -21,14 +21,21 @@ import com.flowzati.archone.inventory.location.domain.entity.StockLocation;
 import com.flowzati.archone.inventory.location.domain.enums.LocationUsageType;
 import com.flowzati.archone.inventory.movement.application.enums.StockMovementErrorCode;
 import com.flowzati.archone.inventory.movement.application.invocation.StockCorrectionDetails;
+import com.flowzati.archone.inventory.movement.application.result.OpenRecount;
 import com.flowzati.archone.inventory.movement.application.store.CommittableStockStore;
 import com.flowzati.archone.inventory.movement.application.store.StockMoveLineStore;
 import com.flowzati.archone.inventory.movement.application.store.StockMoveStore;
+import com.flowzati.archone.inventory.movement.application.store.StockRecountStore;
 import com.flowzati.archone.inventory.movement.domain.aggregate.StockMove;
 import com.flowzati.archone.inventory.movement.domain.entity.StockMoveLine;
+import com.flowzati.archone.inventory.movement.domain.valueobject.StockCount;
+import com.flowzati.archone.inventory.movement.domain.valueobject.StockCountLine;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Predicate;
@@ -38,7 +45,7 @@ import org.springframework.stereotype.Component;
 /**
  * 更正庫存：每次都以已完成的搬運改變數量，並留下誰、何時、原因、改前與改後。
  *
- * <p>這是 application component，不是 transaction owner；三種更正的 use case 各自負責交易。
+ * <p>這是 application component，不是 transaction owner；各個 use case 負責交易。
  */
 @Component
 public class StockCorrectionService {
@@ -49,6 +56,7 @@ public class StockCorrectionService {
     private final StockMoveStore stockMoveStore;
     private final StockMoveLineStore stockMoveLineStore;
     private final StockRecordStore stockRecordStore;
+    private final StockRecountStore stockRecountStore;
     private final StockAvailabilityIncreasedPublisher availabilityPublisher;
     private final BusinessClock clock;
 
@@ -59,6 +67,7 @@ public class StockCorrectionService {
             StockMoveStore stockMoveStore,
             StockMoveLineStore stockMoveLineStore,
             StockRecordStore stockRecordStore,
+            StockRecountStore stockRecountStore,
             StockAvailabilityIncreasedPublisher availabilityPublisher,
             BusinessClock clock) {
         this.stockQuantStore = stockQuantStore;
@@ -67,6 +76,7 @@ public class StockCorrectionService {
         this.stockMoveStore = stockMoveStore;
         this.stockMoveLineStore = stockMoveLineStore;
         this.stockRecordStore = stockRecordStore;
+        this.stockRecountStore = stockRecountStore;
         this.availabilityPublisher = availabilityPublisher;
         this.clock = clock;
     }
@@ -94,39 +104,95 @@ public class StockCorrectionService {
         return accessible(stockQuantStore.findById(details.stockQuantId()), details);
     }
 
-    /** 鎖住並讀到最新的數量；必須是交易中第一次讀取這一列。 */
-    public StockQuant lock(StockCorrectionDetails details) {
-        committableStockStore.lockSameSkuInFacility(details.stockQuantId());
-        return accessible(
-                stockQuantStore.lockByIds(List.of(details.stockQuantId())).stream()
-                        .findFirst(),
-                details);
+    /**
+     * 照複查數到的差額更正這一格，不管原本答應給誰：貨真的不見了，帳就不能再算它在。已經答應、但因此不夠的訂單，
+     * 放行時會回到等貨。
+     *
+     * @return 更正後這一格可以配給訂單的數量；過期的與已指定的不算
+     */
+    public int adjustToCount(OpenRecount recount, StockCount count, UUID userId, Instant at) {
+        requireNothingAssigned(recount, count.lines());
+        List<StockQuant> quants = new ArrayList<>(quantsAt(recount));
+        List<StockQuant> changed = new ArrayList<>();
+        List<Movement> movements = new ArrayList<>();
+        List<StockRecordChange> changes = new ArrayList<>();
+        UUID adjustmentLocationId = adjustmentLocationId();
+        for (StockCountLine line : count.lines()) {
+            if (line.difference() > 0) {
+                StockQuant target = quants.stream()
+                        .filter(quant -> Objects.equals(quant.getExpiryDate(), line.expiryDate()))
+                        .findFirst()
+                        .orElseGet(() -> foundBatch(recount, line.expiryDate()));
+                Movement movement = move(
+                        count.countId(), adjustmentLocationId, recount.locationId(), target, line.difference(), at);
+                movements.add(movement);
+                changes.add(target.receive(movement.increaseOf(target)));
+                changed.add(target);
+                if (!quants.contains(target)) {
+                    quants.add(target);
+                }
+            }
+            int missing = -line.difference();
+            for (StockQuant quant : quants) {
+                int quantity = Math.min(missing, quant.availableToPromise());
+                if (quantity <= 0 || !Objects.equals(quant.getExpiryDate(), line.expiryDate())) {
+                    continue;
+                }
+                movements.add(move(count.countId(), recount.locationId(), adjustmentLocationId, quant, quantity, at));
+                changes.add(quant.withdraw(quantity));
+                changed.add(quant);
+                missing -= quantity;
+            }
+        }
+        if (!changes.isEmpty()) {
+            save(
+                    changed,
+                    movements,
+                    StockRecord.recounted(count.countId(), recount.ownerId(), changes, count.note(), at, userId));
+        }
+        return quants.stream()
+                .filter(quant -> !quant.isExpired(clock.today()))
+                .mapToInt(StockQuant::availableToPromise)
+                .sum();
     }
 
-    /** 多出來或少掉的數量，另一端是盤點調整的虛擬位置。 */
-    public StockRecord changeQuantity(StockCorrectionDetails details, StockQuant quant, int actualOnHandQuantity) {
-        Instant now = clock.instant();
-        UUID adjustmentLocationId = adjustmentLocationId();
-        int difference = actualOnHandQuantity - quant.getOnHandQuantity();
-        Movement movement;
-        StockRecordChange change;
-        if (difference > 0) {
-            movement = move(details, adjustmentLocationId, quant.getLocationId(), quant, difference, now);
-            change = quant.receive(movement.increaseOf(quant));
-        } else {
-            requireUnreserved(quant, -difference);
-            if (!quant.isExpired(clock.today())) {
-                requireCommittable(quant, -difference);
+    /** 還有別張單要從這一格拿貨、而數到的不夠時，不能先把帳扣掉：要等那些單揀過，或揀不到而改從別格拿。 */
+    public void requireNothingAssigned(OpenRecount recount, List<StockCountLine> lines) {
+        List<StockQuant> quants = quantsAt(recount);
+        for (StockCountLine line : lines) {
+            int unassigned = quants.stream()
+                    .filter(quant -> Objects.equals(quant.getExpiryDate(), line.expiryDate()))
+                    .mapToInt(StockQuant::availableToPromise)
+                    .sum();
+            if (-line.difference() > unassigned) {
+                throw new ApplicationRuleViolationException(
+                        StockMovementErrorCode.STOCK_RECOUNT_STILL_ASSIGNED,
+                        (-line.difference() - unassigned) + " missing units are still assigned to orders");
             }
-            movement = move(details, quant.getLocationId(), adjustmentLocationId, quant, -difference, now);
-            change = quant.withdraw(-difference);
         }
-        StockRecord stockRecord = save(
-                details, StockRecordType.QUANTITY_CORRECTED, List.of(quant), List.of(movement), List.of(change), now);
-        if (difference > 0) {
-            publishAvailable(quant, difference, now);
-        }
-        return stockRecord;
+    }
+
+    /** 晚入庫的在前：同一種效期分不出是哪一天入庫的，少掉時先扣晚的。 */
+    private List<StockQuant> quantsAt(OpenRecount recount) {
+        return stockQuantStore.lockAtLocation(recount.ownerId(), recount.locationId(), recount.skuCode()).stream()
+                .sorted(Comparator.comparing(StockQuant::getInDate)
+                        .thenComparing(StockQuant::getId)
+                        .reversed())
+                .toList();
+    }
+
+    /** 帳上沒有的效期，不知道何時入庫，算今天。 */
+    private StockQuant foundBatch(OpenRecount recount, LocalDate expiryDate) {
+        return new StockQuant(
+                IdGenerator.nextId(),
+                recount.ownerId(),
+                recount.locationId(),
+                recount.skuCode(),
+                clock.today(),
+                expiryDate,
+                0,
+                0,
+                null);
     }
 
     /** 把一部分數量改到另一列；同貨主、儲位、入庫日與效期的那一列已存在就併入，否則新開。 */
@@ -145,6 +211,8 @@ public class StockCorrectionService {
         StockQuant target = existingTargetId
                 .map(targetId -> lockedQuant(locked, targetId))
                 .orElseGet(() -> emptyBatch(source, locationId, expiryDate));
+        requireNotAwaitingConfirmation(source);
+        requireNotAwaitingConfirmation(target);
         requireUnreserved(source, quantity);
         if (!source.isExpired(clock.today()) && target.isExpired(clock.today())) {
             requireCommittable(source, quantity);
@@ -153,7 +221,9 @@ public class StockCorrectionService {
         List<Movement> movements = movementsBetween(details, source, target, quantity, now);
         List<StockRecordChange> changes = List.of(
                 source.withdraw(quantity), target.receive(movements.getLast().increaseOf(target)));
-        StockRecord stockRecord = save(details, type, List.of(source, target), movements, changes, now);
+        StockRecord stockRecord = StockRecord.corrected(
+                type, details.correctionId(), source.getOwnerId(), changes, details.reason(), now, details.userId());
+        save(List.of(source, target), movements, stockRecord);
         boolean moreAllocatable =
                 !source.getLocationId().equals(target.getLocationId()) || source.isExpired(clock.today());
         if (moreAllocatable) {
@@ -174,24 +244,20 @@ public class StockCorrectionService {
     private List<Movement> movementsBetween(
             StockCorrectionDetails details, StockQuant source, StockQuant target, int quantity, Instant now) {
         if (!source.getLocationId().equals(target.getLocationId())) {
-            return List.of(move(details, source.getLocationId(), target.getLocationId(), source, quantity, now));
+            return List.of(move(
+                    details.correctionId(), source.getLocationId(), target.getLocationId(), source, quantity, now));
         }
         UUID adjustmentLocationId = adjustmentLocationId();
         return List.of(
-                move(details, source.getLocationId(), adjustmentLocationId, source, quantity, now),
-                move(details, adjustmentLocationId, target.getLocationId(), target, quantity, now));
+                move(details.correctionId(), source.getLocationId(), adjustmentLocationId, source, quantity, now),
+                move(details.correctionId(), adjustmentLocationId, target.getLocationId(), target, quantity, now));
     }
 
     private static Movement move(
-            StockCorrectionDetails details,
-            UUID fromLocationId,
-            UUID toLocationId,
-            StockQuant quant,
-            int quantity,
-            Instant now) {
+            UUID referenceId, UUID fromLocationId, UUID toLocationId, StockQuant quant, int quantity, Instant now) {
         StockMove move = StockMove.completedWithoutOperation(
                 IdGenerator.nextId(),
-                details.correctionId(),
+                referenceId,
                 quant.getOwnerId(),
                 quant.getSkuCode(),
                 fromLocationId,
@@ -201,26 +267,20 @@ public class StockCorrectionService {
         return new Movement(move, new StockMoveLine(IdGenerator.nextId(), move.getId(), quant.getId(), quantity));
     }
 
-    private StockRecord save(
-            StockCorrectionDetails details,
-            StockRecordType type,
-            List<StockQuant> quants,
-            List<Movement> movements,
-            List<StockRecordChange> changes,
-            Instant now) {
-        quants.stream().sorted(StockWriteOrder.BY_GLOBAL_ORDER).forEach(stockQuantStore::save);
+    private void save(List<StockQuant> quants, List<Movement> movements, StockRecord stockRecord) {
+        quants.stream().sorted(StockWriteOrder.BY_GLOBAL_ORDER).distinct().forEach(stockQuantStore::save);
         stockMoveStore.saveAll(movements.stream().map(Movement::move).toList());
         stockMoveLineStore.saveAll(movements.stream().map(Movement::line).toList());
-        StockRecord stockRecord = StockRecord.corrected(
-                type,
-                details.correctionId(),
-                quants.getFirst().getOwnerId(),
-                changes,
-                details.reason(),
-                now,
-                details.userId());
         stockRecordStore.save(stockRecord);
-        return stockRecord;
+    }
+
+    /** 已經數完、等別人確認時，架上沒動而帳先動，確認時就會更正錯。 */
+    private void requireNotAwaitingConfirmation(StockQuant quant) {
+        if (stockRecountStore.isAwaitingConfirmation(quant.getOwnerId(), quant.getLocationId(), quant.getSkuCode())) {
+            throw new ApplicationConflictException(
+                    StockMovementErrorCode.STOCK_RECOUNT_AWAITING_CONFIRMATION,
+                    "A recount of this location is waiting for confirmation: " + quant.getLocationId());
+        }
     }
 
     /** 可以配給訂單的數量真的變多時才通知，讓等貨的訂單重新配貨。 */

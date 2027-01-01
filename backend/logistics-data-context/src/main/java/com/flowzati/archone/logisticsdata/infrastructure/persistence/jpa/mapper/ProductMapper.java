@@ -14,7 +14,8 @@ public final class ProductMapper {
                 product.getProductCode(),
                 product.getName(),
                 product.getTemperatureZone(),
-                product.hasExpiryDate());
+                product.hasExpiryDate(),
+                product.getRecountDifferenceLimit());
     }
 
     public static Product toDomain(ProductEntity entity) {
@@ -24,6 +25,7 @@ public final class ProductMapper {
                 entity.getProductCode(),
                 entity.getName(),
                 entity.getTemperatureZone(),
-                entity.hasExpiryDate());
+                entity.hasExpiryDate(),
+                entity.getRecountDifferenceLimit());
     }
 }

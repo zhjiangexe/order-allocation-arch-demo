@@ -1,17 +1,18 @@
 package com.flowzati.archone.inventory.movement.entrypoint.rest;
 
 import com.flowzati.archone.foundation.access.CurrentUserAccess;
+import com.flowzati.archone.foundation.time.BusinessClock;
 import com.flowzati.archone.inventory.balance.entrypoint.rest.response.StockRecordResponse;
 import com.flowzati.archone.inventory.movement.application.invocation.CorrectStockExpiryCommand;
 import com.flowzati.archone.inventory.movement.application.invocation.CorrectStockLocationCommand;
-import com.flowzati.archone.inventory.movement.application.invocation.CorrectStockQuantityCommand;
+import com.flowzati.archone.inventory.movement.application.invocation.RequestStockRecountCommand;
 import com.flowzati.archone.inventory.movement.application.invocation.StockCorrectionDetails;
 import com.flowzati.archone.inventory.movement.application.usecase.CorrectStockExpiryUsecase;
 import com.flowzati.archone.inventory.movement.application.usecase.CorrectStockLocationUsecase;
-import com.flowzati.archone.inventory.movement.application.usecase.CorrectStockQuantityUsecase;
+import com.flowzati.archone.inventory.movement.application.usecase.RequestStockRecountUsecase;
 import com.flowzati.archone.inventory.movement.entrypoint.rest.request.CorrectStockExpiryRequest;
 import com.flowzati.archone.inventory.movement.entrypoint.rest.request.CorrectStockLocationRequest;
-import com.flowzati.archone.inventory.movement.entrypoint.rest.request.CorrectStockQuantityRequest;
+import com.flowzati.archone.inventory.movement.entrypoint.rest.request.RequestStockRecountRequest;
 import jakarta.validation.Valid;
 import java.util.UUID;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -20,35 +21,42 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/** 庫存記錯時的更正：數量、儲位或效期；已保留給訂單的數量不能動。 */
+/** 庫存記錯時的處理：數量不對要求複查，儲位或效期直接更正；已保留給訂單的數量不能動。 */
 @RestController
 @RequestMapping("/stock-quants/{stockQuantId}")
 public class StockCorrectionRest {
 
-    private final CorrectStockQuantityUsecase correctStockQuantityUsecase;
+    private final RequestStockRecountUsecase requestStockRecountUsecase;
     private final CorrectStockLocationUsecase correctStockLocationUsecase;
     private final CorrectStockExpiryUsecase correctStockExpiryUsecase;
     private final CurrentUserAccess currentUserAccess;
+    private final BusinessClock clock;
 
     public StockCorrectionRest(
-            CorrectStockQuantityUsecase correctStockQuantityUsecase,
+            RequestStockRecountUsecase requestStockRecountUsecase,
             CorrectStockLocationUsecase correctStockLocationUsecase,
             CorrectStockExpiryUsecase correctStockExpiryUsecase,
-            CurrentUserAccess currentUserAccess) {
-        this.correctStockQuantityUsecase = correctStockQuantityUsecase;
+            CurrentUserAccess currentUserAccess,
+            BusinessClock clock) {
+        this.requestStockRecountUsecase = requestStockRecountUsecase;
         this.correctStockLocationUsecase = correctStockLocationUsecase;
         this.correctStockExpiryUsecase = correctStockExpiryUsecase;
         this.currentUserAccess = currentUserAccess;
+        this.clock = clock;
     }
 
-    @PostMapping("/quantity-correction")
-    public StockRecordResponse correctQuantity(
+    /** 數量不對時不直接改：那一格先停用，由人重新數過再更正。 */
+    @PostMapping("/recount-requests")
+    public void requestRecount(
             @PathVariable(name = "stockQuantId") UUID stockQuantId,
-            @Valid @RequestBody CorrectStockQuantityRequest request) {
-        return StockRecordResponse.from(correctStockQuantityUsecase.correct(new CorrectStockQuantityCommand(
-                details(request.correctionId(), stockQuantId, request.reason()),
-                request.expectedOnHandQuantity(),
-                request.actualOnHandQuantity())));
+            @Valid @RequestBody RequestStockRecountRequest request) {
+        requestStockRecountUsecase.request(new RequestStockRecountCommand(
+                request.requestId(),
+                stockQuantId,
+                currentUserAccess.accessibleOwners(),
+                currentUserAccess.userId().orElse(null),
+                request.reason(),
+                clock.instant()));
     }
 
     @PostMapping("/location-correction")

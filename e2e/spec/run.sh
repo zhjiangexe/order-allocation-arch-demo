@@ -239,12 +239,19 @@ seed_e2e_fixtures() {
 }
 
 # 只有 monolith 需要登入。簽章金鑰固定，因此切換階段重啟應用程式後通行證仍有效。
+# 複查差太多時要由另一個人確認，所以多登入一位。
 ACCESS_TOKEN=""
+ANOTHER_ACCESS_TOKEN=""
 log_in() {
   if [ "${E2E_DEPLOYMENT}" = microservice ]; then return 0; fi
-  ACCESS_TOKEN="$(curl --noproxy '*' -fsS -H 'Content-Type: application/json' \
-    -d '{"username":"e2e-warehouse","password":"e2e-password"}' \
-    "http://localhost:${E2E_APP_PORT}/auth/login" | jq -er .accessToken)"
+  ACCESS_TOKEN="$(access_token_of e2e-warehouse)"
+  ANOTHER_ACCESS_TOKEN="$(access_token_of e2e-warehouse-2)"
+}
+
+access_token_of() {
+  curl --noproxy '*' -fsS -H 'Content-Type: application/json' \
+    -d "{\"username\":\"$1\",\"password\":\"e2e-password\"}" \
+    "http://localhost:${E2E_APP_PORT}/auth/login" | jq -er .accessToken
 }
 
 run_feature() {
@@ -254,6 +261,7 @@ run_feature() {
 
   E2E_BASE_URL="http://localhost:${E2E_APP_PORT}" \
   E2E_ACCESS_TOKEN="${ACCESS_TOKEN}" \
+  E2E_ANOTHER_ACCESS_TOKEN="${ANOTHER_ACCESS_TOKEN}" \
   E2E_ORCHESTRATION_MODE="${RUNNING_MODE}" \
   E2E_CONNECT_URL="http://localhost:${ARCHONE_CONNECT_PORT}" \
   E2E_CONNECTOR_NAME="archone-karate-e2e-outbox" \

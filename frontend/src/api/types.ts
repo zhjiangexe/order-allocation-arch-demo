@@ -114,6 +114,8 @@ export interface ProductView {
   temperatureZone: TemperatureZone;
   /** 沒有效期的商品，收貨時不填效期。上架過之後不能再改。 */
   hasExpiryDate: boolean;
+  /** 複查時差幾件以內，數的人可以自己確認；`null` 表示用系統預設。 */
+  recountDifferenceLimit: number | null;
 }
 
 export interface SkuDetails {
@@ -131,6 +133,7 @@ export interface ProductDetails {
   name: string;
   temperatureZone: TemperatureZone;
   hasExpiryDate: boolean;
+  recountDifferenceLimit: number | null;
 }
 
 export interface CreateProductRequest extends ProductDetails {
@@ -233,7 +236,7 @@ export interface StockBatchView {
   reservedQuantity: number;
   availableToPromise: number;
   expired: boolean;
-  /** 揀貨時發現數量不對，複查完以前不能配給訂單。 */
+  /** 有人發現數量不對，複查完以前不能配給訂單。 */
   awaitingRecount: boolean;
 }
 
@@ -548,4 +551,35 @@ export interface StockRecordView {
     onHandAfter: number;
   }>;
   reason: string | null;
+}
+
+/** 架上數到的一次結果；`difference` 是庫存要加或減幾件。 */
+export interface StockCount {
+  countId: string;
+  recountId: string;
+  status: 'AWAITING_CONFIRMATION' | 'APPLIED' | 'REJECTED';
+  confirmationRequired: boolean;
+  lines: Array<{ expiryDate: string | null; shelfQuantity: number; goodQuantity: number; damagedQuantity: number; difference: number }>;
+  note: string | null;
+  countedAt: string;
+  countedBy: string | null;
+  decidedAt: string | null;
+  decidedBy: string | null;
+  rejectionReason: string | null;
+}
+
+/** 等複查的一格。還沒數之前不含帳上數量，免得照著帳填。 */
+export interface StockRecount {
+  recountId: string;
+  ownerId: string;
+  locationId: string;
+  sku: string;
+  openedAt: string;
+  closedAt: string | null;
+  /** 帳上這一格有哪幾種效期要分開數；沒有效期的商品是一個 `null`。 */
+  expiryDates: Array<string | null>;
+  shelfVersion: string;
+  reports: Array<{ cause: string; quantity: number | null; reason: string | null; reportedAt: string; reportedBy: string | null }>;
+  /** 由新到舊。 */
+  counts: StockCount[];
 }

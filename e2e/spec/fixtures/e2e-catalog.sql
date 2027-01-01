@@ -7,6 +7,8 @@ BEGIN;
 -- {noop} 表示未雜湊，只用於拋棄式測試資料庫。
 INSERT INTO users (id, username, display_name, password_hash, role, enabled)
 VALUES ('00000000-0000-0000-0000-000000000901', 'e2e-warehouse', '測試倉庫人員', '{noop}e2e-password',
+        'WAREHOUSE_STAFF', TRUE),
+       ('00000000-0000-0000-0000-000000000902', 'e2e-warehouse-2', '另一位測試倉庫人員', '{noop}e2e-password',
         'WAREHOUSE_STAFF', TRUE)
 ON CONFLICT DO NOTHING;
 
@@ -75,6 +77,7 @@ VALUES
     ('E2E-EVT-PICK',           'Events 人員揀貨',         5),
     ('E2E-EVT-SHORT',          'Events 揀貨時貨少了',     5),
     ('E2E-EVT-SHORT-CANCEL',   'Events 缺貨時取消',       5),
+    ('E2E-EVT-RECOUNT',        'Events 複查',            12),
     ('E2E-EVT-PACK',           'Events 人員包裝',       970),
     ('E2E-EVT-STAGE',          'Events 集貨設定',        10),
     ('E2E-EVT-LOAD',           'Events 班車集貨',        10),
@@ -100,6 +103,7 @@ VALUES
     ('E2E-TMP-PICK',           'Temporal 人員揀貨',       5),
     ('E2E-TMP-SHORT',          'Temporal 揀貨時貨少了',   5),
     ('E2E-TMP-SHORT-CANCEL',   'Temporal 缺貨時取消',     5),
+    ('E2E-TMP-RECOUNT',        'Temporal 複查',          12),
     ('E2E-TMP-PACK',           'Temporal 人員包裝',     970),
     ('E2E-TMP-STAGE',          'Temporal 集貨設定',      10),
     ('E2E-TMP-LOAD',           'Temporal 班車集貨',      10),

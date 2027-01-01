@@ -1,6 +1,6 @@
 import { useState } from 'react';
 
-import { correctStock, type StockCorrection } from '../api/stock';
+import { correctStock, requestRecount, type StockCorrection } from '../api/stock';
 import type { StockBatchView, StockLocationView } from '../api/types';
 import styles from '../inbound/Inbound.module.css';
 import { parseQuantity } from '../inbound/parseQuantity';
@@ -11,11 +11,14 @@ import { Select, SelectOption } from './Select';
 const PROBLEMS = { quantity: '數量不對', location: '放在別的儲位', expiry: '效期寫錯' } as const;
 type Problem = keyof typeof PROBLEMS;
 
-/** 庫存和實物不同時的更正。已保留給訂單的數量不能動，更正前後都會留下紀錄。 */
+/**
+ * 庫存和實物不同時的處理。數量不對時只回報，由人到架上重新數過才更正；儲位與效期直接更正，
+ * 已保留給訂單的數量不能動，更正前後都會留下紀錄。
+ */
 export function StockCorrectionDialog({ batch, productName, locations, onDone, onClose }: {
   batch: StockBatchView; productName: string; locations: readonly StockLocationView[]; onDone: () => void; onClose: () => void;
 }) {
-  // 開啟後固定使用當時的數量：人員是看著這個數字去點貨的。
+  // 開啟後固定使用當時的數量，背景重新載入時表單不會跟著變。
   const [snapshot] = useState(batch);
   const [correctionId] = useState(() => crypto.randomUUID());
   const [problem, setProblem] = useState<Problem>('quantity');
@@ -27,22 +30,21 @@ export function StockCorrectionDialog({ batch, productName, locations, onDone, o
   const free = onHandQuantity - reservedQuantity;
   const otherLocations = locations.filter(location => location.locationId !== snapshot.locationId);
 
-  function correction(): StockCorrection {
+  function correction(type: Exclude<Problem, 'quantity'>): StockCorrection {
     const count = parseQuantity(quantity);
     const shared = { correctionId, reason: reason.trim() };
-    if (problem === 'quantity') {
-      if (count === null) throw new Error('請填寫實際點到的件數。');
-      if (count < reservedQuantity) throw new Error(`有 ${reservedQuantity} 件已保留給訂單，不能少於這個數量。`);
-      if (count === onHandQuantity) throw new Error('數量沒有改變。');
-      return { type: problem, ...shared, expectedOnHandQuantity: onHandQuantity, actualOnHandQuantity: count };
-    }
     if (!count || count > free) throw new Error(`請填 1 到 ${free} 的件數。`);
-    if (problem === 'location') {
+    if (type === 'location') {
       if (locationId === '') throw new Error('請選擇實際的儲位。');
-      return { type: problem, ...shared, quantity: count, actualLocationId: locationId };
+      return { type, ...shared, quantity: count, actualLocationId: locationId };
     }
     if (expiryDate === '' || expiryDate === snapshot.expiryDate) throw new Error('請填寫正確的效期。');
-    return { type: problem, ...shared, quantity: count, actualExpiryDate: expiryDate };
+    return { type, ...shared, quantity: count, actualExpiryDate: expiryDate };
+  }
+
+  async function save() {
+    if (problem === 'quantity') await requestRecount(snapshot.stockQuantId, { requestId: correctionId, reason: reason.trim() });
+    else await correctStock(snapshot.stockQuantId, correction(problem));
   }
 
   function choose(next: Problem) {
@@ -50,7 +52,7 @@ export function StockCorrectionDialog({ batch, productName, locations, onDone, o
     setQuantity(next === 'quantity' ? '' : String(free));
   }
 
-  return <SaveDialog title="更正庫存" submitLabel="更正" save={async () => correctStock(snapshot.stockQuantId, correction())}
+  return <SaveDialog title="更正庫存" submitLabel={problem === 'quantity' ? '要求複查' : '更正'} save={save}
     onSaved={onDone} onClose={onClose}>
     <p className={styles.big}>{productName}　{locations.find(location => location.locationId === snapshot.locationId)?.name ?? snapshot.locationId}</p>
     <p className={styles.full}>入庫日 {snapshot.inDate}，{snapshot.expiryDate ? `效期 ${snapshot.expiryDate}` : '沒有效期'}。
@@ -63,7 +65,9 @@ export function StockCorrectionDialog({ batch, productName, locations, onDone, o
           <input type="radio" name="problem" checked={problem === option} onChange={() => choose(option)} />{PROBLEMS[option]}
         </label>)}
     </fieldset>
-    <TextField label={problem === 'quantity' ? '實際總共幾件' : '幾件要更正'} value={quantity} onChange={setQuantity} />
+    {problem === 'quantity'
+      ? <p className={styles.full}>送出後這一格的這個商品先停用，不再配給別的訂單。到「複查」頁重新數過，庫存才會更正。</p>
+      : <TextField label="幾件要更正" value={quantity} onChange={setQuantity} />}
     {problem === 'location' ? <Field label="實際的儲位">
       <Select aria-label="實際的儲位" value={locationId} onValueChange={setLocationId}>
         {otherLocations.map(location => <SelectOption key={location.locationId} value={location.locationId}>{location.name}（{location.code}）</SelectOption>)}

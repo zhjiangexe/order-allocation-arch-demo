@@ -97,6 +97,7 @@ const recordedFieldLabels: Record<string, string> = {
   NAME: '品名',
   TEMPERATURE_ZONE: '溫層',
   HAS_EXPIRY_DATE: '是否有效期',
+  RECOUNT_DIFFERENCE_LIMIT: '複查時可以自己確認的差額',
   SPEC_NAME: '規格名稱',
   WEIGHT_GRAM: '重量',
   BARCODE: '條碼',
@@ -118,6 +119,7 @@ export function recordedValueLabel(field: string, value: string | null): string 
   if (value === null) return '無';
   if (field === 'TEMPERATURE_ZONE') return temperatureZoneLabel(value);
   if (field === 'HAS_EXPIRY_DATE') return value === 'true' ? '有' : '沒有';
+  if (field === 'RECOUNT_DIFFERENCE_LIMIT') return `${value} 件`;
   if (field === 'WEIGHT_GRAM') return `${Number(value).toLocaleString()} g`;
   return value;
 }
@@ -180,12 +182,19 @@ export const receivingClosureLabel = (value: string | null) => (value === null ?
 const stockRecordTypeLabels: Record<string, string> = {
   RECEIVED: '入庫',
   SHIPPED: '出貨',
-  QUANTITY_CORRECTED: '更正數量',
+  RECOUNTED: '複查更正數量',
   LOCATION_CORRECTED: '更正儲位',
   EXPIRY_CORRECTED: '更正效期',
   PUT_BACK: '取消後放回別的儲位',
 };
 
+const recountCauseLabels: Record<string, string> = {
+  NOT_FOUND: '揀貨時找不到',
+  DAMAGED: '揀貨時發現壞了',
+  REQUESTED: '回報數量不對',
+};
+
+export const recountCauseLabel = (value: string) => labelOf(recountCauseLabels, value);
 export const stockRecordTypeLabel = (value: string) => labelOf(stockRecordTypeLabels, value);
 
 const orderRecordLabels: Record<string, string> = {
@@ -286,8 +295,13 @@ const errorLabels: Record<string, string> = {
   INBOUND_EXPIRY_DATE_MISMATCH: '效期和商品的設定不符：有效期的商品必填，沒有效期的不能填。',
   INBOUND_REQUEST_CONFLICT: '這筆操作已經送出過，但內容不同。請關閉視窗後查看最新狀態，再重新操作。',
   INVENTORY_STOCK_RESERVED: '一部分數量已經保留給訂單，不能更正。請關閉視窗後查看最新數量。',
-  INVENTORY_STOCK_CHANGED: '庫存數量剛改變，請關閉視窗後看最新數量，重新點數。',
-  INVENTORY_STOCK_CORRECTION_CONFLICT: '這筆更正已經送出過，但內容不同。請關閉視窗後查看最新數量，再重新操作。',
+  INVENTORY_STOCK_CHANGED: '庫存數量剛改變，請關閉視窗或重新整理，看過最新內容再做一次。',
+  INVENTORY_STOCK_RECOUNT_NOT_FOUND: '這一格已經複查完了，請重新整理。',
+  INVENTORY_STOCK_RECOUNT_AWAITING_CONFIRMATION: '這一格已經數完，正在等別人確認。請到「複查」頁處理。',
+  INVENTORY_STOCK_COUNT_NOT_AWAITING: '這次的結果已經有人確認或退回，請重新整理。',
+  INVENTORY_STOCK_COUNT_NEEDS_ANOTHER_PERSON: '超過可以自己確認的件數，要由另一個人確認。',
+  INVENTORY_STOCK_RECOUNT_STILL_ASSIGNED: '還有訂單要從這一格拿貨，剩下的不夠。請等那些單揀過，或揀貨時回報找不到，再來複查。',
+  INVENTORY_STOCK_CORRECTION_CONFLICT: '這筆已經送出過，但內容不同。請關閉視窗或重新整理，看過最新數量再重新操作。',
   OUTBOUND_WAVE_NO_RELEASABLE_SHIPMENT: '勾選的出貨單都已經被別人放行或取消。請關閉視窗後查看最新清單。',
   OUTBOUND_SHIPMENT_NOT_AWAITING_PICKING: '這張單已經開始揀貨，不能再收回或調到最前面。請關閉視窗後查看最新清單。',
   OUTBOUND_PICKING_WORK_NOT_FOUND: '找不到這張揀貨工作，可能已經被收回。請重新整理。',

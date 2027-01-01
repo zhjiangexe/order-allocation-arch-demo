@@ -34,7 +34,8 @@ public final class SitDatabase {
                         + " stock_operation_records, outbound_shipment_records, outbound_carton_records,"
                         + " outbound_wave_shipments, outbound_waves,"
                         + " outbound_dock_door_records, outbound_facility_settings_records,"
-                        + " outbound_load_records, outbound_putback_records");
+                        + " outbound_load_records, outbound_putback_records,"
+                        + " stock_recount_reports, stock_count_lines");
                 for (String table : TABLES_IN_DELETE_ORDER) {
                     transaction.execute("DELETE FROM " + table);
                 }
@@ -80,6 +81,7 @@ public final class SitDatabase {
         "inbound_orders",
         // 執行層：deferred target constraints 要求明細與搬運在同一 transaction 清除。
         "stock_pick_shortages",
+        "stock_counts",
         "stock_recounts",
         "stock_move_lines",
         "stock_moves",

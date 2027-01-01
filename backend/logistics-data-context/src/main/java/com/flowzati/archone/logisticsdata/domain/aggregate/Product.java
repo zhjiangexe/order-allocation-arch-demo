@@ -5,6 +5,7 @@ import com.flowzati.archone.logisticsdata.domain.enums.TemperatureZoneType;
 import com.flowzati.archone.logisticsdata.domain.valueobject.RecordedChange;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 
 /**
@@ -25,6 +26,8 @@ public class Product {
     private final String name;
     private final TemperatureZoneType temperatureZone;
     private final boolean hasExpiryDate;
+    /** 複查時差幾件以內可以自己確認；{@code null} 表示用系統預設。 */
+    private final Integer recountDifferenceLimit;
 
     public Product(
             UUID id,
@@ -32,7 +35,8 @@ public class Product {
             String productCode,
             String name,
             TemperatureZoneType temperatureZone,
-            boolean hasExpiryDate) {
+            boolean hasExpiryDate,
+            Integer recountDifferenceLimit) {
         if (id == null) {
             throw new IllegalArgumentException("Product ID is required");
         }
@@ -48,25 +52,39 @@ public class Product {
         if (temperatureZone == null) {
             throw new IllegalArgumentException("Temperature zone is required");
         }
+        if (recountDifferenceLimit != null && recountDifferenceLimit < 0) {
+            throw new IllegalArgumentException("Recount difference limit cannot be negative");
+        }
         this.id = id;
         this.ownerId = ownerId;
         this.productCode = productCode;
         this.name = name;
         this.temperatureZone = temperatureZone;
         this.hasExpiryDate = hasExpiryDate;
+        this.recountDifferenceLimit = recountDifferenceLimit;
     }
 
     /** 款號被庫存與訂單引用，建立後不能改。 */
-    public Product withDetails(String newName, TemperatureZoneType newTemperatureZone, boolean newHasExpiryDate) {
-        return new Product(id, ownerId, productCode, newName, newTemperatureZone, newHasExpiryDate);
+    public Product withDetails(
+            String newName,
+            TemperatureZoneType newTemperatureZone,
+            boolean newHasExpiryDate,
+            Integer newRecountDifferenceLimit) {
+        return new Product(
+                id, ownerId, productCode, newName, newTemperatureZone, newHasExpiryDate, newRecountDifferenceLimit);
     }
 
     /** 新增時記下的全部內容。 */
     public List<RecordedChange> allContent() {
-        return List.of(
+        List<RecordedChange> content = new ArrayList<>(List.of(
                 new RecordedChange(RecordedField.NAME, null, name),
                 new RecordedChange(RecordedField.TEMPERATURE_ZONE, null, temperatureZone.name()),
-                new RecordedChange(RecordedField.HAS_EXPIRY_DATE, null, String.valueOf(hasExpiryDate)));
+                new RecordedChange(RecordedField.HAS_EXPIRY_DATE, null, String.valueOf(hasExpiryDate))));
+        if (recountDifferenceLimit != null) {
+            content.add(new RecordedChange(
+                    RecordedField.RECOUNT_DIFFERENCE_LIMIT, null, String.valueOf(recountDifferenceLimit)));
+        }
+        return List.copyOf(content);
     }
 
     public List<RecordedChange> changesFrom(Product before) {
@@ -83,6 +101,12 @@ public class Product {
                     RecordedField.HAS_EXPIRY_DATE,
                     String.valueOf(before.hasExpiryDate),
                     String.valueOf(hasExpiryDate)));
+        }
+        if (!Objects.equals(recountDifferenceLimit, before.recountDifferenceLimit)) {
+            changes.add(new RecordedChange(
+                    RecordedField.RECOUNT_DIFFERENCE_LIMIT,
+                    Objects.toString(before.recountDifferenceLimit, null),
+                    Objects.toString(recountDifferenceLimit, null)));
         }
         return changes;
     }
@@ -110,5 +134,9 @@ public class Product {
     /** 沒有效期的商品，上架時不填效期。 */
     public boolean hasExpiryDate() {
         return hasExpiryDate;
+    }
+
+    public Integer getRecountDifferenceLimit() {
+        return recountDifferenceLimit;
     }
 }

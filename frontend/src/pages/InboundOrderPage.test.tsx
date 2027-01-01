@@ -23,8 +23,8 @@ beforeEach(() => {
     { locationId: 'location-2', facilityId: 'facility-1', code: 'A-02', name: '二號儲位' },
   ]);
   vi.spyOn(client, 'listProducts').mockResolvedValue([
-    { productId: 'p1', ownerId: OWNER.ownerId, productCode: 'P-TEA', name: '烏龍茶', temperatureZone: 'AMBIENT', hasExpiryDate: true },
-    { productId: 'p2', ownerId: OWNER.ownerId, productCode: 'P-CUP', name: '馬克杯', temperatureZone: 'AMBIENT', hasExpiryDate: false },
+    { productId: 'p1', ownerId: OWNER.ownerId, productCode: 'P-TEA', name: '烏龍茶', temperatureZone: 'AMBIENT', hasExpiryDate: true, recountDifferenceLimit: null },
+    { productId: 'p2', ownerId: OWNER.ownerId, productCode: 'P-CUP', name: '馬克杯', temperatureZone: 'AMBIENT', hasExpiryDate: false, recountDifferenceLimit: null },
   ]);
   vi.spyOn(client, 'listSkus').mockImplementation(async (ownerId, productCode) => [productCode === 'P-TEA'
     ? { skuId: 's1', ownerId, productCode, skuCode: 'TEA-500', specName: '六入', weightGram: 3120, barcode: null }

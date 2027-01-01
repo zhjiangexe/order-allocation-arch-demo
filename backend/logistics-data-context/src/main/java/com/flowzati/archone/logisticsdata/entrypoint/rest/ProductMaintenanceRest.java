@@ -66,6 +66,7 @@ public class ProductMaintenanceRest {
                 request.name(),
                 request.temperatureZone(),
                 request.hasExpiryDate(),
+                request.recountDifferenceLimit(),
                 request.skus().stream().map(NewSkuRequest::toNewSku).toList())));
     }
 
@@ -82,6 +83,7 @@ public class ProductMaintenanceRest {
                 request.name(),
                 request.temperatureZone(),
                 request.hasExpiryDate(),
+                request.recountDifferenceLimit(),
                 request.reason())));
     }
 

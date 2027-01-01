@@ -53,7 +53,7 @@ class CatalogMapperTest {
         @DisplayName("應雙向映射識別、自然鍵與溫層")
         void mapsBothWays() {
             UUID productId = IdGenerator.nextId();
-            Product product = new Product(productId, OWNER_ID, "P-1", "冷凍水餃", TemperatureZoneType.FROZEN, true);
+            Product product = new Product(productId, OWNER_ID, "P-1", "冷凍水餃", TemperatureZoneType.FROZEN, true, null);
 
             ProductEntity entity = ProductMapper.toEntity(product);
             Product restored = ProductMapper.toDomain(entity);

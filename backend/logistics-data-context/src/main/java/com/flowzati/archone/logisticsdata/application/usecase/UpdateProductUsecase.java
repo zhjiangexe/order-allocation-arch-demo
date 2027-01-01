@@ -33,7 +33,8 @@ public class UpdateProductUsecase {
                 .findByCodeForUpdate(command.ownerId(), command.productCode())
                 .orElseThrow(() -> new NotFoundException(
                         CatalogErrorCode.PRODUCT_NOT_FOUND, "Product not found: " + command.productCode()));
-        Product after = before.withDetails(command.name(), command.temperatureZone(), command.hasExpiryDate());
+        Product after = before.withDetails(
+                command.name(), command.temperatureZone(), command.hasExpiryDate(), command.recountDifferenceLimit());
         List<RecordedChange> changes = after.changesFrom(before);
         if (changes.isEmpty()) {
             return before;

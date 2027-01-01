@@ -683,7 +683,7 @@ public class DevSeedDataInitializer implements ApplicationRunner {
     }
 
     private void product(UUID ownerId, int idSuffix, String productCode, String name, TemperatureZoneType zone) {
-        productStore.save(new Product(uuid(idSuffix), ownerId, productCode, name, zone, true));
+        productStore.save(new Product(uuid(idSuffix), ownerId, productCode, name, zone, true, null));
     }
 
     private void sku(

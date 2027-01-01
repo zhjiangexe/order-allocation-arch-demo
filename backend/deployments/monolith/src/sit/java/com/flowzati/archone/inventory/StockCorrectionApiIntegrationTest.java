@@ -111,39 +111,6 @@ class StockCorrectionApiIntegrationTest {
     }
 
     @Test
-    @DisplayName("更正數量：多或少都留下一筆紀錄，寫明誰、改前、改後與原因；相同編號重送只更正一次")
-    void correctsQuantity() {
-        UUID first = IdGenerator.nextId();
-        assertThat(status(correctQuantity(first, 100, 97, "重新點數"))).isEqualTo(200);
-        assertThat(status(correctQuantity(first, 100, 97, "重新點數"))).isEqualTo(200);
-        assertThat(onHand(stock)).isEqualTo(97);
-        assertThat(availabilityEvents()).isZero();
-
-        assertThat(status(correctQuantity(IdGenerator.nextId(), 97, 120, "找到一箱漏點的")))
-                .isEqualTo(200);
-        assertThat(onHand(stock)).isEqualTo(120);
-        assertThat(availabilityEvents()).isOne();
-
-        JsonNode stockRecords = stockRecords(warehouse);
-        assertThat(stockRecords.size()).isEqualTo(2);
-        JsonNode latest = stockRecords.get(0);
-        assertThat(latest.get("type").asString()).isEqualTo("QUANTITY_CORRECTED");
-        assertThat(latest.get("reason").asString()).isEqualTo("找到一箱漏點的");
-        assertThat(latest.get("userId").asString()).isEqualTo(userId("warehouse"));
-        assertThat(latest.get("changes").get(0).get("onHandBefore").asInt()).isEqualTo(97);
-        assertThat(latest.get("changes").get(0).get("onHandAfter").asInt()).isEqualTo(120);
-        assertThat(stockRecords.get(1).get("referenceId").asString()).isEqualTo(first.toString());
-
-        assertThat(jdbcTemplate.queryForObject(
-                        "SELECT demand_quantity FROM stock_moves WHERE reference_id = ? AND to_location_id = ?",
-                        Integer.class,
-                        first,
-                        ADJUSTMENT_LOCATION_ID))
-                .isEqualTo(3);
-        assertConsistent();
-    }
-
-    @Test
     @DisplayName("已保留給訂單的數量不能更正，剩下的可以")
     void keepsReservedStock() {
         Instant allocatedAt = PostgreSQLTestConfiguration.NOW.minusSeconds(1);
@@ -155,7 +122,6 @@ class StockCorrectionApiIntegrationTest {
                 30);
 
         for (ResponseEntity<String> rejected : List.of(
-                correctQuantity(IdGenerator.nextId(), 100, 29, "重新點數"),
                 correctLocation(IdGenerator.nextId(), 71, SECOND_LOCATION_ID),
                 correctExpiry(IdGenerator.nextId(), 71, OTHER_EXPIRY))) {
             assertThat(status(rejected)).isEqualTo(422);
@@ -178,12 +144,9 @@ class StockCorrectionApiIntegrationTest {
                 OrderFixtures.pendingOrder(
                         IdGenerator.nextId(), "SKU-1", 10, PostgreSQLTestConfiguration.NOW.minusSeconds(1)));
 
-        for (ResponseEntity<String> rejected : List.of(
-                correctQuantity(IdGenerator.nextId(), 100, 9, "重新點數"),
-                correctExpiry(IdGenerator.nextId(), 91, LocalDate.of(2020, 1, 1)))) {
-            assertThat(status(rejected)).isEqualTo(422);
-            assertThat(field(rejected, "code")).isEqualTo("INVENTORY_STOCK_RESERVED");
-        }
+        ResponseEntity<String> rejected = correctExpiry(IdGenerator.nextId(), 91, LocalDate.of(2020, 1, 1));
+        assertThat(status(rejected)).isEqualTo(422);
+        assertThat(field(rejected, "code")).isEqualTo("INVENTORY_STOCK_RESERVED");
         assertThat(count("stock_records")).isZero();
 
         // 換儲位不會讓倉庫變少，所以全部都能更正。
@@ -269,22 +232,22 @@ class StockCorrectionApiIntegrationTest {
     }
 
     @Test
-    @DisplayName("數量已經改變、內容不同卻用相同編號、沒有原因：都不更正")
-    void rejectsOutdatedOrAmbiguousRequests() {
+    @DisplayName("相同內容重送只更正一次；內容不同卻用相同編號、沒有原因：都不更正")
+    void rejectsAmbiguousRequests() {
         UUID correction = IdGenerator.nextId();
-        assertThat(status(correctQuantity(correction, 100, 90, "重新點數"))).isEqualTo(200);
+        assertThat(status(correctLocation(correction, 10, SECOND_LOCATION_ID))).isEqualTo(200);
+        assertThat(status(correctLocation(correction, 10, SECOND_LOCATION_ID))).isEqualTo(200);
 
-        ResponseEntity<String> outdated = correctQuantity(IdGenerator.nextId(), 100, 95, "重新點數");
-        assertThat(status(outdated)).isEqualTo(409);
-        assertThat(field(outdated, "code")).isEqualTo("INVENTORY_STOCK_CHANGED");
         for (ResponseEntity<String> different : List.of(
-                correctQuantity(correction, 100, 80, "重新點數"),
-                correctQuantity(correction, 100, 90, "別的原因"),
-                correctLocation(correction, 10, SECOND_LOCATION_ID))) {
+                correctLocation(correction, 20, SECOND_LOCATION_ID), correctExpiry(correction, 10, OTHER_EXPIRY))) {
             assertThat(status(different)).isEqualTo(409);
             assertThat(field(different, "code")).isEqualTo("INVENTORY_STOCK_CORRECTION_CONFLICT");
         }
-        assertThat(status(correctQuantity(IdGenerator.nextId(), 90, 80, " "))).isEqualTo(400);
+        assertThat(status(post(warehouse, "/stock-quants/" + stock + "/expiry-correction", """
+                        {"correctionId": "%s", "quantity": 1, "actualExpiryDate": "%s", "reason": " "}
+                        """.formatted(
+                                IdGenerator.nextId(), OTHER_EXPIRY))))
+                .isEqualTo(400);
         assertThat(onHand(stock)).isEqualTo(90);
         assertThat(count("stock_records")).isOne();
     }
@@ -294,17 +257,17 @@ class StockCorrectionApiIntegrationTest {
     void limitsAccess() {
         UUID foreign = IdGenerator.nextId();
         save(foreign, OrderFixtures.OTHER_OWNER_ID, OrderFixtures.LOCATION_ID, EXPIRY, 10);
-        for (String kind : List.of("quantity", "location", "expiry")) {
+        for (String kind : List.of("location", "expiry")) {
             String path = "/stock-quants/" + stock + "/" + kind + "-correction";
             assertThat(status(post(ownerStaffA, path, "{}"))).as(path).isEqualTo(403);
             assertThat(status(post(support, path, "{}"))).as(path).isEqualTo(403);
             assertThat(status(post(null, path, "{}"))).as(path).isEqualTo(401);
         }
-        correctQuantity(IdGenerator.nextId(), 100, 99, "重新點數");
-        assertThat(status(post(warehouse, "/stock-quants/" + foreign + "/quantity-correction", """
-                        {"correctionId": "%s", "expectedOnHandQuantity": 10, "actualOnHandQuantity": 9, "reason": "破損"}
+        correctLocation(IdGenerator.nextId(), 1, SECOND_LOCATION_ID);
+        assertThat(status(post(warehouse, "/stock-quants/" + foreign + "/expiry-correction", """
+                        {"correctionId": "%s", "quantity": 1, "actualExpiryDate": "%s", "reason": "效期看錯"}
                         """.formatted(
-                                IdGenerator.nextId()))))
+                                IdGenerator.nextId(), OTHER_EXPIRY))))
                 .isEqualTo(200);
 
         assertThat(stockRecords(warehouse).size()).isEqualTo(2);
@@ -346,7 +309,7 @@ class StockCorrectionApiIntegrationTest {
     @Test
     @DisplayName("紀錄不能修改或刪除")
     void keepsRecordsUnchanged() {
-        correctQuantity(IdGenerator.nextId(), 100, 99, "重新點數");
+        correctLocation(IdGenerator.nextId(), 1, SECOND_LOCATION_ID);
 
         for (String statement : List.of(
                 "UPDATE stock_records SET reason = '別的原因'",
@@ -369,13 +332,6 @@ class StockCorrectionApiIntegrationTest {
 
     private void save(UUID id, UUID ownerId, UUID locationId, LocalDate expiryDate, int onHand) {
         stockQuantStore.save(new StockQuant(id, ownerId, locationId, "SKU-1", IN_DATE, expiryDate, onHand, 0, null));
-    }
-
-    private ResponseEntity<String> correctQuantity(UUID correctionId, int expected, int actual, String reason) {
-        return post(warehouse, "/stock-quants/" + stock + "/quantity-correction", """
-                {"correctionId": "%s", "expectedOnHandQuantity": %d, "actualOnHandQuantity": %d, "reason": "%s"}
-                """.formatted(
-                        correctionId, expected, actual, reason));
     }
 
     private ResponseEntity<String> correctLocation(UUID correctionId, int quantity, UUID locationId) {

@@ -34,14 +34,14 @@ export function ProductDialog({ target, ownerId, onSaved, onClose }: {
 }
 
 interface DialogProps { ownerId: string; onSaved: () => void; onClose: () => void }
-interface ProductFields { name: string; temperatureZone: TemperatureZone | ''; hasExpiryDate: boolean | null }
+interface ProductFields { name: string; temperatureZone: TemperatureZone | ''; hasExpiryDate: boolean | null; recountDifferenceLimit: string }
 interface SkuFields { skuCode: string; specName: string; weightGram: string; barcode: string }
 
 const EMPTY_SKU: SkuFields = { skuCode: '', specName: '', weightGram: '', barcode: '' };
 
 function CreateProductDialog({ ownerId, onSaved, onClose }: DialogProps) {
   const [productCode, setProductCode] = useState('');
-  const [fields, setFields] = useState<ProductFields>({ name: '', temperatureZone: '', hasExpiryDate: null });
+  const [fields, setFields] = useState<ProductFields>({ name: '', temperatureZone: '', hasExpiryDate: null, recountDifferenceLimit: '' });
   const [skus, setSkus] = useState<SkuFields[]>([EMPTY_SKU]);
   const details = productDetails(fields);
 
@@ -64,7 +64,7 @@ function CreateProductDialog({ ownerId, onSaved, onClose }: DialogProps) {
 }
 
 function EditProductDialog({ ownerId, product, onSaved, onClose }: DialogProps & { product: ProductView }) {
-  const [fields, setFields] = useState<ProductFields>(product);
+  const [fields, setFields] = useState<ProductFields>({ ...product, recountDifferenceLimit: String(product.recountDifferenceLimit ?? '') });
   const [reason, setReason] = useState('');
   const details = productDetails(fields);
 
@@ -105,6 +105,10 @@ function ProductFieldInputs({ fields, onChange }: { fields: ProductFields; onCha
         <SelectOption value="false">沒有，不用填日期</SelectOption>
       </Select>
     </Field>
+    <Field label="複查時可以自己確認的差額（件）" hint="可不填，用系統預設。貴重品可以填 0：差一件就要由別人確認">
+      <input type="number" min={0} max={2147483647} step={1} value={fields.recountDifferenceLimit}
+        onChange={event => onChange({ ...fields, recountDifferenceLimit: event.target.value })} />
+    </Field>
   </>;
 }
 
@@ -125,8 +129,9 @@ function SkuFieldInputs({ fields, onChange, codeFixed = false }: {
 }
 
 /** 溫層與是否有效期還沒選時為 `null`；不替使用者預選，因為上架後就不能改。 */
-function productDetails({ name, temperatureZone, hasExpiryDate }: ProductFields): ProductDetails | null {
-  return temperatureZone === '' || hasExpiryDate === null ? null : { name: name.trim(), temperatureZone, hasExpiryDate };
+function productDetails({ name, temperatureZone, hasExpiryDate, recountDifferenceLimit }: ProductFields): ProductDetails | null {
+  return temperatureZone === '' || hasExpiryDate === null ? null
+    : { name: name.trim(), temperatureZone, hasExpiryDate, recountDifferenceLimit: recountDifferenceLimit === '' ? null : Number(recountDifferenceLimit) };
 }
 
 function skuDetails({ specName, weightGram, barcode }: SkuFields) {

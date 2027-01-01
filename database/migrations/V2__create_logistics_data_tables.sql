@@ -121,6 +121,9 @@ CREATE TABLE products (
     temperature_zone VARCHAR(32) NOT NULL,
     -- 是否有效期屬於「款」，底下的規格共用。
     has_expiry_date BOOLEAN DEFAULT true NOT NULL,
+    -- 複查時差幾件以內，數的人自己就能確認；空的表示用系統預設，貴重品可以設 0。
+    recount_difference_limit INTEGER,
+    CONSTRAINT ck_products_recount_difference_limit CHECK (recount_difference_limit >= 0),
     CONSTRAINT ck_products_temperature_zone CHECK (temperature_zone IN ('AMBIENT', 'CHILLED', 'FROZEN')),
     CONSTRAINT products_pkey PRIMARY KEY (id),
     CONSTRAINT uq_products_owner_code UNIQUE (owner_id, product_code),

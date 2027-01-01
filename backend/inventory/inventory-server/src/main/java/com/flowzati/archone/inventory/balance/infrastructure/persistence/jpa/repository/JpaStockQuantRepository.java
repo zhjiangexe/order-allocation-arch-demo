@@ -22,6 +22,15 @@ public interface JpaStockQuantRepository extends JpaRepository<StockQuantEntity,
       """)
     List<StockQuantEntity> findAllByIdInGlobalWriteOrderForUpdate(@Param("ids") Collection<UUID> ids);
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+      SELECT b FROM StockQuantEntity b
+      WHERE b.ownerId = :ownerId AND b.locationId = :locationId AND b.skuCode = :skuCode
+      ORDER BY b.skuCode ASC, b.expiryDate ASC, b.inDate ASC, b.id ASC
+      """)
+    List<StockQuantEntity> findAllAtLocationInGlobalWriteOrderForUpdate(
+            @Param("ownerId") UUID ownerId, @Param("locationId") UUID locationId, @Param("skuCode") String skuCode);
+
     Optional<StockQuantEntity> findByOwnerIdAndLocationIdAndSkuCodeAndInDateAndExpiryDate(
             UUID ownerId, UUID locationId, String skuCode, LocalDate inDate, LocalDate expiryDate);
 }

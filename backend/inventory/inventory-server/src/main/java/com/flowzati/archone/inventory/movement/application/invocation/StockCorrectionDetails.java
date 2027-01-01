@@ -4,7 +4,7 @@ import com.flowzati.archone.foundation.access.AccessibleOwners;
 import java.util.UUID;
 
 /**
- * 三種更正共同需要的內容。
+ * 更正儲位與效期共同需要的內容。
  *
  * @param correctionId 呼叫端產生；重送時相同，只會更正一次
  * @param userId 操作的人；沒有登入功能的部署為 {@code null}

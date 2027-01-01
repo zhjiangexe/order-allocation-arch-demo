@@ -27,5 +27,8 @@ public interface StockQuantStore {
     /** 依全域寫入順序鎖住指定批次；只供同時改 reservation／physical counters 的 transaction 使用。 */
     List<StockQuant> lockByIds(Collection<UUID> ids);
 
+    /** 鎖住一格裡一個商品的每一批。呼叫端要先鎖住整座倉庫的這個商品，順序才會一致。 */
+    List<StockQuant> lockAtLocation(UUID ownerId, UUID locationId, String skuCode);
+
     int save(StockQuant stockQuant);
 }

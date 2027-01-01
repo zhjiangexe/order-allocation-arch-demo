@@ -6,6 +6,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
 import java.util.List;
 
@@ -17,4 +18,5 @@ public record CreateProductRequest(
         @NotBlank @Size(max = 255) String name,
         @NotNull TemperatureZoneType temperatureZone,
         @NotNull Boolean hasExpiryDate,
+        @PositiveOrZero Integer recountDifferenceLimit,
         @NotEmpty List<@NotNull @Valid NewSkuRequest> skus) {}

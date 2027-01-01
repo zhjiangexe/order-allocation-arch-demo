@@ -18,6 +18,7 @@ import { PackingWorkPage } from './pages/PackingWorkPage';
 import { PickingPage } from './pages/PickingPage';
 import { ProductsPage } from './pages/ProductsPage';
 import { PutbackPage } from './pages/PutbackPage';
+import { RecountsPage } from './pages/RecountsPage';
 import { ShipmentsPage } from './pages/ShipmentsPage';
 import { StagingPage } from './pages/StagingPage';
 import { StockPage } from './pages/StockPage';
@@ -50,6 +51,7 @@ function Workspace() {
           {stageCartons ? <Route path="/staging" element={<StagingPage />} /> : null}
           {loadCartons ? <Route path="/load-cartons" element={<LoadCartonsPage />} /> : null}
           {putBackGoods ? <Route path="/putback" element={<PutbackPage />} /> : null}
+          <Route path="/recounts" element={<RecountsPage />} />
           {viewWarehouseSetup ? <>
             <Route path="/warehouses" element={<WarehousesPage />} />
             <Route path="/warehouses/:facilityId" element={<WarehousePage />} />

@@ -74,6 +74,9 @@ Access Token 只放簽發者、使用者 ID、簽發時間與到期時間，有�
 | `GET /orders/{orderId}/cancellation-requests/{requestId}` | 可 | 只限有權限 Owner 的訂單 | 可 |
 | `GET /user-names?userId=` | 可 | 可；只能用編號查姓名，不能列出所有人 | 可 |
 | `GET /stock-quants` | 可 | 只限有權限的 `ownerId` | 可 |
+| `GET /recounts` | 可 | 只列出有權限的 Owner | 可 |
+| `POST /stock-quants/{stockQuantId}/recount-requests`、`POST /recounts/{recountId}/counts` | 可；記下登入的人 | 不可 | 不可 |
+| `POST /recounts/{recountId}/counts/{countId}/confirmation`、`/rejection` | 可；不能確認自己數的 | 只限有權限 Owner 的貨 | 不可 |
 | `GET /owners` | 可 | 只列出有權限的 Owner | 可 |
 | `POST /owners`、`PUT /owners/{ownerId}` | 可 | 不可 | 不可 |
 | `GET /owners/{ownerId}/records` | 可 | 不可 | 可 |
@@ -145,7 +148,7 @@ Access Token 只放簽發者、使用者 ID、簽發時間與到期時間，有�
 
 ## 會受影響的部分
 
-- 操作台：新增登入頁、登出，以及依角色顯示的選單；驗收、上架與更正庫存只有 Warehouse Staff 看得到，DLT 只有 System Support 看得到。
+- 操作台：新增登入頁、登出，以及依角色顯示的選單；驗收、上架、更正庫存與複查時去數只有 Warehouse Staff 看得到，DLT 只有 System Support 看得到。
 - 示範資料：一名 Warehouse Staff、一名 System Support，以及兩名屬於不同 Owner 的 Owner Staff。示範帳密只能用於 demo 環境。
 - Karate：Monolith 先登入再呼叫 API；Microservice 維持不登入。
 

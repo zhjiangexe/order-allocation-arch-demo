@@ -29,7 +29,7 @@ const CATALOG = new Catalog([
         ownerId: OWNER_A.ownerId,
         productCode: 'P-TEA',
         name: '烏龍茶',
-        temperatureZone: 'AMBIENT', hasExpiryDate: true,
+        temperatureZone: 'AMBIENT', hasExpiryDate: true, recountDifferenceLimit: null,
       },
     ],
     skus: [
@@ -55,7 +55,7 @@ const CATALOG = new Catalog([
         ownerId: OWNER_B.ownerId,
         productCode: 'P-TEA',
         name: '麥茶',
-        temperatureZone: 'AMBIENT', hasExpiryDate: true,
+        temperatureZone: 'AMBIENT', hasExpiryDate: true, recountDifferenceLimit: null,
       },
     ],
     skus: [

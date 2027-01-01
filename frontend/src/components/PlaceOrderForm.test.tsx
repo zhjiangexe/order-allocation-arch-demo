@@ -48,14 +48,14 @@ function catalogOf(...owners: OwnerView[]) {
             ownerId: owner.ownerId,
             productCode: 'P-TEA',
             name: isOwnerA ? '烏龍茶' : '麥茶',
-            temperatureZone: 'AMBIENT' as const, hasExpiryDate: true,
+            temperatureZone: 'AMBIENT' as const, hasExpiryDate: true, recountDifferenceLimit: null,
           },
           {
             productId: `product-coffee-${owner.ownerId}`,
             ownerId: owner.ownerId,
             productCode: 'P-COFFEE',
             name: isOwnerA ? '黑咖啡' : '拿鐵',
-            temperatureZone: 'CHILLED' as const, hasExpiryDate: true,
+            temperatureZone: 'CHILLED' as const, hasExpiryDate: true, recountDifferenceLimit: null,
           },
         ],
         skus: [

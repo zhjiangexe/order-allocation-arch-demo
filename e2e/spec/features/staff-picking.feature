@@ -498,3 +498,101 @@ Feature: 兩種模式的人員揀貨
     And retry until response.order.status == 'CANCELLED' && response.stockOperation.operation.state == 'CANCELLED' && response.shipments[0].status == 'CANCELLED'
     When method get
     Then status 200
+
+  # case-id: PCK-004
+  Scenario: 複查差太多時要由另一個人確認；更正並解開後，等貨的單回到原本那一格接著揀
+    # 那一格帳上 12 件；拿到 1 件後找不到其他的，停下來等。
+    * def sku = orchestrationMode == 'temporal' ? 'E2E-TMP-RECOUNT' : 'E2E-EVT-RECOUNT'
+    * def placed = call read('support/place-order-awaiting-release.feature') { sku: '#(sku)', quantity: 4 }
+    * def started = call read('support/start-picking.feature') { shipmentId: '#(placed.shipmentId)' }
+    * def short = { scannedLocationId: '#(locationId)', scannedSkuCode: '#(sku)', quantity: 1, shortageReason: 'NOT_FOUND' }
+    * call read('support/confirm-pick.feature') { pickTaskId: '#(started.work.pickTasks[0].pickTaskId)', body: '#(short)' }
+    Given url outboundUrl
+    And path 'picking-works', 'current'
+    And param facilityId = facilityId
+    And retry until response.work.pickTasks[0].shortageStatus == 'WAITING_FOR_STOCK'
+    When method get
+    Then status 200
+    Given url outboundUrl
+    And path 'picking-works', started.work.pickingWorkId, 'pause'
+    And request { holdingPlace: '暫放架 7' }
+    When method post
+    Then status 200
+
+    # 清單寫明為什麼要複查，但不顯示帳上數量。
+    * def found = call read('support/find-open-recount.feature') { sku: '#(sku)' }
+    And match found.recount contains { locationId: '#(locationId)', expiryDates: ['2099-12-31'], counts: [] }
+    And match found.recount.reports == '#[1]'
+    And match found.recount.reports[0] contains { cause: 'NOT_FOUND', quantity: 3 }
+    * assert (found.recount.reports[0].reportedBy != null) == signedIn
+
+    # 漏填一種效期就拒絕。
+    * def recountId = found.recount.recountId
+    Given url inventoryUrl
+    And path 'recounts', recountId, 'counts'
+    And request { countId: '#(newId())', shelfVersion: '#(found.recount.shelfVersion)', lines: [] }
+    When method post
+    Then status 400
+
+    # 已經揀走的 1 件不算在架上，所以是和 11 件比；差 7 件，先不更正。
+    * def countId = newId()
+    Given url inventoryUrl
+    And path 'recounts', recountId, 'counts'
+    And request { countId: '#(countId)', shelfVersion: '#(found.recount.shelfVersion)', lines: [{ expiryDate: '2099-12-31', goodQuantity: 4, damagedQuantity: 0 }], note: '翻遍整格只有 4 件' }
+    When method post
+    Then status 200
+    And match response contains { status: 'AWAITING_CONFIRMATION', confirmationRequired: true }
+    And match response.lines[0] contains { shelfQuantity: 11, difference: -7 }
+    Given url inventoryUrl
+    And path 'stock-quants'
+    And param ownerId = ownerId
+    And param locationId = locationId
+    When method get
+    Then status 200
+    And match response.skus.filter(x => x.sku == sku)[0].batches[0] contains { onHandQuantity: 12, awaitingRecount: true }
+
+    # 沒有登入的部署分不出是誰，只能要求多確認一次。
+    * if (signedIn) karate.call('support/confirm-count.feature', { recountId: recountId, countId: countId, confirmedBy: null, expectedStatus: 422 })
+    * call read('support/confirm-count.feature') { recountId: '#(recountId)', countId: '#(countId)', confirmedBy: '#(anotherAccessToken)', expectedStatus: 200 }
+
+    # 更正並解開後，缺的 3 件直接改從這一格拿，同一張單回到待揀清單。
+    Given url outboundUrl
+    And path 'shipments'
+    And param facilityId = facilityId
+    And retry until response.some(x => x.shipmentId == placed.shipmentId && x.waitingForStock && x.shortUnitCount == 0)
+    When method get
+    Then status 200
+    Given url inventoryUrl
+    And path 'stock-quants'
+    And param ownerId = ownerId
+    And param locationId = locationId
+    When method get
+    Then status 200
+    And match response.skus.filter(x => x.sku == sku)[0].batches[0] contains { onHandQuantity: 5, reservedQuantity: 4, awaitingRecount: false }
+    Given url outboundUrl
+    And path 'picking-works', 'start'
+    And request { facilityId: '#(facilityId)' }
+    When method post
+    Then status 200
+    And match response.work contains { pickingWorkId: '#(started.work.pickingWorkId)', holdingPlace: '暫放架 7' }
+    * def missing = response.work.pickTasks.filter(x => x.status == 'PENDING')
+    And match missing == '#[1]'
+    And match missing[0] contains { sourceLocationId: '#(locationId)', requestedQuantity: 3 }
+    * def rest = { scannedLocationId: '#(locationId)', scannedSkuCode: '#(sku)', quantity: 3 }
+    * call read('support/confirm-pick.feature') { pickTaskId: '#(missing[0].pickTaskId)', body: '#(rest)' }
+    Given url fulfillmentUrl
+    And path 'demo', 'orders', placed.orderId, 'fulfillment'
+    And retry until response.shipments[0].status == 'PICKED'
+    When method get
+    Then status 200
+
+    Given url inventoryUrl
+    And path 'stock-records'
+    And param facilityId = facilityId
+    And param limit = 200
+    When method get
+    Then status 200
+    * def corrected = karate.filter(response, x => x.changes[0].sku == sku)
+    And match corrected[*].type == ['RECOUNTED']
+    And match corrected[0] contains { referenceId: '#(countId)', reason: '翻遍整格只有 4 件' }
+    And match corrected[0].changes[0] contains { onHandBefore: 12, onHandAfter: 5 }

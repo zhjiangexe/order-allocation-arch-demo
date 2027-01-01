@@ -5,6 +5,7 @@ public enum RecordedField {
     NAME,
     TEMPERATURE_ZONE,
     HAS_EXPIRY_DATE,
+    RECOUNT_DIFFERENCE_LIMIT,
     SPEC_NAME,
     WEIGHT_GRAM,
     BARCODE

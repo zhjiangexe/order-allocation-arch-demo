@@ -8,9 +8,9 @@ import java.util.UUID;
 /**
  * 一次改變現有數量的動作。只新增；記錯時再更正一次，不改舊的。
  *
- * @param referenceId 收貨、出貨作業單、放回或更正的編號
+ * @param referenceId 收貨、出貨作業單、放回、複查那次數量或更正的編號
  * @param inboundOrderId 由哪張入庫單上架；其他動作為 {@code null}
- * @param reason 更正的原因；其他動作為 {@code null}
+ * @param reason 更正的原因，或複查時寫的說明；其他動作為 {@code null}
  * @param userId 操作的人；系統自動執行或沒有登入功能的部署為 {@code null}
  */
 public record StockRecord(
@@ -51,6 +51,11 @@ public record StockRecord(
     public static StockRecord putBack(
             UUID putbackId, UUID ownerId, List<StockRecordChange> changes, Instant at, UUID userId) {
         return new StockRecord(StockRecordType.PUT_BACK, putbackId, ownerId, null, changes, null, at, userId);
+    }
+
+    public static StockRecord recounted(
+            UUID countId, UUID ownerId, List<StockRecordChange> changes, String note, Instant at, UUID userId) {
+        return new StockRecord(StockRecordType.RECOUNTED, countId, ownerId, null, changes, note, at, userId);
     }
 
     public static StockRecord corrected(

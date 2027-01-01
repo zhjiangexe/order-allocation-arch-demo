@@ -29,7 +29,7 @@ beforeEach(() => {
     { locationId: 'location-2', facilityId: 'facility-1', code: 'A-02', name: '二號儲位' },
   ]);
   vi.spyOn(client, 'listProducts').mockResolvedValue([
-    { productId: 'p1', ownerId: OWNER.ownerId, productCode: 'P-TEA', name: '烏龍茶', temperatureZone: 'AMBIENT', hasExpiryDate: true }]);
+    { productId: 'p1', ownerId: OWNER.ownerId, productCode: 'P-TEA', name: '烏龍茶', temperatureZone: 'AMBIENT', hasExpiryDate: true, recountDifferenceLimit: null }]);
   vi.spyOn(client, 'listSkus').mockResolvedValue([
     { skuId: 's1', ownerId: OWNER.ownerId, productCode: 'P-TEA', skuCode: 'TEA-500', specName: '六入', weightGram: 3120, barcode: null },
     { skuId: 's2', ownerId: OWNER.ownerId, productCode: 'P-TEA', skuCode: 'TEA-900', specName: '十二入', weightGram: 6240, barcode: null }]);
@@ -72,26 +72,20 @@ describe('StockPage', () => {
     expect(within(summary).getByRole('cell', { name: '缺 3' })).toBeInTheDocument();
   });
 
-  it('更正數量：不能少於已保留的；失敗後重送用同一個編號', async () => {
-    const correct = vi.spyOn(stock, 'correctStock').mockRejectedValueOnce(new Error('連線中斷')).mockResolvedValue({} as never);
+  it('數量不對：不直接改，要求複查；失敗後重送用同一個編號', async () => {
+    const recount = vi.spyOn(stock, 'requestRecount').mockRejectedValueOnce(new Error('連線中斷')).mockResolvedValue();
     open();
     const user = userEvent.setup();
     const dialog = await openCorrection(user);
-    await user.type(within(dialog).getByLabelText('原因'), '盤點');
-    await user.type(within(dialog).getByLabelText('實際總共幾件'), '2');
-    await user.click(within(dialog).getByRole('button', { name: '更正' }));
-    expect(await within(dialog).findByRole('alert')).toHaveTextContent('有 3 件已保留給訂單');
-    expect(correct).not.toHaveBeenCalled();
-
-    await user.clear(within(dialog).getByLabelText('實際總共幾件'));
-    await user.type(within(dialog).getByLabelText('實際總共幾件'), '8');
-    await user.click(within(dialog).getByRole('button', { name: '更正' }));
+    expect(dialog).toHaveTextContent('先停用');
+    await user.type(within(dialog).getByLabelText('原因'), '看起來少了一箱');
+    await user.click(within(dialog).getByRole('button', { name: '要求複查' }));
     await waitFor(() => expect(within(dialog).getByRole('alert')).toHaveTextContent('連線中斷'));
-    await user.click(within(dialog).getByRole('button', { name: '更正' }));
+    await user.click(within(dialog).getByRole('button', { name: '要求複查' }));
 
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-    expect(correct.mock.calls[0]).toEqual(['quant-1', { type: 'quantity', correctionId: expect.any(String), reason: '盤點', expectedOnHandQuantity: 10, actualOnHandQuantity: 8 }]);
-    expect(correct.mock.calls[1]).toEqual(correct.mock.calls[0]);
+    expect(recount.mock.calls[0]).toEqual(['quant-1', { requestId: expect.any(String), reason: '看起來少了一箱' }]);
+    expect(recount.mock.calls[1]).toEqual(recount.mock.calls[0]);
     await waitFor(() => expect(stock.getStockInFacility).toHaveBeenCalledTimes(2));
   });
 
@@ -115,7 +109,7 @@ describe('StockPage', () => {
   it('異動紀錄列出誰、改前改後與原因；入庫的可以連回入庫單', async () => {
     const change = { stockQuantId: 'quant-1', locationId: 'location-1', sku: 'TEA-500', inDate: '2026-12-01', expiryDate: '2027-06-30' };
     vi.mocked(stock.listStockRecords).mockResolvedValue([
-      { type: 'QUANTITY_CORRECTED', referenceId: 'r2', at: '2026-12-27T03:00:00Z', userId: 'user', ownerId: 'owner-1', inboundOrderId: null,
+      { type: 'RECOUNTED', referenceId: 'r2', at: '2026-12-27T03:00:00Z', userId: 'user', ownerId: 'owner-1', inboundOrderId: null,
         changes: [{ ...change, onHandBefore: 10, onHandAfter: 8 }], reason: '盤點' },
       { type: 'RECEIVED', referenceId: 'r1', at: '2026-12-27T02:00:00Z', userId: 'user', ownerId: 'owner-1', inboundOrderId: 'order-1',
         changes: [{ ...change, onHandBefore: 0, onHandAfter: 10 }], reason: null },
@@ -124,7 +118,7 @@ describe('StockPage', () => {
     const history = await screen.findByRole('table', { name: '庫存異動紀錄' });
     await waitFor(() => expect(history).toHaveTextContent('王小明'));
     const rows = within(history).getAllByRole('row');
-    expect(rows[1]).toHaveTextContent('更正數量');
+    expect(rows[1]).toHaveTextContent('複查更正數量');
     expect(rows[1]).toHaveTextContent('10 → 8 件');
     expect(rows[1]).toHaveTextContent('盤點');
     expect(within(rows[2]!).getByRole('link', { name: '查看入庫單' })).toHaveAttribute('href', '/inbound/order-1');

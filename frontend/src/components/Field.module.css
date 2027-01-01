@@ -3,3 +3,4 @@
 .field small { max-width: 14rem; }
 .field input { padding: var(--control-padding); border: 1px solid var(--control-border); border-radius: 4px; font: inherit; background: var(--surface); color: inherit; }
 .wide { flex-basis: 100%; }
+.wide small { max-width: none; }
